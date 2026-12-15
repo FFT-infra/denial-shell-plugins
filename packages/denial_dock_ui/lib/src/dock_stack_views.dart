@@ -14,6 +14,7 @@ import 'dock_stack_fan.dart';
 import 'dock_stack_files.dart';
 import 'dock_stack_grid.dart';
 import 'dock_stack_layout.dart';
+import 'dock_stack_style.dart';
 import 'dock_stack_tiles.dart';
 
 /// Animated fan row positioned along the arc and telescoping out of [icon].
@@ -126,10 +127,13 @@ class DockStackListContent extends StatelessWidget {
     required this.scrollController,
     required this.showHiddenFiles,
     required this.zh,
+    required this.selectedIndex,
     required this.onDismiss,
     required this.onOpenFolder,
+    required this.onOpenPath,
     required this.onActivateRow,
     required this.onOpenEntry,
+    required this.onSecondaryTapEntry,
     super.key,
   });
 
@@ -139,10 +143,14 @@ class DockStackListContent extends StatelessWidget {
   final ScrollController scrollController;
   final bool showHiddenFiles;
   final bool zh;
+  final int selectedIndex;
   final VoidCallback onDismiss;
   final VoidCallback onOpenFolder;
+  final ValueChanged<String> onOpenPath;
   final ValueChanged<DockStackRow> onActivateRow;
   final ValueChanged<DockStackEntry> onOpenEntry;
+  final void Function(DockStackEntry entry, Offset globalPos)
+  onSecondaryTapEntry;
 
   @override
   Widget build(BuildContext context) {
@@ -164,22 +172,32 @@ class DockStackListContent extends StatelessWidget {
             ),
           ),
         Expanded(
-          child: SingleChildScrollView(
-            controller: scrollController,
-            physics: layout.scrolls
-                ? const ClampingScrollPhysics()
-                : const NeverScrollableScrollPhysics(),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  for (final row in layout.rows) _buildListRow(row),
-                ],
-              ),
-            ),
-          ),
+          child: layout.rows.isEmpty
+              ? Center(
+                  child: Text(
+                    zh ? '文件夹是空的' : 'Empty folder',
+                    style: theme.text.systemBarCaption.inLook.copyWith(
+                      color: theme.colors.textTertiary,
+                    ),
+                  ),
+                )
+              : SingleChildScrollView(
+                  controller: scrollController,
+                  physics: layout.scrolls
+                      ? const ClampingScrollPhysics()
+                      : const NeverScrollableScrollPhysics(),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        for (var i = 0; i < layout.rows.length; i++)
+                          _buildListRow(layout.rows[i], i == selectedIndex),
+                      ],
+                    ),
+                  ),
+                ),
         ),
         const DockMenuSeparator(),
         DockMenuRow(
@@ -187,20 +205,27 @@ class DockStackListContent extends StatelessWidget {
           label: openLabel,
           onTap: onOpenFolder,
         ),
-        const SizedBox(height: 2),
+        const SizedBox(height: 6),
       ],
     );
   }
 
-  Widget _buildListRow(DockStackRow row) {
+  Widget _buildListRow(DockStackRow row, bool highlighted) {
     final entry = row.entry;
     if (entry == null) {
-      return DockMenuRow(label: row.label, onTap: onDismiss);
+      return DockMenuRow(
+        label: row.label,
+        highlighted: highlighted,
+        onTap: onDismiss,
+      );
     }
     if (entry.isDirectory) {
       return DockMenuSubmenuRow(
         icon: Icons.folder_rounded,
         label: entry.name,
+        highlighted: highlighted,
+        onTap: () => onOpenPath(entry.path),
+        onSecondaryTapUp: (pos) => onSecondaryTapEntry(entry, pos),
         submenu: (_) => DockStackAsyncDirectoryMenu(
           path: entry.path,
           depth: 0,
@@ -210,6 +235,7 @@ class DockStackListContent extends StatelessWidget {
             onOpenEntry(e);
             onDismiss();
           },
+          onOpenFolder: onOpenPath,
         ),
       );
     }
@@ -226,7 +252,9 @@ class DockStackListContent extends StatelessWidget {
         ),
       ),
       label: entry.name,
+      highlighted: highlighted,
       onTap: () => onActivateRow(row),
+      onSecondaryTapUp: (pos) => onSecondaryTapEntry(entry, pos),
     );
   }
 }
@@ -238,7 +266,9 @@ class DockStackGridContent extends StatelessWidget {
     required this.scrollOffset,
     required this.scrollController,
     required this.drilled,
+    required this.activeTitle,
     required this.breadcrumb,
+    required this.openLabel,
     required this.zh,
     required this.hovered,
     required this.selected,
@@ -246,6 +276,7 @@ class DockStackGridContent extends StatelessWidget {
     required this.dragFrom,
     required this.dragTo,
     required this.onDrillBack,
+    required this.onOpenFolder,
     super.key,
   });
 
@@ -253,7 +284,9 @@ class DockStackGridContent extends StatelessWidget {
   final double scrollOffset;
   final ScrollController scrollController;
   final bool drilled;
+  final String? activeTitle;
   final String breadcrumb;
+  final String openLabel;
   final bool zh;
   final int? hovered;
   final int selected;
@@ -261,6 +294,7 @@ class DockStackGridContent extends StatelessWidget {
   final int? dragFrom;
   final int? dragTo;
   final VoidCallback onDrillBack;
+  final VoidCallback onOpenFolder;
 
   @override
   Widget build(BuildContext context) {
@@ -268,37 +302,42 @@ class DockStackGridContent extends StatelessWidget {
     final width = layout.width;
     final max = math.max(0.0, layout.contentHeight - layout.height);
     final scroll = scrollOffset.clamp(0.0, max);
-    final header = drilled ? 32.0 : 0.0;
+    final hasTitle = activeTitle != null && activeTitle!.isNotEmpty;
+    final showHeader = drilled || hasTitle;
+    final header = showHeader ? DockStackLayoutSolver.gridHeaderHeight : 0.0;
     final minTop = scroll - DockStackGrid.cell;
     final maxTop = scroll + layout.height + DockStackGrid.cell;
     return Column(
       children: <Widget>[
-        if (drilled)
+        if (showHeader)
           SizedBox(
             height: header,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10),
               child: Row(
                 children: <Widget>[
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: onDrillBack,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 4,
-                        vertical: 4,
+                  if (drilled)
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: onDrillBack,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 4,
+                        ),
+                        child: Icon(
+                          Icons.arrow_back_ios_new_rounded,
+                          size: 13,
+                          color: theme.kitAccent,
+                        ),
                       ),
-                      child: Icon(
-                        Icons.arrow_back_ios_new_rounded,
-                        size: 13,
-                        color: theme.kitAccent,
-                      ),
-                    ),
-                  ),
+                    )
+                  else
+                    const SizedBox(width: 21),
                   Expanded(
                     child: Center(
                       child: Text(
-                        breadcrumb,
+                        drilled ? breadcrumb : activeTitle!,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.text.systemBarCaption.inLook.copyWith(
@@ -361,7 +400,104 @@ class DockStackGridContent extends StatelessWidget {
                   ),
                 ),
         ),
+        SizedBox(
+          height: DockStackLayoutSolver.gridFooterHeight,
+          child: Column(
+            children: <Widget>[
+              Container(
+                height: 0.75,
+                margin: const EdgeInsets.symmetric(horizontal: 10),
+                color: theme.colors.hairlineSoft,
+              ),
+              Expanded(
+                child: _DockGridOpenFooterButton(
+                  label: openLabel,
+                  onTap: onOpenFolder,
+                ),
+              ),
+            ],
+          ),
+        ),
       ],
+    );
+  }
+}
+
+class _DockGridOpenFooterButton extends StatefulWidget {
+  const _DockGridOpenFooterButton({
+    required this.label,
+    required this.onTap,
+  });
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  State<_DockGridOpenFooterButton> createState() =>
+      _DockGridOpenFooterButtonState();
+}
+
+class _DockGridOpenFooterButtonState extends State<_DockGridOpenFooterButton> {
+  bool _hovered = false;
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.shellTheme;
+    final dark = theme.brightness == Brightness.dark;
+    final hot = _hovered || _pressed;
+    final ink = theme.colors.textPrimary;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTapCancel: () => setState(() => _pressed = false),
+        onTap: widget.onTap,
+        child: Container(
+          margin: const EdgeInsets.fromLTRB(8, 3, 8, 4),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(kitStyle.value.corner(8)),
+            color: hot
+                ? (dark
+                      ? Colors.white.withValues(alpha: _pressed ? 0.16 : 0.10)
+                      : Colors.black.withValues(alpha: _pressed ? 0.10 : 0.06))
+                : Colors.transparent,
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.max,
+            children: <Widget>[
+              SizedBox(
+                width: 13,
+                height: 13,
+                child: CustomPaint(
+                  painter: DockCurvedOpenArrowPainter(
+                    ink.withValues(alpha: 0.84),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  widget.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.text.systemBarCaption.inLook.copyWith(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: ink.withValues(alpha: 0.90),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -374,6 +510,7 @@ class DockStackCalloutPanel extends StatelessWidget {
     required this.position,
     required this.hasSideEdge,
     required this.headerOffset,
+    this.footerOffset = 0,
     required this.tailSpan,
     required this.baseRadius,
     required this.panelProgress,
@@ -386,6 +523,7 @@ class DockStackCalloutPanel extends StatelessWidget {
   final DockPosition position;
   final bool hasSideEdge;
   final double headerOffset;
+  final double footerOffset;
   final double tailSpan;
   final double baseRadius;
   final double panelProgress;
@@ -407,7 +545,7 @@ class DockStackCalloutPanel extends StatelessWidget {
       left: layout.origin.dx,
       top: layout.origin.dy - headerOffset,
       width: layout.width,
-      height: layout.height + headerOffset + tailHeight,
+      height: layout.height + headerOffset + footerOffset + tailHeight,
       child: Transform.scale(
         scale: 0.08 + 0.92 * panelProgress,
         alignment: position == DockPosition.top

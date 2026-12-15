@@ -271,6 +271,12 @@ class ShellSurfaceRuntimeStore {
     if (changed) _notify();
   }
 
+  void clearAllEditing() {
+    if (_editingSurfaces.isEmpty) return;
+    _editingSurfaces.clear();
+    _notify();
+  }
+
   ({double value, double velocity})? edgeSlideMotion(
     String outputName,
     String surfaceId,

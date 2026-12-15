@@ -62,7 +62,7 @@ class BarIpcCommandDispatcher {
   final ShellDataBusBridge? Function() dataBusBridge;
   final void Function(String slot) fallbackOpenDeclarativeSlot;
   final VoidCallback fallbackOpenAbout;
-  final void Function({int page, String? pageId}) fallbackOpenSettings;
+  final void Function({int? page, String? pageId}) fallbackOpenSettings;
   final VoidCallback fallbackCloseAll;
 
   String? _preOverridePreset;

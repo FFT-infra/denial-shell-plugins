@@ -31,7 +31,7 @@ class BarRuntimeHooks {
   final GlobalKey? volumeKey;
   final GlobalKey? controlCenterKey;
   final VoidCallback onOpenAbout;
-  final void Function({int page, String? pageId}) onOpenSettings;
+  final void Function({int? page, String? pageId}) onOpenSettings;
   final VoidCallback onOpenControlCenter;
   final VoidCallback onOpenNotifications;
   final VoidCallback onOpenWifi;

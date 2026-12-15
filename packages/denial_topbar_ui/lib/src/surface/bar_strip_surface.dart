@@ -661,7 +661,7 @@ class _BarStripSurfaceState extends ConsumerState<BarStripSurface>
           ref: ref,
           at: pos,
           vertical: !horizontal,
-          onOpenClockSettings: () => openBarSettings(pageId: 'bar.clock'),
+          onOpenClockSettings: () => openBarSettings(pageId: 'bar#items'),
           onOpenBarSettings: openBarSettings,
         ),
         resolveParts: (ctx, now) => clockPartsFor(

@@ -6,7 +6,10 @@ import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/system_services.dart' show WifiNetwork;
 import 'package:denial_flutter_sdk/theme.dart';
-import 'package:denial_module_engine/kit_module_schema.dart' show kitModules;
+import 'package:denial_module_engine/kit_module_runtime.dart'
+    show CcTilePagePartition;
+import 'package:denial_module_engine/kit_module_schema.dart'
+    show kitModules, shellSurfaceRuntime;
 import 'package:denial_services/kit_requests.dart';
 import 'package:denial_services/kit_system_settings.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -115,6 +118,20 @@ class ShellDialogRouter {
         kitModules.remove(id);
         final cfg = resolveActiveCcLayoutConfig();
         notifier.save((s) => removeCcTile(s, cfg, id));
+      },
+      onDone: () {
+        final cfg = resolveActiveCcLayoutConfig();
+        notifier.save((s) {
+          final cur = readCcControls(s, cfg);
+          final pruned = CcTilePagePartition.removeEmptyPages(
+            cur,
+            maxItemsPerPage: cfg.pageCapacity,
+          );
+          return pruned.length == cur.length
+              ? s
+              : writeCcControls(s, cfg, pruned);
+        });
+        shellSurfaceRuntime.clearAllEditing();
       },
     );
   }

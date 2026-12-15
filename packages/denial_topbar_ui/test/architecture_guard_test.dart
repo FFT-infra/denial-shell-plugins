@@ -364,4 +364,68 @@ void main() {
     ccTiles.contains('focusable: false'),
     'Nested pointer-only Pressable sub-targets inside CcCapsuleTile and CcSliderTile must set focusable: false',
   );
+
+  // Guard: Reveal Desktop must use native services.toggleDesktop() (never minimizeWindow).
+  final revealSrc = File(
+    'lib/src/surface/desktop_reveal_controller.dart',
+  ).readAsStringSync();
+  _expect(
+    revealSrc.contains('services.toggleDesktop()') &&
+        !revealSrc.contains('minimizeWindow'),
+    'desktop_reveal_controller must use native services.toggleDesktop() instead of minimizeWindow',
+  );
+
+  // Guard: Settings window must be non-modal passthrough with dismissOnOutsideTap: false.
+  final kitSettingsSrc = File(
+    '../denial_design/lib/kit_settings.dart',
+  ).readAsStringSync();
+  _expect(
+    kitSettingsSrc.contains('dismissOnOutsideTap: false') &&
+        kitSettingsSrc.contains('passthrough: true'),
+    'showKitSettings must stay non-modal and not dismiss on outside tap',
+  );
+
+  // Guard: Control gallery must be non-modal passthrough so Control Center stays interactive side-by-side.
+  final gallerySrc = File(
+    'lib/src/panels/control_gallery.dart',
+  ).readAsStringSync();
+  _expect(
+    gallerySrc.contains('dismissOnOutsideTap: false') &&
+        gallerySrc.contains('passthrough: true'),
+    'showControlGalleryDialog must be non-modal passthrough side-by-side with Control Center',
+  );
+
+  // Guard: Canonical settings routes (no broken bar.clock alias; Desktop/Dock/CC entries hit matching hubs).
+  final barLauncherSrc = File(
+    'lib/src/surface/bar_popover_launcher.dart',
+  ).readAsStringSync();
+  _expect(
+    barLauncherSrc.contains("onBarSettings: () => openBarSettings(pageId: 'desktop')"),
+    'System menu Shell Settings entry must route to desktop hub',
+  );
+  final dockMenuSrc = File(
+    '../denial_dock_ui/lib/src/dock_container_menu.dart',
+  ).readAsStringSync();
+  _expect(
+    dockMenuSrc.contains("onOpenDesktopSettings: () => _openSettings(pageId: 'desktop')") &&
+        dockMenuSrc.contains("onOpenDockSettings: () => _openSettings(pageId: 'dock')"),
+    'Dock menu Desktop/Dock settings entries must route to desktop and dock hubs',
+  );
+  final panelHostSrc = File(
+    'lib/src/surface/declarative_panel_host.dart',
+  ).readAsStringSync();
+  _expect(
+    panelHostSrc.contains("showKitSettings(ref: ref, page: 'control_center')"),
+    'Control Center context menu settings entry must route to control_center hub',
+  );
+  for (final clockFile in const <String>[
+    'lib/src/surface/bar_strip_surface.dart',
+    'lib/src/surface/bar_hosted_parts.dart',
+    'lib/src/surface/shell_bar_atoms.dart',
+  ]) {
+    _expect(
+      !File(clockFile).readAsStringSync().contains("pageId: 'bar.clock'"),
+      '$clockFile must not route settings to retired bar.clock alias',
+    );
+  }
 }

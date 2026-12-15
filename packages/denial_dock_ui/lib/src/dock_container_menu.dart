@@ -112,7 +112,7 @@ extension _DockContainerMenu on _DockContainerState {
             .read(denialBridgeProvider)
             .launchApplication(kitSystemSettingsCommand());
       },
-      onOpenDesktopSettings: () => _openSettings(page: null),
+      onOpenDesktopSettings: () => _openSettings(pageId: 'desktop'),
       onToggleAutoHide: () {
         _closeDockMenu();
         unawaited(
@@ -166,7 +166,7 @@ extension _DockContainerMenu on _DockContainerState {
           monitorId: widget.monitorId,
         );
       },
-      onOpenDockSettings: _openSettings,
+      onOpenDockSettings: () => _openSettings(pageId: 'dock'),
     );
     final maxWidth = math.max(0.0, visible.width - 16);
     final fitWidth = measureDockSystemMenuWidth(

@@ -479,7 +479,7 @@ class _ShellRuntimeControllerState
           if (hooks != null) {
             hooks.onOpenSettings();
           } else {
-            showKitSettings(ref: ref, page: barSettingsPageIds.first);
+            showKitSettings(ref: ref, page: 'desktop');
           }
         }
       case KitRequests.editDesktopMode:
@@ -639,10 +639,13 @@ class _ShellRuntimeControllerState
     );
   }
 
-  void _openBarSettings({int page = 0, String? pageId}) => showKitSettings(
+  void _openBarSettings({int? page, String? pageId}) => showKitSettings(
     ref: ref,
-    page: pageId ??
-        barSettingsPageIds[page.clamp(0, barSettingsPageIds.length - 1)],
+    page:
+        pageId ??
+        (page == null
+            ? 'bar'
+            : barSettingsPageIds[page.clamp(0, barSettingsPageIds.length - 1)]),
   );
 
   void _closeAll() {

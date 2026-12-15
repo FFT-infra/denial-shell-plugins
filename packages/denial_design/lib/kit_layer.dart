@@ -381,6 +381,7 @@ void showKitLayer({
         keyName: keyName,
         trackDialog: trackDialog,
         outside: outside,
+        passthrough: passthrough,
         panelId: panelId,
         monitorId: resolvedMonitorId,
         open: open,
@@ -403,6 +404,7 @@ class _KitLayerHost extends StatefulWidget {
     required this.panelId,
     required this.monitorId,
     required this.outside,
+    required this.passthrough,
     required this.open,
     required this.close,
     required this.dismissOnOutsideTap,
@@ -419,6 +421,7 @@ class _KitLayerHost extends StatefulWidget {
   final String? panelId;
   final int? monitorId;
   final Stream<Object?>? outside;
+  final bool passthrough;
   final Duration open;
   final Duration close;
   final bool dismissOnOutsideTap;
@@ -855,6 +858,28 @@ class _KitLayerState extends State<_KitLayerHost>
         ),
       );
     }
+    if (widget.passthrough) {
+      return FocusScope(
+        node: _panelScope,
+        autofocus: true,
+        onKeyEvent: _onPanelKey,
+        child: FocusTraversalGroup(
+          child: KitLayer(
+            animation: _controller,
+            dismiss: dismiss,
+            interceptBack: (handler) => _back = handler,
+            interceptOutsideTap: (handler) => _outsideTap = handler,
+            finish: widget.contentEndsClose ? _finish : null,
+            child: _KitLayerOutput(
+              near: widget.near,
+              child: Builder(
+                builder: (context) => widget.builder(context, dismiss),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     final scrim = widget.scrim;
     return FocusScope(
       node: _panelScope,
@@ -1004,6 +1029,9 @@ void showKitDialog({
   String? debugLabel,
   bool dismissOnOutsideTap = true,
   bool closeOpenPanel = true,
+  bool passthrough = false,
+  bool captureKeyboardWhenActive = false,
+  ShellKeyboardPolicy? keyboardPolicy,
   Alignment alignment = Alignment.center,
   EdgeInsets insetPadding = const EdgeInsets.symmetric(
     horizontal: 16,
@@ -1011,6 +1039,12 @@ void showKitDialog({
   ),
 }) {
   if (closeOpenPanel) closeKitPanel();
+  final clientPresses = passthrough && captureKeyboardWhenActive
+      ? ref
+            .read(denialBridgeProvider)
+            .shellActions
+            .where((event) => event.action.name == 'clientPointerPressed')
+      : null;
   showKitLayer(
     ref: ref,
     keyName: keyName,
@@ -1018,6 +1052,10 @@ void showKitDialog({
     open: KitMotion.enterLarge,
     close: KitMotion.fill,
     dismissOnOutsideTap: dismissOnOutsideTap,
+    passthrough: passthrough,
+    keyboardPolicy:
+        keyboardPolicy ??
+        (passthrough ? ShellKeyboardPolicy.none : ShellKeyboardPolicy.capture),
     trackDialog: true,
     builder: (context, close) => KitWindow(
       width: width,
@@ -1026,6 +1064,10 @@ void showKitDialog({
       minOpacity: minOpacity,
       alignment: alignment,
       insetPadding: insetPadding,
+      passthrough: passthrough,
+      captureKeyboardWhenActive: captureKeyboardWhenActive,
+      debugLabel: debugLabel,
+      clientPointerPresses: clientPresses,
       child: builder(context, close),
     ),
   );
@@ -1291,6 +1333,10 @@ class KitWindow extends StatefulWidget {
       horizontal: 16,
       vertical: 32,
     ),
+    this.passthrough = false,
+    this.captureKeyboardWhenActive = false,
+    this.debugLabel,
+    this.clientPointerPresses,
     super.key,
   });
 
@@ -1301,6 +1347,10 @@ class KitWindow extends StatefulWidget {
   final double minOpacity;
   final Alignment alignment;
   final EdgeInsets insetPadding;
+  final bool passthrough;
+  final bool captureKeyboardWhenActive;
+  final String? debugLabel;
+  final Stream<Object?>? clientPointerPresses;
 
   @override
   State<KitWindow> createState() => KitWindowState();
@@ -1309,18 +1359,52 @@ class KitWindow extends StatefulWidget {
 class KitWindowState extends State<KitWindow> {
   Offset _offset = Offset.zero;
   bool _super = false;
+  late bool _keyboardCaptured =
+      widget.passthrough && widget.captureKeyboardWhenActive;
+  StreamSubscription<Object?>? _clientPressSub;
 
   @override
   void initState() {
     super.initState();
     HardwareKeyboard.instance.addHandler(_onKey);
     _super = HardwareKeyboard.instance.isMetaPressed;
+    if (widget.passthrough && widget.captureKeyboardWhenActive) {
+      _clientPressSub = widget.clientPointerPresses?.listen((_) {
+        _releaseKeyboard();
+      });
+      kitOpenPanel.addListener(_onPanelChanged);
+    }
   }
 
   @override
   void dispose() {
+    _clientPressSub?.cancel();
+    if (widget.passthrough && widget.captureKeyboardWhenActive) {
+      kitOpenPanel.removeListener(_onPanelChanged);
+    }
     HardwareKeyboard.instance.removeHandler(_onKey);
     super.dispose();
+  }
+
+  void _onPanelChanged() {
+    if (kitOpenPanel.value != null) {
+      _releaseKeyboard();
+    }
+  }
+
+  void _releaseKeyboard() {
+    if (!mounted || !_keyboardCaptured) return;
+    setState(() => _keyboardCaptured = false);
+  }
+
+  void activateKeyboard() {
+    if (!mounted) return;
+    if (widget.passthrough &&
+        widget.captureKeyboardWhenActive &&
+        !_keyboardCaptured) {
+      setState(() => _keyboardCaptured = true);
+    }
+    FocusScope.of(context).requestFocus();
   }
 
   bool _onKey(KeyEvent event) {
@@ -1364,37 +1448,54 @@ class KitWindowState extends State<KitWindow> {
                   scene.height - widget.insetPadding.vertical,
                 ),
               ),
-            child: Listener(
-              behavior: HitTestBehavior.opaque,
-              onPointerMove: _super
-                  ? (event) => moveBy(event.localDelta)
-                  : null,
-              child: MouseRegion(
-                cursor: _super ? SystemMouseCursors.move : MouseCursor.defer,
-                child: Builder(
-                  builder: (context) {
-                    final theme = context.shellTheme;
-                    final style = KitStyle.of(context);
-                    final resolvedFill =
-                        widget.fill ??
-                        (theme.brightness == Brightness.light && !style.flat
-                            ? const Color(0xebffffff)
-                            : null);
-                    return KitCard(
-                      radius: widget.radius,
-                      fill: resolvedFill,
-                      elevation: 1.15,
-                      // Windows hold text over whatever is behind them, so
-                      // they stay denser than a popup while staying bright.
-                      minOpacity: widget.minOpacity,
-                      child: IgnorePointer(
-                        ignoring: _super,
-                        child: widget.child,
-                      ),
-                    );
-                  },
-                ),
-              ),
+            child: Builder(
+              builder: (context) {
+                final cardBody = Listener(
+                  behavior: HitTestBehavior.opaque,
+                  onPointerDown: widget.passthrough
+                      ? (_) => activateKeyboard()
+                      : null,
+                  onPointerMove: _super
+                      ? (event) => moveBy(event.localDelta)
+                      : null,
+                  child: MouseRegion(
+                    cursor: _super ? SystemMouseCursors.move : MouseCursor.defer,
+                    child: Builder(
+                      builder: (context) {
+                        final theme = context.shellTheme;
+                        final style = KitStyle.of(context);
+                        final resolvedFill =
+                            widget.fill ??
+                            (theme.brightness == Brightness.light && !style.flat
+                                ? const Color(0xebffffff)
+                                : null);
+                        return KitCard(
+                          radius: widget.radius,
+                          fill: resolvedFill,
+                          elevation: 1.15,
+                          // Windows hold text over whatever is behind them, so
+                          // they stay denser than a popup while staying bright.
+                          minOpacity: widget.minOpacity,
+                          child: IgnorePointer(
+                            ignoring: _super,
+                            child: widget.child,
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                );
+                if (!widget.passthrough) return cardBody;
+                return ShellInputRegion(
+                  debugLabel: widget.debugLabel ?? 'KitWindow',
+                  pointerPolicy: ShellPointerPolicy.childBounds,
+                  keyboardPolicy: _keyboardCaptured
+                      ? ShellKeyboardPolicy.capture
+                      : ShellKeyboardPolicy.none,
+                  observeClientPointerPresses: widget.captureKeyboardWhenActive,
+                  child: cardBody,
+                );
+              },
             ),
           ),
         ),

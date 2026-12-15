@@ -364,7 +364,7 @@ class _HostedBarPartState extends ConsumerState<HostedBarPart>
           ref: ref,
           at: pos,
           vertical: !barHorizontal,
-          onOpenClockSettings: () => openBarSettings(pageId: 'bar.clock'),
+          onOpenClockSettings: () => openBarSettings(pageId: 'bar#items'),
           onOpenBarSettings: openBarSettings,
         ),
         resolveParts: (ctx, now) => clockPartsFor(

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:denial_design/kit_convex_glass.dart';
 import 'package:denial_design/kit_icons.dart';
 import 'package:denial_design/kit_l10n.dart';
+import 'package:denial_design/kit_layer.dart' show closeKitDialog;
 import 'package:denial_design/kit_material.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_design/kit_typography.dart';
@@ -18,6 +19,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../bar_preferences.dart';
 import '../l10n.dart';
+import '../panels/control_gallery.dart' show controlGalleryDialogKey;
 import '../panels/nc_parts.dart' show NcLook, ncChipBorder, ncFloatFill;
 import 'cc_layout_store.dart';
 
@@ -146,6 +148,7 @@ class ShellCcEditFooterAtom extends ConsumerWidget {
                       : writeCcControls(s, cfg, pruned);
                 });
                 shellSurfaceRuntime.setEditing(out, sid, false);
+                closeKitDialog(controlGalleryDialogKey);
               },
             ),
           ],

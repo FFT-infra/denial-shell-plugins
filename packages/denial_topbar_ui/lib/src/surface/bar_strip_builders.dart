@@ -351,7 +351,7 @@ Map<String, BarPartBuilder> buildBarPartBuilderMap({
   required GlobalKey clipboardKey,
   required BarSettings Function(BarSettings, Map<String, Object?>) workspaceSettingsFor,
   required VoidCallback onSystemMenu,
-  required void Function({int page, String? pageId}) onOpenSettings,
+  required void Function({int? page, String? pageId}) onOpenSettings,
 }) {
   final horizontal = side.isHorizontal;
   return <String, BarPartBuilder>{

@@ -142,11 +142,20 @@ mixin BarPopoverLauncher<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   }
 
   /// Opens the shell's settings window at one of the bar's pages.
-  void openBarSettings({int page = 0, String? pageId}) => showKitSettings(
-    ref: ref,
-    page: pageId ??
-        barSettingsPageIds[page.clamp(0, barSettingsPageIds.length - 1)],
-  );
+  /// Defaults to the Menu Bar (`bar`) hub when no explicit page is given.
+  void openBarSettings({int? page, String? pageId, String? tab}) =>
+      showKitSettings(
+        ref: ref,
+        page:
+            pageId ??
+            (page == null
+                ? 'bar'
+                : barSettingsPageIds[page.clamp(
+                    0,
+                    barSettingsPageIds.length - 1,
+                  )]),
+        tab: tab,
+      );
 
   void openSettingsPage([String? page]) {
     ref
@@ -233,7 +242,7 @@ mixin BarPopoverLauncher<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         services: barServices,
         frontAppName: frontName,
         onAbout: openAboutDialog,
-        onBarSettings: openBarSettings,
+        onBarSettings: () => openBarSettings(pageId: 'desktop'),
         onForceQuit: openForceQuitDialog,
         onForceQuitFront: active == null
             ? null
@@ -693,7 +702,7 @@ mixin BarPopoverLauncher<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         anchorKey: barControlCenterKey,
         initialEditing: true,
       ),
-      onSettings: openBarSettings,
+      onSettings: () => openBarSettings(pageId: 'bar'),
     );
   }
 }

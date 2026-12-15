@@ -271,10 +271,8 @@ class DockStackRowTile extends StatelessWidget {
             decoration: BoxDecoration(
               borderRadius: radius,
               border: Border.all(
-                color: hover > 0.01
-                    ? theme.kitAccent.withValues(alpha: 0.80 * hover)
-                    : subtleRim,
-                width: hover > 0.01 ? 1.5 : 0.65,
+                color: subtleRim,
+                width: 0.65,
               ),
               boxShadow: dockStackPlateShadow(theme),
             ),
@@ -313,10 +311,8 @@ class DockStackRowTile extends StatelessWidget {
             decoration: BoxDecoration(
               borderRadius: radius,
               border: Border.all(
-                color: hover > 0.01
-                    ? theme.kitAccent.withValues(alpha: 0.75 * hover)
-                    : Colors.black.withValues(alpha: 0.12),
-                width: hover > 0.01 ? 1.5 : 0.75,
+                color: Colors.black.withValues(alpha: 0.12),
+                width: 0.75,
               ),
               boxShadow: dockStackPlateShadow(theme),
             ),
@@ -610,6 +606,7 @@ class DockStackAsyncDirectoryMenu extends StatefulWidget {
     required this.showHiddenFiles,
     required this.zh,
     required this.onOpenEntry,
+    this.onOpenFolder,
     super.key,
   });
 
@@ -618,6 +615,7 @@ class DockStackAsyncDirectoryMenu extends StatefulWidget {
   final bool showHiddenFiles;
   final bool zh;
   final ValueChanged<DockStackEntry> onOpenEntry;
+  final ValueChanged<String>? onOpenFolder;
 
   @override
   State<DockStackAsyncDirectoryMenu> createState() =>
@@ -707,35 +705,58 @@ class _DockStackAsyncDirectoryMenuState
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        for (final entry in shown)
-          if (entry.isDirectory && widget.depth < 2)
-            DockMenuSubmenuRow(
-              icon: Icons.folder_rounded,
-              label: entry.name,
-              submenu: (_) => DockStackAsyncDirectoryMenu(
-                path: entry.path,
-                depth: widget.depth + 1,
-                showHiddenFiles: widget.showHiddenFiles,
-                zh: widget.zh,
-                onOpenEntry: widget.onOpenEntry,
+        if (entries.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            child: Text(
+              widget.zh ? '文件夹是空的' : 'Empty folder',
+              style: context.shellTheme.text.systemBarCaption.inLook.copyWith(
+                color: context.shellTheme.colors.textTertiary,
               ),
-            )
-          else
-            DockMenuRow(
-              leading: SizedBox.square(
-                dimension: 20,
-                child: Center(
-                  child: DockStackItemIcon(
-                    entry: entry,
-                    thumbnail: DockStackThumbs.preview(entry.path),
-                    size: 19,
-                    preserveAspect: true,
+            ),
+          )
+        else
+          for (final entry in shown)
+            if (entry.isDirectory && widget.depth < 2)
+              DockMenuSubmenuRow(
+                icon: Icons.folder_rounded,
+                label: entry.name,
+                onTap: widget.onOpenFolder == null
+                    ? null
+                    : () => widget.onOpenFolder!(entry.path),
+                submenu: (_) => DockStackAsyncDirectoryMenu(
+                  path: entry.path,
+                  depth: widget.depth + 1,
+                  showHiddenFiles: widget.showHiddenFiles,
+                  zh: widget.zh,
+                  onOpenEntry: widget.onOpenEntry,
+                  onOpenFolder: widget.onOpenFolder,
+                ),
+              )
+            else
+              DockMenuRow(
+                leading: SizedBox.square(
+                  dimension: 20,
+                  child: Center(
+                    child: DockStackItemIcon(
+                      entry: entry,
+                      thumbnail: DockStackThumbs.preview(entry.path),
+                      size: 19,
+                      preserveAspect: true,
+                    ),
                   ),
                 ),
+                label: entry.name,
+                onTap: () => widget.onOpenEntry(entry),
               ),
-              label: entry.name,
-              onTap: () => widget.onOpenEntry(entry),
-            ),
+        if (widget.onOpenFolder != null) ...<Widget>[
+          const DockMenuSeparator(),
+          DockMenuRow(
+            icon: Icons.open_in_new_rounded,
+            label: DockStackLayoutSolver.openLabel(widget.zh),
+            onTap: () => widget.onOpenFolder!(widget.path),
+          ),
+        ],
       ],
     );
   }
