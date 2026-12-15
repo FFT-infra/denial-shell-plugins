@@ -205,11 +205,17 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
   );
 
   void _applySnapshot(KitDesktopEditSnapshot snap) {
+    _recordDebounceTimer?.cancel();
+    _recordDebounceTimer = null;
+    _pendingRecord = null;
     _applyingSnapshot = true;
     try {
       applyDesktopEditSnapshot(ref, snap);
     } finally {
-      _applyingSnapshot = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _applyingSnapshot = false;
+        if (mounted) setState(() {});
+      });
       if (mounted) setState(() {});
     }
   }
@@ -597,7 +603,7 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
     final toolbar = ShellInputRegion(
       debugLabel: 'Desktop Edit Context Toolbar ($activeKind)',
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 780),
+        constraints: const BoxConstraints(maxWidth: 960),
         child: DesktopEditSurfaceToolbar(
           selectionKind: activeKind,
           barEdge: liveSide,

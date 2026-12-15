@@ -13,6 +13,10 @@ Future<void> main() async {
     await soundDir.create(recursive: true);
     final popFile = File('${soundDir.path}/audio-volume-change.oga');
     await popFile.writeAsBytes(const <int>[1, 2, 3]);
+    final binDir = Directory('${tmp.path}/bin');
+    await binDir.create(recursive: true);
+    final fakePlayer = File('${binDir.path}/pw-play');
+    await fakePlayer.writeAsString('#!/bin/sh\n');
 
     final resolved = ShellUiSounds.resolveSoundFile(
       ShellSoundCue.volumePop,
@@ -27,6 +31,7 @@ Future<void> main() async {
       suppress: true,
       minInterval: Duration.zero,
       soundDirs: <String>[soundDir.path],
+      binDirs: <String>[binDir.path],
       spawner: (p, a) async => spawned.add((p, a)),
     );
     _expect(spawned.isEmpty, 'suppress: true (Shift held) mutes volume pop');
@@ -36,6 +41,7 @@ Future<void> main() async {
       ShellSoundCue.volumePop,
       minInterval: Duration.zero,
       soundDirs: <String>[soundDir.path],
+      binDirs: <String>[binDir.path],
       spawner: (p, a) async => spawned.add((p, a)),
     );
     _expect(spawned.isEmpty, 'disabled flag suppresses sound');
@@ -45,6 +51,7 @@ Future<void> main() async {
       ShellSoundCue.volumePop,
       minInterval: Duration.zero,
       soundDirs: <String>[soundDir.path],
+      binDirs: <String>[binDir.path],
       spawner: (p, a) async => spawned.add((p, a)),
     );
     _expect(

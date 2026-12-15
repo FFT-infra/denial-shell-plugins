@@ -74,6 +74,7 @@ class ShellUiSounds {
     Duration minInterval = const Duration(milliseconds: 90),
     SoundCommandSpawner? spawner,
     List<String> soundDirs = _soundDirs,
+    List<String>? binDirs,
   }) {
     if (!enabled || suppress) return;
     final now = DateTime.now();
@@ -82,7 +83,9 @@ class ShellUiSounds {
     _lastPlayedAt[cue] = now;
 
     final file = resolveSoundFile(cue, soundDirs: soundDirs);
-    final player = resolvePlayer();
+    final player = binDirs != null
+        ? resolvePlayer(binDirs: binDirs)
+        : resolvePlayer();
     final spawn = spawner ?? spawnDetachedFireAndForget;
     if (file != null && player != null) {
       unawaited(spawn(player, <String>[file]));
