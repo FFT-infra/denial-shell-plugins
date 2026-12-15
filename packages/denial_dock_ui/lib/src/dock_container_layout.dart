@@ -567,8 +567,7 @@ extension _DockContainerLayout on _DockContainerState {
                           builder: (context, t, child) => Transform.scale(
                             scale: 1 + 0.10 * t,
                             child: Opacity(
-                              opacity:
-                                  (1 - 0.12 * t) * (willRemove ? 0.55 : 1),
+                              opacity: 1 - 0.12 * t,
                               child: child,
                             ),
                           ),
@@ -605,7 +604,7 @@ extension _DockContainerLayout on _DockContainerState {
                       child: IgnorePointer(
                         child: Center(
                           child: _DockLabelBubble(
-                            text: chinese ? '移除' : 'Remove',
+                            text: kitTr(context, 'Remove'),
                             iconSize: _iconSize,
                             background: theme
                                 .panelColor(colors.surfaceContainer)
@@ -635,9 +634,7 @@ extension _DockContainerLayout on _DockContainerState {
                           builder: (context, t, child) => Transform.scale(
                             scale: 1 + 0.08 * t,
                             child: Opacity(
-                              opacity:
-                                  (1 - 0.10 * t) *
-                                  (_accDragOutside ? 0.55 : 1.0),
+                              opacity: 1 - 0.10 * t,
                               child: child,
                             ),
                           ),
@@ -695,7 +692,7 @@ extension _DockContainerLayout on _DockContainerState {
                       child: IgnorePointer(
                         child: Center(
                           child: _DockLabelBubble(
-                            text: chinese ? '移除' : 'Remove',
+                            text: kitTr(context, 'Remove'),
                             iconSize: _iconSize,
                             background: theme
                                 .panelColor(colors.surfaceContainer)
@@ -710,16 +707,6 @@ extension _DockContainerLayout on _DockContainerState {
                           ),
                         ),
                       ),
-                    ),
-                  if (_poofOrigin case final origin?)
-                    DockPoofOverlay(
-                      key: ValueKey<int>(_poofGen),
-                      origin: origin,
-                      iconSize: _iconSize,
-                      surfaceSize: Size(_surfaceWidth, _surfaceHeight),
-                      onFinished: () {
-                        if (mounted) _refreshState(() => _poofOrigin = null);
-                      },
                     ),
                   ?nameLabel,
                   if (settings.revealIndicator && _reveal < 0.5)

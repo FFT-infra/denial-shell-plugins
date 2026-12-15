@@ -363,7 +363,7 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
     final base = _history.revertToBaseline();
     if (base != null) _applySnapshot(base);
     shellToastStore.show(
-      title: kitIsChinese(context) ? '已还原本次布局修改' : 'Reverted layout changes',
+      title: kitTr(context, 'Reverted layout changes'),
       icon: 'arrow.uturn.backward',
     );
   }
@@ -379,13 +379,10 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
     if (ids.isEmpty) return;
     removeDesktopWidgets(ids);
     _recordMutation();
-    final zh = kitIsChinese(context);
     shellToastStore.show(
-      title: zh
-          ? '已移除 ${ids.length} 个桌面小组件'
-          : 'Removed ${ids.length} desktop widget(s)',
+      title: kitTr(context, 'Removed {} desktop widget(s)', '${ids.length}'),
       icon: 'trash',
-      actionLabel: zh ? '撤销' : 'Undo',
+      actionLabel: kitTr(context, 'Undo'),
       onAction: _undo,
     );
   }
@@ -503,19 +500,18 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
     BuildContext context,
     KitEditSnapEdge edge,
     Color accent,
-    bool zh,
   ) {
     final theme = context.shellTheme;
     final active = _hoverSnapEdge == edge;
     final horiz = edge == KitEditSnapEdge.top || edge == KitEditSnapEdge.bottom;
     final targetLabel = _draggingKind == 'dock'
-        ? (zh ? '程序坞' : 'Dock')
-        : (zh ? '顶栏' : 'Bar');
+        ? kitTr(context, 'Dock')
+        : kitTr(context, 'Bar');
     final edgeLabel = switch (edge) {
-      KitEditSnapEdge.top => zh ? '贴靠顶部' : 'Snap Top',
-      KitEditSnapEdge.bottom => zh ? '贴靠底部' : 'Snap Bottom',
-      KitEditSnapEdge.left => zh ? '贴靠左侧' : 'Snap Left',
-      KitEditSnapEdge.right => zh ? '贴靠右侧' : 'Snap Right',
+      KitEditSnapEdge.top => kitTr(context, 'Snap Top'),
+      KitEditSnapEdge.bottom => kitTr(context, 'Snap Bottom'),
+      KitEditSnapEdge.left => kitTr(context, 'Snap Left'),
+      KitEditSnapEdge.right => kitTr(context, 'Snap Right'),
     };
     return Positioned(
       top: edge == KitEditSnapEdge.top ? 12 : (horiz ? null : 84),
@@ -764,7 +760,6 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
       }
     });
 
-    final zh = kitIsChinese(context);
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final accent = style.accent(theme);
@@ -825,7 +820,7 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
         child: Stack(
           children: <Widget>[
             if (_draggingSurface)
-              for (final e in snapEdges) _buildSnapZone(context, e, accent, zh),
+              for (final e in snapEdges) _buildSnapZone(context, e, accent),
             // Compact draggable Canvas Action Pill.
             Positioned(
               top: topAnchor,
@@ -883,7 +878,7 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
             if (!_draggingSurface) ...<Widget>[
               _buildSurfaceHandle(
                 kind: 'bar',
-                label: zh ? '顶栏' : 'Bar',
+                label: kitTr(context, 'Bar'),
                 icon: Icons.web_asset_rounded,
                 selected: activeToolbarKind == 'bar',
                 top: liveSide == PanelEdge.top ? liveBarHeight + 10 : null,
@@ -897,7 +892,7 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
               ),
               _buildSurfaceHandle(
                 kind: 'dock',
-                label: zh ? '程序坞' : 'Dock',
+                label: kitTr(context, 'Dock'),
                 icon: Icons.dock_rounded,
                 selected: activeToolbarKind == 'dock',
                 top: dockPosName == 'left' || dockPosName == 'right'

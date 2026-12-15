@@ -452,4 +452,26 @@ void main() {
         editOverlaySrc.contains('isKitDialogOpen(kitSettingsKey)'),
     'DesktopEditOverlay must auto-reveal desktop, wire live edge-snap dragging, mount draggable component drawer and contextual surface toolbars, and coexist with non-modal Settings',
   );
+
+  // Guard: Dock removal matches modern macOS (no legacy smoke poof; action toasts opt-in, default off).
+  _expect(
+    !File('../denial_dock_ui/lib/src/dock_poof_overlay.dart').existsSync(),
+    'dock_poof_overlay.dart must remain retired (modern macOS has no smoke poof animation)',
+  );
+  final dockDropSrc = File(
+    '../denial_dock_ui/lib/src/dock_file_drop.dart',
+  ).readAsStringSync();
+  _expect(
+    dockDropSrc.contains('ValueNotifier<bool>(false)') &&
+        dockDropSrc.contains('if (!alwaysShow && !dockActionToastsEnabled.value) return;'),
+    'Dock action feedback toasts must default to off and honor dockActionToastsEnabled',
+  );
+  final dockDragSrc = File(
+    '../denial_dock_ui/lib/src/dock_container_drag_actions.dart',
+  ).readAsStringSync();
+  _expect(
+    !dockDragSrc.contains('_triggerPoofAt') &&
+        dockDragSrc.contains('if (dockActionToastsEnabled.value)'),
+    'Dock drag removal must not trigger poof animation and must gate unpin toast behind dockActionToastsEnabled',
+  );
 }

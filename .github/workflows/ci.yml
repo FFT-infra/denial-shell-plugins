@@ -3,8 +3,12 @@ name: Denial Shell CI
 on:
   workflow_dispatch:
   push:
-    branches: [main, feat/shell-core]
+    branches: [main, dev, feat/shell-core]
   pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   arch-and-tooling-checks:
@@ -18,7 +22,7 @@ jobs:
         run: dart analyze tools/check_arch.dart tools/check_arch_test.dart tools/sync_native_packs.dart
       - name: Architecture and privacy guard tests
         run: |
-          dart tools/check_arch.dart
+          dart tools/check_arch.dart --strict
           dart tools/check_arch_test.dart
       - name: Native packs sync drift check
         run: dart tools/sync_native_packs.dart --check
@@ -31,8 +35,11 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: '3.47.5'
+          cache: true
       - name: Resolve package dependencies with CI SDK stub
         run: |
+          set -eu
           for d in packages/*; do
             [ -f "$d/pubspec.yaml" ] || continue
             cat > "$d/pubspec_overrides.yaml" <<'YAML'
@@ -53,9 +60,9 @@ jobs:
             for t in "$d"/test/*_test.dart; do
               [ -f "$t" ] || continue
               case "$t" in
-                *_widget_test.dart) continue ;;
+                *_widget_test.dart|*_flutter_test.dart) continue ;;
               esac
-              if awk 'NR<=40 && /package:flutter_test\//{f=1} END{exit !f}' "$t"; then
+              if awk 'NR<=45 && /package:(flutter|flutter_test)\//{f=1} END{exit !f}' "$t"; then
                 continue
               fi
               echo "== RUN $t"
@@ -64,7 +71,7 @@ jobs:
             done
           done
           echo "Pure-Dart package tests passed: $passed"
-          if [ "$passed" -lt 162 ]; then
-            echo "ERROR: expected >= 162 pure-Dart tests, ran $passed" >&2
+          if [ "$passed" -lt 180 ]; then
+            echo "ERROR: expected >= 180 pure-Dart tests, ran $passed" >&2
             exit 1
           fi

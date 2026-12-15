@@ -170,15 +170,6 @@ extension _DockContainerActions on _DockContainerState {
     }
   }
 
-  void _triggerPoofAt(double localX, double localY) {
-    if (!mounted) return;
-    KitHaptics.heavyClick();
-    _refreshState(() {
-      _poofOrigin = Offset(localX, localY);
-      _poofGen++;
-    });
-  }
-
   void _hideOtherApps(_DockEntry keepEntry) {
     final keepKey = appIdentity(keepEntry.appId);
     for (final candidate in _builtEntries) {

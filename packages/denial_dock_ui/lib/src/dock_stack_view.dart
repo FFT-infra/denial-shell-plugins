@@ -1,6 +1,7 @@
 import 'dart:async' show unawaited;
 import 'dart:math' as math;
 
+import 'package:denial_design/kit_l10n.dart' show kitTr;
 import 'package:denial_design/kit_motion.dart';
 import 'package:denial_design/kit_springs.dart';
 import 'package:denial_design/kit_style.dart' show KitSpringTuning;
@@ -486,9 +487,10 @@ class DockStackViewState extends State<DockStackView>
                         Clipboard.setData(ClipboardData(text: entry.path)),
                       );
                       emitDockDropToast(
-                        title: zh ? '已复制路径' : 'Path copied',
+                        title: kitTr(context, 'Path copied'),
                         icon: 'copy',
                         tone: 'neutral',
+                        alwaysShow: true,
                       );
                     },
                   ),

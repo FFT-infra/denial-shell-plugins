@@ -56,7 +56,6 @@ class DesktopEditCanvasBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final zh = kitIsChinese(context);
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final accent = style.accent(theme);
@@ -166,7 +165,7 @@ class DesktopEditCanvasBar extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               Semantics(
-                label: zh ? '拖动工具条' : 'Drag toolbar',
+                label: kitTr(context, 'Drag toolbar'),
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onPanUpdate: (d) => onDragDelta(d.delta),
@@ -187,7 +186,7 @@ class DesktopEditCanvasBar extends StatelessWidget {
                 ),
               ),
               pill(
-                label: zh ? '添加组件' : 'Add Widgets',
+                label: kitTr(context, 'Add Widgets'),
                 icon: Icons.add_rounded,
                 active: drawerOpen,
                 onTap: onToggleDrawer,
@@ -195,7 +194,7 @@ class DesktopEditCanvasBar extends StatelessWidget {
               const SizedBox(width: 4),
               iconBtn(
                 icon: Icons.grid_4x4_rounded,
-                label: zh ? '网格对齐' : 'Snap Grid',
+                label: kitTr(context, 'Snap Grid'),
                 active: gridEnabled,
                 onTap: onToggleGrid,
               ),
@@ -205,8 +204,8 @@ class DesktopEditCanvasBar extends StatelessWidget {
                     ? Icons.web_asset_rounded
                     : Icons.desktop_windows_rounded,
                 label: desktopRevealed
-                    ? (zh ? '显示窗口' : 'Show Windows')
-                    : (zh ? '显示桌面' : 'Show Desktop'),
+                    ? kitTr(context, 'Show Windows')
+                    : kitTr(context, 'Show Desktop'),
                 active: !desktopRevealed,
                 onTap: onToggleDesktopPeek,
               ),
@@ -235,7 +234,7 @@ class DesktopEditCanvasBar extends StatelessWidget {
               divider(),
               if (isDirty) ...<Widget>[
                 pill(
-                  label: zh ? '还原' : 'Revert',
+                  label: kitTr(context, 'Revert'),
                   icon: Icons.restart_alt_rounded,
                   danger: true,
                   onTap: onRevert,

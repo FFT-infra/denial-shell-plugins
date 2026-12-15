@@ -61,6 +61,7 @@ class DockSettings {
     this.showProgress = true,
     this.showAttention = true,
     this.showDesktopActions = true,
+    this.showActionToasts = false,
     this.showAudioIndicator = false,
     this.lockItems = false,
     this.currentWorkspaceOnly = false,
@@ -406,6 +407,10 @@ class DockSettings {
 
   /// Lists the desktop file's own actions in the icon's menu.
   final bool showDesktopActions;
+
+  /// Shows floating confirmation toasts when unpinning items or dropping files
+  /// onto the Dock (defaults to `false` to match silent macOS behavior).
+  final bool showActionToasts;
 
   /// Marks an application that is playing sound.
   final bool showAudioIndicator;

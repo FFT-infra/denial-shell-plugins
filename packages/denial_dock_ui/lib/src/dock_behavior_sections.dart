@@ -160,6 +160,18 @@ extension _DockBehaviorSections on _DockSettingsPanelState {
             value: settings.showDesktopActions,
             onChanged: (v) => _controller.setShowDesktopActions(show: v),
           ),
+          KitSettingsToggle(
+            label: kitTr(context, 'Action feedback toasts'),
+            note: kitTr(
+              context,
+              'Show floating toasts when unpinning apps or dropping files on the Dock',
+            ),
+            value: settings.showActionToasts,
+            onReset: settings.showActionToasts
+                ? () => _controller.setShowActionToasts(show: false)
+                : null,
+            onChanged: (v) => _controller.setShowActionToasts(show: v),
+          ),
         ],
       ),
       KitSettingsSection(
