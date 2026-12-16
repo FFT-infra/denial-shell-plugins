@@ -272,7 +272,11 @@ class LaunchpadContextMenuOverlay extends StatelessWidget {
             child: ClipRRect(
               borderRadius: BorderRadius.circular(12),
               child: BackdropFilter(
-                filter: ui.ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+                filter: ui.ImageFilter.blur(
+                  sigmaX: 28,
+                  sigmaY: 28,
+                  tileMode: ui.TileMode.clamp,
+                ),
                 child: Container(
                   width: menuWidth,
                   padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 6),
@@ -349,50 +353,54 @@ class _MenuRowState extends State<_MenuRow> {
         ? const Color(0xFFD93B32)
         : const Color(0xFF0A84FF);
 
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        child: Container(
-          height: 30,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          decoration: BoxDecoration(
-            color: _hovered ? hoverBg : const Color(0x00000000),
-            borderRadius: BorderRadius.circular(7),
-          ),
-          child: Row(
-            children: <Widget>[
-              Icon(
-                widget.action.icon,
-                size: 15,
-                color: fg.withValues(alpha: _hovered ? 1.0 : 0.86),
-              ),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Text(
-                  widget.action.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: style.fontFamily,
-                    package: style.fontFamily == null
-                        ? null
-                        : style.fontPackage,
-                    fontFamilyFallback: const <String>[
-                      'Source Han Sans CN',
-                      'Noto Sans CJK SC',
-                    ],
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                    color: fg,
-                    decoration: TextDecoration.none,
+    return Semantics(
+      button: true,
+      label: widget.action.label,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: Container(
+            height: 30,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              color: _hovered ? hoverBg : const Color(0x00000000),
+              borderRadius: BorderRadius.circular(7),
+            ),
+            child: Row(
+              children: <Widget>[
+                Icon(
+                  widget.action.icon,
+                  size: 15,
+                  color: fg.withValues(alpha: _hovered ? 1.0 : 0.86),
+                ),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Text(
+                    widget.action.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: style.fontFamily,
+                      package: style.fontFamily == null
+                          ? null
+                          : style.fontPackage,
+                      fontFamilyFallback: const <String>[
+                        'Source Han Sans CN',
+                        'Noto Sans CJK SC',
+                      ],
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      color: fg,
+                      decoration: TextDecoration.none,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

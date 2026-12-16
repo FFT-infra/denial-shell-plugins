@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:denial_design/continuous_corners.dart';
 import 'package:denial_flutter_sdk/services.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/widgets.dart';
 
 import 'launchpad_folder_ui.dart';
@@ -231,9 +232,13 @@ class LaunchpadFolderMergeOverlay extends StatelessWidget {
 }
 
 /// 1:1 9-icon individual fly-out / fly-in presentation synchronized with
-/// [LaunchpadHermiteMotion]: morphs the frosted glass plate from the folder
-/// tile into the expanded modal card while flying each visible mini-icon
-/// directly from its 3x3 slot to its full-size 6x3 cell.
+/// [LaunchpadHermiteMotion]:
+/// - Pre-builds icon & label child widgets ONCE outside the 120Hz
+///   [ValueListenableBuilder] so every Hermite frame performs only lightweight
+///   `Positioned` / `Opacity` updates (zero icon widget allocations per frame).
+/// - Uses the exact same `cardRect`, title offset (`cardRect.top - 70`), and
+///   full `cellW` label width as the settled modal -> 0.0px vertical jump and
+///   zero mid-flight label truncation pop.
 class LaunchpadFolderHermiteFlight extends StatelessWidget {
   const LaunchpadFolderHermiteFlight({
     required this.apps,
@@ -242,7 +247,7 @@ class LaunchpadFolderHermiteFlight extends StatelessWidget {
     required this.services,
     required this.originRect,
     required this.cardRect,
-    required this.progress,
+    required this.progressListenable,
     required this.folderPage,
     required this.cols,
     required this.rows,
@@ -263,7 +268,7 @@ class LaunchpadFolderHermiteFlight extends StatelessWidget {
   final ShellServices services;
   final Rect originRect;
   final Rect cardRect;
-  final double progress;
+  final ValueListenable<double> progressListenable;
   final int folderPage;
   final int cols;
   final int rows;
@@ -289,10 +294,6 @@ class LaunchpadFolderHermiteFlight extends StatelessWidget {
       m.plateSide,
       m.plateSide,
     );
-    final morphed = Rect.lerp(plateRect, cardRect, progress)!;
-    final radius = ui.lerpDouble(m.cornerRadius, 30.0, progress)!;
-    final titleAlpha = ((progress - 0.35) / 0.65).clamp(0.0, 1.0);
-    final labelAlpha = ((progress - 0.55) / 0.45).clamp(0.0, 1.0);
     const pad = 34.0;
     final innerW = math.max(1.0, cardRect.width - pad * 2);
     final innerH = math.max(1.0, cardRect.height - pad * 2);
@@ -305,143 +306,171 @@ class LaunchpadFolderHermiteFlight extends StatelessWidget {
         ? apps.sublist(start, end)
         : const <String>[];
 
-    return Stack(
-      fit: StackFit.expand,
-      children: <Widget>[
-        Positioned(
-          left: morphed.left,
-          top: morphed.top,
-          width: morphed.width,
-          height: morphed.height,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onTapCard,
-            child: DecoratedBox(
-              decoration: ShapeDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: <Color>[
-                    const Color(0xFFFFFFFF).withValues(alpha: 0.26),
-                    const Color(0xFFEAF0FA).withValues(alpha: 0.16),
-                    const Color(0xFFFFFFFF).withValues(alpha: 0.21),
-                  ],
-                ),
-                shape: ContinuousCorners(
-                  radius: radius,
-                  side: BorderSide(
-                    color: const Color(0xFFFFFFFF).withValues(alpha: 0.38),
-                    width: 0.9,
-                  ),
-                ),
-                shadows: <BoxShadow>[
-                  BoxShadow(
-                    color: const Color(0xFF000000).withValues(
-                      alpha: ui.lerpDouble(0.22, 0.30, progress)!,
+    // Pre-build icon widgets, label widgets, and start/end geometry ONCE
+    // before the 120Hz ValueListenableBuilder loop.
+    final titleChild = IgnorePointer(child: titleBuilder(context, cardRect.width));
+    final labelStyle = launchpadLabelStyle(
+      context,
+      fontSize: labelFontSize,
+      lightText: lightText,
+      fontWeight: launchpadFlutterFontWeight(labelWeight),
+      labelShadow: labelShadow,
+    );
+    final items = <({
+      Rect fromRect,
+      Rect toRect,
+      bool isPrimaryNine,
+      Widget icon,
+      Widget? label,
+    })>[
+      for (var i = 0; i < slice.length; i++)
+        () {
+          final appId = slice[i];
+          final col = i % cols;
+          final row = i ~/ cols;
+          // Exact settled icon center inside `_buildInnerPageGrid`'s Column:
+          // padded icon (iconSize + 12) + 6px gap + ~15.6px label -> -10.8px.
+          final toCenter = Offset(
+            cardRect.left + pad + (col + 0.5) * cellW,
+            cardRect.top +
+                pad +
+                (row + 0.5) * cellH -
+                (showLabels ? 10.8 : 0.0),
+          );
+          final toRect = Rect.fromCenter(
+            center: toCenter,
+            width: iconSize,
+            height: iconSize,
+          );
+          final mini = (folderPage == 0 && i < 9) ? m.miniIconRect(i) : null;
+          final fromRect = mini != null
+              ? Rect.fromLTWH(
+                  originIconTopLeft.dx + mini.left,
+                  originIconTopLeft.dy + mini.top,
+                  mini.size,
+                  mini.size,
+                )
+              : Rect.fromCenter(
+                  center: plateRect.center,
+                  width: m.tileSize,
+                  height: m.tileSize,
+                );
+          return (
+            fromRect: fromRect,
+            toRect: toRect,
+            isPrimaryNine: mini != null,
+            icon: services.buildApplicationIcon(
+              context,
+              appIconIds[appId] ?? appId,
+            ),
+            label: showLabels
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Text(
+                      appTitles[appId] ?? appId,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: labelStyle,
                     ),
-                    blurRadius: ui.lerpDouble(11.0, 40.0, progress)!,
-                    offset: Offset(0, ui.lerpDouble(3.0, 16.0, progress)!),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        if (titleAlpha > 0.01)
-          Positioned(
-            left: cardRect.left,
-            top: cardRect.top - 70,
-            width: cardRect.width,
-            child: IgnorePointer(
-              child: Opacity(
-                opacity: titleAlpha,
-                child: titleBuilder(context, cardRect.width),
-              ),
-            ),
-          ),
-        for (var i = 0; i < slice.length; i++)
-          () {
-            final appId = slice[i];
-            final col = i % cols;
-            final row = i ~/ cols;
-            final toCenter = Offset(
-              cardRect.left + pad + (col + 0.5) * cellW,
-              cardRect.top +
-                  pad +
-                  (row + 0.5) * cellH -
-                  (showLabels ? 10.0 : 0.0),
-            );
-            final toRect = Rect.fromCenter(
-              center: toCenter,
-              width: iconSize,
-              height: iconSize,
-            );
-            final mini = (folderPage == 0 && i < 9) ? m.miniIconRect(i) : null;
-            final fromRect = mini != null
-                ? Rect.fromLTWH(
-                    originIconTopLeft.dx + mini.left,
-                    originIconTopLeft.dy + mini.top,
-                    mini.size,
-                    mini.size,
                   )
-                : Rect.fromCenter(
-                    center: plateRect.center,
-                    width: m.tileSize,
-                    height: m.tileSize,
-                  );
-            final cur = Rect.lerp(fromRect, toRect, progress)!;
-            final iconAlpha = mini != null
-                ? 1.0
-                : ((progress - 0.22) / 0.78).clamp(0.0, 1.0);
-            if (iconAlpha <= 0.01) return const SizedBox.shrink();
-            return Positioned(
-              left: cur.left,
-              top: cur.top,
-              width: cur.width,
-              height: cur.height + (showLabels ? 24.0 : 0.0),
-              child: IgnorePointer(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Opacity(
-                      opacity: iconAlpha,
-                      child: SizedBox(
-                        width: cur.width,
-                        height: cur.height,
-                        child: services.buildApplicationIcon(
-                          context,
-                          appIconIds[appId] ?? appId,
-                        ),
+                : null,
+          );
+        }(),
+    ];
+
+    return ValueListenableBuilder<double>(
+      valueListenable: progressListenable,
+      builder: (context, progress, _) {
+        final morphed = Rect.lerp(plateRect, cardRect, progress)!;
+        final radius = ui.lerpDouble(m.cornerRadius, 30.0, progress)!;
+        final titleAlpha = ((progress - 0.35) / 0.65).clamp(0.0, 1.0);
+        final labelAlpha = ((progress - 0.55) / 0.45).clamp(0.0, 1.0);
+
+        return Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            Positioned(
+              left: morphed.left,
+              top: morphed.top,
+              width: morphed.width,
+              height: morphed.height,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onTapCard,
+                child: DecoratedBox(
+                  decoration: ShapeDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: <Color>[
+                        const Color(0xFFFFFFFF).withValues(alpha: 0.25),
+                        const Color(0xFFEAF0FA).withValues(alpha: 0.15),
+                        const Color(0xFFFFFFFF).withValues(alpha: 0.20),
+                      ],
+                    ),
+                    shape: ContinuousCorners(
+                      radius: radius,
+                      side: BorderSide(
+                        color: const Color(0xFFFFFFFF).withValues(alpha: 0.37),
+                        width: 0.9,
                       ),
                     ),
-                    if (showLabels && labelAlpha > 0.02)
-                      Opacity(
-                        opacity: labelAlpha,
-                        child: Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: Text(
-                            appTitles[appId] ?? appId,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: launchpadLabelStyle(
-                              context,
-                              fontSize: labelFontSize,
-                              lightText: lightText,
-                              fontWeight: launchpadFlutterFontWeight(
-                                labelWeight,
-                              ),
-                              labelShadow: labelShadow,
-                            ),
-                          ),
+                    shadows: <BoxShadow>[
+                      BoxShadow(
+                        color: const Color(0xFF000000).withValues(
+                          alpha: ui.lerpDouble(0.22, 0.30, progress)!,
                         ),
+                        blurRadius: ui.lerpDouble(11.0, 40.0, progress)!,
+                        offset: Offset(0, ui.lerpDouble(3.0, 16.0, progress)!),
                       ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            );
-          }(),
-      ],
+            ),
+            if (titleAlpha > 0.01)
+              Positioned(
+                left: cardRect.left,
+                top: cardRect.top - 70,
+                width: cardRect.width,
+                child: Opacity(opacity: titleAlpha, child: titleChild),
+              ),
+            for (final item in items) ...<Widget>[
+              () {
+                final cur = Rect.lerp(item.fromRect, item.toRect, progress)!;
+                final iconAlpha = item.isPrimaryNine
+                    ? 1.0
+                    : ((progress - 0.22) / 0.78).clamp(0.0, 1.0);
+                if (iconAlpha <= 0.01) return const SizedBox.shrink();
+                return Positioned(
+                  left: cur.left,
+                  top: cur.top,
+                  width: cur.width,
+                  height: cur.height,
+                  child: IgnorePointer(
+                    child: iconAlpha < 0.999
+                        ? Opacity(opacity: iconAlpha, child: item.icon)
+                        : item.icon,
+                  ),
+                );
+              }(),
+              if (item.label != null && labelAlpha > 0.02)
+                () {
+                  final cur = Rect.lerp(item.fromRect, item.toRect, progress)!;
+                  return Positioned(
+                    left: cur.center.dx - cellW / 2,
+                    top: cur.bottom + 12.0,
+                    width: cellW,
+                    child: IgnorePointer(
+                      child: Opacity(opacity: labelAlpha, child: item.label!),
+                    ),
+                  );
+                }(),
+            ],
+          ],
+        );
+      },
     );
   }
 }

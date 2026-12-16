@@ -11,6 +11,8 @@ import 'package:flutter/widgets.dart';
 
 import '../launcher/launchpad_model.dart';
 import '../launcher/launchpad_prefs.dart';
+import '../launcher/launchpad_render_cache.dart'
+    show LaunchpadFolderBitmapCache, launchpadKnownAppNames;
 
 /// Dedicated settings section for Launchpad (`omni.launchpad`): display mode
 /// (fullscreen / 4:3 windowed glass card), grid presets and spacing, icon &
@@ -50,6 +52,7 @@ class _LaunchpadSettingsSectionState extends State<LaunchpadSettingsSection> {
     final data = await Clipboard.getData(Clipboard.kTextPlain);
     final raw = data?.text ?? '';
     final ok = raw.trim().isNotEmpty && shellLaunchpadLayout.importLayoutJson(raw);
+    if (ok) LaunchpadFolderBitmapCache.clear();
     if (!mounted) return;
     setState(() {
       _backupNotice = ok
@@ -83,29 +86,34 @@ class _LaunchpadSettingsSectionState extends State<LaunchpadSettingsSection> {
     final prefs = shellLaunchpadPrefs;
     final hiddenIds = shellLaunchpadLayout.hiddenAppIds.toList()..sort();
 
-    return KitSettingsSection(
-      title: zh ? '启动台 (Launchpad)' : 'Launchpad',
-      note: zh
-          ? '支持全屏磨砂与 4:3 悬浮玻璃窗口两种模式，内置 120fps 顺滑翻页、150ms 防误触拖拽避让、液态玻璃文件夹、右键快速启动与拼音搜索。'
-          : 'Full-screen or 4:3 floating glass Launchpad with 120fps spring paging, debounced drag parting, Liquid Glass folders, quick-launch menus, and search.',
-      trailing: prefs.hasCustomizations
-          ? KitSettingsButton(
-              label: zh ? '恢复默认' : 'Reset Defaults',
-              icon: Icons.restart_alt_rounded,
-              onTap: () {
-                KitHaptics.tick();
-                prefs.resetAll();
-              },
-            )
-          : null,
-      children: <Widget>[
-        ..._buildPresentationControls(prefs, zh),
-        ..._buildGridAndVisualControls(prefs, zh),
-        ..._buildInteractionControls(prefs, zh),
-        if (hiddenIds.isNotEmpty) _buildHiddenAppsBlock(context, p, hiddenIds, zh),
-        _buildBackupRow(zh),
-        _buildResetRow(zh),
-      ],
+    return KitSettingsAnchor(
+      anchorId: 'launchpad.section',
+      child: KitSettingsSection(
+        title: zh ? '启动台 (Launchpad)' : 'Launchpad',
+        note: zh
+            ? '支持全屏磨砂与 4:3 悬浮玻璃窗口两种模式，内置 120fps 顺滑翻页、150ms 防误触拖拽避让、液态玻璃文件夹、右键快速启动与拼音搜索。'
+            : 'Full-screen or 4:3 floating glass Launchpad with 120fps spring paging, debounced drag parting, Liquid Glass folders, quick-launch menus, and search.',
+        trailing: prefs.hasCustomizations
+            ? KitSettingsButton(
+                label: zh ? '恢复默认' : 'Reset Defaults',
+                icon: Icons.restart_alt_rounded,
+                onTap: () {
+                  KitHaptics.tick();
+                  LaunchpadFolderBitmapCache.clear();
+                  prefs.resetAll();
+                },
+              )
+            : null,
+        children: <Widget>[
+          ..._buildPresentationControls(prefs, zh),
+          ..._buildGridAndVisualControls(prefs, zh),
+          ..._buildInteractionControls(prefs, zh),
+          if (hiddenIds.isNotEmpty)
+            _buildHiddenAppsBlock(context, p, hiddenIds, zh),
+          _buildBackupRow(zh),
+          _buildResetRow(zh),
+        ],
+      ),
     );
   }
 
@@ -405,18 +413,19 @@ class _LaunchpadSettingsSectionState extends State<LaunchpadSettingsSection> {
       ],
       onChanged: (v) => prefs.backgroundStyle = v,
     ),
-    KitSettingsSlider(
-      label: zh ? '背景模糊强度' : 'Backdrop Blur Strength',
-      text: (v) => v.round().toString(),
-      value: prefs.blurSigma,
-      min: 0,
-      max: 50,
-      step: 2,
-      onReset: (prefs.blurSigma - 34.0).abs() > 0.1
-          ? () => prefs.blurSigma = 34.0
-          : null,
-      onChanged: (v) => prefs.blurSigma = v,
-    ),
+    if (prefs.backgroundStyle != LaunchpadBackgroundStyle.clear)
+      KitSettingsSlider(
+        label: zh ? '背景模糊强度' : 'Backdrop Blur Strength',
+        text: (v) => v.round().toString(),
+        value: prefs.blurSigma,
+        min: 0,
+        max: 50,
+        step: 2,
+        onReset: (prefs.blurSigma - 34.0).abs() > 0.1
+            ? () => prefs.blurSigma = 34.0
+            : null,
+        onChanged: (v) => prefs.blurSigma = v,
+      ),
     KitSettingsSlider(
       label: zh ? '背景遮罩浓度' : 'Backdrop Scrim Opacity',
       text: (v) => '${(v * 100).round()}%',
@@ -621,6 +630,7 @@ class _LaunchpadSettingsSectionState extends State<LaunchpadSettingsSection> {
           icon: Icons.folder_copy_rounded,
           onTap: () {
             KitHaptics.tick();
+            LaunchpadFolderBitmapCache.clear();
             shellLaunchpadLayout.resetLayout();
           },
         ),
@@ -630,6 +640,7 @@ class _LaunchpadSettingsSectionState extends State<LaunchpadSettingsSection> {
           icon: Icons.restart_alt_rounded,
           onTap: () {
             KitHaptics.tick();
+            LaunchpadFolderBitmapCache.clear();
             shellLaunchpadLayout.resetLayout(flatAlphabetical: true);
           },
         ),
@@ -697,7 +708,10 @@ class _LaunchpadSettingsSectionState extends State<LaunchpadSettingsSection> {
                       mainAxisSize: MainAxisSize.min,
                       children: <Widget>[
                         Text(
-                          id.replaceFirst(RegExp(r'\.desktop$'), ''),
+                          launchpadKnownAppNames[id] ??
+                              id
+                                  .replaceFirst(RegExp(r'^desktop:'), '')
+                                  .replaceFirst(RegExp(r'\.desktop$'), ''),
                           style: KitSettingsType.caption(
                             context,
                             color: p.textPrimary,

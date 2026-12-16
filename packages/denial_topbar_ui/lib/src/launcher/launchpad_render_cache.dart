@@ -11,6 +11,10 @@ import 'package:flutter/widgets.dart';
 import 'launchpad_physics.dart';
 import 'launchpad_prefs.dart';
 
+/// Shared map of `desktopId -> displayName` populated by `LaunchpadView` so
+/// settings chips (e.g. Hidden Apps) show localized human-readable names.
+final Map<String, String> launchpadKnownAppNames = <String, String>{};
+
 void _disposeImageSafely(ui.Image? image) {
   if (image == null) return;
   WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -77,6 +81,13 @@ class LaunchpadBlurredWallpaperCache {
 
   static void addListener(VoidCallback cb) => _listeners.add(cb);
   static void removeListener(VoidCallback cb) => _listeners.remove(cb);
+
+  static void clear() {
+    for (final e in _entries.values) {
+      _disposeImageSafely(e.blurredImage);
+    }
+    _entries.clear();
+  }
 
   static String _keyFor({
     required WallpaperResource resource,
@@ -274,11 +285,14 @@ class LaunchpadFolderBitmapCache {
   static const int _byteLimit = 4 * 1024 * 1024;
   static final Map<String, _FolderBitmapEntry> _entries =
       <String, _FolderBitmapEntry>{};
+  static final Set<String> _verifiedKeys = <String>{};
   static int _totalBytes = 0;
   static int _clock = 0;
   static int _generation = 0;
 
   static int get generation => _generation;
+  static bool isVerified(String key) => _verifiedKeys.contains(key);
+  static void markVerified(String key) => _verifiedKeys.add(key);
 
   static String keyFor({
     required List<String> topAppIds,
@@ -344,6 +358,7 @@ class LaunchpadFolderBitmapCache {
       _disposeImageSafely(e.image);
     }
     _entries.clear();
+    _verifiedKeys.clear();
     _totalBytes = 0;
   }
 
