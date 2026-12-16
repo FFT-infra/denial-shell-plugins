@@ -2,7 +2,7 @@
 'use strict';
 
 var barMod = require('./bar.js');
-var dashMod = require('./dankdash.js');
+var dashMod = require('./dashboard.js');
 var notifMod = require('./notifications.js');
 
 settings.define([
@@ -56,7 +56,7 @@ module.exports = function (ctx) {
   var showCorners = settings.get('showScreenCorners', true) !== false;
 
   var dockSurface = ui.surface({
-    id: 'dms_pro.dock',
+    id: 'bento_dash.dock',
     slot: 'primaryDock',
     role: 'dock',
     enabled: true,
@@ -86,7 +86,7 @@ module.exports = function (ctx) {
   });
 
   var osdSurface = ui.surface({
-    id: 'dms_pro.osd',
+    id: 'bento_dash.osd',
     slot: 'primaryOsd',
     role: 'osd',
     layer: 'overlay',
@@ -113,9 +113,9 @@ module.exports = function (ctx) {
   });
 
   return ui.manifest({
-    name: 'DMS Pro',
-    zhName: 'DMS Pro 专业仪表盘',
-    look: 'dms',
+    name: 'Bento Dash',
+    zhName: 'Bento 仪表盘桌面',
+    look: 'material',
     fallbackManifestId: 'mac',
     defaults: {
       paletteSource: 'wallpaperHct',
@@ -130,7 +130,7 @@ module.exports = function (ctx) {
     },
     surfaces: [
       barMod.buildTopBarSurface(ctx, opts),
-      dashMod.buildDankDashSurface(ctx),
+      dashMod.buildDashboardSurface(ctx),
       notifMod.buildNotificationsSurface(),
       dockSurface,
       osdSurface

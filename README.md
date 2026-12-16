@@ -6,7 +6,7 @@ Unified modular desktop shell plugin for [Denial](https://github.com/denialwm/de
 
 ## Requirements
 
-- [Denial](https://github.com/denialwm/denial) `>= 0.7.0` (`>= 0.6.14`) with `denial-plugin-manager` installed (e.g. `sudo pacman -S denial-plugin-manager` on Arch-based distros, or `programs.denial.plugins.enable = true` on NixOS).
+- [Denial](https://github.com/denialwm/denial) `>= 0.7.0` (minimum `0.6.14`) with `denial-plugin-manager` installed (e.g. `sudo pacman -S denial-plugin-manager` on Arch-based distros, or `programs.denial.plugins.enable = true` on NixOS).
 - Keep built-in `denial_desktop` enabled (`denial_shell` layers onto `denial_desktop` and does not replace `ShellApplication`).
 - Remove built-in `denial_top_bar` to avoid duplicate top bars, and remove `denial_window_frames` if previously installed (mutually exclusive with `denial_shell`'s `ShellWindowFrame`).
 
@@ -65,7 +65,7 @@ printf 'action panel.control_center\n' | socat - UNIX-CONNECT:"$XDG_RUNTIME_DIR/
 dart tools/check_arch.dart
 dart tools/check_arch_test.dart
 for d in packages/* plugins/*; do (cd "$d" && dart analyze lib $([ -d test ] && echo test)); done
-for d in packages/*; do [ -d "$d/test" ] || continue; for t in "$d"/test/*_test.dart; do (cd "$d" && dart "$t"); done; done
+for d in packages/*; do [ -d "$d/test" ] || continue; for t in "$d"/test/*_test.dart; do case "$t" in *_widget_test.dart) (cd "$d" && flutter test "$t") ;; *) (cd "$d" && dart "$t") ;; esac; done; done
 ```
 
 ## Docs & License

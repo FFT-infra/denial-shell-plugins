@@ -3,7 +3,7 @@
 
 /**
  * Builds the borderless giant typography clock + 120fps ambient canvas arc +
- * live ICS next calendar event surface (inspired by Noctalia & iNiR hero shots).
+ * live ICS next calendar event surface.
  */
 function buildClockCanvasCommands(hour, minute, second, accentHex) {
   var dayFraction = ((hour * 3600 + minute * 60 + second) % 86400) / 86400;
@@ -36,7 +36,7 @@ function buildClockCanvasCommands(hour, minute, second, accentHex) {
       y2: 28,
       colors: [accentHex, '#A78BFA', '#F59E0B']
     },
-    // Ambient glowing wave crest (Noctalia-inspired horizon curve)
+    // Ambient glowing horizon wave crest
     {
       kind: 'cubic',
       x1: 0,

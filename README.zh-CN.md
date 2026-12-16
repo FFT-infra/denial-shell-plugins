@@ -65,7 +65,7 @@ printf 'action panel.control_center\n' | socat - UNIX-CONNECT:"$XDG_RUNTIME_DIR/
 dart tools/check_arch.dart
 dart tools/check_arch_test.dart
 for d in packages/* plugins/*; do (cd "$d" && dart analyze lib $([ -d test ] && echo test)); done
-for d in packages/*; do [ -d "$d/test" ] || continue; for t in "$d"/test/*_test.dart; do (cd "$d" && dart "$t"); done; done
+for d in packages/*; do [ -d "$d/test" ] || continue; for t in "$d"/test/*_test.dart; do case "$t" in *_widget_test.dart) (cd "$d" && flutter test "$t") ;; *) (cd "$d" && dart "$t") ;; esac; done; done
 ```
 
 ## 文档与许可证

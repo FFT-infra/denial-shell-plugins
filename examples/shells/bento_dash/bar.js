@@ -2,7 +2,7 @@
 'use strict';
 
 /**
- * Builds the DMS Pro segmented/floating top bar with workspaces pill,
+ * Builds the Bento Dash segmented/floating top bar with workspaces pill,
  * centered clock + weather + media pill, vitals pill, and live status cluster.
  */
 function buildTopBarSurface(ctx, opts) {
@@ -37,7 +37,7 @@ function buildTopBarSurface(ctx, opts) {
 
   var leadingItems = [
     ui.button({
-      id: 'dms_pro_launcher_btn',
+      id: 'bento_dash_launcher_btn',
       icon: 'sparkles',
       padding: 5,
       radius: 10,
@@ -48,7 +48,7 @@ function buildTopBarSurface(ctx, opts) {
     ui.card(
       [ui.atom('bar.workspaces')],
       {
-        id: 'dms_pro_ws_pill',
+        id: 'bento_dash_ws_pill',
         bgRole: 'surface',
         radius: 11,
         padding: 3
@@ -63,7 +63,7 @@ function buildTopBarSurface(ctx, opts) {
           [
             ui.icon('clock', { fontSize: 12.5, colorRole: 'accent' }),
             ui.text(clockLabel, {
-              id: 'dms_pro_bar_clock',
+              id: 'bento_dash_bar_clock',
               fontSize: 12.5,
               fontWeight: 'semibold',
               tabularFigures: true,
@@ -72,7 +72,7 @@ function buildTopBarSurface(ctx, opts) {
             ui.divider({ width: 1, height: 12, opacity: 0.25 }),
             ui.icon(weatherIcon, { fontSize: 12.5, colorRole: 'accent' }),
             ui.text(weatherLabel, {
-              id: 'dms_pro_bar_weather',
+              id: 'bento_dash_bar_weather',
               fontSize: 12,
               fontWeight: 'medium',
               tabularFigures: true,
@@ -83,12 +83,12 @@ function buildTopBarSurface(ctx, opts) {
         )
       ],
       {
-        id: 'dms_pro_center_pill',
+        id: 'bento_dash_center_pill',
         bgRole: 'surface',
         radius: 12,
         padding: 6,
-        onTap: { id: 'surface.toggle', params: { surfaceId: 'dms_pro.dankdash' } },
-        tooltip: 'Toggle DankDash'
+        onTap: { id: 'surface.toggle', params: { surfaceId: 'bento_dash.dashboard' } },
+        tooltip: 'Toggle Dashboard'
       }
     )
   ];
@@ -105,7 +105,7 @@ function buildTopBarSurface(ctx, opts) {
                 colorRole: 'accent'
               }),
               ui.text(mediaTitle, {
-                id: 'dms_pro_bar_media',
+                id: 'bento_dash_bar_media',
                 fontSize: 11.5,
                 fontWeight: 'medium',
                 maxLines: 1,
@@ -116,7 +116,7 @@ function buildTopBarSurface(ctx, opts) {
           )
         ],
         {
-          id: 'dms_pro_media_pill',
+          id: 'bento_dash_media_pill',
           bgRole: 'surface',
           radius: 11,
           padding: 5,
@@ -135,7 +135,7 @@ function buildTopBarSurface(ctx, opts) {
             [
               ui.icon('cpu', { fontSize: 11.5, colorRole: 'accent' }),
               ui.text(vitalsText, {
-                id: 'dms_pro_vitals_text',
+                id: 'bento_dash_vitals_text',
                 fontSize: 11.5,
                 fontWeight: 'medium',
                 tabularFigures: true,
@@ -146,11 +146,11 @@ function buildTopBarSurface(ctx, opts) {
           )
         ],
         {
-          id: 'dms_pro_vitals_pill',
+          id: 'bento_dash_vitals_pill',
           bgRole: 'surface',
           radius: 11,
           padding: 5,
-          onTap: { id: 'surface.toggle', params: { surfaceId: 'dms_pro.dankdash' } },
+          onTap: { id: 'surface.toggle', params: { surfaceId: 'bento_dash.dashboard' } },
           tooltip: 'Open System Vitals'
         }
       )
@@ -173,28 +173,28 @@ function buildTopBarSurface(ctx, opts) {
         )
       ],
       {
-        id: 'dms_pro_status_cluster',
+        id: 'bento_dash_status_cluster',
         bgRole: 'surface',
         radius: 11,
         padding: 3
       }
     ),
     ui.button({
-      id: 'dms_pro_notif_btn',
+      id: 'bento_dash_notif_btn',
       icon: unread > 0 ? 'bell.fill' : 'bell',
       text: unread > 0 ? String(unread) : undefined,
       fontSize: 11,
       padding: 5,
       radius: 10,
       bgRole: unread > 0 ? 'accent' : 'surface',
-      onTap: { id: 'surface.toggle', params: { surfaceId: 'dms_pro.notifications' } },
+      onTap: { id: 'surface.toggle', params: { surfaceId: 'bento_dash.notifications' } },
       tooltip: 'Notifications & Clipboard'
     })
   );
 
   var floating = opts.floatingBar;
   return ui.surface({
-    id: 'dms_pro.topbar',
+    id: 'bento_dash.topbar',
     slot: 'primaryBar',
     role: 'bar',
     layer: 'aboveWindows',

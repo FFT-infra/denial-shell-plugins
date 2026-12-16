@@ -2,8 +2,8 @@
 'use strict';
 
 /**
- * Builds the 3-column Bento DankDash (`primaryPanel`, `topCenter`, `width: 780`,
- * `acceptExtensionDashTabs: true`) inspired by `dms_02_dashboard.png`.
+ * Builds the 3-column Bento Dashboard (`primaryPanel`, `topCenter`, `width: 780`,
+ * `acceptExtensionDashTabs: true`).
  */
 function buildForecastStrip(weather) {
   var daily = Array.isArray(weather.daily) ? weather.daily.slice(0, 4) : [];
@@ -47,14 +47,14 @@ function buildTodayAgendaCard(cal) {
         return ui.row(
           [
             ui.text(String(ev.timeLabel || 'All day'), {
-              id: 'dms_agenda_time_' + i,
+              id: 'bento_agenda_time_' + i,
               fontSize: 11,
               fontWeight: 'semibold',
               tabularFigures: true,
               colorRole: 'accent'
             }),
             ui.text(String(ev.title || 'Event'), {
-              id: 'dms_agenda_title_' + i,
+              id: 'bento_agenda_title_' + i,
               fontSize: 11.5,
               maxLines: 1,
               colorRole: 'primary',
@@ -90,7 +90,7 @@ function buildTodayAgendaCard(cal) {
       ui.column(rows, { gap: 5, align: 'stretch' })
     ],
     {
-      id: 'dms_pro_agenda_card',
+      id: 'bento_dash_agenda_card',
       bgRole: 'surface',
       radius: 16,
       padding: 10,
@@ -115,7 +115,7 @@ function buildVpnNightSummaryCard(vpn, display) {
         [
           ui.icon('vpn', { fontSize: 13, colorRole: vpnOn ? 'ok' : 'secondary' }),
           ui.text(vpnLabel, {
-            id: 'dms_pro_vpn_status',
+            id: 'bento_dash_vpn_status',
             fontSize: 11.5,
             fontWeight: 'medium',
             maxLines: 1,
@@ -123,7 +123,7 @@ function buildVpnNightSummaryCard(vpn, display) {
             flex: 1
           }),
           ui.button(vpnOn ? 'Off' : 'On', {
-            id: 'dms_pro_vpn_btn',
+            id: 'bento_dash_vpn_btn',
             fontSize: 10.5,
             padding: 4,
             radius: 8,
@@ -137,7 +137,7 @@ function buildVpnNightSummaryCard(vpn, display) {
         [
           ui.icon('moon.fill', { fontSize: 13, colorRole: nightOn ? 'warning' : 'secondary' }),
           ui.text(nightLabel, {
-            id: 'dms_pro_night_status',
+            id: 'bento_dash_night_status',
             fontSize: 11.5,
             maxLines: 1,
             colorRole: 'secondary',
@@ -148,7 +148,7 @@ function buildVpnNightSummaryCard(vpn, display) {
       )
     ],
     {
-      id: 'dms_pro_vpn_night_card',
+      id: 'bento_dash_vpn_night_card',
       bgRole: 'surface',
       radius: 16,
       padding: 10,
@@ -158,7 +158,7 @@ function buildVpnNightSummaryCard(vpn, display) {
   );
 }
 
-function buildDankDashSurface(ctx) {
+function buildDashboardSurface(ctx) {
   var weather = (ctx.busData && ctx.busData.weather) || {};
   var cal = (ctx.busData && ctx.busData.calendar) || {};
   var vpn = (ctx.busData && ctx.busData.vpn) || {};
@@ -173,7 +173,7 @@ function buildDankDashSurface(ctx) {
           ui.atom('focus.toggle', { style: 'pill' }),
           ui.atom('nightlight.toggle', { style: 'pill' })
         ],
-        { id: 'dms_pro_toggles', columns: 2, gap: 8 }
+        { id: 'bento_dash_toggles', columns: 2, gap: 8 }
       ),
       ui.card(
         [
@@ -181,7 +181,7 @@ function buildDankDashSurface(ctx) {
           ui.atom('display.slider')
         ],
         {
-          id: 'dms_pro_sliders',
+          id: 'bento_dash_sliders',
           bgRole: 'surface',
           radius: 16,
           padding: 10,
@@ -191,7 +191,7 @@ function buildDankDashSurface(ctx) {
       ),
       buildVpnNightSummaryCard(vpn, display)
     ],
-    { id: 'dms_pro_col_left', flex: 3, gap: 10, align: 'stretch' }
+    { id: 'bento_dash_col_left', flex: 3, gap: 10, align: 'stretch' }
   );
 
   var centerColumn = ui.column(
@@ -202,7 +202,7 @@ function buildDankDashSurface(ctx) {
           ui.atom('media.spectrum_bars')
         ],
         {
-          id: 'dms_pro_media_card',
+          id: 'bento_dash_media_card',
           bgRole: 'surface',
           radius: 16,
           padding: 10,
@@ -217,7 +217,7 @@ function buildDankDashSurface(ctx) {
           buildForecastStrip(weather)
         ],
         {
-          id: 'dms_pro_weather_card',
+          id: 'bento_dash_weather_card',
           bgRole: 'surface',
           radius: 16,
           padding: 10,
@@ -226,7 +226,7 @@ function buildDankDashSurface(ctx) {
         }
       )
     ],
-    { id: 'dms_pro_col_center', flex: 4, gap: 10, align: 'stretch' }
+    { id: 'bento_dash_col_center', flex: 4, gap: 10, align: 'stretch' }
   );
 
   var rightColumn = ui.column(
@@ -234,7 +234,7 @@ function buildDankDashSurface(ctx) {
       ui.card(
         [ui.atom('calendar.month')],
         {
-          id: 'dms_pro_cal_card',
+          id: 'bento_dash_cal_card',
           bgRole: 'surface',
           radius: 16,
           padding: 10,
@@ -244,11 +244,11 @@ function buildDankDashSurface(ctx) {
       buildTodayAgendaCard(cal),
       ui.atom('vitals.strip')
     ],
-    { id: 'dms_pro_col_right', flex: 3, gap: 10, align: 'stretch' }
+    { id: 'bento_dash_col_right', flex: 3, gap: 10, align: 'stretch' }
   );
 
   return ui.surface({
-    id: 'dms_pro.dankdash',
+    id: 'bento_dash.dashboard',
     slot: 'primaryPanel',
     role: 'panel',
     layer: 'overlay',
@@ -280,7 +280,7 @@ function buildDankDashSurface(ctx) {
         ui.tabs(
           [
             ui.row([leftColumn, centerColumn, rightColumn], {
-              id: 'dms_pro_tab_overview',
+              id: 'bento_dash_tab_overview',
               text: 'Overview',
               zhText: '概览',
               gap: 10,
@@ -289,7 +289,7 @@ function buildDankDashSurface(ctx) {
             ui.column(
               [ui.atom('vitals.monitor')],
               {
-                id: 'dms_pro_tab_vitals',
+                id: 'bento_dash_tab_vitals',
                 text: 'Vitals',
                 zhText: '系统监测',
                 gap: 10,
@@ -307,7 +307,7 @@ function buildDankDashSurface(ctx) {
                 })
               ],
               {
-                id: 'dms_pro_tab_weather',
+                id: 'bento_dash_tab_weather',
                 text: 'Weather',
                 zhText: '天气预报',
                 gap: 10,
@@ -316,15 +316,15 @@ function buildDankDashSurface(ctx) {
             )
           ],
           {
-            id: 'dms_pro_tabs',
-            valueExpr: 'state.dms_pro_tab',
+            id: 'bento_dash_tabs',
+            valueExpr: 'state.bento_dash_tab',
             atomOptions: { acceptExtensionDashTabs: true }
           }
         )
       ],
-      { id: 'dms_pro_dash_root', gap: 10, align: 'stretch' }
+      { id: 'bento_dash_dash_root', gap: 10, align: 'stretch' }
     )
   });
 }
 
-exports.buildDankDashSurface = buildDankDashSurface;
+exports.buildDashboardSurface = buildDashboardSurface;

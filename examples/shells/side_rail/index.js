@@ -64,7 +64,7 @@ module.exports = function (ctx) {
   var showDock = settings.get('showDock', false) === true;
 
   var notifSurface = ui.surface({
-    id: 'caelestia_pro.notifications',
+    id: 'side_rail.notifications',
     slot: 'notificationPanel',
     role: 'drawer',
     layer: 'overlay',
@@ -99,7 +99,7 @@ module.exports = function (ctx) {
   });
 
   var osdSurface = ui.surface({
-    id: 'caelestia_pro.osd',
+    id: 'side_rail.osd',
     slot: 'primaryOsd',
     role: 'osd',
     layer: 'overlay',
@@ -135,7 +135,7 @@ module.exports = function (ctx) {
   if (showDock) {
     surfaces.push(
       ui.surface({
-        id: 'caelestia_pro.dock',
+        id: 'side_rail.dock',
         slot: 'primaryDock',
         role: 'dock',
         enabled: true,
@@ -167,9 +167,9 @@ module.exports = function (ctx) {
   }
 
   return ui.manifest({
-    name: 'Caelestia Pro',
-    zhName: 'Caelestia Pro 侧轨桌面',
-    look: 'caelestia',
+    name: 'Side Rail',
+    zhName: '侧轨画框桌面',
+    look: 'material',
     fallbackManifestId: 'mac',
     defaults: {
       paletteSource: 'wallpaperHct'
