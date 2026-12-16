@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:denial_design/continuous_corners.dart';
 import 'package:denial_design/kit_haptics.dart';
 import 'package:denial_design/kit_l10n.dart';
-import 'package:denial_design/kit_layer.dart' show closeKitPanel;
+import 'package:denial_design/kit_layer.dart' show KitLayer, closeKitPanel;
 import 'package:denial_design/kit_settings.dart' show openKitSettingsPage;
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/theme.dart';
@@ -13,6 +15,7 @@ import 'package:denial_module_engine/kit_module_runtime.dart'
 import 'package:denial_module_engine/kit_module_schema.dart'
     show ShellActionEnvelope, shellActions;
 import 'package:denial_module_engine/shell_cross_surface_drag.dart';
+import 'package:denial_services/recent_items.dart' show openPath;
 import 'package:flutter/gestures.dart'
     show
         PointerDeviceKind,
@@ -38,15 +41,16 @@ part 'launchpad_view_interactions.dart';
 
 enum _PointerMode { idle, tileCandidate, itemDrag, blankCandidate, pageDrag }
 
-/// 1:1 classic macOS Sequoia full-screen Launchpad (`omni.launchpad`):
-/// - Pure Gaussian-blurred desktop wallpaper (no leaked topbar/widgets/windows)
-///   with real wallpaper luminance sampling for adaptive contrast.
-/// - Single unified pointer & scroll physics engine (zero PageView vs drag
-///   arena conflicts, 1:1 trackpad/wheel rubber-band page follow).
-/// - True per-page layout with smart macOS default folders, real trailing new
-///   page creation, continuous folder drag-out handoff, macOS Jiggle & batch
-///   multi-select, Mandarin pinyin + folder search with "Show in Layout", and
-///   last-page recall.
+/// Classic macOS Launchpad (`omni.launchpad`) with locked-120fps rendering:
+/// - Isolated `RepaintBoundary` backdrop and per-page layers + localized
+///   `ValueNotifier` scroll/drag transforms (zero per-pixel root rebuilds).
+/// - Single-source-of-truth drop preview with `150ms` insert dwell debounce,
+///   immediate folder-merge feedback with hysteresis, `450ms` calm parting
+///   curve, `180ms` landing glide, `240ms` folder dissolve expansion, and
+///   damped spring page snapping.
+/// - Fullscreen blurred wallpaper or floating 4:3 glass card presentation,
+///   Liquid Glass 3x3 folders, folder right-click quick-launch, Mandarin
+///   pinyin + folder search, Jiggle & batch multi-select, and keyboard nav.
 class LaunchpadView extends ConsumerStatefulWidget {
   const LaunchpadView({required this.services, super.key});
 
@@ -60,12 +64,23 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
     with TickerProviderStateMixin {
   late final AnimationController _snapCtrl;
   late final AnimationController _landingCtrl;
+  late final AnimationController _dissolveCtrl;
   late final AnimationController _jiggleCtrl;
+  Animation<double>? _boundLayerAnim;
+  CurvedAnimation? _layerFadeAnim;
+  Animation<double>? _layerScaleAnim;
   final TextEditingController _searchCtrl = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
   final FocusNode _rootFocus = FocusNode();
   final GlobalKey _rootKey = GlobalKey();
   final GlobalKey _gridAreaKey = GlobalKey();
+
+  // High-frequency 120Hz motion notifiers (bypass root setState completely).
+  final ValueNotifier<double> _scrollXNotifier = ValueNotifier<double>(0.0);
+  final ValueNotifier<Offset?> _dragPointerNotifier = ValueNotifier<Offset?>(
+    null,
+  );
+
   bool _crossDragActive = false;
   bool _panZoomActive = false;
   double _panZoomStartScrollX = 0;
@@ -73,7 +88,6 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
   double _panZoomLastDelta = 0;
 
   int _currentPage = 0;
-  double _scrollOffsetX = 0;
   double _snapFromX = 0;
   double _snapToX = 0;
   double _lastViewportWidth = 1440;
@@ -106,15 +120,17 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
   int? _dragSourceLocal;
   String? _handoffFromFolderId;
   LaunchpadGridEntry? _dragEntry;
-  Offset? _dragPointerGlobal;
-  int? _dragHoverReorderLocal;
-  int? _dragMergeTargetPage;
-  int? _dragMergeTargetLocal;
+  LaunchpadDropPreview _displayedPreview = const LaunchpadDropPreview.none();
+  LaunchpadDropPreview? _pendingPreview;
+  Timer? _hoverPreviewTimer;
+  String? _holdCreationTargetKey;
+  Timer? _creationHoldTimer;
   int _edgeFlipDir = 0;
   Timer? _edgeFlipTimer;
   Timer? _longPressTimer;
   bool _suppressNextTap = false;
   LaunchpadDragLandingState? _landing;
+  LaunchpadFolderDissolveState? _dissolve;
 
   // Trackpad / wheel 1:1 continuous scroll state.
   bool _wheelScrolling = false;
@@ -127,11 +143,28 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
   Offset? _menuAnchor;
   List<LaunchpadMenuAction>? _menuActions;
 
+  // Memoized reconciliation cache (avoid O(N log N) work on non-data builds).
+  List<LaunchableApplication>? _cachedRawApps;
+  int _cachedLayoutRev = -1;
+  int _cachedPrefsRev = -1;
+  int _categoryRev = 0;
+  int _cachedCategoryRev = -1;
+  bool? _cachedZh;
+  List<LaunchableApplication> _cachedSortedApps =
+      const <LaunchableApplication>[];
+  Map<String, LaunchableApplication> _cachedAppById =
+      const <String, LaunchableApplication>{};
+  List<LaunchpadAppMeta> _cachedAppMetas = const <LaunchpadAppMeta>[];
+  List<List<LaunchpadGridEntry>> _cachedPages =
+      const <List<LaunchpadGridEntry>>[];
+
   List<List<LaunchpadGridEntry>> _lastPages = const <List<LaunchpadGridEntry>>[];
   Map<String, LaunchableApplication> _lastAppById =
       const <String, LaunchableApplication>{};
   double _lastHorizPad = 120;
   double _lastIconSize = 86;
+  bool _lastLightText = true;
+  Rect? _lastCardRect;
 
   @override
   void initState() {
@@ -142,25 +175,33 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
     shellLaunchpadLayout.addListener(_onStoreChanged);
     shellLaunchpadPrefs.addListener(_onStoreChanged);
     BarWallpaperStripCache.addListener(_onStoreChanged);
-    shellSpotlightAppCategories.addListener(_onStoreChanged);
+    shellSpotlightAppCategories.addListener(_onCategoryStoreChanged);
     _searchCtrl.addListener(_onSearchChanged);
-    _currentPage = shellLaunchpadLayout.lastPage;
+    _currentPage = shellLaunchpadPrefs.rememberLastPage
+        ? shellLaunchpadLayout.lastPage
+        : 0;
 
     _snapCtrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 280),
+      duration: const Duration(milliseconds: kLaunchpadPageSnapDurationMs),
     )..addListener(() {
-        final t = Curves.easeOutCubic.transform(_snapCtrl.value);
-        if (mounted) {
-          setState(() => _scrollOffsetX = ui.lerpDouble(_snapFromX, _snapToX, t)!);
-        }
+        final t = const LaunchpadSpringCurve().transform(_snapCtrl.value);
+        _scrollXNotifier.value = ui.lerpDouble(_snapFromX, _snapToX, t)!;
       });
     _landingCtrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 180),
+      duration: const Duration(milliseconds: kLaunchpadLandingDurationMs),
     )..addStatusListener((s) {
         if (s == AnimationStatus.completed && mounted) {
           setState(() => _landing = null);
+        }
+      });
+    _dissolveCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: kLaunchpadDissolveDurationMs),
+    )..addStatusListener((s) {
+        if (s == AnimationStatus.completed && mounted) {
+          setState(() => _dissolve = null);
         }
       });
     _jiggleCtrl = AnimationController(
@@ -168,11 +209,34 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
       duration: const Duration(milliseconds: 135),
     );
 
-    // Focus the search field on open so Wayland IME (e.g. Fcitx5) composes the
-    // very first keystroke cleanly while the pill remains centered until typed.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _searchFocus.requestFocus();
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final layerAnim =
+        context.dependOnInheritedWidgetOfExactType<KitLayer>()?.animation;
+    if (!identical(layerAnim, _boundLayerAnim)) {
+      _layerFadeAnim?.dispose();
+      _boundLayerAnim = layerAnim;
+      if (layerAnim != null) {
+        _layerFadeAnim = CurvedAnimation(
+          parent: layerAnim,
+          curve: Curves.easeOutCubic,
+          reverseCurve: Curves.easeInCubic,
+        );
+        _layerScaleAnim = Tween<double>(
+          begin: 1.045,
+          end: 1.0,
+        ).animate(_layerFadeAnim!);
+      } else {
+        _layerFadeAnim = null;
+        _layerScaleAnim = null;
+      }
+    }
   }
 
   @override
@@ -183,16 +247,22 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
     }
     _edgeFlipTimer?.cancel();
     _longPressTimer?.cancel();
+    _hoverPreviewTimer?.cancel();
+    _creationHoldTimer?.cancel();
     _wheelSnapTimer?.cancel();
     _highlightTimer?.cancel();
     shellLaunchpadLayout.removeListener(_onStoreChanged);
     shellLaunchpadPrefs.removeListener(_onStoreChanged);
     BarWallpaperStripCache.removeListener(_onStoreChanged);
-    shellSpotlightAppCategories.removeListener(_onStoreChanged);
+    shellSpotlightAppCategories.removeListener(_onCategoryStoreChanged);
     _searchCtrl.removeListener(_onSearchChanged);
+    _scrollXNotifier.dispose();
+    _dragPointerNotifier.dispose();
     _snapCtrl.dispose();
     _landingCtrl.dispose();
+    _dissolveCtrl.dispose();
     _jiggleCtrl.dispose();
+    _layerFadeAnim?.dispose();
     _searchCtrl.dispose();
     _searchFocus.dispose();
     _rootFocus.dispose();
@@ -202,6 +272,11 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
   void _mutate(VoidCallback fn) => setState(fn);
 
   void _onStoreChanged() {
+    if (mounted) setState(() {});
+  }
+
+  void _onCategoryStoreChanged() {
+    _categoryRev++;
     if (mounted) setState(() {});
   }
 
@@ -215,6 +290,52 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
   }
 
   double get _pageStride => _lastViewportWidth + kLaunchpadPageSpacing;
+
+  void _ensureMemoizedModel(
+    List<LaunchableApplication> rawApps, {
+    required LaunchpadPrefsStore prefs,
+    required bool zh,
+  }) {
+    final layoutRev = shellLaunchpadLayout.revision;
+    final prefsRev = prefs.revision;
+    if (identical(rawApps, _cachedRawApps) &&
+        layoutRev == _cachedLayoutRev &&
+        prefsRev == _cachedPrefsRev &&
+        _categoryRev == _cachedCategoryRev &&
+        _cachedZh == zh &&
+        _cachedPages.isNotEmpty) {
+      return;
+    }
+    if (!identical(rawApps, _cachedRawApps)) {
+      _cachedRawApps = rawApps;
+      _cachedSortedApps = List<LaunchableApplication>.of(rawApps)
+        ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      _cachedAppById = <String, LaunchableApplication>{
+        for (final a in _cachedSortedApps) a.id: a,
+      };
+      _cachedAppMetas = <LaunchpadAppMeta>[
+        for (final a in _cachedSortedApps)
+          LaunchpadAppMeta(id: a.id, name: a.name, appId: a.appId),
+      ];
+    }
+    _cachedLayoutRev = layoutRev;
+    _cachedPrefsRev = prefsRev;
+    _cachedCategoryRev = _categoryRev;
+    _cachedZh = zh;
+    _cachedPages = shellLaunchpadLayout.reconcilePages(
+      _cachedAppMetas,
+      perPage: prefs.perPage,
+      zh: zh,
+      deferPersist: true,
+      categoriesForApp: (app) => shellSpotlightAppCategories.rawCategoriesFor(
+        id: app.id,
+        appId: app.appId,
+      ),
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) shellLaunchpadLayout.flushPendingPersist();
+    });
+  }
 
   void _setJiggleMode(bool enabled) {
     if (_jiggleMode == enabled) return;
@@ -250,8 +371,12 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
     _closing = true;
     _edgeFlipTimer?.cancel();
     _longPressTimer?.cancel();
+    _hoverPreviewTimer?.cancel();
+    _creationHoldTimer?.cancel();
     _wheelSnapTimer?.cancel();
-    shellLaunchpadLayout.setLastPage(_currentPage);
+    if (shellLaunchpadPrefs.rememberLastPage) {
+      shellLaunchpadLayout.setLastPage(_currentPage);
+    }
     if (!mounted) return;
     final sid = KitModPanelScope.of(context).surfaceId;
     if (sid != null && sid.isNotEmpty) {
@@ -273,113 +398,12 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
     openKitSettingsPage('launcher');
   }
 
-  void _goToPage(int page, int maxPages, {bool animated = true}) {
-    final target = page.clamp(0, math.max<int>(0, maxPages - 1)).toInt();
-    _currentPage = target;
-    if (target < _lastPages.length) {
-      shellLaunchpadLayout.setLastPage(target);
-    }
-    final destX = -target * _pageStride;
-    if (!animated || !shellLaunchpadPrefs.animationsEnabled) {
-      _snapCtrl.stop();
-      setState(() => _scrollOffsetX = destX);
-      return;
-    }
-    _snapFromX = _scrollOffsetX;
-    _snapToX = destX;
-    _snapCtrl.forward(from: 0);
-  }
-
-  void _applyRubberBandScroll(double rawOffset, int maxPages) {
-    final minX = -math.max<int>(0, maxPages - 1) * _pageStride;
-    const maxX = 0.0;
-    double clamped = rawOffset;
-    if (rawOffset > maxX) {
-      clamped = maxX +
-          launchpadRubberBand(rawOffset - maxX, limit: _lastViewportWidth * 0.22);
-    } else if (rawOffset < minX) {
-      clamped = minX +
-          launchpadRubberBand(rawOffset - minX, limit: _lastViewportWidth * 0.22);
-    }
-    setState(() => _scrollOffsetX = clamped);
-  }
-
-  void _handlePointerScroll(PointerScrollEvent event, int pageCount) {
-    if (_openFolderId != null ||
-        _menuActions != null ||
-        _searchCtrl.text.isNotEmpty ||
-        pageCount <= 1) {
-      return;
-    }
-    final dx = event.scrollDelta.dx;
-    final dy = event.scrollDelta.dy;
-    final raw = dx.abs() > dy.abs() ? dx : dy;
-    if (raw.abs() < 0.5) return;
-    final dir = shellLaunchpadPrefs.naturalScrollPaging ? -1.0 : 1.0;
-    final deltaX = raw * dir * 2.2;
-
-    if (!_wheelScrolling) {
-      _snapCtrl.stop();
-      _wheelScrolling = true;
-      _wheelStartScrollX = _scrollOffsetX;
-      _wheelAccumX = 0;
-    }
-    _wheelAccumX += deltaX;
-    _wheelLastDelta = deltaX;
-    _applyRubberBandScroll(_wheelStartScrollX + _wheelAccumX, pageCount);
-
-    _wheelSnapTimer?.cancel();
-    _wheelSnapTimer = Timer(const Duration(milliseconds: 130), () {
-      if (!mounted) return;
-      final threshold = _pageStride * 0.14;
-      var target = _currentPage;
-      if (_wheelAccumX < -threshold || _wheelLastDelta < -28) {
-        target = _currentPage + 1;
-      } else if (_wheelAccumX > threshold || _wheelLastDelta > 28) {
-        target = _currentPage - 1;
-      }
-      _wheelScrolling = false;
-      _wheelAccumX = 0;
-      _goToPage(target, pageCount);
-    });
-  }
-
-  void _handlePanZoomStart(PointerPanZoomStartEvent event, int pageCount) {
-    if (_openFolderId != null ||
-        _menuActions != null ||
-        _searchCtrl.text.isNotEmpty ||
-        pageCount <= 1) {
-      return;
-    }
-    _snapCtrl.stop();
-    _panZoomActive = true;
-    _panZoomStartScrollX = _scrollOffsetX;
-    _panZoomAccumX = 0;
-    _panZoomLastDelta = 0;
-  }
-
-  void _handlePanZoomUpdate(PointerPanZoomUpdateEvent event, int pageCount) {
-    if (!_panZoomActive || pageCount <= 1) return;
-    final dir = shellLaunchpadPrefs.naturalScrollPaging ? 1.0 : -1.0;
-    final deltaX = event.localPanDelta.dx * dir;
-    if (deltaX.abs() < 0.2) return;
-    _panZoomAccumX += deltaX;
-    _panZoomLastDelta = deltaX;
-    _applyRubberBandScroll(_panZoomStartScrollX + _panZoomAccumX, pageCount);
-  }
-
-  void _handlePanZoomEnd(PointerPanZoomEndEvent event, int pageCount) {
-    if (!_panZoomActive) return;
-    _panZoomActive = false;
-    final threshold = _pageStride * 0.14;
-    var target = _currentPage;
-    if (_panZoomAccumX < -threshold || _panZoomLastDelta < -10) {
-      target = _currentPage + 1;
-    } else if (_panZoomAccumX > threshold || _panZoomLastDelta > 10) {
-      target = _currentPage - 1;
-    }
-    _panZoomAccumX = 0;
-    _goToPage(target, pageCount);
+  void _refreshApps() {
+    KitHaptics.tick();
+    _cachedRawApps = null;
+    _cachedLayoutRev = -1;
+    shellLaunchpadLayout.reloadFromStore();
+    if (mounted) setState(() {});
   }
 
   Offset _globalToLocal(Offset globalPos) {
@@ -407,15 +431,18 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
   Rect? _cellLocalRect(int localIndex) {
     final area = _gridAreaLocalRect();
     if (area == null) return null;
+    final prefs = shellLaunchpadPrefs;
     final b = launchpadCellBounds(
       areaLeft: area.left,
       areaTop: area.top,
       areaWidth: area.width,
       areaHeight: area.height,
       horizPad: _lastHorizPad,
-      columns: shellLaunchpadPrefs.columns,
-      rows: shellLaunchpadPrefs.rows,
+      columns: prefs.columns,
+      rows: prefs.rows,
       localIndex: localIndex,
+      columnSpacing: prefs.columnSpacing,
+      rowSpacing: prefs.rowSpacing,
     );
     return Rect.fromLTWH(b.left, b.top, b.width, b.height);
   }
@@ -423,6 +450,11 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
   ({int local, bool inMergeBox})? _hitTestGridSlot(Offset localPos) {
     final area = _gridAreaLocalRect();
     if (area == null) return null;
+    final prefs = shellLaunchpadPrefs;
+    final currentMergeSlot =
+        (_displayedPreview.isMerge && _displayedPreview.page == _currentPage)
+        ? _displayedPreview.local
+        : null;
     return launchpadHitTestSlot(
       posX: localPos.dx,
       posY: localPos.dy,
@@ -432,8 +464,12 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
       areaHeight: area.height,
       horizPad: _lastHorizPad,
       iconSize: _lastIconSize,
-      columns: shellLaunchpadPrefs.columns,
-      rows: shellLaunchpadPrefs.rows,
+      columns: prefs.columns,
+      rows: prefs.rows,
+      columnSpacing: prefs.columnSpacing,
+      rowSpacing: prefs.rowSpacing,
+      folderDropZoneScale: prefs.folderDropZoneScale,
+      currentlyMergingSlot: currentMergeSlot,
     );
   }
 
@@ -492,41 +528,48 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
     _pointerDownPos = localPos;
     _lastDragVelocityX = 0;
 
-    // Ignore taps directly on the top search capsule (or jiggle Done chip) so
-    // the pill owns its own focus/clear interactions, while side margins remain
-    // dismissible blank wallpaper.
-    final area = _gridAreaLocalRect();
-    if (area != null && localPos.dy < area.top) {
-      final centerX = screen.width / 2;
-      final inSearchPill = (localPos.dx - centerX).abs() <= 142;
-      final inDoneChip =
-          (_jiggleMode || _batchMode) && localPos.dx >= screen.width - _lastHorizPad - 132;
-      if (inSearchPill || inDoneChip) {
-        _pointerMode = _PointerMode.idle;
-        return;
-      }
+    // In windowed mode, tapping outside the floating 4:3 card dismisses cleanly.
+    final cardRect = _lastCardRect;
+    if (cardRect != null && !cardRect.contains(localPos)) {
       _pointerMode = _PointerMode.blankCandidate;
-      _pageDragStartScrollX = _scrollOffsetX;
+      _pageDragStartScrollX = _scrollXNotifier.value;
       return;
     }
 
-    // Bottom page dots zone: let dots handle clicks in center, blank on sides.
-    if (area != null && localPos.dy > area.bottom) {
-      final centerX = screen.width / 2;
-      if ((localPos.dx - centerX).abs() <= math.max(96.0, _lastPages.length * 14.0)) {
+    final area = _gridAreaLocalRect();
+    final contentLeft = cardRect?.left ?? 0.0;
+    final contentRight = cardRect?.right ?? screen.width;
+    final contentCenterX = (contentLeft + contentRight) / 2.0;
+
+    if (area != null && localPos.dy < area.top) {
+      final inSearchPill = (localPos.dx - contentCenterX).abs() <= 178;
+      final inRightTools =
+          localPos.dx >= contentRight - math.max(248.0, _lastHorizPad + 160.0);
+      if (inSearchPill || inRightTools) {
         _pointerMode = _PointerMode.idle;
         return;
       }
       _pointerMode = _PointerMode.blankCandidate;
-      _pageDragStartScrollX = _scrollOffsetX;
+      _pageDragStartScrollX = _scrollXNotifier.value;
+      return;
+    }
+
+    if (area != null && localPos.dy > area.bottom) {
+      if ((localPos.dx - contentCenterX).abs() <=
+          math.max(96.0, _lastPages.length * 14.0)) {
+        _pointerMode = _PointerMode.idle;
+        return;
+      }
+      _pointerMode = _PointerMode.blankCandidate;
+      _pageDragStartScrollX = _scrollXNotifier.value;
       return;
     }
 
     if (_searchCtrl.text.isNotEmpty) {
-      // Allow clicking blank horizontal margins during search to dismiss.
-      if (localPos.dx < _lastHorizPad || localPos.dx > screen.width - _lastHorizPad) {
+      if (localPos.dx < contentLeft + _lastHorizPad ||
+          localPos.dx > contentRight - _lastHorizPad) {
         _pointerMode = _PointerMode.blankCandidate;
-        _pageDragStartScrollX = _scrollOffsetX;
+        _pageDragStartScrollX = _scrollXNotifier.value;
       } else {
         _pointerMode = _PointerMode.idle;
       }
@@ -534,7 +577,9 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
     }
 
     final hit = _hitTestGridSlot(localPos);
-    final pageItems = _currentPage < _lastPages.length ? _lastPages[_currentPage] : const <LaunchpadGridEntry>[];
+    final pageItems = _currentPage < _lastPages.length
+        ? _lastPages[_currentPage]
+        : const <LaunchpadGridEntry>[];
     if (hit != null && hit.local < pageItems.length) {
       _pointerMode = _PointerMode.tileCandidate;
       _dragSourcePage = _currentPage;
@@ -554,7 +599,7 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
       return;
     }
     _pointerMode = _PointerMode.blankCandidate;
-    _pageDragStartScrollX = _scrollOffsetX;
+    _pageDragStartScrollX = _scrollXNotifier.value;
   }
 
   void _onRootPointerMove(PointerMoveEvent e, Size screen) {
@@ -567,11 +612,9 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
       final isTouchSwipe =
           e.kind == PointerDeviceKind.touch && !_jiggleMode && !_batchMode;
       if (shellLaunchpadPrefs.lockLayout || isTouchSwipe) {
-        // When locked or swiping with a finger outside edit mode, fall back
-        // smoothly to horizontal page swiping so full pages stay swipeable.
         if (_lastPages.length > 1 && (localPos.dx - start.dx).abs() >= 8) {
           _snapCtrl.stop();
-          _pageDragStartScrollX = _scrollOffsetX;
+          _pageDragStartScrollX = _scrollXNotifier.value;
           _pointerMode = _PointerMode.pageDrag;
           _suppressNextTap = true;
           _lastDragVelocityX = e.localDelta.dx;
@@ -586,6 +629,10 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
       }
       _pointerMode = _PointerMode.itemDrag;
       _suppressNextTap = true;
+      _displayedPreview = const LaunchpadDropPreview.none();
+      _pendingPreview = null;
+      _hoverPreviewTimer?.cancel();
+      setState(() => _cursor = null);
       _updateItemDrag(localPos, screen);
       return;
     }
@@ -617,11 +664,13 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
     if (mode == _PointerMode.itemDrag) {
       _finishItemDrag(zh: zh);
     } else if (mode == _PointerMode.pageDrag && start != null) {
-      final deltaX = _scrollOffsetX - _pageDragStartScrollX;
+      final deltaX = _scrollXNotifier.value - _pageDragStartScrollX;
       final threshold = _pageStride * 0.14;
       final target = (deltaX < -threshold || _lastDragVelocityX < -6)
           ? _currentPage + 1
-          : ((deltaX > threshold || _lastDragVelocityX > 6) ? _currentPage - 1 : _currentPage);
+          : ((deltaX > threshold || _lastDragVelocityX > 6)
+                ? _currentPage - 1
+                : _currentPage);
       _goToPage(target, math.max(1, _lastPages.length));
     } else if (mode == _PointerMode.blankCandidate) {
       if (_jiggleMode || _batchMode) {
@@ -659,6 +708,7 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
     onLaunchApp: _launchApp,
     onOpenFolderByKey: (fid, local) =>
         _openFolder(fid, localIndex: local, byKeyboard: true),
+    onRefresh: _refreshApps,
   );
 
   @override
@@ -666,31 +716,14 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
     final zh = kitIsChinese(context);
     final theme = context.shellTheme;
     final prefs = shellLaunchpadPrefs;
-    final sortedApps = List<LaunchableApplication>.of(
-      ref.watch(widget.services.applications),
-    )..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    final rawApps = ref.watch(widget.services.applications);
+    _ensureMemoizedModel(rawApps, prefs: prefs, zh: zh);
 
-    final appById = <String, LaunchableApplication>{
-      for (final a in sortedApps) a.id: a,
-    };
-    final appMetas = <LaunchpadAppMeta>[
-      for (final a in sortedApps)
-        LaunchpadAppMeta(id: a.id, name: a.name, appId: a.appId),
-    ];
+    final sortedApps = _cachedSortedApps;
+    final appById = _cachedAppById;
+    final appMetas = _cachedAppMetas;
+    final pages = _cachedPages;
 
-    final pages = shellLaunchpadLayout.reconcilePages(
-      appMetas,
-      perPage: prefs.perPage,
-      zh: zh,
-      deferPersist: true,
-      categoriesForApp: (app) => shellSpotlightAppCategories.rawCategoriesFor(
-        id: app.id,
-        appId: app.appId,
-      ),
-    );
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) shellLaunchpadLayout.flushPendingPersist();
-    });
     final basePageCount = math.max(1, pages.length);
     final effectivePageCount = _pointerMode == _PointerMode.itemDrag
         ? basePageCount + 1
@@ -700,8 +733,25 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
     }
 
     final screen = MediaQuery.sizeOf(context);
-    final viewportChanged = (_lastViewportWidth - screen.width).abs() > 0.5;
-    _lastViewportWidth = screen.width;
+    final windowed = prefs.isWindowed;
+    final winSize = windowed
+        ? computeLaunchpadWindowSize(
+            screenWidth: screen.width,
+            screenHeight: screen.height,
+          )
+        : (width: screen.width, height: screen.height);
+    _lastCardRect = windowed
+        ? Rect.fromCenter(
+            center: Offset(screen.width / 2, screen.height / 2),
+            width: winSize.width,
+            height: winSize.height,
+          )
+        : null;
+
+    final viewportWidth = winSize.width;
+    final viewportHeight = winSize.height;
+    final viewportChanged = (_lastViewportWidth - viewportWidth).abs() > 0.5;
+    _lastViewportWidth = viewportWidth;
     if (!_scrollInitialized ||
         (viewportChanged &&
             !_snapCtrl.isAnimating &&
@@ -709,19 +759,25 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
             !_wheelScrolling &&
             !_panZoomActive)) {
       _scrollInitialized = true;
-      _scrollOffsetX = -_currentPage * _pageStride;
+      _scrollXNotifier.value = -_currentPage * _pageStride;
     }
 
-    final horizPad = (screen.width * 0.088).clamp(52.0, 184.0);
-    final topPad = (screen.height * 0.044).clamp(24.0, 56.0);
+    final horizPad = windowed
+        ? 28.0
+        : (viewportWidth * 0.088).clamp(52.0, 184.0);
+    final topPad = windowed
+        ? 16.0
+        : (viewportHeight * 0.044).clamp(24.0, 56.0);
     final iconSize = computeLaunchpadIconSize(
-      screenWidth: screen.width,
-      screenHeight: screen.height,
+      screenWidth: viewportWidth,
+      screenHeight: viewportHeight,
       columns: prefs.columns,
       rows: prefs.rows,
       iconScale: prefs.iconScale,
       horizPad: horizPad,
       topPad: topPad,
+      columnSpacing: prefs.columnSpacing,
+      rowSpacing: prefs.rowSpacing,
     );
 
     _lastPages = pages;
@@ -738,6 +794,7 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
       prefs: prefs,
     );
     final lightText = wp.lightText;
+    _lastLightText = lightText;
 
     final query = _searchCtrl.text.trim();
     final searchHits = query.isEmpty
@@ -747,6 +804,8 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
             query: query,
             hiddenAppIds: shellLaunchpadLayout.hiddenAppIds,
             folderNameByAppId: shellLaunchpadLayout.folderNameByAppId(),
+            includeHidden: prefs.showHiddenAppsInSearch,
+            fuzzyEnabled: prefs.fuzzySearchEnabled,
           );
 
     LaunchpadGridEntry? openFolder;
@@ -768,6 +827,25 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
         });
       }
     }
+
+    final surfaceBody = _buildLaunchpadSurfaceBody(
+      prefs: prefs,
+      windowed: windowed,
+      winSize: winSize,
+      query: query,
+      searchHits: searchHits,
+      pages: pages,
+      appById: appById,
+      basePageCount: basePageCount,
+      effectivePageCount: effectivePageCount,
+      viewportWidth: viewportWidth,
+      topPad: topPad,
+      horizPad: horizPad,
+      iconSize: iconSize,
+      lightText: lightText,
+      folderOpen: openFolder != null,
+      zh: zh,
+    );
 
     return SizedBox(
       key: _rootKey,
@@ -797,104 +875,44 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
           child: Stack(
             fit: StackFit.expand,
             children: <Widget>[
-              LaunchpadBackdropLayer(
-                wallpaper: wp.resource,
-                wallpaperAlignment: wp.alignment,
-                wallpaperDarkness: wp.darkness,
-                backdropBlurEnabled: theme.backdropBlurEnabled,
-                blurSigma: prefs.blurSigma,
-                scrimOpacity: prefs.scrimOpacity,
-                lightText: lightText,
-              ),
-              LaunchpadMainChrome(
-                gridAreaKey: _gridAreaKey,
-                searchController: _searchCtrl,
-                searchFocus: _searchFocus,
-                prefs: prefs,
-                query: query,
-                searchHits: searchHits,
-                searchSelectedIndex: _searchSelectedIndex,
-                pages: pages,
-                appById: appById,
-                services: widget.services,
-                basePageCount: basePageCount,
-                effectivePageCount: effectivePageCount,
-                currentPage: _currentPage,
-                viewportWidth: screen.width,
-                pageStride: _pageStride,
-                scrollOffsetX: _scrollOffsetX,
-                topPad: topPad,
-                horizPad: horizPad,
-                iconSize: iconSize,
-                lightText: lightText,
-                folderOpen: openFolder != null,
-                zh: zh,
-                jiggleMode: _jiggleMode,
-                batchMode: _batchMode,
-                batchSelectedKeys: _batchSelectedKeys,
-                isDraggingItem: _pointerMode == _PointerMode.itemDrag,
-                dragEntry: _dragEntry,
-                dragHoverReorderLocal: _dragHoverReorderLocal,
-                landingKey: _landing?.entry.key,
-                openFolderId: _openFolderId,
-                mergeTargetPage: _dragMergeTargetPage,
-                mergeTargetLocal: _dragMergeTargetLocal,
-                cursor: _cursor,
-                highlightedAppKey: _highlightedAppKey,
-                jiggleAnimation: _jiggleCtrl,
-                onDoneEditing: () => _setJiggleMode(false),
-                onSelectPage: (p) => _goToPage(p, effectivePageCount),
-                onLaunchApp: _launchApp,
-                onSubmitSearch: () {
-                  if (searchHits.isEmpty) return;
-                  final idx = _searchSelectedIndex.clamp(
-                    0,
-                    searchHits.length - 1,
+              if (windowed)
+                (_layerFadeAnim != null && prefs.animationsEnabled)
+                    ? FadeTransition(
+                        opacity: _layerFadeAnim!,
+                        child: const ColoredBox(color: Color(0x22000000)),
+                      )
+                    : const ColoredBox(color: Color(0x22000000))
+              else
+                () {
+                  final backdrop = LaunchpadBackdropLayer(
+                    wallpaper: wp.resource,
+                    wallpaperAlignment: wp.alignment,
+                    wallpaperDarkness: wp.darkness,
+                    backdropBlurEnabled: theme.backdropBlurEnabled,
+                    blurSigma: prefs.blurSigma,
+                    scrimOpacity: prefs.scrimOpacity,
+                    lightText: lightText,
+                    backgroundStyle: prefs.backgroundStyle,
                   );
-                  _launchApp(searchHits[idx].app.id);
-                },
-                onHideApp: (id) {
-                  KitHaptics.tick();
-                  shellLaunchpadLayout.hideApp(id);
-                },
-                onSecondaryTapHit: (hit, pos) => _showAppMenu(
-                  hit.app.id,
-                  pos,
-                  showInLayoutOption: true,
-                  zh: zh,
-                ),
-                onTapEntry: (entry, localIdx) {
-                  if (_suppressNextTap) {
-                    _suppressNextTap = false;
-                    return;
+                  if (_layerFadeAnim == null || !prefs.animationsEnabled) {
+                    return backdrop;
                   }
-                  if (_batchMode && !entry.isFolder) {
-                    setState(() {
-                      if (!_batchSelectedKeys.remove(entry.key)) {
-                        _batchSelectedKeys.add(entry.key);
-                      }
-                    });
-                    return;
-                  }
-                  if (_jiggleMode && !entry.isFolder) {
-                    // Prevent accidental app launches while organizing in jiggle mode.
-                    return;
-                  }
-                  if (entry.isFolder) {
-                    _openFolder(entry.folderId!, localIndex: localIdx);
-                  } else {
-                    _launchApp(entry.appId!);
-                  }
-                },
-                onSecondaryTapEntry: (entry, localIdx, pos) {
-                  if (entry.isFolder) {
-                    _showFolderMenu(entry, localIdx, pos, zh: zh);
-                  } else {
-                    _showAppMenu(entry.appId!, pos, zh: zh);
-                  }
-                },
-                onSecondaryTapBlank: (pos) => _showBlankMenu(pos, zh: zh),
-              ),
+                  return FadeTransition(
+                    opacity: _layerFadeAnim!,
+                    child: backdrop,
+                  );
+                }(),
+              (_layerFadeAnim != null &&
+                      _layerScaleAnim != null &&
+                      prefs.animationsEnabled)
+                  ? FadeTransition(
+                      opacity: _layerFadeAnim!,
+                      child: ScaleTransition(
+                        scale: _layerScaleAnim!,
+                        child: RepaintBoundary(child: surfaceBody),
+                      ),
+                    )
+                  : surfaceBody,
               LaunchpadDragOverlays(
                 screen: screen,
                 services: widget.services,
@@ -903,16 +921,20 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
                 currentPage: _currentPage,
                 edgeFlipDir: _edgeFlipDir,
                 dragEntry: _dragEntry,
-                dragPointerGlobal: _dragPointerGlobal,
-                mergingDrag: _dragMergeTargetLocal != null,
+                dragPointerListenable: _dragPointerNotifier,
+                mergingDrag: _displayedPreview.isMerge,
                 batchDragCount:
                     (_batchMode &&
                         _dragEntry != null &&
                         _batchSelectedKeys.contains(_dragEntry!.key))
                     ? _batchSelectedKeys.length
                     : 1,
+                folderLiquidGlass: prefs.folderLiquidGlass,
+                lightText: lightText,
                 landing: _landing,
                 landingAnimation: _landingCtrl,
+                dissolve: _dissolve,
+                dissolveAnimation: _dissolveCtrl,
               ),
               if (openFolder != null)
                 _buildFolderOverlay(

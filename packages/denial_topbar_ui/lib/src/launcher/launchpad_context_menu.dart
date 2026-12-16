@@ -20,7 +20,11 @@ List<LaunchpadMenuAction> buildLaunchpadAppMenuActions({
   required VoidCallback onToggleBatch,
   required VoidCallback onOpenSettings,
   VoidCallback? onPinToDock,
+  VoidCallback? onRevealDesktopFile,
+  String? desktopFilePath,
   String? insideFolderId,
+  bool isPinnedInFolder = false,
+  VoidCallback? onTogglePinInFolder,
   bool showInLayoutOption = false,
 }) {
   final hidden = shellLaunchpadLayout.isHidden(appId);
@@ -42,17 +46,35 @@ List<LaunchpadMenuAction> buildLaunchpadAppMenuActions({
         icon: Icons.my_location_rounded,
         onSelected: onShowInLayout,
       ),
+    if (onRevealDesktopFile != null)
+      LaunchpadMenuAction(
+        label: zh ? '在文件管理器中显示' : 'Show in Files',
+        icon: Icons.folder_open_rounded,
+        onSelected: onRevealDesktopFile,
+      ),
     LaunchpadMenuAction(
-      label: zh ? '复制应用 ID' : 'Copy App ID',
+      label: desktopFilePath != null
+          ? (zh ? '复制应用路径' : 'Copy App Path')
+          : (zh ? '复制应用 ID' : 'Copy App ID'),
       icon: Icons.copy_rounded,
-      onSelected: () =>
-          unawaited(Clipboard.setData(ClipboardData(text: appId))),
+      onSelected: () => unawaited(
+        Clipboard.setData(ClipboardData(text: desktopFilePath ?? appId)),
+      ),
     ),
+    if (insideFolderId != null && onTogglePinInFolder != null)
+      LaunchpadMenuAction(
+        label: isPinnedInFolder
+            ? (zh ? '取消快速启动置顶' : 'Unpin from Quick Launch')
+            : (zh ? '置顶到文件夹快速启动' : 'Pin to Quick Launch Top'),
+        icon: isPinnedInFolder ? Icons.star_border_rounded : Icons.star_rounded,
+        dividerBefore: true,
+        onSelected: onTogglePinInFolder,
+      ),
     if (insideFolderId != null)
       LaunchpadMenuAction(
         label: zh ? '移出文件夹' : 'Remove from Folder',
         icon: Icons.drive_file_move_rtl_rounded,
-        dividerBefore: true,
+        dividerBefore: onTogglePinInFolder == null,
         onSelected: () => shellLaunchpadLayout.removeAppFromFolder(
           insideFolderId,
           appId,
@@ -87,16 +109,29 @@ List<LaunchpadMenuAction> buildLaunchpadAppMenuActions({
   ];
 }
 
-/// Builds right-click menu actions for a Launchpad folder tile.
+/// Builds right-click menu actions for a Launchpad folder tile, including
+/// optional one-click quick-launch entries for apps inside the folder.
 List<LaunchpadMenuAction> buildLaunchpadFolderMenuActions({
   required String folderId,
   required bool zh,
   required VoidCallback onOpen,
   required VoidCallback onRename,
+  VoidCallback? onDissolve,
+  List<({String label, bool pinned, VoidCallback onLaunch})> quickLaunchApps =
+      const <({String label, bool pinned, VoidCallback onLaunch})>[],
 }) => <LaunchpadMenuAction>[
+  if (quickLaunchApps.isNotEmpty) ...<LaunchpadMenuAction>[
+    for (final app in quickLaunchApps.take(8))
+      LaunchpadMenuAction(
+        label: app.label,
+        icon: app.pinned ? Icons.star_rounded : Icons.play_arrow_rounded,
+        onSelected: app.onLaunch,
+      ),
+  ],
   LaunchpadMenuAction(
     label: zh ? '打开文件夹' : 'Open Folder',
     icon: Icons.folder_open_rounded,
+    dividerBefore: quickLaunchApps.isNotEmpty,
     onSelected: onOpen,
   ),
   LaunchpadMenuAction(
@@ -109,10 +144,12 @@ List<LaunchpadMenuAction> buildLaunchpadFolderMenuActions({
     icon: Icons.unarchive_rounded,
     destructive: true,
     dividerBefore: true,
-    onSelected: () => shellLaunchpadLayout.dissolveFolder(
-      folderId,
-      perPage: shellLaunchpadPrefs.perPage,
-    ),
+    onSelected:
+        onDissolve ??
+        () => shellLaunchpadLayout.dissolveFolder(
+          folderId,
+          perPage: shellLaunchpadPrefs.perPage,
+        ),
   ),
 ];
 
@@ -125,6 +162,7 @@ List<LaunchpadMenuAction> buildLaunchpadBlankMenuActions({
   required VoidCallback onOpenSettings,
 }) {
   final locked = shellLaunchpadPrefs.lockLayout;
+  final windowed = shellLaunchpadPrefs.isWindowed;
   return <LaunchpadMenuAction>[
     LaunchpadMenuAction(
       label: jiggleMode
@@ -132,6 +170,17 @@ List<LaunchpadMenuAction> buildLaunchpadBlankMenuActions({
           : (zh ? '整理与批量选择' : 'Edit & Batch Select'),
       icon: Icons.apps_rounded,
       onSelected: onToggleEdit,
+    ),
+    LaunchpadMenuAction(
+      label: windowed
+          ? (zh ? '切换全屏启动台' : 'Switch to Full-Screen')
+          : (zh ? '切换窗口启动台' : 'Switch to Windowed Card'),
+      icon: windowed
+          ? Icons.fullscreen_rounded
+          : Icons.picture_in_picture_alt_rounded,
+      onSelected: () => shellLaunchpadPrefs.displayMode = windowed
+          ? LaunchpadDisplayMode.fullscreen
+          : LaunchpadDisplayMode.windowed,
     ),
     LaunchpadMenuAction(
       label: zh ? '按默认文件夹重排' : 'Reset to Default Folders',
