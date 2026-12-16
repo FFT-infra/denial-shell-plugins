@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -13,27 +12,53 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../bar_wallpaper_strip.dart';
 import '../workspace_overview_cards.dart' show resolveWorkspaceOutputWallpaper;
+import 'launchpad_folder_overlays.dart';
 import 'launchpad_folder_ui.dart';
 import 'launchpad_grid_item.dart';
 import 'launchpad_model.dart';
 import 'launchpad_physics.dart';
 import 'launchpad_prefs.dart';
+import 'launchpad_render_cache.dart';
 
-/// Resolves the active output's pure desktop wallpaper and real luminance-based
-/// `lightText` flag for Launchpad.
+/// Resolves the active output's pure desktop wallpaper, 64x64 pixel-luminance
+/// `lightText` flag, and neutral adaptive [LaunchpadLabelShadow].
 ({
   WallpaperResource? resource,
   Alignment alignment,
   double darkness,
   bool lightText,
+  LaunchpadLabelShadow labelShadow,
 }) resolveLaunchpadBackdropState(
   WidgetRef ref, {
   required int monitorId,
   required String outputName,
   required Size screen,
   required LaunchpadPrefsStore prefs,
+  required bool darkAppearance,
 }) {
   final wp = resolveWorkspaceOutputWallpaper(ref, monitorId);
+  final baked = LaunchpadBlurredWallpaperCache.lookupOrBake(
+    resource: wp.resource,
+    alignment: wp.alignment,
+    darkness: wp.darkness,
+    blurSigma: prefs.blurSigma,
+    screenSize: screen,
+  );
+  if (baked != null) {
+    final contrast = baked.resolveContrast(
+      mode: prefs.contrastMode,
+      scrimOpacity: prefs.scrimOpacity,
+      wallpaperDarkness: wp.darkness,
+      darkAppearance: darkAppearance,
+    );
+    return (
+      resource: wp.resource,
+      alignment: wp.alignment,
+      darkness: wp.darkness,
+      lightText: contrast.usesWhiteText,
+      labelShadow: contrast.shadow,
+    );
+  }
   final sample = BarWallpaperStripCache.sampleFor(
     resource: wp.resource,
     alignment: WallpaperSpanAlignment.precise(
@@ -59,6 +84,9 @@ import 'launchpad_prefs.dart';
     alignment: wp.alignment,
     darkness: wp.darkness,
     lightText: lightText,
+    labelShadow: lightText
+        ? LaunchpadLabelShadow.fallbackLightText
+        : LaunchpadLabelShadow.none,
   );
 }
 
@@ -86,167 +114,6 @@ class LaunchpadDragLandingState {
   final bool merging;
   final bool liquidGlass;
   final bool lightText;
-}
-
-/// Static GPU texture cache of offscreen pre-blurred Launchpad wallpapers.
-///
-/// Baking the Gaussian blur ONCE onto a `360px`-wide offscreen `ui.Image`
-/// (with proportionally scaled sigma) reduces GPU blur work by ~1000x compared
-/// to a live full-resolution `ImageFiltered(sigma: 34)` on `3048x2032` and
-/// makes Launchpad enter, exit, paging, and dragging a single 0.15ms texture
-/// blit at locked 120fps.
-class LaunchpadBlurredWallpaperCache {
-  static const int _maxEntries = 4;
-  static final Map<String, ui.Image> _images = <String, ui.Image>{};
-  static final Set<String> _inFlight = <String>{};
-  static final List<VoidCallback> _listeners = <VoidCallback>[];
-
-  static void addListener(VoidCallback cb) => _listeners.add(cb);
-  static void removeListener(VoidCallback cb) => _listeners.remove(cb);
-
-  static String _keyFor({
-    required WallpaperResource resource,
-    required Alignment alignment,
-    required double darkness,
-    required double blurSigma,
-    required Size screenSize,
-  }) =>
-      '${resource.persistenceValue}|'
-      '${alignment.x.toStringAsFixed(2)},${alignment.y.toStringAsFixed(2)}|'
-      '${(darkness * 100).round()}|${blurSigma.round()}|'
-      '${screenSize.width.round()}x${screenSize.height.round()}';
-
-  static ui.Image? lookupOrBake({
-    required WallpaperResource resource,
-    required Alignment alignment,
-    required double darkness,
-    required double blurSigma,
-    required Size screenSize,
-  }) {
-    final key = _keyFor(
-      resource: resource,
-      alignment: alignment,
-      darkness: darkness,
-      blurSigma: blurSigma,
-      screenSize: screenSize,
-    );
-    final hit = _images[key];
-    if (hit != null) return hit;
-    if (_inFlight.add(key)) {
-      unawaited(
-        _bake(
-          key: key,
-          resource: resource,
-          alignment: alignment,
-          darkness: darkness,
-          blurSigma: blurSigma,
-          screenSize: screenSize,
-        ),
-      );
-    }
-    return null;
-  }
-
-  static Future<void> _bake({
-    required String key,
-    required WallpaperResource resource,
-    required Alignment alignment,
-    required double darkness,
-    required double blurSigma,
-    required Size screenSize,
-  }) async {
-    try {
-      final sw = screenSize.width > 1 ? screenSize.width : 1440.0;
-      final sh = screenSize.height > 1 ? screenSize.height : 900.0;
-      final aspect = (sw / sh).clamp(0.5, 3.5);
-      const targetW = 360;
-      final targetH = (targetW / aspect).round().clamp(160, 360);
-
-      final provider = wallpaperImageProvider(
-        resource,
-        targetPixelSize: Size(targetW.toDouble(), targetH.toDouble()),
-      );
-      final stream = provider.resolve(ImageConfiguration.empty);
-      final completer = Completer<ui.Image?>();
-      late final ImageStreamListener listener;
-      listener = ImageStreamListener(
-        (ImageInfo info, bool _) {
-          stream.removeListener(listener);
-          if (!completer.isCompleted) {
-            completer.complete(info.image.clone());
-          }
-          info.dispose();
-        },
-        onError: (Object _, StackTrace? _) {
-          stream.removeListener(listener);
-          if (!completer.isCompleted) completer.complete(null);
-        },
-      );
-      stream.addListener(listener);
-      final src = await completer.future.timeout(
-        const Duration(seconds: 3),
-        onTimeout: () {
-          stream.removeListener(listener);
-          return null;
-        },
-      );
-      if (src == null) return;
-      try {
-        final smallSigma = (blurSigma * (targetW / sw)).clamp(0.5, 18.0);
-        final recorder = ui.PictureRecorder();
-        final canvas = Canvas(
-          recorder,
-          Rect.fromLTWH(0, 0, targetW.toDouble(), targetH.toDouble()),
-        );
-        final dstSize = Size(targetW.toDouble(), targetH.toDouble());
-        final srcSize = Size(src.width.toDouble(), src.height.toDouble());
-        final fitted = applyBoxFit(BoxFit.cover, srcSize, dstSize);
-        final srcRect = alignment.inscribe(
-          fitted.source,
-          Offset.zero & srcSize,
-        );
-        final dstRect = Alignment.center.inscribe(
-          Size(fitted.destination.width * 1.08, fitted.destination.height * 1.08),
-          Offset.zero & dstSize,
-        );
-
-        final paint = Paint()
-          ..filterQuality = FilterQuality.medium
-          ..imageFilter = ui.ImageFilter.blur(
-            sigmaX: smallSigma,
-            sigmaY: smallSigma,
-            tileMode: ui.TileMode.clamp,
-          );
-        canvas.drawImageRect(src, srcRect, dstRect, paint);
-        if (darkness > 0.01) {
-          canvas.drawRect(
-            Offset.zero & dstSize,
-            Paint()
-              ..color = const Color(0xFF000000).withValues(
-                alpha: darkness.clamp(0.0, 0.75),
-              ),
-          );
-        }
-        final picture = recorder.endRecording();
-        final baked = await picture.toImage(targetW, targetH);
-        picture.dispose();
-
-        if (_images.length >= _maxEntries) {
-          final oldestKey = _images.keys.first;
-          _images.remove(oldestKey)?.dispose();
-        }
-        _images[key]?.dispose();
-        _images[key] = baked;
-        for (final cb in List<VoidCallback>.of(_listeners)) {
-          cb();
-        }
-      } finally {
-        src.dispose();
-      }
-    } finally {
-      _inFlight.remove(key);
-    }
-  }
 }
 
 /// Pure-wallpaper pre-blurred, frosted glass, or clear Launchpad backdrop
@@ -310,6 +177,7 @@ class _LaunchpadBackdropLayerState extends State<LaunchpadBackdropLayer> {
           filter: ui.ImageFilter.blur(
             sigmaX: widget.blurSigma.clamp(12.0, 38.0),
             sigmaY: widget.blurSigma.clamp(12.0, 38.0),
+            tileMode: ui.TileMode.clamp,
           ),
           child: ColoredBox(
             color: (widget.lightText
@@ -348,7 +216,7 @@ class _LaunchpadBackdropLayerState extends State<LaunchpadBackdropLayer> {
               ),
               if (baked != null)
                 RawImage(
-                  image: baked,
+                  image: baked.blurredImage,
                   fit: BoxFit.cover,
                   filterQuality: FilterQuality.medium,
                 )
@@ -424,6 +292,7 @@ class _LaunchpadBackdropLayerState extends State<LaunchpadBackdropLayer> {
           filter: ui.ImageFilter.blur(
             sigmaX: widget.blurSigma,
             sigmaY: widget.blurSigma,
+            tileMode: ui.TileMode.clamp,
           ),
           child: ColoredBox(color: scrimColor),
         ),
@@ -454,6 +323,7 @@ class LaunchpadSearchResultsGrid extends StatelessWidget {
     required this.zh,
     required this.onLaunchApp,
     required this.onSecondaryTapHit,
+    this.labelShadow,
     super.key,
   });
 
@@ -463,6 +333,7 @@ class LaunchpadSearchResultsGrid extends StatelessWidget {
   final double horizPad;
   final double iconSize;
   final bool lightText;
+  final LaunchpadLabelShadow? labelShadow;
   final int selectedIndex;
   final bool zh;
   final ValueChanged<String> onLaunchApp;
@@ -525,6 +396,7 @@ class LaunchpadSearchResultsGrid extends StatelessWidget {
             showLabel: prefs.showLabels,
             labelFontSize: prefs.labelFontSize,
             labelWeight: prefs.labelWeight,
+            labelShadow: labelShadow,
             lightText: lightText,
             hoverMagnification: prefs.hoverMagnification,
             hoverMagnificationScale: prefs.hoverMagnificationScale,
@@ -574,6 +446,8 @@ class LaunchpadCoordinatePageGrid extends StatelessWidget {
     required this.batchSelectedKeys,
     required this.onTapEntry,
     required this.onSecondaryTapEntry,
+    this.labelShadow,
+    this.hiddenMergeTargetKey,
     this.jiggleMode = false,
     this.jiggleAnimation,
     this.onHideApp,
@@ -589,10 +463,12 @@ class LaunchpadCoordinatePageGrid extends StatelessWidget {
   final double horizPad;
   final double iconSize;
   final bool lightText;
+  final LaunchpadLabelShadow? labelShadow;
   final bool zh;
   final String? draggedKey;
   final Set<String> hiddenBatchKeys;
   final Set<String> hiddenDissolveKeys;
+  final String? hiddenMergeTargetKey;
   final String? landingKey;
   final String? openFolderId;
   final int? mergeTargetPage;
@@ -649,6 +525,7 @@ class LaunchpadCoordinatePageGrid extends StatelessWidget {
                         draggedKey == entry.key ||
                         hiddenBatchKeys.contains(entry.key) ||
                         hiddenDissolveKeys.contains(entry.key) ||
+                        hiddenMergeTargetKey == entry.key ||
                         landingKey == entry.key ||
                         (entry.isFolder && entry.folderId == openFolderId);
                     final isMergeHover =
@@ -704,6 +581,8 @@ class LaunchpadCoordinatePageGrid extends StatelessWidget {
                           iconSize: iconSize,
                           showLabel: prefs.showLabels,
                           labelFontSize: prefs.labelFontSize,
+                          labelWeight: prefs.labelWeight,
+                          labelShadow: labelShadow,
                           lightText: lightText,
                           hoverMagnification: prefs.hoverMagnification,
                           hoverMagnificationScale:
@@ -793,6 +672,11 @@ class LaunchpadMainChrome extends StatelessWidget {
     required this.onTapEntry,
     required this.onSecondaryTapEntry,
     required this.onSecondaryTapBlank,
+    this.labelShadow,
+    this.topReserve = 0.0,
+    this.bottomReserve = 0.0,
+    this.previewPages,
+    this.hiddenMergeTargetKey,
     this.onCreateFolderFromBatch,
     this.onSubmitSearch,
     this.onHideApp,
@@ -807,6 +691,7 @@ class LaunchpadMainChrome extends StatelessWidget {
   final List<LaunchpadSearchHit> searchHits;
   final int searchSelectedIndex;
   final List<List<LaunchpadGridEntry>> pages;
+  final List<List<LaunchpadGridEntry>>? previewPages;
   final Map<String, LaunchableApplication> appById;
   final ShellServices services;
   final int basePageCount;
@@ -816,9 +701,12 @@ class LaunchpadMainChrome extends StatelessWidget {
   final double pageStride;
   final ValueListenable<double> scrollOffsetXListenable;
   final double topPad;
+  final double topReserve;
+  final double bottomReserve;
   final double horizPad;
   final double iconSize;
   final bool lightText;
+  final LaunchpadLabelShadow? labelShadow;
   final bool folderOpen;
   final bool zh;
   final bool jiggleMode;
@@ -828,6 +716,7 @@ class LaunchpadMainChrome extends StatelessWidget {
   final LaunchpadGridEntry? dragEntry;
   final int? dragHoverReorderLocal;
   final Set<String> hiddenDissolveKeys;
+  final String? hiddenMergeTargetKey;
   final String? landingKey;
   final String? openFolderId;
   final int? mergeTargetPage;
@@ -877,7 +766,9 @@ class LaunchpadMainChrome extends StatelessWidget {
           child: SafeArea(
             child: Column(
               children: <Widget>[
-                SizedBox(height: topPad),
+                SizedBox(
+                  height: topPad + (prefs.isWindowed ? 0.0 : topReserve),
+                ),
                 SizedBox(
                   width: double.infinity,
                   height: 38,
@@ -1002,6 +893,7 @@ class LaunchpadMainChrome extends StatelessWidget {
                           horizPad: horizPad,
                           iconSize: iconSize,
                           lightText: lightText,
+                          labelShadow: labelShadow,
                           selectedIndex: searchSelectedIndex,
                           zh: zh,
                           onLaunchApp: onLaunchApp,
@@ -1014,18 +906,21 @@ class LaunchpadMainChrome extends StatelessWidget {
                           effectivePageCount: effectivePageCount,
                           currentPage: currentPage,
                           pages: pages,
+                          previewPages: previewPages,
                           appById: appById,
                           services: services,
                           prefs: prefs,
                           horizPad: horizPad,
                           iconSize: iconSize,
                           lightText: lightText,
+                          labelShadow: labelShadow,
                           zh: zh,
                           isDraggingItem: isDraggingItem,
                           dragEntry: dragEntry,
                           dragHoverReorderLocal: dragHoverReorderLocal,
                           hiddenBatchKeys: hiddenBatchKeys,
                           hiddenDissolveKeys: hiddenDissolveKeys,
+                          hiddenMergeTargetKey: hiddenMergeTargetKey,
                           landingKey: landingKey,
                           openFolderId: openFolderId,
                           mergeTargetPage: mergeTargetPage,
@@ -1046,7 +941,9 @@ class LaunchpadMainChrome extends StatelessWidget {
                   Padding(
                     padding: EdgeInsets.only(
                       top: 10,
-                      bottom: prefs.isWindowed ? 16 : 26,
+                      bottom:
+                          (prefs.isWindowed ? 16 : 26) +
+                          (prefs.isWindowed ? 0.0 : bottomReserve),
                     ),
                     child: LaunchpadPageDots(
                       pageCount: effectivePageCount,
@@ -1057,7 +954,11 @@ class LaunchpadMainChrome extends StatelessWidget {
                     ),
                   )
                 else
-                  SizedBox(height: prefs.isWindowed ? 22 : 44),
+                  SizedBox(
+                    height:
+                        (prefs.isWindowed ? 22 : 44) +
+                        (prefs.isWindowed ? 0.0 : bottomReserve),
+                  ),
               ],
             ),
           ),
@@ -1166,6 +1067,9 @@ class LaunchpadPagesStrip extends StatelessWidget {
     required this.jiggleAnimation,
     required this.onTapEntry,
     required this.onSecondaryTapEntry,
+    this.previewPages,
+    this.labelShadow,
+    this.hiddenMergeTargetKey,
     this.onHideApp,
     super.key,
   });
@@ -1176,18 +1080,21 @@ class LaunchpadPagesStrip extends StatelessWidget {
   final int effectivePageCount;
   final int currentPage;
   final List<List<LaunchpadGridEntry>> pages;
+  final List<List<LaunchpadGridEntry>>? previewPages;
   final Map<String, LaunchableApplication> appById;
   final ShellServices services;
   final LaunchpadPrefsStore prefs;
   final double horizPad;
   final double iconSize;
   final bool lightText;
+  final LaunchpadLabelShadow? labelShadow;
   final bool zh;
   final bool isDraggingItem;
   final LaunchpadGridEntry? dragEntry;
   final int? dragHoverReorderLocal;
   final Set<String> hiddenBatchKeys;
   final Set<String> hiddenDissolveKeys;
+  final String? hiddenMergeTargetKey;
   final String? landingKey;
   final String? openFolderId;
   final int? mergeTargetPage;
@@ -1223,19 +1130,25 @@ class LaunchpadPagesStrip extends StatelessWidget {
               final canonical = p < pages.length
                   ? pages[p]
                   : const <LaunchpadGridEntry>[];
-              final display =
-                  (isDraggingItem &&
-                      p == currentPage &&
-                      dragEntry != null &&
-                      dragHoverReorderLocal != null)
-                  ? launchpadPreviewPageEntries(
-                      canonical,
-                      draggedEntry: dragEntry!,
-                      hoverLocalIndex: dragHoverReorderLocal!,
-                      hiddenBatchKeys: hiddenBatchKeys,
-                      perPage: prefs.perPage,
-                    )
-                  : canonical;
+              final List<LaunchpadGridEntry> display;
+              if (previewPages != null) {
+                display = p < previewPages!.length
+                    ? previewPages![p]
+                    : const <LaunchpadGridEntry>[];
+              } else if (isDraggingItem &&
+                  p == currentPage &&
+                  dragEntry != null &&
+                  dragHoverReorderLocal != null) {
+                display = launchpadPreviewPageEntries(
+                  canonical,
+                  draggedEntry: dragEntry!,
+                  hoverLocalIndex: dragHoverReorderLocal!,
+                  hiddenBatchKeys: hiddenBatchKeys,
+                  perPage: prefs.perPage,
+                );
+              } else {
+                display = canonical;
+              }
               return LaunchpadCoordinatePageGrid(
                 pageIndex: p,
                 items: display,
@@ -1246,10 +1159,12 @@ class LaunchpadPagesStrip extends StatelessWidget {
                 horizPad: horizPad,
                 iconSize: iconSize,
                 lightText: lightText,
+                labelShadow: labelShadow,
                 zh: zh,
                 draggedKey: isDraggingItem ? dragEntry?.key : null,
                 hiddenBatchKeys: hiddenBatchKeys,
                 hiddenDissolveKeys: hiddenDissolveKeys,
+                hiddenMergeTargetKey: hiddenMergeTargetKey,
                 landingKey: landingKey,
                 openFolderId: openFolderId,
                 mergeTargetPage: mergeTargetPage,
@@ -1304,6 +1219,9 @@ class LaunchpadDragOverlays extends StatelessWidget {
     required this.landingAnimation,
     required this.dissolve,
     required this.dissolveAnimation,
+    this.hideFloatingDragIcon = false,
+    this.mergeLanding,
+    this.mergeAnimation,
     super.key,
   });
 
@@ -1319,14 +1237,17 @@ class LaunchpadDragOverlays extends StatelessWidget {
   final int batchDragCount;
   final bool folderLiquidGlass;
   final bool lightText;
+  final bool hideFloatingDragIcon;
   final LaunchpadDragLandingState? landing;
   final Animation<double> landingAnimation;
   final LaunchpadFolderDissolveState? dissolve;
   final Animation<double> dissolveAnimation;
+  final LaunchpadFolderMergeState? mergeLanding;
+  final Animation<double>? mergeAnimation;
 
   @override
   Widget build(BuildContext context) {
-    final floatingVisual = dragEntry == null
+    final floatingVisual = (dragEntry == null || hideFloatingDragIcon)
         ? null
         : IgnorePointer(
             child: RepaintBoundary(
@@ -1479,6 +1400,12 @@ class LaunchpadDragOverlays extends StatelessWidget {
           LaunchpadFolderDissolveOverlay(
             state: dissolve!,
             animation: dissolveAnimation,
+            services: services,
+          ),
+        if (mergeLanding != null && mergeAnimation != null)
+          LaunchpadFolderMergeOverlay(
+            state: mergeLanding!,
+            animation: mergeAnimation!,
             services: services,
           ),
       ],

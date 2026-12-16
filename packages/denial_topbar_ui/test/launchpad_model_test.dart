@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../lib/src/launcher/launchpad_model.dart';
 import '../lib/src/launcher/launchpad_physics.dart';
 import '../lib/src/launcher/launchpad_prefs.dart';
@@ -699,6 +701,185 @@ void main() {
   _expect(
     strictSub.isEmpty,
     'launchpadSearchApps respects fuzzyEnabled: false for non-substring query',
+  );
+
+  // 24. Multi-page LaunchpadReorderPlan: source compaction, target insert,
+  // 3-page cascading spill, and empty source page pruning.
+  final page0 = <LaunchpadGridEntry>[
+    for (var i = 0; i < 4; i++) LaunchpadGridEntry.app('p0_$i'),
+  ];
+  final page1 = <LaunchpadGridEntry>[
+    for (var i = 0; i < 4; i++) LaunchpadGridEntry.app('p1_$i'),
+  ];
+  final page2 = <LaunchpadGridEntry>[
+    const LaunchpadGridEntry.app('p2_0'),
+  ];
+  final planCascade = launchpadPreviewPagesWithPlan(
+    canonicalPages: <List<LaunchpadGridEntry>>[page0, page1, page2],
+    fromPage: 0,
+    fromLocal: 0,
+    toPage: 1,
+    toLocal: 1,
+    perPage: 4,
+  );
+  _expect(
+    planCascade != null &&
+        planCascade.destinationPage == 1 &&
+        planCascade.destinationLocal == 1 &&
+        planCascade.pages.length == 3 &&
+        planCascade.pages[0].length == 3 &&
+        planCascade.pages[0].first.appId == 'p0_1' &&
+        planCascade.pages[1].length == 4 &&
+        planCascade.pages[1][1].appId == 'p0_0' &&
+        planCascade.pages[2].length == 2 &&
+        planCascade.pages[2].first.appId == 'p1_3',
+    'launchpadPreviewPagesWithPlan compacts source, inserts on target, and cascades spilled tail onto page 2',
+  );
+  final planPrune = launchpadPreviewPagesWithPlan(
+    canonicalPages: <List<LaunchpadGridEntry>>[
+      <LaunchpadGridEntry>[const LaunchpadGridEntry.app('solo')],
+      <LaunchpadGridEntry>[
+        const LaunchpadGridEntry.app('b0'),
+        const LaunchpadGridEntry.app('b1'),
+      ],
+    ],
+    fromPage: 0,
+    fromLocal: 0,
+    toPage: 1,
+    toLocal: 1,
+    perPage: 4,
+  );
+  _expect(
+    planPrune != null &&
+        planPrune.pages.length == 1 &&
+        planPrune.destinationPage == 0 &&
+        planPrune.destinationLocal == 1 &&
+        planPrune.pages[0][1].appId == 'solo',
+    'launchpadPreviewPagesWithPlan prunes emptied source page and adjusts destination index',
+  );
+
+  // 25. Bounded cubic Hermite motion: endpoints, strict [0, 1] bounds, and
+  // velocity-continuous mid-flight reversal.
+  final openMotion = LaunchpadHermiteMotion(
+    start: 0.0,
+    target: 1.0,
+    baseDurationSeconds: 0.26,
+  );
+  _expect(
+    openMotion.positionAt(0.0) == 0.0 && openMotion.positionAt(1.0) == 1.0,
+    'LaunchpadHermiteMotion hits exact 0 and 1 endpoints',
+  );
+  final midPos = openMotion.positionAt(0.11);
+  final midVel = openMotion.velocityAt(0.11);
+  final revMotion = LaunchpadHermiteMotion(
+    start: midPos,
+    target: 0.0,
+    initialVelocity: midVel,
+    baseDurationSeconds: 0.26,
+  );
+  _expect(
+    (revMotion.positionAt(0.0) - midPos).abs() < 1e-6 &&
+        revMotion.positionAt(revMotion.durationSeconds) == 0.0,
+    'LaunchpadHermiteMotion mid-flight reversal starts continuously from current position and settles at 0',
+  );
+  for (var i = 0; i <= 40; i++) {
+    final v = revMotion.positionAt(revMotion.durationSeconds * i / 40.0);
+    _expect(
+      v >= 0.0 && v <= 1.0,
+      'LaunchpadHermiteMotion stays strictly bounded within [0, 1] ($v)',
+    );
+  }
+
+  // 26. 64x64 pixel-luminance contrast & monotonic neutral shadow curve.
+  Uint8List solidRgba(int r, int g, int b, {int count = 64}) {
+    final out = Uint8List(count * 4);
+    for (var i = 0; i < count; i++) {
+      out[i * 4] = r;
+      out[i * 4 + 1] = g;
+      out[i * 4 + 2] = b;
+      out[i * 4 + 3] = 255;
+    }
+    return out;
+  }
+
+  final darkContrast = computeLaunchpadWallpaperContrast(
+    rgba: solidRgba(18, 22, 32),
+    width: 8,
+    height: 8,
+    darkAppearance: true,
+    scrimOpacity: 0.24,
+  );
+  _expect(
+    darkContrast.usesWhiteText && !darkContrast.shadow.isVisible,
+    'uniform dark wallpaper uses white text with zero muddy shadow',
+  );
+  final brightContrast = computeLaunchpadWallpaperContrast(
+    rgba: solidRgba(248, 248, 250),
+    width: 8,
+    height: 8,
+    darkAppearance: false,
+    scrimOpacity: 0.10,
+  );
+  _expect(
+    !brightContrast.usesWhiteText && !brightContrast.shadow.isVisible,
+    'unmistakably bright wallpaper (>= 2/3 pixels >= 0.45) uses crisp dark text',
+  );
+  final mixedRgba = Uint8List(64 * 4);
+  for (var i = 0; i < 64; i++) {
+    final bright = i < 24; // 37.5% bright (< 2/3), 62.5% dark
+    mixedRgba[i * 4] = bright ? 245 : 22;
+    mixedRgba[i * 4 + 1] = bright ? 245 : 24;
+    mixedRgba[i * 4 + 2] = bright ? 245 : 30;
+    mixedRgba[i * 4 + 3] = 255;
+  }
+  final mixedContrast = computeLaunchpadWallpaperContrast(
+    rgba: mixedRgba,
+    width: 8,
+    height: 8,
+    darkAppearance: true,
+    scrimOpacity: 0.10,
+  );
+  _expect(
+    mixedContrast.usesWhiteText &&
+        mixedContrast.shadow.isVisible &&
+        mixedContrast.shadow.opacity > 0.30 &&
+        mixedContrast.shadow.opacity <= 0.81 &&
+        mixedContrast.shadow.radius >= 0.80 &&
+        mixedContrast.shadow.radius <= 1.51 &&
+        (mixedContrast.shadow.offset - 0.50).abs() < 1e-6,
+    'mixed highlight wallpaper uses white text with bounded neutral adaptive shadow',
+  );
+
+  // 27. Scoped fullscreen vs 4:3 windowed prefs + fullscreen Dock/TopBar flags.
+  final scopedPrefs = LaunchpadPrefsStore(persist: false);
+  scopedPrefs.columns = 8;
+  scopedPrefs.rows = 5;
+  scopedPrefs.iconScale = 1.15;
+  scopedPrefs.showDockInFullscreen = true;
+  scopedPrefs.showTopBarInFullscreen = true;
+  scopedPrefs.displayMode = LaunchpadDisplayMode.windowed;
+  _expect(
+    scopedPrefs.columns == 6 && scopedPrefs.rows == 4,
+    'switching to windowed mode loads independent 6x4 windowed scope',
+  );
+  scopedPrefs.columns = 5;
+  scopedPrefs.iconScale = 0.90;
+  scopedPrefs.displayMode = LaunchpadDisplayMode.fullscreen;
+  _expect(
+    scopedPrefs.columns == 8 &&
+        scopedPrefs.rows == 5 &&
+        (scopedPrefs.iconScale - 1.15).abs() < 0.001,
+    'switching back to fullscreen preserves 8x5 / 1.15 fullscreen scope',
+  );
+  final scopedCopy = LaunchpadPrefsStore(persist: false)
+    ..applyJson(scopedPrefs.toJson());
+  _expect(
+    scopedCopy.showDockInFullscreen &&
+        scopedCopy.showTopBarInFullscreen &&
+        scopedCopy.fullscreenScope.columns == 8 &&
+        scopedCopy.windowedScope.columns == 5 &&
+        (scopedCopy.windowedScope.iconScale - 0.90).abs() < 0.001,
+    'scoped fullscreen/windowed preferences and fullscreen visibility toggles round-trip JSON',
   );
 
   print('PASS: launchpad_model_test');

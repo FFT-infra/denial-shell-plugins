@@ -41,6 +41,8 @@ import '../bar_preferences.dart' show barSettingsProvider;
 import '../bar_settings.dart' show BarSettings, BarSide;
 import '../bar_tokens.dart';
 import '../island/island.dart' show islandReach;
+import '../launcher/launchpad_prefs.dart';
+import '../launcher/launchpad_warm_host.dart';
 import 'bar_chrome_shell.dart';
 import 'desktop_canvas_guides_overlay.dart';
 import 'desktop_reveal_controller.dart';
@@ -108,6 +110,8 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
       kitIslandMonitorOverrides.addListener(_onChanged);
       kitMonitorSyncEnabled.addListener(_onChanged);
       kitDockEnabled.addListener(_onChanged);
+      shellLaunchpadRuntime.addListener(_onChanged);
+      shellLaunchpadPrefs.addListener(_onChanged);
     } else {
       userDesktopWidgets.addListener(_onChanged);
       desktopSurfaceGeoVersion.addListener(_onChanged);
@@ -137,6 +141,8 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
       kitIslandMonitorOverrides.removeListener(_onChanged);
       kitMonitorSyncEnabled.removeListener(_onChanged);
       kitDockEnabled.removeListener(_onChanged);
+      shellLaunchpadRuntime.removeListener(_onChanged);
+      shellLaunchpadPrefs.removeListener(_onChanged);
     } else {
       userDesktopWidgets.removeListener(_onChanged);
       desktopSurfaceGeoVersion.removeListener(_onChanged);
@@ -813,14 +819,14 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
           ),
       ],
       if (widget.layer == ShellSurfaceLayerSpec.aboveWindows)
-        for (final s in matching)
-          _buildAboveWindowsSurface(
-            surface: s,
-            env: env,
-            reservations: res,
-            workArea: workArea,
-            manifestDataSources: manifest.dataSources,
-          )
+        ..._buildAboveWindowsChildren(
+          matching: matching,
+          env: env,
+          reservations: res,
+          workArea: workArea,
+          manifestDataSources: manifest.dataSources,
+          isActiveOverlayTarget: isActiveOverlayTarget,
+        )
       else
         for (final s in matching)
           buildDesktopLayerSurface(
@@ -900,5 +906,73 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
         child: Stack(fit: StackFit.expand, children: children),
       ),
     );
+  }
+
+  List<Widget> _buildAboveWindowsChildren({
+    required List<ShellSurfaceSpec> matching,
+    required ShellSurfaceEnvironment env,
+    required ShellManifestReservationResult reservations,
+    required ShellRect workArea,
+    required List<KitModDataSource> manifestDataSources,
+    required bool isActiveOverlayTarget,
+  }) {
+    final keepDockAbove = shellLaunchpadRuntime.shouldKeepDockAbove(
+      monitorId: env.output.monitorId,
+      isActiveOverlayTarget: isActiveOverlayTarget,
+    );
+    final keepTopBarAbove = shellLaunchpadRuntime.shouldKeepTopBarAbove(
+      monitorId: env.output.monitorId,
+      isActiveOverlayTarget: isActiveOverlayTarget,
+    );
+    final behindLaunchpad = <Widget>[];
+    final aboveLaunchpad = <Widget>[];
+    for (final s in matching) {
+      final isDock = s.role == ShellSurfaceRole.dock;
+      final isBar = s.role == ShellSurfaceRole.bar;
+      final widgetNode = Positioned.fill(
+        key: ValueKey<String>('above_surface:${s.id}'),
+        child: Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            _buildAboveWindowsSurface(
+              surface: s,
+              env: env,
+              reservations: reservations,
+              workArea: workArea,
+              manifestDataSources: manifestDataSources,
+            ),
+          ],
+        ),
+      );
+      if ((isDock && keepDockAbove) || (isBar && keepTopBarAbove)) {
+        aboveLaunchpad.add(widgetNode);
+      } else {
+        behindLaunchpad.add(widgetNode);
+      }
+    }
+    final topReserve = (keepTopBarAbove && !shellLaunchpadPrefs.isWindowed)
+        ? 34.0
+        : 0.0;
+    final bottomReserve =
+        (keepDockAbove &&
+                !shellLaunchpadPrefs.isWindowed &&
+                shellLaunchpadPrefs.showDockInFullscreen)
+            ? 88.0
+            : 0.0;
+    return <Widget>[
+      ...behindLaunchpad,
+      if (!env.locked && !env.wallpaperSelectorVisible)
+        Positioned.fill(
+          key: ValueKey<String>('launchpad_warm:${env.output.name}'),
+          child: LaunchpadWarmOverlayHost(
+            output: env.output,
+            isActiveOverlayTarget: isActiveOverlayTarget,
+            services: widget.services,
+            topInsetReserve: topReserve,
+            bottomInsetReserve: bottomReserve,
+          ),
+        ),
+      ...aboveLaunchpad,
+    ];
   }
 }

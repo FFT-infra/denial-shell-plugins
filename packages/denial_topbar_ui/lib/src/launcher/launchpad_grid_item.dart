@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 
 import 'launchpad_folder_ui.dart';
 import 'launchpad_model.dart';
+import 'launchpad_physics.dart' show LaunchpadLabelShadow;
 import 'launchpad_prefs.dart';
 
 /// 1:1 macOS Sequoia centered-idle -> left-slide Launchpad search capsule:
@@ -311,6 +312,7 @@ class LaunchpadTileVisual extends StatefulWidget {
     required this.hoverMagnification,
     required this.animationsEnabled,
     this.labelWeight = LaunchpadLabelWeight.medium,
+    this.labelShadow,
     this.hoverMagnificationScale = 1.10,
     this.activePressEffect = true,
     this.folderLiquidGlass = true,
@@ -342,6 +344,7 @@ class LaunchpadTileVisual extends StatefulWidget {
   final bool showLabel;
   final double labelFontSize;
   final LaunchpadLabelWeight labelWeight;
+  final LaunchpadLabelShadow? labelShadow;
   final bool lightText;
   final bool hoverMagnification;
   final double hoverMagnificationScale;
@@ -574,6 +577,7 @@ class _LaunchpadTileVisualState extends State<LaunchpadTileVisual> {
                 fontSize: widget.labelFontSize,
                 lightText: widget.lightText,
                 fontWeight: launchpadFlutterFontWeight(widget.labelWeight),
+                labelShadow: widget.labelShadow,
               ),
             ),
           ),
@@ -588,6 +592,7 @@ class _LaunchpadTileVisualState extends State<LaunchpadTileVisual> {
                   context,
                   fontSize: 10.5,
                   lightText: widget.lightText,
+                  labelShadow: widget.labelShadow,
                 ).copyWith(
                   color: (widget.lightText
                           ? const Color(0xFFFFFFFF)
