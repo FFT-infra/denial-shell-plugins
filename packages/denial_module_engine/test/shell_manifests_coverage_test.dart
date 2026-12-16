@@ -116,8 +116,9 @@ void main() {
     'mac.control_center subpages must use convexGlass shell',
   );
   _expect(
-    macCc.config['highContrastDarkGlass'] == true,
-    'mac.control_center must enable highContrastDarkGlass',
+    macCc.config['highContrastDarkGlass'] == true &&
+        macCc.config['edgeScrim'] != true,
+    'mac.control_center must enable highContrastDarkGlass without zero-blur edgeScrim curtain',
   );
   _expect(
     macCc.config['popSubpageOnOutsideTap'] == false &&

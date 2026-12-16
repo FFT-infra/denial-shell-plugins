@@ -366,6 +366,77 @@ void main() {
     'popover spans clear crystal (0.24) to frosted sheet (0.80)',
   );
 
+  // Control Centre floating glass responds smoothly across Clear / Balanced / Tinted.
+  final ccGlassClear = kitResolveMacLiquidGlass(
+    frost: 0.0,
+    tier: KitTier.popover,
+    controlCenter: true,
+  );
+  final ccGlassMid = kitResolveMacLiquidGlass(
+    frost: 0.5,
+    tier: KitTier.popover,
+    controlCenter: true,
+  );
+  final ccGlassTinted = kitResolveMacLiquidGlass(
+    frost: 1.0,
+    tier: KitTier.popover,
+    controlCenter: true,
+  );
+  _expect(
+    ccGlassClear.blurSigma >= 12.0 &&
+        ccGlassClear.blurSigma < ccGlassMid.blurSigma &&
+        ccGlassMid.blurSigma < ccGlassTinted.blurSigma &&
+        ccGlassTinted.blurSigma >= 22.0,
+    'Control Centre blurSigma ramps monotonically from 12+ Clear to heavy Tinted frost',
+  );
+  _expect(
+    ccGlassClear.fillOpacity < ccGlassMid.fillOpacity &&
+        ccGlassMid.fillOpacity < ccGlassTinted.fillOpacity &&
+        ccGlassClear.tintStrength < ccGlassTinted.tintStrength &&
+        ccGlassClear.refraction > ccGlassTinted.refraction &&
+        ccGlassClear.saturation > ccGlassTinted.saturation &&
+        ccGlassTinted.saturation >= 1.5 &&
+        ccGlassClear.innerRimAlpha >= 0.40 &&
+        ccGlassClear.innerRimWidth >= 0.70 &&
+        ccGlassClear.outerRimAlpha <= 0.06 &&
+        ccGlassClear.rimWidth >= 2.0 &&
+        ccGlassClear.rimFalloff <= 0.75 &&
+        ccGlassClear.bevelDepthPx >= 12.0,
+    'Control Centre preserves 3D Liquid Glass meniscus, specular rim, and chroma while ramping frost',
+  );
+  final ccBriLight0 = kitResolveControlCenterBrightness(
+    frost: 0.0,
+    systemDark: false,
+  );
+  final ccBriLight1 = kitResolveControlCenterBrightness(
+    frost: 1.0,
+    systemDark: false,
+  );
+  final ccBriDark0 = kitResolveControlCenterBrightness(
+    frost: 0.0,
+    systemDark: true,
+  );
+  final ccBriDark1 = kitResolveControlCenterBrightness(
+    frost: 1.0,
+    systemDark: true,
+  );
+  _expect(
+    ccBriLight0 > ccBriLight1 &&
+        ccBriLight0 >= -0.18 &&
+        ccBriLight1 >= -0.25 &&
+        ccBriDark0 > ccBriDark1 &&
+        ccBriDark1 >= -0.25 &&
+        _near(
+          ccGlassClear.convexity,
+          kitResolveControlCenterConvexity(frost: 0.0),
+        ) &&
+        _near(
+          ccGlassTinted.convexity,
+          kitResolveControlCenterConvexity(frost: 1.0),
+        ),
+    'Control Centre brightness and convexity stay aligned across Clear to Tinted',
+  );
+
   // Per-surface override serialization, normalization & clamping.
   const emptyOv = KitGlassSurfaceOverride.empty;
   _expect(emptyOv.isEmpty && !emptyOv.hasOverrides, 'empty surface override');
