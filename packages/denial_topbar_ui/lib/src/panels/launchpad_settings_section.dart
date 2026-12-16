@@ -122,9 +122,11 @@ class _LaunchpadSettingsSectionState extends State<LaunchpadSettingsSection> {
           value: prefs.rows,
           onReset: prefs.rows != 5 ? () => prefs.rows = 5 : null,
           options: const <KitSegmentOption<int>>[
+            KitSegmentOption<int>(value: 3, label: '3'),
             KitSegmentOption<int>(value: 4, label: '4'),
             KitSegmentOption<int>(value: 5, label: '5'),
             KitSegmentOption<int>(value: 6, label: '6'),
+            KitSegmentOption<int>(value: 7, label: '7'),
           ],
           onChanged: (v) => prefs.rows = v,
         ),

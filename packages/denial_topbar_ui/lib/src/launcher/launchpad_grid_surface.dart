@@ -48,7 +48,8 @@ import 'launchpad_prefs.dart';
     sampledRed: sample != null && sample.valid ? sample.red : null,
     sampledGreen: sample != null && sample.valid ? sample.green : null,
     sampledBlue: sample != null && sample.valid ? sample.blue : null,
-    wallpaperDarkness: wp.darkness,
+    // `BarWallpaperStripCache.sampleFor` already applies `wp.darkness`.
+    wallpaperDarkness: 0.0,
   );
   return (
     resource: wp.resource,
@@ -289,6 +290,8 @@ class LaunchpadCoordinatePageGrid extends StatelessWidget {
     required this.jigglePhase,
     required this.onTapEntry,
     required this.onSecondaryTapEntry,
+    this.jiggleMode = false,
+    this.onHideApp,
     super.key,
   });
 
@@ -313,6 +316,8 @@ class LaunchpadCoordinatePageGrid extends StatelessWidget {
   final bool batchMode;
   final Set<String> batchSelectedKeys;
   final double jigglePhase; // -1..1 when edit/jiggle mode active, else 0
+  final bool jiggleMode;
+  final ValueChanged<String>? onHideApp;
   final void Function(LaunchpadGridEntry entry, int localIdx) onTapEntry;
   final void Function(LaunchpadGridEntry entry, int localIdx, Offset pos)
       onSecondaryTapEntry;
@@ -402,9 +407,13 @@ class LaunchpadCoordinatePageGrid extends StatelessWidget {
                         isMergeHover: isMergeHover,
                         batchMode: batchMode,
                         isBatchSelected: batchSelectedKeys.contains(entry.key),
+                        jiggleMode: jiggleMode,
                         jiggleAngle: jiggle,
                         zh: zh,
                         onTap: () => onTapEntry(entry, i),
+                        onHideApp: (!entry.isFolder && onHideApp != null)
+                            ? () => onHideApp!(entry.appId!)
+                            : null,
                         onSecondaryTapDown: (d) =>
                             onSecondaryTapEntry(entry, i, d.globalPosition),
                       ),
@@ -466,6 +475,8 @@ class LaunchpadMainChrome extends StatelessWidget {
     required this.onTapEntry,
     required this.onSecondaryTapEntry,
     required this.onSecondaryTapBlank,
+    this.onSubmitSearch,
+    this.onHideApp,
     super.key,
   });
 
@@ -512,6 +523,8 @@ class LaunchpadMainChrome extends StatelessWidget {
   final void Function(LaunchpadGridEntry entry, int localIdx, Offset pos)
       onSecondaryTapEntry;
   final ValueChanged<Offset> onSecondaryTapBlank;
+  final VoidCallback? onSubmitSearch;
+  final ValueChanged<String>? onHideApp;
 
   @override
   Widget build(BuildContext context) {
@@ -552,6 +565,9 @@ class LaunchpadMainChrome extends StatelessWidget {
                         zh: zh,
                         lightText: lightText,
                         animationsEnabled: prefs.animationsEnabled,
+                        onSubmitted: onSubmitSearch == null
+                            ? null
+                            : (_) => onSubmitSearch!(),
                       ),
                       if (jiggleMode || batchMode)
                         Positioned(
@@ -631,15 +647,16 @@ class LaunchpadMainChrome extends StatelessWidget {
                           jiggleMode: jiggleMode,
                           jiggleAnimation: jiggleAnimation,
                           onTapEntry: onTapEntry,
+                          onHideApp: onHideApp,
                           onSecondaryTapEntry: onSecondaryTapEntry,
                         ),
                 ),
-                if (query.isEmpty && basePageCount > 1)
+                if (query.isEmpty && effectivePageCount > 1)
                   Padding(
                     padding: const EdgeInsets.only(top: 10, bottom: 26),
                     child: LaunchpadPageDots(
-                      pageCount: basePageCount,
-                      currentPage: currentPage.clamp(0, basePageCount - 1),
+                      pageCount: effectivePageCount,
+                      currentPage: currentPage.clamp(0, effectivePageCount - 1),
                       lightText: lightText,
                       animationsEnabled: prefs.animationsEnabled,
                       onSelect: onSelectPage,
@@ -689,6 +706,7 @@ class LaunchpadPagesStrip extends StatelessWidget {
     required this.jiggleAnimation,
     required this.onTapEntry,
     required this.onSecondaryTapEntry,
+    this.onHideApp,
     super.key,
   });
 
@@ -722,6 +740,7 @@ class LaunchpadPagesStrip extends StatelessWidget {
   final void Function(LaunchpadGridEntry entry, int localIdx) onTapEntry;
   final void Function(LaunchpadGridEntry entry, int localIdx, Offset pos)
       onSecondaryTapEntry;
+  final ValueChanged<String>? onHideApp;
 
   @override
   Widget build(BuildContext context) {
@@ -776,8 +795,10 @@ class LaunchpadPagesStrip extends StatelessWidget {
                       highlightedAppKey: highlightedAppKey,
                       batchMode: batchMode,
                       batchSelectedKeys: batchSelectedKeys,
+                      jiggleMode: jiggleMode,
                       jigglePhase: jiggleVal,
                       onTapEntry: onTapEntry,
+                      onHideApp: onHideApp,
                       onSecondaryTapEntry: onSecondaryTapEntry,
                     );
                   }(),

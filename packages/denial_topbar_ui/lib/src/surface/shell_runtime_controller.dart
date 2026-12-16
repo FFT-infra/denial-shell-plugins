@@ -275,7 +275,7 @@ class _ShellRuntimeControllerState
     );
   }
 
-  bool _openDeclarativeSurfaceById(String surfaceId) {
+  bool _openDeclarativeSurfaceById(String surfaceId, {int? monitorId}) {
     if (!mounted) return false;
     registerCoreShellManifests();
     registerShellAtoms(widget.services);
@@ -304,11 +304,23 @@ class _ShellRuntimeControllerState
     final settings =
         ref.read(barSettingsProvider).value ?? BarSettings.defaults;
     final (barSide, barExtent) = _resolvePanelBarAnchor(settings);
+    var targetOutput = widget.environment.output;
+    if (monitorId != null && monitorId != targetOutput.monitorId) {
+      final outputs = ref.read(displayLayoutProvider)?.outputs;
+      if (outputs != null) {
+        for (final candidate in outputs) {
+          if (candidate.monitorId == monitorId) {
+            targetOutput = candidate;
+            break;
+          }
+        }
+      }
+    }
     showDeclarativePanelSurface(
       ref: ref,
       surface: surface,
       services: widget.services,
-      output: widget.environment.output,
+      output: targetOutput,
       barSide: barSide,
       barExtent: barExtent,
     );

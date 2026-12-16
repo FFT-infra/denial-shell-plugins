@@ -19,6 +19,7 @@ List<LaunchpadMenuAction> buildLaunchpadAppMenuActions({
   required VoidCallback onShowInLayout,
   required VoidCallback onToggleBatch,
   required VoidCallback onOpenSettings,
+  VoidCallback? onPinToDock,
   String? insideFolderId,
   bool showInLayoutOption = false,
 }) {
@@ -29,6 +30,12 @@ List<LaunchpadMenuAction> buildLaunchpadAppMenuActions({
       icon: Icons.open_in_new_rounded,
       onSelected: onLaunch,
     ),
+    if (onPinToDock != null)
+      LaunchpadMenuAction(
+        label: zh ? '在程序坞中固定 / 取消固定' : 'Pin / Unpin in Dock',
+        icon: Icons.push_pin_rounded,
+        onSelected: onPinToDock,
+      ),
     if (showInLayoutOption && !hidden)
       LaunchpadMenuAction(
         label: zh ? '在布局中显示' : 'Show in Layout',
@@ -322,6 +329,9 @@ class _MenuRowState extends State<_MenuRow> {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontFamily: style.fontFamily,
+                    package: style.fontFamily == null
+                        ? null
+                        : style.fontPackage,
                     fontFamilyFallback: const <String>[
                       'Source Han Sans CN',
                       'Noto Sans CJK SC',

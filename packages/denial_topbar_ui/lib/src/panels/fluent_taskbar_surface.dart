@@ -58,6 +58,7 @@ class _FluentTaskbarSurfaceState extends ConsumerState<FluentTaskbarSurface> {
   bool _showSearchPill = true;
 
   final Map<String, GlobalKey> _buttonKeys = <String, GlobalKey>{};
+  final GlobalKey _barKey = GlobalKey(debugLabel: 'win-taskbar-root');
   final GlobalKey _trayChevronKey = GlobalKey(
     debugLabel: 'win-taskbar-tray-chevron',
   );
@@ -66,6 +67,11 @@ class _FluentTaskbarSurfaceState extends ConsumerState<FluentTaskbarSurface> {
   String? _hoveredButtonAppId;
   String? _previewAppId;
   bool _previewStripHovered = false;
+  bool _crossDragHovered = false;
+  List<String> _lastEffectivePins = const <String>[];
+  Map<String, LaunchableApplication> _lastAppByKey =
+      const <String, LaunchableApplication>{};
+  String? _crossTargetKey;
 
   @override
   void initState() {
@@ -73,6 +79,8 @@ class _FluentTaskbarSurfaceState extends ConsumerState<FluentTaskbarSurface> {
     _reloadInstanceConfig();
     shellSurfaceInstances.addListener(_reloadInstanceConfig);
     shellSurfaceRuntime.dockRuntime('primary').attach(_onDockLayout);
+    shellCrossSurfaceDragBus.addListener(_onCrossDragChanged);
+    _registerCrossDropTarget();
   }
 
   @override
@@ -82,11 +90,60 @@ class _FluentTaskbarSurfaceState extends ConsumerState<FluentTaskbarSurface> {
     if (_previewAppId != null) {
       closeFluentTaskbarPreview(ref);
     }
+    if (_crossTargetKey != null) {
+      shellCrossSurfaceDragBus.unregisterTarget(_crossTargetKey!);
+    }
+    shellCrossSurfaceDragBus.removeListener(_onCrossDragChanged);
     shellSurfaceInstances.removeListener(_reloadInstanceConfig);
     scheduleMicrotask(
       () => shellSurfaceRuntime.dockRuntime('primary').detach(_onDockLayout),
     );
     super.dispose();
+  }
+
+  void _registerCrossDropTarget() {
+    final targetKey = 'fluent_taskbar:${identityHashCode(this)}';
+    _crossTargetKey = targetKey;
+    shellCrossSurfaceDragBus.registerTarget(
+      targetKey,
+      ShellCrossSurfaceDropTarget(
+        surfaceId: 'taskbar.surface',
+        zone: 'taskbar',
+        priority: 20,
+        accepts: (payload) => payload.kind == ShellDragPayloadKind.launcherApp,
+        hitTest: (pos, payload) {
+          final box = _barKey.currentContext?.findRenderObject() as RenderBox?;
+          if (box == null || !box.hasSize) return null;
+          final rect = box.localToGlobal(Offset.zero) & box.size;
+          if (!rect.contains(Offset(pos.dx, pos.dy))) return null;
+          return const ShellDropHover(
+            targetSurfaceId: 'taskbar.surface',
+            targetZone: 'taskbar',
+            insertIndex: 0,
+          );
+        },
+        onDrop: (payload, hover) {
+          final raw = (payload.extra['appId']?.toString() ?? payload.id).trim();
+          if (raw.isEmpty) return;
+          final matched =
+              _lastAppByKey[raw.toLowerCase()] ??
+              _lastAppByKey[payload.id.trim().toLowerCase()];
+          final canonicalId =
+              matched != null && matched.appId.trim().isNotEmpty
+              ? matched.appId.trim()
+              : raw;
+          _persistPins(pinFluentTaskbarApp(_lastEffectivePins, canonicalId));
+        },
+      ),
+    );
+  }
+
+  void _onCrossDragChanged() {
+    final hovered =
+        shellCrossSurfaceDragBus.hover?.targetSurfaceId == 'taskbar.surface';
+    if (hovered != _crossDragHovered && mounted) {
+      setState(() => _crossDragHovered = hovered);
+    }
   }
 
   void _onDockLayout(Map<String, Object?> _) {
@@ -474,6 +531,8 @@ class _FluentTaskbarSurfaceState extends ConsumerState<FluentTaskbarSurface> {
     ];
 
     final effectivePins = _effectivePins(apps);
+    _lastEffectivePins = effectivePins;
+    _lastAppByKey = appByKey;
     final items = buildFluentTaskbarItems(
       pinnedAppIds: effectivePins,
       openWindows: windowRefs,
@@ -550,17 +609,18 @@ class _FluentTaskbarSurfaceState extends ConsumerState<FluentTaskbarSurface> {
         onSecondaryTapUp: (details) =>
             _showTaskbarEmptyMenu(details.globalPosition, effectivePins, zh),
         child: Container(
+          key: _barKey,
           height: 48,
           decoration: BoxDecoration(
             color: acrylicWash,
             border: Border(
               top: BorderSide(
-                color: fileDropHovered
+                color: (fileDropHovered || _crossDragHovered)
                     ? accent.withValues(alpha: 0.85)
                     : (dark
                           ? const Color(0xFFFFFFFF).withValues(alpha: 0.09)
                           : const Color(0xFF000000).withValues(alpha: 0.09)),
-                width: fileDropHovered ? 1.5 : 0.9,
+                width: (fileDropHovered || _crossDragHovered) ? 1.5 : 0.9,
               ),
             ),
           ),

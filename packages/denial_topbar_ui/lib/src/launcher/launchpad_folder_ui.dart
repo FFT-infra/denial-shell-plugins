@@ -5,7 +5,9 @@ import 'dart:ui' as ui;
 import 'package:denial_design/continuous_corners.dart';
 import 'package:denial_design/kit_haptics.dart';
 import 'package:denial_design/kit_style.dart';
+import 'package:denial_flutter_sdk/input.dart' show KeyboardOnTap;
 import 'package:denial_flutter_sdk/services.dart';
+import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -21,6 +23,7 @@ TextStyle launchpadLabelStyle(
   final style = KitStyle.of(context);
   return TextStyle(
     fontFamily: style.fontFamily,
+    package: style.fontFamily == null ? null : style.fontPackage,
     fontFamilyFallback: const <String>[
       'Source Han Sans CN',
       'Noto Sans CJK SC',
@@ -232,6 +235,8 @@ class LaunchpadFolderOverlay extends StatefulWidget {
     this.startEditingName = false,
     this.openedByKeyboard = false,
     this.highlightAppId,
+    this.lightText = true,
+    this.lockLayout = false,
     super.key,
   });
 
@@ -248,6 +253,8 @@ class LaunchpadFolderOverlay extends StatefulWidget {
   final bool startEditingName;
   final bool openedByKeyboard;
   final String? highlightAppId;
+  final bool lightText;
+  final bool lockLayout;
   final ValueChanged<String> onLaunchApp;
   final ValueChanged<String> onRename;
   final void Function(int from, int to) onReorderApp;
@@ -271,8 +278,10 @@ class _LaunchpadFolderOverlayState extends State<LaunchpadFolderOverlay>
   );
   final FocusNode _nameFocus = FocusNode();
   final FocusNode _overlayFocus = FocusNode();
+  final GlobalKey _overlayKey = GlobalKey();
   final GlobalKey _cardKey = GlobalKey();
   final PageController _folderPageCtrl = PageController();
+  DateTime _lastWheelPage = DateTime.fromMillisecondsSinceEpoch(0);
 
   bool _editingName = false;
   bool _closing = false;
@@ -390,13 +399,21 @@ class _LaunchpadFolderOverlayState extends State<LaunchpadFolderOverlay>
   }
 
   KeyEventResult _handleKey(KeyEvent event) {
-    if (_editingName) return KeyEventResult.ignored;
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    final key = event.logicalKey;
+    if (_editingName) {
+      if (key == LogicalKeyboardKey.escape) {
+        _nameCtrl.text = widget.folder.folderName ?? '';
+        setState(() => _editingName = false);
+        _overlayFocus.requestFocus();
+        return KeyEventResult.handled;
+      }
       return KeyEventResult.ignored;
     }
     final apps = widget.folder.folderAppIds;
     final pageCount = math.max(1, (apps.length + _perPage - 1) ~/ _perPage);
-    final key = event.logicalKey;
 
     if (key == LogicalKeyboardKey.escape) {
       unawaited(_dismissAnimated());
@@ -436,22 +453,33 @@ class _LaunchpadFolderOverlayState extends State<LaunchpadFolderOverlay>
     return KeyEventResult.ignored;
   }
 
-  Rect? _cardGlobalRect() {
+  Offset _toOverlayLocal(Offset globalPos) {
+    final box = _overlayKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return globalPos;
+    return box.globalToLocal(globalPos);
+  }
+
+  Rect? _cardLocalRect() {
     final box = _cardKey.currentContext?.findRenderObject() as RenderBox?;
+    final root = _overlayKey.currentContext?.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return null;
-    return box.localToGlobal(Offset.zero) & box.size;
+    final origin = root != null
+        ? box.localToGlobal(Offset.zero, ancestor: root)
+        : box.localToGlobal(Offset.zero);
+    return origin & box.size;
   }
 
   void _onTilePointerMove(PointerMoveEvent e, int totalApps) {
-    if (_draggingIndex == null || _handedOff) return;
+    if (widget.lockLayout || _draggingIndex == null || _handedOff) return;
+    final localPos = _toOverlayLocal(e.position);
     final start = _dragStartGlobal;
     if (_dragPointerGlobal == null &&
         start != null &&
-        (e.position - start).distance < 7) {
+        (localPos - start).distance < 7) {
       return;
     }
-    final cardRect = _cardGlobalRect();
-    if (cardRect != null && !cardRect.inflate(6).contains(e.position)) {
+    final cardRect = _cardLocalRect();
+    if (cardRect != null && !cardRect.inflate(6).contains(localPos)) {
       // Continuous handoff: close folder while outer Launchpad keeps dragging
       // the icon smoothly under the live cursor!
       final appId = widget.folder.folderAppIds[_draggingIndex!];
@@ -462,13 +490,13 @@ class _LaunchpadFolderOverlayState extends State<LaunchpadFolderOverlay>
         _dragPointerGlobal = null;
       });
       KitHaptics.tick();
-      widget.onBeginHandoffDrag(appId, e.position);
+      widget.onBeginHandoffDrag(appId, localPos);
       return;
     }
 
     int? nextHover;
     if (cardRect != null) {
-      final local = e.position - cardRect.topLeft;
+      final local = localPos - cardRect.topLeft;
       final pad = 34.0;
       final innerW = cardRect.width - pad * 2;
       final innerH = cardRect.height - pad * 2;
@@ -486,7 +514,7 @@ class _LaunchpadFolderOverlayState extends State<LaunchpadFolderOverlay>
       }
     }
     setState(() {
-      _dragPointerGlobal = e.position;
+      _dragPointerGlobal = localPos;
       _hoverSlotIndex = nextHover;
     });
   }
@@ -561,6 +589,7 @@ class _LaunchpadFolderOverlayState extends State<LaunchpadFolderOverlay>
         : null;
 
     return Focus(
+      key: _overlayKey,
       focusNode: _overlayFocus,
       onKeyEvent: (_, e) => _handleKey(e),
       child: AnimatedBuilder(
@@ -653,25 +682,47 @@ class _LaunchpadFolderOverlayState extends State<LaunchpadFolderOverlay>
                         ),
                       ],
                     ),
-                    child: PageView.builder(
-                      controller: _folderPageCtrl,
-                      itemCount: pageCount,
-                      onPageChanged: (p) => setState(() => _folderPage = p),
-                      itemBuilder: (context, pIdx) {
-                        final start = pIdx * _perPage;
-                        final end = math.min(
-                          start + _perPage,
-                          previewApps.length,
-                        );
-                        final slice = previewApps.sublist(start, end);
-                        return _buildInnerPageGrid(
-                          context,
-                          slice: slice,
-                          pageOffset: start,
-                          totalApps: apps.length,
-                          draggedAppId: draggedAppId,
+                    child: Listener(
+                      onPointerSignal: (sig) {
+                        if (sig is! PointerScrollEvent || pageCount <= 1) {
+                          return;
+                        }
+                        final now = DateTime.now();
+                        if (now.difference(_lastWheelPage).inMilliseconds <
+                            180) {
+                          return;
+                        }
+                        final raw =
+                            sig.scrollDelta.dx.abs() > sig.scrollDelta.dy.abs()
+                            ? sig.scrollDelta.dx
+                            : sig.scrollDelta.dy;
+                        if (raw.abs() < 4) return;
+                        _lastWheelPage = now;
+                        _goFolderPage(
+                          _folderPage + (raw > 0 ? 1 : -1),
+                          pageCount,
                         );
                       },
+                      child: PageView.builder(
+                        controller: _folderPageCtrl,
+                        itemCount: pageCount,
+                        onPageChanged: (p) => setState(() => _folderPage = p),
+                        itemBuilder: (context, pIdx) {
+                          final start = pIdx * _perPage;
+                          final end = math.min(
+                            start + _perPage,
+                            previewApps.length,
+                          );
+                          final slice = previewApps.sublist(start, end);
+                          return _buildInnerPageGrid(
+                            context,
+                            slice: slice,
+                            pageOffset: start,
+                            totalApps: apps.length,
+                            draggedAppId: draggedAppId,
+                          );
+                        },
+                      ),
                     ),
                   ),
                 ),
@@ -732,19 +783,27 @@ class _LaunchpadFolderOverlayState extends State<LaunchpadFolderOverlay>
                     width: 0.85,
                   ),
                 ),
-                child: EditableText(
-                  controller: _nameCtrl,
+                child: KeyboardOnTap(
                   focusNode: _nameFocus,
-                  autofocus: true,
-                  textAlign: TextAlign.center,
-                  style: launchpadLabelStyle(
-                    context,
-                    fontSize: 30,
-                  ).copyWith(fontWeight: FontWeight.w400),
-                  cursorColor: const Color(0xFFFFFFFF),
-                  backgroundCursorColor: const Color(0x66FFFFFF),
-                  onSubmitted: (_) => _commitName(),
-                  onEditingComplete: _commitName,
+                  child: EditableText(
+                    controller: _nameCtrl,
+                    focusNode: _nameFocus,
+                    autofocus: true,
+                    textAlign: TextAlign.center,
+                    style: launchpadLabelStyle(
+                      context,
+                      fontSize: 30,
+                      lightText: widget.lightText,
+                    ).copyWith(fontWeight: FontWeight.w400),
+                    cursorColor: widget.lightText
+                        ? const Color(0xFFFFFFFF)
+                        : const Color(0xFF14161D),
+                    backgroundCursorColor: widget.lightText
+                        ? const Color(0x66FFFFFF)
+                        : const Color(0x6614161D),
+                    onSubmitted: (_) => _commitName(),
+                    onEditingComplete: _commitName,
+                  ),
                 ),
               )
             : MouseRegion(
@@ -766,6 +825,7 @@ class _LaunchpadFolderOverlayState extends State<LaunchpadFolderOverlay>
                       style: launchpadLabelStyle(
                         context,
                         fontSize: 32,
+                        lightText: widget.lightText,
                       ).copyWith(fontWeight: FontWeight.w300),
                     ),
                   ),
@@ -815,7 +875,7 @@ class _LaunchpadFolderOverlayState extends State<LaunchpadFolderOverlay>
                     onPointerDown: (e) {
                       if (e.buttons == 1) {
                         _handedOff = false;
-                        _dragStartGlobal = e.position;
+                        _dragStartGlobal = _toOverlayLocal(e.position);
                         _draggingIndex = sourceIdx;
                       }
                     },
@@ -829,8 +889,10 @@ class _LaunchpadFolderOverlayState extends State<LaunchpadFolderOverlay>
                     }),
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
-                      onSecondaryTapDown: (d) =>
-                          widget.onSecondaryTapApp(appId, d.globalPosition),
+                      onSecondaryTapDown: (d) => widget.onSecondaryTapApp(
+                        appId,
+                        _toOverlayLocal(d.globalPosition),
+                      ),
                       child: AnimatedOpacity(
                         duration: const Duration(milliseconds: 110),
                         opacity: isDragged ? 0.0 : 1.0,
@@ -878,6 +940,7 @@ class _LaunchpadFolderOverlayState extends State<LaunchpadFolderOverlay>
                                   style: launchpadLabelStyle(
                                     context,
                                     fontSize: widget.labelFontSize,
+                                    lightText: widget.lightText,
                                   ),
                                 ),
                               ),

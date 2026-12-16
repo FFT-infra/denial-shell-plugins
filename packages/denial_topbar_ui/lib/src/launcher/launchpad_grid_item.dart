@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:denial_design/continuous_corners.dart';
 import 'package:denial_design/kit_style.dart';
+import 'package:denial_flutter_sdk/input.dart' show KeyboardOnTap;
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
@@ -21,6 +22,7 @@ class LaunchpadSearchPill extends StatefulWidget {
     required this.zh,
     required this.lightText,
     required this.animationsEnabled,
+    this.onSubmitted,
     super.key,
   });
 
@@ -29,6 +31,7 @@ class LaunchpadSearchPill extends StatefulWidget {
   final bool zh;
   final bool lightText;
   final bool animationsEnabled;
+  final ValueChanged<String>? onSubmitted;
 
   @override
   State<LaunchpadSearchPill> createState() => _LaunchpadSearchPillState();
@@ -36,6 +39,7 @@ class LaunchpadSearchPill extends StatefulWidget {
 
 class _LaunchpadSearchPillState extends State<LaunchpadSearchPill> {
   bool _focused = false;
+  bool _explicitlyTapped = false;
 
   @override
   void initState() {
@@ -51,8 +55,13 @@ class _LaunchpadSearchPillState extends State<LaunchpadSearchPill> {
   }
 
   void _onFocus() {
-    if (mounted && _focused != widget.focusNode.hasFocus) {
-      setState(() => _focused = widget.focusNode.hasFocus);
+    if (!mounted) return;
+    final nextFocused = widget.focusNode.hasFocus;
+    if (_focused != nextFocused) {
+      setState(() {
+        _focused = nextFocused;
+        if (!nextFocused) _explicitlyTapped = false;
+      });
     }
   }
 
@@ -60,7 +69,7 @@ class _LaunchpadSearchPillState extends State<LaunchpadSearchPill> {
   Widget build(BuildContext context) {
     final style = KitStyle.of(context);
     final hasText = widget.controller.text.isNotEmpty;
-    final expanded = hasText || _focused;
+    final expanded = hasText || (_focused && _explicitlyTapped);
     final ink = widget.lightText
         ? const Color(0xFFFFFFFF)
         : const Color(0xFF14161D);
@@ -73,7 +82,10 @@ class _LaunchpadSearchPillState extends State<LaunchpadSearchPill> {
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: () => widget.focusNode.requestFocus(),
+      onTap: () {
+        if (!_explicitlyTapped) setState(() => _explicitlyTapped = true);
+        widget.focusNode.requestFocus();
+      },
       child: AnimatedContainer(
         duration: widget.animationsEnabled
             ? const Duration(milliseconds: 170)
@@ -112,6 +124,9 @@ class _LaunchpadSearchPillState extends State<LaunchpadSearchPill> {
                         widget.zh ? '搜索' : 'Search',
                         style: TextStyle(
                           fontFamily: style.fontFamily,
+                          package: style.fontFamily == null
+                              ? null
+                              : style.fontPackage,
                           fontFamilyFallback: const <String>[
                             'Source Han Sans CN',
                             'Noto Sans CJK SC',
@@ -130,22 +145,29 @@ class _LaunchpadSearchPillState extends State<LaunchpadSearchPill> {
               children: <Widget>[
                 const SizedBox(width: 21),
                 Expanded(
-                  child: EditableText(
-                    controller: widget.controller,
+                  child: KeyboardOnTap(
                     focusNode: widget.focusNode,
-                    showCursor: expanded,
-                    style: TextStyle(
-                      fontFamily: style.fontFamily,
-                      fontFamilyFallback: const <String>[
-                        'Source Han Sans CN',
-                        'Noto Sans CJK SC',
-                      ],
-                      fontSize: 13.5,
-                      color: ink,
-                      decoration: TextDecoration.none,
+                    child: EditableText(
+                      controller: widget.controller,
+                      focusNode: widget.focusNode,
+                      showCursor: expanded,
+                      onSubmitted: widget.onSubmitted,
+                      style: TextStyle(
+                        fontFamily: style.fontFamily,
+                        package: style.fontFamily == null
+                            ? null
+                            : style.fontPackage,
+                        fontFamilyFallback: const <String>[
+                          'Source Han Sans CN',
+                          'Noto Sans CJK SC',
+                        ],
+                        fontSize: 13.5,
+                        color: ink,
+                        decoration: TextDecoration.none,
+                      ),
+                      cursorColor: ink,
+                      backgroundCursorColor: ink.withValues(alpha: 0.4),
                     ),
-                    cursorColor: ink,
-                    backgroundCursorColor: ink.withValues(alpha: 0.4),
                   ),
                 ),
                 if (hasText)
@@ -293,9 +315,11 @@ class LaunchpadTileVisual extends StatefulWidget {
     this.subtitleBadge,
     this.batchMode = false,
     this.isBatchSelected = false,
+    this.jiggleMode = false,
     this.jiggleAngle = 0.0,
     this.zh = false,
     this.onTap,
+    this.onHideApp,
     this.onSecondaryTapDown,
     super.key,
   });
@@ -318,9 +342,11 @@ class LaunchpadTileVisual extends StatefulWidget {
   final String? subtitleBadge;
   final bool batchMode;
   final bool isBatchSelected;
+  final bool jiggleMode;
   final double jiggleAngle;
   final bool zh;
   final VoidCallback? onTap;
+  final VoidCallback? onHideApp;
   final ValueChanged<TapDownDetails>? onSecondaryTapDown;
 
   @override
@@ -404,6 +430,35 @@ class _LaunchpadTileVisualState extends State<LaunchpadTileVisual> {
                 ),
               ),
             ),
+            if (widget.jiggleMode &&
+                !widget.batchMode &&
+                !widget.entry.isFolder &&
+                widget.onHideApp != null)
+              Positioned(
+                left: 1,
+                top: 1,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: widget.onHideApp,
+                  child: Container(
+                    width: 22,
+                    height: 22,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: const Color(0xD92B2D36),
+                      border: Border.all(
+                        color: const Color(0xFFFFFFFF).withValues(alpha: 0.78),
+                        width: 1.2,
+                      ),
+                    ),
+                    child: const Icon(
+                      Icons.close_rounded,
+                      size: 13,
+                      color: Color(0xFFFFFFFF),
+                    ),
+                  ),
+                ),
+              ),
             if (widget.batchMode && !widget.entry.isFolder)
               Positioned(
                 right: 3,

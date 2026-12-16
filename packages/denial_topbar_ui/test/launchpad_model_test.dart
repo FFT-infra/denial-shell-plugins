@@ -304,5 +304,109 @@ void main() {
     '音频播放器 classifies into media',
   );
 
+  // 13. Freedesktop XDG Categories fallback classification.
+  _expect(
+    classifyLaunchpadDefaultFolder(
+          const LaunchpadAppMeta(
+            id: 'desktop:custom-ide.desktop',
+            name: 'My Custom Tool',
+            appId: 'custom-ide.desktop',
+          ),
+          xdgCategories: const <String>['Development', 'IDE'],
+        ) ==
+        'dev',
+    'XDG Development category classifies into dev',
+  );
+  _expect(
+    classifyLaunchpadDefaultFolder(
+          const LaunchpadAppMeta(
+            id: 'desktop:custom-paint.desktop',
+            name: 'Canvas App',
+            appId: 'custom-paint.desktop',
+          ),
+          xdgCategories: const <String>['Graphics', '2DGraphics'],
+        ) ==
+        'media',
+    'XDG Graphics category classifies into media',
+  );
+
+  // 14. Smart default seeding respects custom perPage without overflowing.
+  final smallPageStore = LaunchpadLayoutStore(persist: false);
+  final manyApps = <LaunchpadAppMeta>[
+    for (var i = 0; i < 28; i++)
+      LaunchpadAppMeta(
+        id: 'standalone_$i.desktop',
+        name: 'Standalone $i',
+        appId: 'standalone_$i.desktop',
+      ),
+  ];
+  final smallPages = smallPageStore.reconcilePages(
+    manyApps,
+    perPage: 15,
+    zh: false,
+  );
+  _expect(
+    smallPages.length == 2 &&
+        smallPages[0].length == 15 &&
+        smallPages[1].length == 13,
+    'smart seeding splits by custom perPage (15) instead of hardcoded 35',
+  );
+
+  // 15. Atomic mergeExtractedAppFromFolder avoids off-by-one shift and
+  // commitLaunchpadDragDrop cancels extraction when dropped outside the grid.
+  final extractStore = LaunchpadLayoutStore(persist: false);
+  extractStore.resetLayout(flatAlphabetical: true);
+  final extractApps = <LaunchpadAppMeta>[
+    for (var i = 0; i < 5; i++)
+      LaunchpadAppMeta(
+        id: 'ext_$i.desktop',
+        name: 'Ext $i',
+        appId: 'ext_$i.desktop',
+      ),
+  ];
+  extractStore.reconcilePages(extractApps, perPage: 35, zh: false);
+  final srcFolderId = extractStore.mergeAppsIntoSlot(
+    draggedAppIds: const <String>['ext_1.desktop'],
+    targetPage: 0,
+    targetLocal: 0,
+    defaultName: 'Pair',
+  )!;
+  // Page 0: [Folder(ext_0, ext_1), ext_2, ext_3, ext_4]
+  final outsideOutcome = commitLaunchpadDragDrop(
+    store: extractStore,
+    entry: const LaunchpadGridEntry.app('ext_1.desktop'),
+    currentPage: 0,
+    currentPageLength: extractStore.pages[0].length,
+    perPage: 35,
+    zh: false,
+    handoffFolderId: srcFolderId,
+    reorderLocal: null,
+    mergePage: null,
+    mergeLocal: null,
+  );
+  _expect(
+    outsideOutcome.dest == null &&
+        !outsideOutcome.merging &&
+        extractStore.pages[0][0].isFolder &&
+        extractStore.pages[0][0].folderAppIds.length == 2,
+    'dropping an extracted folder app outside the grid cancels cleanly',
+  );
+  final merged = extractStore.mergeExtractedAppFromFolder(
+    folderId: srcFolderId,
+    appId: 'ext_1.desktop',
+    targetPage: 0,
+    targetLocal: 2, // ext_3 (to the right of source folder)
+    defaultName: 'Merged',
+  );
+  _expect(
+    merged != null &&
+        extractStore.pages[0][0].appId == 'ext_0.desktop' &&
+        extractStore.pages[0][1].appId == 'ext_2.desktop' &&
+        extractStore.pages[0][2].isFolder &&
+        extractStore.pages[0][2].folderAppIds.contains('ext_3.desktop') &&
+        extractStore.pages[0][2].folderAppIds.contains('ext_1.desktop'),
+    'mergeExtractedAppFromFolder targets exact slot without off-by-one shift',
+  );
+
   print('PASS: launchpad_model_test');
 }
