@@ -1,4 +1,3 @@
-import 'dart:async' show unawaited;
 import 'dart:math' as math;
 
 import 'package:denial_design/glass_card.dart';
@@ -25,8 +24,13 @@ import '../bar_menu.dart' show BarMenuEntry;
 import '../bar_preferences.dart' show barSettingsProvider;
 import '../bar_settings.dart' show BarCcDetailLayout, BarSettings;
 import '../panel_context_menu_math.dart';
-import '../panels/control_gallery.dart' show controlGalleryDialogKey;
+import '../panels/control_gallery.dart'
+    show
+        ControlGalleryInlineOverlay,
+        controlGalleryDialogKey,
+        controlGalleryInlineStateKey;
 import '../panels/nc_parts.dart' show NcLook;
+import '../panels/shell_notifications_hub.dart' show showCustomCcTileSheet;
 import 'declarative_panel_layout.dart';
 import 'declarative_panel_motion.dart';
 import 'panel_context_menu.dart';
@@ -146,28 +150,18 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
 
   void _syncEditGallery(bool editing) {
     if (!_hasControlsTileGrid(_liveSurface.root)) return;
-    if (editing && !_wasEditing) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        if (!shellSurfaceRuntime.isEditing(
-          widget.output.name,
-          widget.surface.id,
-        )) {
-          return;
-        }
-        unawaited(
-          shellActions.dispatch(
-            const ShellActionEnvelope(
-              id: 'dialog.open',
-              params: <String, Object?>{'kind': 'controlGallery'},
-            ),
-          ),
-        );
-      });
-    } else if (!editing && _wasEditing) {
+    _wasEditing = editing;
+    final out = widget.output.name;
+    final sid = widget.surface.id;
+    shellSurfaceRuntime.setLocalState(
+      out,
+      sid,
+      controlGalleryInlineStateKey,
+      editing,
+    );
+    if (!editing) {
       closeKitDialog(controlGalleryDialogKey);
     }
-    _wasEditing = editing;
   }
 
   @override
@@ -179,14 +173,29 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
     kitModules.addListener(_onStyleOrManifestChanged);
     kitStyle.addListener(_onStyleOrManifestChanged);
     kitSurfaceMode.addListener(_onStyleOrManifestChanged);
+    kitGlassFrost.addListener(_onStyleOrManifestChanged);
     kitGlassFollowSystem.addListener(_onStyleOrManifestChanged);
     kitActions.addListener(_onStyleOrManifestChanged);
     final initialEdit = shellSurfaceRuntime.isEditing(
       widget.output.name,
       widget.surface.id,
     );
-    if (initialEdit) {
-      _syncEditGallery(true);
+    _wasEditing = initialEdit;
+    if (initialEdit && _hasControlsTileGrid(_liveSurface.root)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (shellSurfaceRuntime.isEditing(
+          widget.output.name,
+          widget.surface.id,
+        )) {
+          shellSurfaceRuntime.setLocalState(
+            widget.output.name,
+            widget.surface.id,
+            controlGalleryInlineStateKey,
+            true,
+          );
+        }
+      });
     }
   }
 
@@ -223,6 +232,7 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
     kitModules.removeListener(_onStyleOrManifestChanged);
     kitStyle.removeListener(_onStyleOrManifestChanged);
     kitSurfaceMode.removeListener(_onStyleOrManifestChanged);
+    kitGlassFrost.removeListener(_onStyleOrManifestChanged);
     kitGlassFollowSystem.removeListener(_onStyleOrManifestChanged);
     kitActions.removeListener(_onStyleOrManifestChanged);
     if (_activeSessionTokens[_sessionKey] == _sessionToken) {
@@ -900,11 +910,55 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
             panelBead: style.panelBead,
           );
 
+    final Widget presentedPanel = animatedPanel;
+
+    final hasControlsGrid = _hasControlsTileGrid(surface.root);
+    final editingControls =
+        hasControlsGrid &&
+        shellSurfaceRuntime.isEditing(widget.output.name, surface.id);
+    final inlineGalleryOpen =
+        editingControls &&
+        shellSurfaceRuntime.localState(
+              widget.output.name,
+              surface.id,
+            )[controlGalleryInlineStateKey] !=
+            false;
+    final panelOnLeft =
+        layout.anchor == ShellSurfaceAnchor.topLeading ||
+        layout.anchor == ShellSurfaceAnchor.bottomLeading ||
+        layout.anchor == ShellSurfaceAnchor.leftCenter ||
+        layout.anchor == ShellSurfaceAnchor.leftFullHeight;
+    final Widget? inlineGalleryLayer = inlineGalleryOpen
+        ? Positioned.fill(
+            child: ControlGalleryInlineOverlay(
+              outputName: widget.output.name,
+              surfaceId: surface.id,
+              panelWidth: resolvedW,
+              panelSidePad: panelOnLeft ? leftPad : rightPad,
+              topBarExtent: barTop,
+              panelOnLeft: panelOnLeft,
+              onCreateCustom: () => showCustomCcTileSheet(ref),
+              onEditCustom: (id) => showCustomCcTileSheet(ref, editingId: id),
+            ),
+          )
+        : null;
+
     final usesEdgeScrim = surface.config['edgeScrim'] == true;
+    final rawScrimOpacity = surface.config['edgeScrimOpacity'];
+    final edgeScrimStrength =
+        rawScrimOpacity is num && rawScrimOpacity.isFinite
+        ? rawScrimOpacity.toDouble().clamp(0.0, 0.8)
+        : NcLook.layout.dim;
+    final rawScrimReach = surface.config['edgeScrimReach'];
+    final edgeScrimReach = rawScrimReach is num && rawScrimReach.isFinite
+        ? rawScrimReach.toDouble().clamp(0.0, 400.0)
+        : NcLook.layout.dimReach;
     final edgeFromLeft =
         layout.edgeAttachment == ShellEdgeAttachment.leftEdge ||
         layout.anchor == ShellSurfaceAnchor.leftFullHeight ||
-        layout.anchor == ShellSurfaceAnchor.leftCenter;
+        layout.anchor == ShellSurfaceAnchor.leftCenter ||
+        layout.anchor == ShellSurfaceAnchor.topLeading ||
+        layout.anchor == ShellSurfaceAnchor.bottomLeading;
     final edgeScrimLayer = usesEdgeScrim
         ? Positioned(
             left: edgeFromLeft ? 0 : null,
@@ -915,7 +969,7 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
               scene.width,
               resolvedW +
                   (edgeFromLeft ? leftPad : rightPad) +
-                  NcLook.layout.dimReach,
+                  edgeScrimReach,
             ),
             child: IgnorePointer(
               child: RepaintBoundary(
@@ -923,7 +977,7 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
                   painter: DeclarativeEdgeDimPainter(
                     shown: anim,
                     fromLeft: edgeFromLeft,
-                    strength: NcLook.layout.dim,
+                    strength: edgeScrimStrength,
                   ),
                 ),
               ),
@@ -963,8 +1017,9 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
             top: relRect.top,
             width: relRect.width,
             height: layout.height != null ? relRect.height : null,
-            child: animatedPanel,
+            child: presentedPanel,
           ),
+          if (inlineGalleryLayer != null) inlineGalleryLayer,
           if (_menuLifecycle.active case final req?)
             Positioned.fill(
               child: PanelGlassContextMenuOverlay(
@@ -982,7 +1037,7 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
       children: <Widget>[
         if (edgeScrimLayer != null) edgeScrimLayer,
         positionDeclarativeSurface(
-          child: animatedPanel,
+          child: presentedPanel,
           anchor: layout.anchor,
           width: resolvedW,
           height: layout.height != null
@@ -995,6 +1050,7 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
           sceneWidth: scene.width,
           nearCenterDx: layout.nearCenterDx,
         ),
+        if (inlineGalleryLayer != null) inlineGalleryLayer,
         if (_menuLifecycle.active case final req?)
           Positioned.fill(
             child: PanelGlassContextMenuOverlay(

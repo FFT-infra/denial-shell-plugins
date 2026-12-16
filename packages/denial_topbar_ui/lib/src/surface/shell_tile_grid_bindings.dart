@@ -42,6 +42,7 @@ import '../bar_settings.dart';
 import '../bar_status_drag_link.dart' show ccBarDragBridge;
 import '../cc_menubar_linkage.dart';
 import '../l10n.dart';
+import '../panels/control_gallery.dart' show controlGalleryInlineStateKey;
 import '../panels/nc_motion.dart';
 import '../panels/nc_parts.dart' show NcLook;
 import '../panels/widgets.dart';
@@ -249,6 +250,19 @@ class _ControlsGridBinding extends KitModTileGridBinding {
 
   @override
   void onAddTile(BuildContext context) {
+    final cb = KitModPanelScope.of(context);
+    final sid = cb.surfaceId ?? '';
+    final out = cb.output?.name ?? '';
+    if (sid.isNotEmpty) {
+      shellSurfaceRuntime.setEditing(out, sid, true);
+      shellSurfaceRuntime.setLocalState(
+        out,
+        sid,
+        controlGalleryInlineStateKey,
+        true,
+      );
+      return;
+    }
     unawaited(
       shellActions.dispatch(
         const ShellActionEnvelope(

@@ -3,12 +3,17 @@ import 'dart:math' as math;
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_design/kit_layer.dart';
 import 'package:denial_design/kit_style.dart';
+import 'package:denial_design/tile_pack.dart' show TileSize;
+import 'package:denial_module_engine/kit_module_runtime.dart'
+    show CcTilePagePartition;
 import 'package:denial_module_engine/kit_module_schema.dart'
     show
         ShellDragPayload,
         ShellDragPayloadKind,
         ShellDragPoint,
-        shellCrossSurfaceDragBus;
+        kitModules,
+        shellCrossSurfaceDragBus,
+        shellSurfaceRuntime;
 import 'package:denial_module_engine/kit_tiles.dart';
 import 'package:flutter/gestures.dart'
     show
@@ -28,6 +33,128 @@ import '../surface/cc_layout_store.dart';
 import 'widgets.dart' show barIconForName;
 
 const String controlGalleryDialogKey = 'denial_topbar.control_gallery';
+const String controlGalleryInlineStateKey = 'controlGalleryOpen';
+
+/// Renders the two-column macOS Tahoe Control Centre gallery inline inside
+/// `DeclarativePanelHost`'s own popup `Stack` so sibling Control Centre tiles
+/// remain 100% interactive (drag-to-reorder, resize, remove, and cross-surface
+/// drop) without a second `ShellPopupHost` layer inserting an opaque barrier
+/// between the gallery and the tiles.
+class ControlGalleryInlineOverlay extends ConsumerWidget {
+  const ControlGalleryInlineOverlay({
+    required this.outputName,
+    required this.surfaceId,
+    required this.panelWidth,
+    required this.panelSidePad,
+    required this.topBarExtent,
+    required this.panelOnLeft,
+    required this.onCreateCustom,
+    required this.onEditCustom,
+    super.key,
+  });
+
+  final String outputName;
+  final String surfaceId;
+  final double panelWidth;
+  final double panelSidePad;
+  final double topBarExtent;
+  final bool panelOnLeft;
+  final VoidCallback onCreateCustom;
+  final ValueChanged<String> onEditCustom;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final scene = MediaQuery.sizeOf(context);
+    final sideReserve = panelWidth + panelSidePad + 20.0;
+    final sideBySide = scene.width >= sideReserve + 460.0;
+    final width = sideBySide
+        ? math.min(680.0, math.max(460.0, scene.width - sideReserve - 36.0))
+        : math.min(640.0, math.max(400.0, scene.width - 48.0));
+    final topPad = math.max(44.0, topBarExtent + 16.0);
+    final insetPadding = sideBySide
+        ? (panelOnLeft
+              ? EdgeInsets.fromLTRB(sideReserve, topPad, 24.0, 32.0)
+              : EdgeInsets.fromLTRB(24.0, topPad, sideReserve, 32.0))
+        : EdgeInsets.fromLTRB(16.0, topPad, 16.0, 32.0);
+    final alignment = sideBySide
+        ? (panelOnLeft
+              ? const Alignment(0.32, 0.0)
+              : const Alignment(-0.32, 0.0))
+        : Alignment.center;
+    final notifier = ref.read(barSettingsProvider.notifier);
+
+    void closeInline() {
+      shellSurfaceRuntime.setLocalState(
+        outputName,
+        surfaceId,
+        controlGalleryInlineStateKey,
+        false,
+      );
+    }
+
+    return KitWindow(
+      width: width,
+      alignment: alignment,
+      insetPadding: insetPadding,
+      passthrough: false,
+      debugLabel: 'Control gallery inline',
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: math.min(640.0, math.max(240.0, scene.height - topPad - 40.0)),
+        ),
+        child: ControlGallery(
+          onAdd: (id) {
+            final cfg = resolveActiveCcLayoutConfig();
+            notifier.save((s) {
+              final cur = readCcControls(s, cfg);
+              if (cur.contains(id)) return s;
+              return writeCcControls(s, cfg, <String>[...cur, id]);
+            });
+          },
+          onRemove: (id) {
+            final cfg = resolveActiveCcLayoutConfig();
+            notifier.save((s) => removeCcTile(s, cfg, id));
+          },
+          onResize: (id, size) {
+            final cfg = resolveActiveCcLayoutConfig();
+            notifier.save(
+              (s) => writeCcTileSize(s, cfg, id, TileSize(size.w, size.h)),
+            );
+          },
+          onCreateCustom: () {
+            closeInline();
+            onCreateCustom();
+          },
+          onEditCustom: (id) {
+            closeInline();
+            onEditCustom(id);
+          },
+          onDeleteCustom: (id) {
+            kitModules.remove(id);
+            final cfg = resolveActiveCcLayoutConfig();
+            notifier.save((s) => removeCcTile(s, cfg, id));
+          },
+          onClose: closeInline,
+          onDone: () {
+            final cfg = resolveActiveCcLayoutConfig();
+            notifier.save((s) {
+              final cur = readCcControls(s, cfg);
+              final pruned = CcTilePagePartition.removeEmptyPages(
+                cur,
+                maxItemsPerPage: cfg.pageCapacity,
+              );
+              return pruned.length == cur.length
+                  ? s
+                  : writeCcControls(s, cfg, pruned);
+            });
+            closeInline();
+            shellSurfaceRuntime.clearAllEditing();
+          },
+        ),
+      ),
+    );
+  }
+}
 
 /// Opens the macOS Tahoe two-column Control Centre gallery side-by-side so
 /// Control Centre remains open in Edit Mode on the right while adding,

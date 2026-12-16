@@ -149,8 +149,14 @@ ImageFilterConfig kitLiquidGlassFilterFor(
       ShellGlassConfiguration.maximumTintStrength,
     ),
     brightness:
-        ((controlCenter ? -0.20 : 0.032 * (1.0 - frost)) * cs +
-                (controlCenter ? 0.0 : 0.032 * p))
+        ((controlCenter
+                    ? kitResolveControlCenterBrightness(
+                        frost: frost,
+                        systemDark: systemDark,
+                      )
+                    : 0.032 * (1.0 - frost)) *
+                cs +
+                (controlCenter ? 0.028 * p : 0.032 * p))
             .clamp(
               ShellGlassConfiguration.minimumBrightness,
               ShellGlassConfiguration.maximumBrightness,

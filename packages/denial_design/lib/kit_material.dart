@@ -276,6 +276,17 @@ double kitResolveControlCenterConvexity({
         .clamp(0.0, 1.6)
         .toDouble();
 
+/// Resolves Control Centre Stagecraft glass brightness along the continuous
+/// Clear (`0.0`) to Tinted (`1.0`) frost curve so Clear remains airy and
+/// luminous over bright windows while Tinted settles into calm frosted silver.
+double kitResolveControlCenterBrightness({
+  required double frost,
+  bool systemDark = false,
+}) {
+  final f = frost.clamp(0.0, 1.0).toDouble();
+  return systemDark ? _lerpNum(-0.180, -0.240, f) : _lerpNum(-0.175, -0.235, f);
+}
+
 /// Computes unified Liquid Glass optical parameters along a single continuous
 /// `Clear (0.0) <-> Tinted (1.0)` curve calibrated to macOS's distinct
 /// per-surface glass variants:
@@ -424,16 +435,16 @@ KitLiquidGlassTuning kitResolveMacLiquidGlass({
     ),
     KitTier.popover =>
       controlCenter
-          // Control Centre modules combine macOS Tahoe's measured bidirectional
-          // levels face (`0.123 + 0.608 * sat1.77(c)`) with the 3D convex
-          // perimeter lens & specular meniscus (`thickness 18..22`,
-          // `bevelWidthScale 0.85..1.00`, `refraction 0.24..0.34`, wide
-          // exponential `rimWidth 1.80..2.25` compensated for `-0.20` brightness).
+          // Control Centre floating modules preserve the calibrated 3D convex
+          // Liquid Glass perimeter lens, specular meniscus, luminous hairline,
+          // and high chroma while ramping optical blur (12.5 -> 24.0) and
+          // frost fill/levels cleanly across Clear (0.0), Balanced (0.5), and
+          // Tinted (1.0).
           ? (
-              sigmaMin: 10.5,
-              sigmaMax: 14.5,
-              opMin: 0.123,
-              opMax: 0.123,
+              sigmaMin: 12.5,
+              sigmaMax: 24.0,
+              opMin: 0.095,
+              opMax: 0.285,
               refrMin: 0.36,
               refrMax: 0.26,
               thickMin: 22.0,
@@ -460,12 +471,12 @@ KitLiquidGlassTuning kitResolveMacLiquidGlass({
               outerAlphaMax: 0.045,
               rimWidthMin: 2.25,
               rimWidthMax: 1.80,
-              tintMin: 0.134,
-              tintMax: 0.134,
+              tintMin: 0.115,
+              tintMax: 0.215,
               satMin: 1.77,
-              satMax: 1.77,
-              convexMin: 0.62,
-              convexMax: 0.42,
+              satMax: 1.62,
+              convexMin: 1.02,
+              convexMax: 0.46,
               bevelPxMin: 14.0,
               bevelPxMax: 10.0,
             )

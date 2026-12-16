@@ -19,7 +19,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../bar_preferences.dart';
 import '../l10n.dart';
-import '../panels/control_gallery.dart' show controlGalleryDialogKey;
+import '../panels/control_gallery.dart'
+    show controlGalleryDialogKey, controlGalleryInlineStateKey;
 import '../panels/nc_parts.dart' show NcLook, ncChipBorder, ncFloatFill;
 import 'cc_layout_store.dart';
 
@@ -110,14 +111,25 @@ class ShellCcEditFooterAtom extends ConsumerWidget {
           children: <Widget>[
             pill(
               '+ ${context.tr('Add Controls')}',
-              () => unawaited(
-                shellActions.dispatch(
-                  const ShellActionEnvelope(
-                    id: 'dialog.open',
-                    params: <String, Object?>{'kind': 'controlGallery'},
+              () {
+                if (sid.isNotEmpty) {
+                  shellSurfaceRuntime.setLocalState(
+                    out,
+                    sid,
+                    controlGalleryInlineStateKey,
+                    true,
+                  );
+                  return;
+                }
+                unawaited(
+                  shellActions.dispatch(
+                    const ShellActionEnvelope(
+                      id: 'dialog.open',
+                      params: <String, Object?>{'kind': 'controlGallery'},
+                    ),
                   ),
-                ),
-              ),
+                );
+              },
             ),
             pill(
               zh ? '还原默认' : 'Restore Default',
