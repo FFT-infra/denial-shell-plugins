@@ -115,3 +115,34 @@ String? extractDroppedImagePath({
   }
   return null;
 }
+
+/// Velocity- and edge-gated heuristic deciding when a single continuous shell
+/// drag should seamlessly hand off to Denial's native Wayland/XWayland
+/// compositor drag engine for an external application window.
+///
+/// Protects fast transit across maximized windows toward the top Dynamic
+/// Island / Menu Bar or bottom Dock while engaging seamlessly (~150ms) when
+/// aiming at a target inside an application window.
+bool shouldArmExternalDragHandoff({
+  required double pointerX,
+  required double pointerY,
+  required double originX,
+  required double originY,
+  required double screenTop,
+  required double screenBottom,
+  required double speedPxPerSec,
+  required bool hasShellHover,
+  required bool overExternalWindow,
+  double minTravelPx = 36.0,
+  double topSafeMarginPx = 56.0,
+  double bottomSafeMarginPx = 104.0,
+  double maxAimSpeedPxPerSec = 440.0,
+}) {
+  if (hasShellHover || !overExternalWindow) return false;
+  if (pointerY <= screenTop + topSafeMarginPx) return false;
+  if (pointerY >= screenBottom - bottomSafeMarginPx) return false;
+  final dx = pointerX - originX;
+  final dy = pointerY - originY;
+  if (dx * dx + dy * dy < minTravelPx * minTravelPx) return false;
+  return speedPxPerSec <= maxAimSpeedPxPerSec;
+}

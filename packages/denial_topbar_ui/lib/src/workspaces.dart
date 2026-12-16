@@ -921,7 +921,7 @@ class _PillsStrip extends StatelessWidget {
     );
     final useAccentInk = isActive && activeColor != ink;
     final fill = isDragHovered
-        ? accent.withValues(alpha: 0.24)
+        ? ink.withValues(alpha: 0.24)
         : isActive
         ? activeColor.withValues(alpha: useAccentInk ? 0.92 : 0.22)
         : isHovered
@@ -951,7 +951,7 @@ class _PillsStrip extends StatelessWidget {
             : fill,
         borderRadius: BorderRadius.circular(corner),
         border: isDragHovered
-            ? Border.all(color: accent.withValues(alpha: 0.92), width: 1.5)
+            ? Border.all(color: ink.withValues(alpha: 0.44), width: 1.0)
             : isUrgent && !isActive
             ? Border.all(
                 color: _urgentAmber.withValues(alpha: 0.55),
@@ -1220,13 +1220,13 @@ class _IndicatorPainter extends CustomPainter {
             _rect(cx - thick / 2, top, thick, thick),
             radius,
           );
-          canvas.drawRRect(ring, Paint()..color = accent.withValues(alpha: 0.24));
+          canvas.drawRRect(ring, Paint()..color = ink.withValues(alpha: 0.24));
           canvas.drawRRect(
-            ring.deflate(0.75),
+            ring.deflate(0.5),
             Paint()
               ..style = PaintingStyle.stroke
-              ..strokeWidth = 1.5
-              ..color = accent.withValues(alpha: 0.92),
+              ..strokeWidth = 1.0
+              ..color = ink.withValues(alpha: 0.45),
           );
         } else if (hovered && near < 0.5) {
           canvas.drawRRect(
@@ -1328,14 +1328,14 @@ class _IndicatorPainter extends CustomPainter {
         radius,
       );
       if (ws == dragHoveredWorkspace) {
-        final ring = mark.inflate(3.0);
-        canvas.drawRRect(ring, Paint()..color = accent.withValues(alpha: 0.24));
+        final ring = mark.inflate(2.8);
+        canvas.drawRRect(ring, Paint()..color = ink.withValues(alpha: 0.26));
         canvas.drawRRect(
           ring,
           Paint()
             ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.5
-            ..color = accent.withValues(alpha: 0.92),
+            ..strokeWidth = 1.0
+            ..color = ink.withValues(alpha: 0.46),
         );
       } else if (hovered) {
         canvas.drawRRect(

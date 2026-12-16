@@ -1,8 +1,14 @@
-import 'package:denial_design/kit_icons.dart';
 import 'package:denial_design/kit_layer.dart' show kitSceneRect;
-import 'package:denial_design/kit_style.dart';
+import 'package:denial_design/kit_motion.dart';
+import 'package:denial_design/kit_style.dart' show kitDesktopEditMode;
 import 'package:denial_flutter_sdk/theme.dart';
-import 'package:flutter/material.dart' show Material, MaterialType;
+import 'package:denial_module_engine/kit_module_schema.dart'
+    show
+        ShellDragEndOutcome,
+        ShellDragPayload,
+        ShellDragPayloadKind,
+        ShellDragPoint,
+        shellCrossSurfaceDragBus;
 import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:flutter/widgets.dart';
 
@@ -158,34 +164,43 @@ class CcBarDragBridge extends ChangeNotifier {
 
 final CcBarDragBridge ccBarDragBridge = CcBarDragBridge();
 
-/// Crisp accent insertion indicator rendered inside [BarStatusCluster] while a
-/// Control Centre tile is dragged over the Menu Bar.
+/// Elastic macOS parting slot rendered inside [BarStatusCluster] while a
+/// Control Centre tile hovers over the Menu Bar, sliding neighboring icons
+/// apart smoothly to preview an icon-sized landing space.
 class BarStatusInsertIndicator extends StatelessWidget {
-  const BarStatusInsertIndicator({required this.horizontal, super.key});
+  const BarStatusInsertIndicator({
+    required this.horizontal,
+    this.open = true,
+    super.key,
+  });
 
   final bool horizontal;
+  final bool open;
 
   @override
   Widget build(BuildContext context) {
-    final accent = KitStyle.of(context).accent(context.shellTheme);
-    return Padding(
-      padding: horizontal
-          ? const EdgeInsets.symmetric(horizontal: 2)
-          : const EdgeInsets.symmetric(vertical: 2),
-      child: Container(
-        width: horizontal ? 3 : 18,
-        height: horizontal ? 18 : 3,
-        decoration: BoxDecoration(
-          color: accent,
-          borderRadius: BorderRadius.circular(2),
-          boxShadow: <BoxShadow>[
-            BoxShadow(
-              color: accent.withValues(alpha: 0.55),
-              blurRadius: 6,
-            ),
-          ],
-        ),
-      ),
+    final theme = context.shellTheme;
+    final ink = theme.colors.textPrimary;
+    return AnimatedContainer(
+      duration: KitMotion.duration(context, KitMotion.fill),
+      curve: KitMotion.outCubic,
+      width: horizontal ? (open ? 26.0 : 0.0) : 20.0,
+      height: horizontal ? 20.0 : (open ? 24.0 : 0.0),
+      margin: open
+          ? (horizontal
+                ? const EdgeInsets.symmetric(horizontal: 2)
+                : const EdgeInsets.symmetric(vertical: 2))
+          : EdgeInsets.zero,
+      decoration: open
+          ? BoxDecoration(
+              color: ink.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(
+                color: ink.withValues(alpha: 0.22),
+                width: 0.75,
+              ),
+            )
+          : const BoxDecoration(),
     );
   }
 }
@@ -286,7 +301,6 @@ class _BarStatusDragSlotState extends State<BarStatusDragSlot> {
 
   @override
   Widget build(BuildContext context) {
-    final accent = KitStyle.of(context).accent(context.shellTheme);
     final payload = 'status:${widget.id}';
     final target = DragTarget<String>(
       onWillAcceptWithDetails: (details) {
@@ -313,11 +327,12 @@ class _BarStatusDragSlotState extends State<BarStatusDragSlot> {
         }
       },
       builder: (context, _, _) {
+        final ink = context.shellTheme.colors.textPrimary;
         final decorated = _hoverTarget
             ? DecoratedBox(
                 decoration: BoxDecoration(
+                  color: ink.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: accent, width: 1.5),
                 ),
                 child: widget.child,
               )
@@ -332,17 +347,40 @@ class _BarStatusDragSlotState extends State<BarStatusDragSlot> {
           },
           child: Draggable<String>(
             data: payload,
+            dragAnchorStrategy: pointerDragAnchorStrategy,
             onDragStarted: () {
               final box = context.findRenderObject() as RenderBox?;
               if (_dragStartGlobal == null && box != null && box.hasSize) {
                 _dragStartGlobal = box.localToGlobal(box.size.center(Offset.zero));
               }
+              final origin = _dragStartGlobal ?? Offset.zero;
+              shellCrossSurfaceDragBus.beginDrag(
+                ShellDragPayload(
+                  kind: ShellDragPayloadKind.barPart,
+                  id: widget.id,
+                  sourceSurfaceId: 'bar.status',
+                  label: widget.id,
+                  iconName: widget.id,
+                ),
+                ShellDragPoint(origin.dx, origin.dy),
+              );
             },
             onDragUpdate: (details) {
               _dragCurrentGlobal = details.globalPosition;
               final off = _exceedsOffBar(_dragStartGlobal, _dragCurrentGlobal);
               if (off != _dragOffBar && mounted) {
                 setState(() => _dragOffBar = off);
+              }
+              shellCrossSurfaceDragBus.updatePointer(
+                ShellDragPoint(
+                  details.globalPosition.dx,
+                  details.globalPosition.dy,
+                ),
+              );
+              if (off) {
+                shellCrossSurfaceDragBus.markRemoveZone(
+                  sourceSurfaceId: 'bar.status',
+                );
               }
             },
             onDragEnd: (details) {
@@ -355,61 +393,22 @@ class _BarStatusDragSlotState extends State<BarStatusDragSlot> {
                 setState(() => _dragOffBar = false);
               }
               if (shouldRemove) {
+                shellCrossSurfaceDragBus.endDrag(
+                  commit: false,
+                  outcomeOverride: ShellDragEndOutcome.evaporate,
+                );
                 widget.onRemoveFromBar?.call();
+              } else {
+                shellCrossSurfaceDragBus.endDrag(
+                  commit: false,
+                  outcomeOverride: details.wasAccepted
+                      ? ShellDragEndOutcome.dropped
+                      : ShellDragEndOutcome.snapBack,
+                );
               }
             },
-            feedback: Opacity(
-              opacity: 0.90,
-              child: Material(
-                type: MaterialType.transparency,
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: <Widget>[
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: (_dragOffBar
-                                ? const Color(0xffff453a)
-                                : accent)
-                            .withValues(alpha: 0.24),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color: _dragOffBar
-                              ? const Color(0xffff453a)
-                              : accent,
-                          width: 1.2,
-                        ),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 4,
-                          vertical: 2,
-                        ),
-                        child: widget.child,
-                      ),
-                    ),
-                    if (_dragOffBar)
-                      Positioned(
-                        right: -5,
-                        top: -5,
-                        child: Container(
-                          width: 16,
-                          height: 16,
-                          decoration: const BoxDecoration(
-                            color: Color(0xffff453a),
-                            shape: BoxShape.circle,
-                          ),
-                          child: const BarGlyph(
-                            BarIcons.xmark,
-                            size: 9,
-                            color: Color(0xffffffff),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-            childWhenDragging: Opacity(opacity: 0.35, child: widget.child),
+            feedback: const SizedBox.shrink(),
+            childWhenDragging: Opacity(opacity: 0.25, child: widget.child),
             child: MouseRegion(
               cursor: SystemMouseCursors.grab,
               child: decorated,
@@ -523,13 +522,17 @@ class _BarStatusDropZoneState extends State<BarStatusDropZone> {
             direction: widget.horizontal ? Axis.horizontal : Axis.vertical,
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              if (activeInsert == 0)
-                BarStatusInsertIndicator(horizontal: widget.horizontal),
+              BarStatusInsertIndicator(
+                horizontal: widget.horizontal,
+                open: activeInsert == 0,
+              ),
               for (var i = 0; i < widget.children.length; i++) ...<Widget>[
                 if (i > 0) SizedBox.square(dimension: widget.cellGap),
                 widget.children[i],
-                if (activeInsert == i + 1)
-                  BarStatusInsertIndicator(horizontal: widget.horizontal),
+                BarStatusInsertIndicator(
+                  horizontal: widget.horizontal,
+                  open: activeInsert == i + 1,
+                ),
               ],
             ],
           ),

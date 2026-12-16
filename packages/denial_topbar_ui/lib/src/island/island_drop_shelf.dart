@@ -4,11 +4,10 @@ import 'dart:io';
 import 'package:denial_design/kit_haptics.dart';
 import 'package:denial_design/kit_icons.dart';
 import 'package:denial_design/kit_l10n.dart';
+import 'package:denial_design/kit_motion.dart';
 import 'package:denial_design/kit_pressable.dart';
 import 'package:denial_design/kit_typography.dart';
 import 'package:denial_flutter_sdk/drops.dart';
-import 'package:denial_flutter_sdk/system_services.dart'
-    show clipboardHistoryServiceProvider;
 import 'package:denial_module_engine/kit_module_schema.dart'
     show
         ShellDragPayload,
@@ -18,12 +17,11 @@ import 'package:denial_module_engine/kit_module_schema.dart'
         shellCrossSurfaceDragBus;
 import 'package:denial_services/detached_run.dart'
     show resolveCommandPath, spawnDetachedFireAndForget;
-import 'package:denial_services/outbound_drag.dart' show ShellOutboundDrag;
+import 'package:denial_services/outbound_drag_helpers.dart' show isDragImagePath;
 import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:flutter/material.dart' show Tooltip;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'island_skin.dart';
 
@@ -97,7 +95,7 @@ class IslandDropShelfItem {
   final bool isDirectory;
 
   bool get isFile => path != null && path!.isNotEmpty;
-  bool get isImage => isFile && ShellOutboundDrag.isImagePath(path!);
+  bool get isImage => isFile && isDragImagePath(path!);
 }
 
 /// Extracts normalized shelf entries from dropped Wayland URIs or plain text.
@@ -318,7 +316,7 @@ class _IslandDropTargetWrapperState extends State<IslandDropTargetWrapper> {
 
   @override
   Widget build(BuildContext context) {
-    final zh = kitIsChinese(context);
+    final duration = KitMotion.duration(context, KitMotion.tap);
     return ApplicationDropTarget(
       mimeTypes: islandDropMimeTypes,
       onDrop: (drop) {
@@ -336,42 +334,21 @@ class _IslandDropTargetWrapperState extends State<IslandDropTargetWrapper> {
             widget.child,
             Positioned.fill(
               child: IgnorePointer(
-                child: DecoratedBox(
+                child: AnimatedContainer(
+                  duration: duration,
+                  curve: KitMotion.outCubic,
                   decoration: BoxDecoration(
-                    color: widget.accent.withValues(
-                      alpha: active ? 0.16 : 0.07,
+                    color: const Color(0xffffffff).withValues(
+                      alpha: active ? 0.14 : 0.05,
                     ),
                     borderRadius: BorderRadius.circular(widget.radius),
                     border: Border.all(
-                      color: widget.accent.withValues(
-                        alpha: active ? 0.88 : 0.42,
+                      color: const Color(0xffffffff).withValues(
+                        alpha: active ? 0.44 : 0.22,
                       ),
-                      width: active ? 1.5 : 1.0,
+                      width: 1.0,
                     ),
                   ),
-                  child: widget.compactPrompt
-                      ? Center(
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: <Widget>[
-                              Icon(
-                                KitIcons.plus,
-                                size: 12,
-                                color: widget.accent,
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                zh ? '拖放到此暂存' : 'Drop to Stash',
-                                style: BarType.islandCaption.copyWith(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                  color: const Color(0xffffffff),
-                                ),
-                              ),
-                            ],
-                          ),
-                        )
-                      : null,
                 ),
               ),
             ),
@@ -385,11 +362,10 @@ class _IslandDropTargetWrapperState extends State<IslandDropTargetWrapper> {
 /// Compact bidirectional drop shelf rendered inside the expanded Island home
 /// card whenever files or snippets are stashed.
 ///
-/// Users can tap to open, drag any chip directly onto Dock apps, Dock folders,
-/// Dock Trash, Workspaces, or Desktop widgets via [shellCrossSurfaceDragBus],
-/// or drag from the outbound arrow handle into any Wayland / XWayland app via
-/// [ShellOutboundDrag].
-class IslandDropShelfStrip extends ConsumerWidget {
+/// Users can tap to open, or grab any chip in a single continuous gesture to
+/// drop onto Dock apps, Dock folders, Dock Trash, Workspaces, Desktop widgets,
+/// or any visible external Wayland / XWayland app window.
+class IslandDropShelfStrip extends StatelessWidget {
   const IslandDropShelfStrip({
     required this.store,
     this.onAfterOpen,
@@ -425,23 +401,8 @@ class IslandDropShelfStrip extends ConsumerWidget {
     onAfterOpen?.call();
   }
 
-  Future<void> _startOutboundDrag(
-    WidgetRef ref,
-    IslandDropShelfItem item,
-  ) async {
-    final service = ref.read(clipboardHistoryServiceProvider);
-    final ok = item.isFile
-        ? await ShellOutboundDrag.startForFiles(service, <String>[item.path!])
-        : (item.text != null && item.text!.isNotEmpty
-              ? await ShellOutboundDrag.startForText(service, item.text!)
-              : false);
-    if (ok) {
-      KitHaptics.click();
-    }
-  }
-
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final skin = IslandSkin.of(context);
     final zh = kitIsChinese(context);
     final items = store.items;
@@ -461,14 +422,11 @@ class IslandDropShelfStrip extends ConsumerWidget {
                 return _IslandShelfChip(
                   item: item,
                   skin: skin,
-                  zh: zh,
                   showLocalSend: hasLocalSend && item.isFile,
                   onOpen: () => _openItem(item),
                   onCopy: () => _copyItem(item),
                   onLocalSend: () => _shareViaLocalSend(item),
                   onRemove: () => store.removeById(item.id),
-                  onStartOutboundDrag: () =>
-                      unawaited(_startOutboundDrag(ref, item)),
                 );
               },
             ),
@@ -504,24 +462,20 @@ class _IslandShelfChip extends StatefulWidget {
   const _IslandShelfChip({
     required this.item,
     required this.skin,
-    required this.zh,
     required this.showLocalSend,
     required this.onOpen,
     required this.onCopy,
     required this.onLocalSend,
     required this.onRemove,
-    required this.onStartOutboundDrag,
   });
 
   final IslandDropShelfItem item;
   final IslandSkin skin;
-  final bool zh;
   final bool showLocalSend;
   final VoidCallback onOpen;
   final VoidCallback onCopy;
   final VoidCallback onLocalSend;
   final VoidCallback onRemove;
-  final VoidCallback onStartOutboundDrag;
 
   @override
   State<_IslandShelfChip> createState() => _IslandShelfChipState();
@@ -676,22 +630,6 @@ class _IslandShelfChipState extends State<_IslandShelfChip> {
                 ),
               ),
               const SizedBox(width: 4),
-              Tooltip(
-                message: widget.zh ? '拖入外部应用' : 'Drag to External App',
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onPanStart: (_) => widget.onStartOutboundDrag(),
-                  onTap: widget.onStartOutboundDrag,
-                  child: Padding(
-                    padding: const EdgeInsets.all(3),
-                    child: Icon(
-                      KitIcons.arrowUp,
-                      size: 11.5,
-                      color: skin.accent,
-                    ),
-                  ),
-                ),
-              ),
               if (widget.showLocalSend)
                 Tooltip(
                   message: 'LocalSend',
