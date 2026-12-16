@@ -20,8 +20,7 @@ function parseHexArgb(hex, fallbackArgb) {
 }
 
 /**
- * Builds the continuous 4-edge HCT `screenFrame` and matching `screenCorners`
- * inspired by `caelestia_01_rice.png`.
+ * Builds the continuous 4-edge HCT `screenFrame` and matching `screenCorners`.
  */
 function resolveFrameColorArgb(ctx, overrideHex) {
   var fallback = 0xff101817;

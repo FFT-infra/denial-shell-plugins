@@ -33,8 +33,8 @@ Directory _findExamplesDirectory() {
 
 const Set<String> _expectedPackIds = <String>{
   'desktop_ambient_suite',
-  'dms_pro',
-  'caelestia_pro',
+  'bento_dash',
+  'side_rail',
   'pomodoro_dashtab',
   'quick_calc_launcher',
 };
@@ -52,8 +52,8 @@ void _testDiscoveryMetadataAndInstaller(Directory examplesDir) {
     _expect(byId.containsKey(id), 'Expected example pack "$id" discovered');
   }
   _expect(byId['desktop_ambient_suite']!.mode == ScriptPackMode.widget, 'desktop_ambient_suite is widget');
-  _expect(byId['dms_pro']!.mode == ScriptPackMode.shell, 'dms_pro is shell');
-  _expect(byId['caelestia_pro']!.mode == ScriptPackMode.shell, 'caelestia_pro is shell');
+  _expect(byId['bento_dash']!.mode == ScriptPackMode.shell, 'bento_dash is shell');
+  _expect(byId['side_rail']!.mode == ScriptPackMode.shell, 'side_rail is shell');
   _expect(byId['pomodoro_dashtab']!.mode == ScriptPackMode.widget, 'pomodoro_dashtab is widget');
   _expect(
     byId['pomodoro_dashtab']!.contributions.dashTabs.contains('pomodoro'),
@@ -97,9 +97,9 @@ void _testDiscoveryMetadataAndInstaller(Directory examplesDir) {
   try {
     final res = installLocalScriptPack(
       rootDirectory: tmpRoot,
-      sourcePath: byId['dms_pro']!.directoryPath,
+      sourcePath: byId['bento_dash']!.directoryPath,
     );
-    _expect(res.packId == 'dms_pro' && res.groupFolder == 'shells', 'Installed shell into shells/dms_pro');
+    _expect(res.packId == 'bento_dash' && res.groupFolder == 'shells', 'Installed shell into shells/bento_dash');
     _expect(File('${res.directoryPath}/bar.js').existsSync(), 'Copied modular bar.js');
     final extRes = installLocalScriptPack(
       rootDirectory: tmpRoot,
@@ -212,8 +212,8 @@ Future<void> _testQuickJsExecutionIfAvailable(Directory examplesDir) async {
   };
   final sampleBus = _sampleBusSnapshot();
 
-  // 1. Validate shell packs (`dms_pro`, `caelestia_pro`)
-  for (final shellId in const <String>['dms_pro', 'caelestia_pro']) {
+  // 1. Validate shell packs (`bento_dash`, `side_rail`)
+  for (final shellId in const <String>['bento_dash', 'side_rail']) {
     final pack = byId[shellId]!;
     final sandbox = ScriptIsolateSandbox(libraryPath: libPath, pack: pack);
     try {
@@ -246,10 +246,10 @@ Future<void> _testQuickJsExecutionIfAvailable(Directory examplesDir) async {
         validated.diagnostics.isEmpty,
         '$shellId zero sanitization warnings: ${validated.diagnostics.join("; ")}',
       );
-      if (shellId == 'caelestia_pro') {
+      if (shellId == 'side_rail') {
         _expect(
           validated.manifest!.screenFrame.enabled,
-          'caelestia_pro enables continuous 4-edge screenFrame',
+          'side_rail enables continuous 4-edge screenFrame',
         );
       }
     } finally {

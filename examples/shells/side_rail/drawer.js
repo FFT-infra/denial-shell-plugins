@@ -31,7 +31,7 @@ function buildLyricsCard(lyrics, media) {
         ? ui.text(prev, { fontSize: 11, maxLines: 1, colorRole: 'secondary', opacity: 0.7 })
         : null,
       ui.text(current, {
-        id: 'caelestia_lyric_now',
+        id: 'side_rail_lyric_now',
         fontSize: 13.5,
         fontWeight: 'bold',
         maxLines: 2,
@@ -42,7 +42,7 @@ function buildLyricsCard(lyrics, media) {
         : null
     ],
     {
-      id: 'caelestia_lyrics_card',
+      id: 'side_rail_lyrics_card',
       bgRole: 'surface',
       radius: 16,
       padding: 12,
@@ -62,14 +62,14 @@ function buildAgendaListCard(cal) {
         return ui.row(
           [
             ui.text(String(ev.timeLabel || 'All day'), {
-              id: 'caelestia_ev_time_' + idx,
+              id: 'side_rail_ev_time_' + idx,
               fontSize: 11,
               fontWeight: 'semibold',
               tabularFigures: true,
               colorRole: 'accent'
             }),
             ui.text(String(ev.title || 'Event'), {
-              id: 'caelestia_ev_title_' + idx,
+              id: 'side_rail_ev_title_' + idx,
               fontSize: 12,
               maxLines: 1,
               colorRole: 'primary',
@@ -104,7 +104,7 @@ function buildAgendaListCard(cal) {
       ui.column(rows, { gap: 5, align: 'stretch' })
     ],
     {
-      id: 'caelestia_agenda_card',
+      id: 'side_rail_agenda_card',
       bgRole: 'surface',
       radius: 16,
       padding: 10,
@@ -120,7 +120,7 @@ function buildDrawerSurface(ctx) {
   var cal = (ctx.busData && ctx.busData.calendar) || {};
 
   return ui.surface({
-    id: 'caelestia_pro.drawer',
+    id: 'side_rail.drawer',
     slot: 'primaryPanel',
     role: 'drawer',
     layer: 'overlay',
@@ -162,7 +162,7 @@ function buildDrawerSurface(ctx) {
                     ui.atom('caffeine.toggle', { style: 'pill' }),
                     ui.atom('powermode.toggle', { style: 'pill' })
                   ],
-                  { id: 'caelestia_pro_toggles', columns: 2, gap: 8 }
+                  { id: 'side_rail_toggles', columns: 2, gap: 8 }
                 ),
                 ui.card(
                   [
@@ -170,7 +170,7 @@ function buildDrawerSurface(ctx) {
                     ui.atom('display.slider')
                   ],
                   {
-                    id: 'caelestia_pro_sliders',
+                    id: 'side_rail_sliders',
                     bgRole: 'surface',
                     radius: 16,
                     padding: 10,
@@ -181,7 +181,7 @@ function buildDrawerSurface(ctx) {
                 ui.atom('vitals.strip')
               ],
               {
-                id: 'caelestia_pro_tab_dash',
+                id: 'side_rail_tab_dash',
                 text: 'Dashboard',
                 zhText: '仪表盘',
                 gap: 10,
@@ -196,7 +196,7 @@ function buildDrawerSurface(ctx) {
                     ui.atom('media.spectrum_bars')
                   ],
                   {
-                    id: 'caelestia_pro_media_card',
+                    id: 'side_rail_media_card',
                     bgRole: 'surface',
                     radius: 16,
                     padding: 10,
@@ -208,7 +208,7 @@ function buildDrawerSurface(ctx) {
                 ui.atom('weather.summary')
               ],
               {
-                id: 'caelestia_pro_tab_media',
+                id: 'side_rail_tab_media',
                 text: 'Media & Lyrics',
                 zhText: '媒体与歌词',
                 gap: 10,
@@ -220,7 +220,7 @@ function buildDrawerSurface(ctx) {
                 ui.card(
                   [ui.atom('calendar.month')],
                   {
-                    id: 'caelestia_pro_cal_card',
+                    id: 'side_rail_cal_card',
                     bgRole: 'surface',
                     radius: 16,
                     padding: 10,
@@ -231,7 +231,7 @@ function buildDrawerSurface(ctx) {
                 ui.atom('vitals.monitor')
               ],
               {
-                id: 'caelestia_pro_tab_sys',
+                id: 'side_rail_tab_sys',
                 text: 'System & Agenda',
                 zhText: '系统与日程',
                 gap: 10,
@@ -240,13 +240,13 @@ function buildDrawerSurface(ctx) {
             )
           ],
           {
-            id: 'caelestia_pro_tabs',
-            valueExpr: 'state.caelestia_pro_tab',
+            id: 'side_rail_tabs',
+            valueExpr: 'state.side_rail_tab',
             atomOptions: { acceptExtensionDashTabs: true }
           }
         )
       ],
-      { id: 'caelestia_pro_drawer_root', gap: 12, align: 'stretch' }
+      { id: 'side_rail_drawer_root', gap: 12, align: 'stretch' }
     )
   });
 }

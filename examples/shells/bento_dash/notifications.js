@@ -2,11 +2,11 @@
 'use strict';
 
 /**
- * Builds the DMS Pro dedicated Notifications & Clipboard drawer (`secondaryPanel`).
+ * Builds the Bento Dash dedicated Notifications & Clipboard drawer (`secondaryPanel`).
  */
 function buildNotificationsSurface() {
   return ui.surface({
-    id: 'dms_pro.notifications',
+    id: 'bento_dash.notifications',
     slot: 'secondaryPanel',
     role: 'panel',
     layer: 'overlay',
@@ -40,7 +40,7 @@ function buildNotificationsSurface() {
             ui.atom('nc.footer')
           ],
           {
-            id: 'dms_pro_drawer_notif',
+            id: 'bento_dash_drawer_notif',
             text: 'Notifications',
             zhText: '通知',
             gap: 10,
@@ -50,7 +50,7 @@ function buildNotificationsSurface() {
         ui.column(
           [ui.atom('clipboard.feed')],
           {
-            id: 'dms_pro_drawer_clip',
+            id: 'bento_dash_drawer_clip',
             text: 'Clipboard',
             zhText: '剪贴板',
             gap: 10,
@@ -59,8 +59,8 @@ function buildNotificationsSurface() {
         )
       ],
       {
-        id: 'dms_pro_drawer_tabs',
-        valueExpr: 'state.dms_pro_drawer_tab'
+        id: 'bento_dash_drawer_tabs',
+        valueExpr: 'state.bento_dash_drawer_tab'
       }
     )
   });

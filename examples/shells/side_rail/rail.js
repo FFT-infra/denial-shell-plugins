@@ -28,7 +28,7 @@ function buildVerticalWorkspacePills(workspaces) {
         })
       ],
       {
-        id: 'caelestia_ws_' + ws.id,
+        id: 'side_rail_ws_' + ws.id,
         width: 24,
         height: active ? 28 : 18,
         radius: 12,
@@ -45,7 +45,7 @@ function buildVerticalWorkspacePills(workspaces) {
   return ui.card(
     [ui.column(pills, { gap: 5, align: 'center' })],
     {
-      id: 'caelestia_ws_capsule',
+      id: 'side_rail_ws_capsule',
       bgRole: 'surface',
       radius: 14,
       padding: 4,
@@ -66,7 +66,7 @@ function buildLeftRailSurface(ctx) {
   var batPresent = battery.present !== false;
 
   return ui.surface({
-    id: 'caelestia_pro.rail',
+    id: 'side_rail.rail',
     slot: 'primaryBar',
     role: 'bar',
     layer: 'aboveWindows',
@@ -97,7 +97,7 @@ function buildLeftRailSurface(ctx) {
       [
         ui.spacer({ height: 18 }),
         ui.button({
-          id: 'caelestia_rail_launcher',
+          id: 'side_rail_rail_launcher',
           icon: 'sparkles',
           padding: 6,
           radius: 12,
@@ -106,13 +106,13 @@ function buildLeftRailSurface(ctx) {
           tooltip: 'Launcher'
         }),
         ui.button({
-          id: 'caelestia_rail_drawer',
+          id: 'side_rail_rail_drawer',
           icon: 'square.grid.2x2',
           padding: 6,
           radius: 11,
           bgRole: 'surface',
-          onTap: { id: 'surface.toggle', params: { surfaceId: 'caelestia_pro.drawer' } },
-          tooltip: 'Toggle Caelestia Drawer'
+          onTap: { id: 'surface.toggle', params: { surfaceId: 'side_rail.drawer' } },
+          tooltip: 'Toggle Drawer'
         }),
         buildVerticalWorkspacePills(workspaces),
         ui.spacer(1),
@@ -121,14 +121,14 @@ function buildLeftRailSurface(ctx) {
             ui.column(
               [
                 ui.text(hh, {
-                  id: 'caelestia_clock_hh',
+                  id: 'side_rail_clock_hh',
                   fontSize: 15,
                   fontWeight: 'bold',
                   tabularFigures: true,
                   colorRole: 'primary'
                 }),
                 ui.text(mm, {
-                  id: 'caelestia_clock_mm',
+                  id: 'side_rail_clock_mm',
                   fontSize: 14,
                   fontWeight: 'medium',
                   tabularFigures: true,
@@ -139,11 +139,11 @@ function buildLeftRailSurface(ctx) {
             )
           ],
           {
-            id: 'caelestia_clock_pill',
+            id: 'side_rail_clock_pill',
             bgRole: 'surface',
             radius: 12,
             padding: 5,
-            onTap: { id: 'surface.toggle', params: { surfaceId: 'caelestia_pro.drawer' } },
+            onTap: { id: 'surface.toggle', params: { surfaceId: 'side_rail.drawer' } },
             tooltip: 'Open Dashboard Drawer'
           }
         ),
@@ -160,7 +160,7 @@ function buildLeftRailSurface(ctx) {
                       [
                         ui.icon('battery.full', { fontSize: 12, colorRole: 'accent' }),
                         ui.text(batPct + '%', {
-                          id: 'caelestia_rail_bat_pct',
+                          id: 'side_rail_rail_bat_pct',
                           fontSize: 9.5,
                           fontWeight: 'semibold',
                           tabularFigures: true,
@@ -175,7 +175,7 @@ function buildLeftRailSurface(ctx) {
             )
           ],
           {
-            id: 'caelestia_status_stack',
+            id: 'side_rail_status_stack',
             bgRole: 'surface',
             radius: 14,
             padding: 5,
@@ -183,7 +183,7 @@ function buildLeftRailSurface(ctx) {
           }
         ),
         ui.button({
-          id: 'caelestia_rail_power',
+          id: 'side_rail_rail_power',
           icon: 'power.circle',
           padding: 6,
           radius: 12,
@@ -194,7 +194,7 @@ function buildLeftRailSurface(ctx) {
         }),
         ui.spacer({ height: 18 })
       ],
-      { id: 'caelestia_rail_col', gap: 8, align: 'center' }
+      { id: 'side_rail_rail_col', gap: 8, align: 'center' }
     )
   });
 }

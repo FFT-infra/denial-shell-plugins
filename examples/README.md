@@ -9,13 +9,13 @@ At runtime, Denial scans two subdirectories under `~/.config/denial/plugins/`:
 ```text
 ~/.config/denial/plugins/
   shells/
-    dms_pro/
+    bento_dash/
       package.json
       index.js
       bar.js
-      dankdash.js
+      dashboard.js
       notifications.js
-    caelestia_pro/
+    side_rail/
       package.json
       index.js
       rail.js
@@ -97,9 +97,9 @@ Users can grant or revoke any declared permission live inside **Settings -> Exte
 | Pack | Directory | Mode | Highlights |
 | --- | --- | --- | --- |
 | Desktop Ambient Suite | `examples/extensions/desktop_ambient_suite` | `widget` | Giant borderless clock + 120fps `ui.canvas` ambient arc + live ICS next event + synced LRC lyrics & radial/bar spectrum + Wayland native `ui.dropZone` / `dragSource` drop shelf |
-| DMS Pro | `examples/shells/dms_pro` | `shell` | Modular floating/flush top bar + 3-column Bento DankDash (`acceptExtensionDashTabs: true`) + notifications & clipboard drawer |
-| Caelestia Pro | `examples/shells/caelestia_pro` | `shell` | Continuous 4-edge `screenFrame` + concave corners + 46px left vertical rail + left slide-out tabbed drawer |
-| Pomodoro DashTab | `examples/extensions/pomodoro_dashtab` | `widget` | Zero-surface `dashTabs` + `timers` + `storage` interactive 25/5 Pomodoro timer injected into DMS, Noctalia, Caelestia, `dms_pro`, and `caelestia_pro` |
+| Bento Dash | `examples/shells/bento_dash` | `shell` | Modular floating/flush top bar + 3-column Bento dashboard (`acceptExtensionDashTabs: true`) + notifications & clipboard drawer |
+| Side Rail | `examples/shells/side_rail` | `shell` | Continuous 4-edge `screenFrame` + concave corners + 46px left vertical rail + left slide-out tabbed drawer |
+| Pomodoro DashTab | `examples/extensions/pomodoro_dashtab` | `widget` | Zero-surface `dashTabs` + `timers` + `storage` interactive 25/5 Pomodoro timer injected into any dashboard with `acceptExtensionDashTabs: true` (including `bento_dash` and `side_rail`) |
 | Quick Calc Launcher | `examples/extensions/quick_calc_launcher` | `service` | `=` prefix calculator & unit converter in Denial's native launcher with one-click copy to clipboard |
 
 ## Installing & Testing Packs
@@ -115,7 +115,7 @@ Users can grant or revoke any declared permission live inside **Settings -> Exte
 ```sh
 mkdir -p ~/.config/denial/plugins/extensions ~/.config/denial/plugins/shells
 cp -r examples/extensions/desktop_ambient_suite ~/.config/denial/plugins/extensions/
-cp -r examples/shells/dms_pro ~/.config/denial/plugins/shells/
+cp -r examples/shells/bento_dash ~/.config/denial/plugins/shells/
 ```
 
 Then trigger a live reload or inspect pack status via IPC:
@@ -123,7 +123,7 @@ Then trigger a live reload or inspect pack status via IPC:
 ```sh
 printf 'script reload\n' | nc -U "${XDG_RUNTIME_DIR}/denial-shell.sock"
 printf 'script status\n' | nc -U "${XDG_RUNTIME_DIR}/denial-shell.sock"
-printf 'script activate dms_pro\n' | nc -U "${XDG_RUNTIME_DIR}/denial-shell.sock"
+printf 'script activate bento_dash\n' | nc -U "${XDG_RUNTIME_DIR}/denial-shell.sock"
 printf 'script deactivate\n' | nc -U "${XDG_RUNTIME_DIR}/denial-shell.sock"
 ```
 

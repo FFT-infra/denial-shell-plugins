@@ -4,7 +4,7 @@ Thin unified `@Plugin()` entrypoint declared in [`pubspec.yaml`](pubspec.yaml) a
 
 ## Install
 
-Requires Denial `>= 0.7.0` (`>= 0.6.14`) with `denial-plugin-manager`. Keep built-in `denial_desktop` enabled, remove `denial_top_bar`, and remove `denial_window_frames` if installed:
+Requires Denial `>= 0.7.0` (minimum `0.6.14`) with `denial-plugin-manager`. Keep built-in `denial_desktop` enabled, remove `denial_top_bar`, and remove `denial_window_frames` if installed:
 
 ```sh
 denial-plugins remove denial_top_bar
