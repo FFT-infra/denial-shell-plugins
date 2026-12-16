@@ -226,9 +226,9 @@ class MacDisc extends StatelessWidget {
     final style = KitStyle.of(context);
     final dark = theme.brightness == Brightness.dark;
     final tokens = _MacPresetTokens.resolve(style, theme);
-    // macOS 26/27 uses a white disc + accent glyph inside Control Centre
-    // floating glass cards (`img09`/`img16`), and a solid accent disc + white
-    // glyph in Wi-Fi/Bluetooth/Sound popovers (`img05`/`img06`).
+    // macOS 26/27 uses a crisp white disc + accent glyph on Control Centre
+    // floating glass cards and Control Centre smoked subpages, while standalone
+    // menu-bar popovers keep a solid accent disc + white glyph.
     final isMacGlass = onGlassCard && tokens.macFloating;
     final effectiveColour = !meaning && colour == macBlue
         ? style.accent(theme)

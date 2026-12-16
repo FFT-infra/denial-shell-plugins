@@ -139,16 +139,16 @@ class _CcMediaTileState extends ConsumerState<CcMediaTile> {
             child: BarGlyph(
               icon,
               size: s,
-              color: ink.withValues(alpha: enabled ? 1 : 0.3),
+              color: ink.withValues(alpha: enabled ? 0.96 : 0.42),
             ),
           ),
         );
 
     final tile = CcTileSurface(
-      radius: style.corner(26),
+      radius: style.corner(30),
       interactive: canExpand,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(13, 13, 13, 7),
+        padding: const EdgeInsets.fromLTRB(15, 14, 15, 10),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
@@ -161,8 +161,8 @@ class _CcMediaTileState extends ConsumerState<CcMediaTile> {
                     artUrl: artUrl,
                     mediaUrl: activePlayer?.mediaUrl ?? '',
                     iconId: iconId,
-                    size: 42,
-                    radius: style.corner(10),
+                    size: 46,
+                    radius: style.corner(11),
                     badgeSize: 20,
                   )
                 else
@@ -220,12 +220,14 @@ class _CcMediaTileState extends ConsumerState<CcMediaTile> {
                   ),
               ],
             ),
-            const SizedBox(height: 7),
+            const SizedBox(height: 8),
             Text(
               has ? title : context.tr('Not Playing'),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: BarType.title.copyWith(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
                 color: has ? ink : theme.colors.textSecondary,
               ),
             ),
@@ -285,7 +287,7 @@ class _CcMediaTileState extends ConsumerState<CcMediaTile> {
                           ),
                         )
                       : commands.previous,
-                  18,
+                  21,
                 ),
                 control(
                   playing ? BarIcons.pauseFill : BarIcons.playFill,
@@ -299,7 +301,7 @@ class _CcMediaTileState extends ConsumerState<CcMediaTile> {
                           ),
                         )
                       : commands.playPause,
-                  24,
+                  27,
                 ),
                 control(
                   BarIcons.forwardFill,
@@ -313,7 +315,7 @@ class _CcMediaTileState extends ConsumerState<CcMediaTile> {
                           ),
                         )
                       : commands.next,
-                  18,
+                  21,
                 ),
               ],
             ),

@@ -1,9 +1,14 @@
-import 'dart:ui' show Rect;
-
+import 'package:denial_design/kit_feathered_blur.dart';
+import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/system_services.dart' show PowerProfile;
+import 'package:denial_module_engine/kit_module_schema.dart'
+    show ShellSurfaceAnchor;
+import 'package:denial_topbar_ui/src/bar_settings.dart' show BarCcOpenMotion;
 import 'package:denial_topbar_ui/src/island/island_drop_shelf.dart';
 import 'package:denial_topbar_ui/src/shell_power_profiles.dart';
+import 'package:denial_topbar_ui/src/surface/declarative_panel_layout.dart';
 import 'package:denial_topbar_ui/src/surface/shell_window_frame_tiling.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -141,4 +146,109 @@ void main() {
       expect(center.bottom, lessThan(1080));
     });
   });
+
+  group('Control Center feathered backdrop blur math', () {
+    test('computeFeatheredBlurFractions clamps safely and preserves aspect', () {
+      final f = computeFeatheredBlurFractions(
+        width: 530,
+        height: 760,
+        horizontalFeatherPx: 176,
+        bottomFeatherPx: 124,
+      );
+      expect(f.featherLeftFrac, closeTo(176 / 530, 1e-6));
+      expect(f.featherBottomFrac, closeTo(124 / 760, 1e-6));
+
+      final clamped = computeFeatheredBlurFractions(
+        width: 0,
+        height: 0,
+        horizontalFeatherPx: 999,
+        bottomFeatherPx: 999,
+      );
+      expect(clamped.featherLeftFrac, equals(0.85));
+      expect(clamped.featherBottomFrac, equals(0.65));
+    });
+
+    test('wrapDeclarativeMotion keeps floating dissolve pure in-place', () {
+      const marker = SizedBox(key: ValueKey<String>('cc-inner'));
+      final wrapped = wrapDeclarativeMotion(
+        child: marker,
+        animation: const AlwaysStoppedAnimation<double>(0.5),
+        anchor: ShellSurfaceAnchor.topTrailing,
+        openMotion: BarCcOpenMotion.dissolve,
+        fadeOpacity: false,
+        panelEntry: KitPanelEntry.grow,
+      );
+      expect(identical(wrapped, marker), isTrue);
+    });
+
+    testWidgets(
+      'keyed positionDeclarativeSurface preserves child state when backdrop toggles',
+      (tester) async {
+        var initCount = 0;
+        Widget buildHarness(bool showBackdrop) => Directionality(
+          textDirection: TextDirection.ltr,
+          child: SizedBox(
+            width: 800,
+            height: 600,
+            child: Stack(
+              fit: StackFit.expand,
+              children: <Widget>[
+                if (showBackdrop)
+                  const Positioned(
+                    key: ValueKey<String>('declarative_backdrop_effect'),
+                    right: 0,
+                    top: 0,
+                    width: 400,
+                    height: 500,
+                    child: SizedBox.expand(),
+                  ),
+                positionDeclarativeSurface(
+                  key: const ValueKey<String>('declarative_panel_surface'),
+                  child: _InitCounter(onInit: () => initCount++),
+                  anchor: ShellSurfaceAnchor.topTrailing,
+                  width: 342,
+                  height: null,
+                  leftPad: 16,
+                  rightPad: 12,
+                  topPad: 36,
+                  bottomPad: 16,
+                  sceneWidth: 800,
+                ),
+              ],
+            ),
+          ),
+        );
+
+        await tester.pumpWidget(buildHarness(true));
+        expect(initCount, equals(1));
+
+        // Toggling the optional backdrop off and back on must never remount
+        // the keyed panel surface or reset subpage tileMorph state.
+        await tester.pumpWidget(buildHarness(false));
+        expect(initCount, equals(1));
+        await tester.pumpWidget(buildHarness(true));
+        expect(initCount, equals(1));
+      },
+    );
+  });
+}
+
+class _InitCounter extends StatefulWidget {
+  const _InitCounter({required this.onInit});
+
+  final VoidCallback onInit;
+
+  @override
+  State<_InitCounter> createState() => _InitCounterState();
+}
+
+class _InitCounterState extends State<_InitCounter> {
+  @override
+  void initState() {
+    super.initState();
+    widget.onInit();
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox(width: 100, height: 100);
 }

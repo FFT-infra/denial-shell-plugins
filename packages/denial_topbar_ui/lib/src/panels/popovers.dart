@@ -13,7 +13,8 @@ import 'package:denial_flutter_sdk/system_services.dart'
         WifiNetwork,
         audioServiceProvider;
 import 'package:denial_flutter_sdk/theme.dart';
-import 'package:denial_design/kit_l10n.dart' show kitIsChinese;
+import 'package:denial_module_engine/kit_module_runtime.dart'
+    show KitModPanelScope;
 import 'package:denial_design/kit_motion.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:flutter/material.dart';
@@ -239,12 +240,13 @@ class _WifiPopoverState extends ConsumerState<WifiPopover> {
         if (network.connected) context.tr('Connected'),
         if (network.strength > 0) '${network.strength}%',
         if (band.isNotEmpty) band,
-      ].join(' · ');
+      ].join(', ');
       final row = MacRow(
         leading: MacDisc(
           icon: BarIcons.wifi,
           on: network.connected,
           size: 30,
+          onGlassCard: KitModPanelScope.of(context).floatingGlass,
           glyphBuilder: (color) => hotspot
               ? PersonalHotspotGlyph(size: 13, color: color)
               : WifiGlyph(
@@ -339,6 +341,7 @@ class _WifiPopoverState extends ConsumerState<WifiPopover> {
                       _WifiConnectedHeroCard(
                         network: network,
                         busy: state.busyNetworks.contains(network.identity),
+                        showDetails: showDetails,
                         onDisconnect: () => controller.disconnect(network),
                         onDetails: () => widget.onJoin(network),
                       )
@@ -410,12 +413,14 @@ class _WifiConnectedHeroCard extends StatefulWidget {
   const _WifiConnectedHeroCard({
     required this.network,
     required this.busy,
+    required this.showDetails,
     required this.onDisconnect,
     required this.onDetails,
   });
 
   final WifiNetwork network;
   final bool busy;
+  final bool showDetails;
   final VoidCallback onDisconnect;
   final VoidCallback onDetails;
 
@@ -430,8 +435,8 @@ class _WifiConnectedHeroCardState extends State<_WifiConnectedHeroCard> {
   Widget build(BuildContext context) {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
-    final accent = style.accent(theme);
     final dark = theme.brightness == Brightness.dark;
+    final onCcGlass = KitModPanelScope.of(context).floatingGlass;
     final band = widget.network.frequency >= 5925
         ? '6 GHz'
         : widget.network.frequency >= 4900
@@ -444,10 +449,11 @@ class _WifiConnectedHeroCardState extends State<_WifiConnectedHeroCard> {
       if (widget.network.strength > 0) '${widget.network.strength}%',
       if (band.isNotEmpty) band,
     ];
-    final disconnectLabel =
-        kitIsChinese(context)
-        ? '断开'
-        : 'Disconnect';
+    final pillFill = onCcGlass
+        ? const Color(0xffffffff).withValues(alpha: _hovered ? 0.28 : 0.18)
+        : theme.colors.textPrimary.withValues(
+            alpha: _hovered ? (dark ? 0.16 : 0.08) : (dark ? 0.10 : 0.04),
+          );
 
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
@@ -455,89 +461,75 @@ class _WifiConnectedHeroCardState extends State<_WifiConnectedHeroCard> {
       child: GestureDetector(
         onLongPress: widget.busy ? null : widget.onDetails,
         onSecondaryTap: widget.busy ? null : widget.onDetails,
-        child: Container(
-          margin: const EdgeInsets.symmetric(vertical: 3),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          decoration: BoxDecoration(
-            color: accent.withValues(alpha: dark ? 0.16 : 0.11),
-            borderRadius: BorderRadius.circular(style.corner(10)),
-            border: Border.all(
-              color: accent.withValues(alpha: _hovered ? 0.42 : 0.24),
-              width: 0.9,
+        child: Pressable(
+          onTap: widget.busy ? null : widget.onDisconnect,
+          scale: Pressable.small,
+          wash: false,
+          shape: BorderRadius.circular(style.corner(14)),
+          child: AnimatedContainer(
+            duration: KitMotion.duration(context, KitMotion.wash),
+            margin: const EdgeInsets.symmetric(vertical: 2),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+            decoration: BoxDecoration(
+              color: pillFill,
+              borderRadius: BorderRadius.circular(style.corner(14)),
             ),
-          ),
-          child: Row(
-            children: <Widget>[
-              MacDisc(
-                icon: BarIcons.wifi,
-                on: true,
-                size: 30,
-                glyphBuilder: (color) => WifiGlyph(
-                  size: 13,
-                  color: color,
-                  strength: wifiSignalArcs(widget.network.strength),
+            child: Row(
+              children: <Widget>[
+                MacDisc(
+                  icon: BarIcons.wifi,
+                  on: true,
+                  size: 32,
+                  onGlassCard: onCcGlass,
+                  glyphBuilder: (color) => WifiGlyph(
+                    size: 14,
+                    color: color,
+                    strength: wifiSignalArcs(widget.network.strength),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Text(
-                      widget.network.ssid,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: BarType.title.copyWith(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: theme.colors.textPrimary,
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Text(
+                        widget.network.ssid,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: BarType.title.copyWith(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w500,
+                          color: theme.colors.textPrimary,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 1),
-                    Text(
-                      widget.busy
-                          ? context.tr('Connecting…')
-                          : detailParts.join(', '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: BarType.caption.copyWith(
-                        fontSize: 11,
-                        color: theme.colors.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 6),
-              Pressable(
-                onTap: widget.busy ? null : widget.onDisconnect,
-                scale: Pressable.small,
-                wash: true,
-                semanticLabel: disconnectLabel,
-                shape: BorderRadius.circular(style.corner(7)),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: theme.colors.textPrimary.withValues(
-                      alpha: _hovered ? 0.14 : 0.08,
-                    ),
-                    borderRadius: BorderRadius.circular(style.corner(7)),
-                  ),
-                  child: Text(
-                    disconnectLabel,
-                    style: BarType.caption.copyWith(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: theme.colors.textPrimary,
-                    ),
+                      if (widget.busy || widget.showDetails) ...<Widget>[
+                        const SizedBox(height: 1),
+                        Text(
+                          widget.busy
+                              ? context.tr('Connecting…')
+                              : detailParts.join(', '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: BarType.caption.copyWith(
+                            fontSize: 11,
+                            color: theme.colors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
-              ),
-            ],
+                if (widget.network.security.requiresPassword) ...<Widget>[
+                  const SizedBox(width: 8),
+                  BarGlyph(
+                    BarIcons.lockFill,
+                    size: 14,
+                    color: theme.colors.textPrimary.withValues(alpha: 0.92),
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
       ),
@@ -680,6 +672,7 @@ class _BluetoothPopoverState extends ConsumerState<BluetoothPopover> {
           icon: _bluetoothIcon(device),
           on: device.connected,
           size: 30,
+          onGlassCard: KitModPanelScope.of(context).floatingGlass,
         ),
         title: device.name,
         detail: busy
@@ -1062,6 +1055,7 @@ class SoundPopover extends ConsumerWidget {
                   leading: MacDisc(
                     icon: outputDeviceIcon(device),
                     on: device.active,
+                    onGlassCard: KitModPanelScope.of(context).floatingGlass,
                   ),
                   title: outputDeviceLabel(device).isEmpty
                       ? (device.description.isEmpty
@@ -1240,6 +1234,7 @@ class _DisplayPopoverState extends ConsumerState<DisplayPopover> {
                 icon: BarIcons.circleHalf,
                 on: dark,
                 colour: const Color(0xff636366),
+                onGlassCard: KitModPanelScope.of(context).floatingGlass,
               ),
               title: context.tr('Dark Mode'),
               detail: context.tr(dark ? 'On' : 'Off'),
@@ -1373,7 +1368,11 @@ class BatteryPopover extends ConsumerWidget {
               const <String>[],
         ))
           MacRow(
-            leading: MacDisc(icon: icon, on: power.systemProfile == profile),
+            leading: MacDisc(
+              icon: icon,
+              on: power.systemProfile == profile,
+              onGlassCard: KitModPanelScope.of(context).floatingGlass,
+            ),
             title: context.tr(label),
             onTap: () => ref
                 .read(desktopPowerModesProvider.notifier)

@@ -44,11 +44,14 @@ class ShellCcEditFooterAtom extends ConsumerWidget {
     Widget pill(String label, VoidCallback onTap, {bool accentFill = false}) {
       final accent = style.accent(theme);
       final body = Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        padding: EdgeInsets.symmetric(
+          horizontal: editing ? 12 : 16,
+          vertical: editing ? 6 : 7,
+        ),
         child: Text(
           label,
           style: BarType.caption.copyWith(
-            fontSize: 12,
+            fontSize: editing ? 12 : 12.5,
             fontWeight: FontWeight.w600,
             color: accentFill ? style.onAccent(theme) : theme.colors.textPrimary,
           ),

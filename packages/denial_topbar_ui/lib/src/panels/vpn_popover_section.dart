@@ -4,6 +4,8 @@ import 'package:denial_design/kit_icons.dart';
 import 'package:denial_design/kit_typography.dart';
 import 'package:denial_design/mac_kit.dart';
 import 'package:denial_flutter_sdk/theme.dart';
+import 'package:denial_module_engine/kit_module_runtime.dart'
+    show KitModPanelScope;
 import 'package:denial_services/vpn_service.dart';
 import 'package:flutter/widgets.dart';
 
@@ -154,6 +156,7 @@ class _VpnQuickSectionState extends State<VpnQuickSection> {
                     on: conn.active,
                     colour: macGreen,
                     size: 28,
+                    onGlassCard: KitModPanelScope.of(context).floatingGlass,
                   ),
                   title: conn.name,
                   detail: busy

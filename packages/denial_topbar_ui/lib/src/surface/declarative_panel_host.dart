@@ -7,6 +7,7 @@ import 'package:denial_design/kit_convex_glass.dart';
 import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_layer.dart';
 import 'package:denial_design/kit_material.dart';
+import 'package:denial_design/kit_motion.dart';
 import 'package:denial_design/kit_settings.dart' show showKitSettings;
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/models.dart';
@@ -22,7 +23,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../bar_menu.dart' show BarMenuEntry;
 import '../bar_preferences.dart' show barSettingsProvider;
-import '../bar_settings.dart' show BarCcDetailLayout, BarSettings;
+import '../bar_settings.dart' show BarCcDetailLayout, BarCcOpenMotion, BarSettings;
 import '../panel_context_menu_math.dart';
 import '../panels/control_gallery.dart'
     show
@@ -63,6 +64,33 @@ void showDeclarativePanelSurface({
   }
   final usesEdgeSlide = resolved.chrome.motion == 'edgeSlide';
   final usesEdgeScrim = resolved.config['edgeScrim'] == true;
+  final isFloatingCc =
+      resolved.slot == 'primaryPanel' &&
+      resolved.material == ShellSurfaceMaterial.frameless;
+  final BarCcOpenMotion ccMotion =
+      ref.read(barSettingsProvider).value?.ccOpenMotion ??
+      BarCcOpenMotion.dissolve;
+  final (Duration openDur, Duration closeDur) = isFloatingCc
+      ? switch (ccMotion) {
+          BarCcOpenMotion.dissolve => (
+            const Duration(milliseconds: 160),
+            const Duration(milliseconds: 120),
+          ),
+          BarCcOpenMotion.softBloom => (
+            const Duration(milliseconds: 175),
+            const Duration(milliseconds: 125),
+          ),
+          BarCcOpenMotion.cascade => (
+            const Duration(milliseconds: 165),
+            const Duration(milliseconds: 115),
+          ),
+          BarCcOpenMotion.spring => (
+            const Duration(milliseconds: 165),
+            const Duration(milliseconds: 125),
+          ),
+          BarCcOpenMotion.instant => (Duration.zero, Duration.zero),
+        }
+      : (KitMotion.travel, KitMotion.layerExit);
   shellSurfaceRuntime.clearSubpages(resolved.id, outputName: output.name);
   shellSurfaceRuntime.clearSubpageAnchor(output.name, resolved.id);
   shellSurfaceRuntime.setEditing(output.name, resolved.id, initialEditing);
@@ -72,6 +100,8 @@ void showDeclarativePanelSurface({
     panelId: resolved.id,
     monitorId: output.monitorId,
     debugLabel: 'Manifest ${resolved.id}',
+    open: openDur,
+    close: closeDur,
     near: anchorRect?.center,
     dismissOnOutsideTap: resolved.dismissOnOutsideTap,
     contentEndsClose: usesEdgeSlide,
@@ -123,6 +153,7 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
   final GlobalKey _panelKey = GlobalKey();
   final GlobalKey _rootFaceKey = GlobalKey();
   final GlobalKey _subpageFaceKey = GlobalKey();
+  final ValueNotifier<double> _featheredHomeOpacity = ValueNotifier<double>(1.0);
   final PanelContextMenuLifecycle<PanelContextMenuRequest> _menuLifecycle =
       PanelContextMenuLifecycle<PanelContextMenuRequest>();
   late final PanelContextMenuHandle _menuHandle = PanelContextMenuHandle(
@@ -224,6 +255,7 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
 
   @override
   void dispose() {
+    _featheredHomeOpacity.dispose();
     _menuLifecycle.onHostClosed();
     _intercept?.call(null);
     _outsideIntercept?.call(null);
@@ -771,6 +803,7 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
                 fadeChildren: layout.material != ShellSurfaceMaterial.frameless,
                 anchorGlobalRect: anchorRect,
                 anchorRadius: anchor?.radius,
+                homeOpacityOut: _featheredHomeOpacity,
               ),
             ),
           ),
@@ -943,47 +976,32 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
           )
         : null;
 
-    final usesEdgeScrim = surface.config['edgeScrim'] == true;
-    final rawScrimOpacity = surface.config['edgeScrimOpacity'];
-    final edgeScrimStrength =
-        rawScrimOpacity is num && rawScrimOpacity.isFinite
-        ? rawScrimOpacity.toDouble().clamp(0.0, 0.8)
-        : NcLook.layout.dim;
-    final rawScrimReach = surface.config['edgeScrimReach'];
-    final edgeScrimReach = rawScrimReach is num && rawScrimReach.isFinite
-        ? rawScrimReach.toDouble().clamp(0.0, 400.0)
-        : NcLook.layout.dimReach;
     final edgeFromLeft =
         layout.edgeAttachment == ShellEdgeAttachment.leftEdge ||
         layout.anchor == ShellSurfaceAnchor.leftFullHeight ||
         layout.anchor == ShellSurfaceAnchor.leftCenter ||
         layout.anchor == ShellSurfaceAnchor.topLeading ||
         layout.anchor == ShellSurfaceAnchor.bottomLeading;
-    final edgeScrimLayer = usesEdgeScrim
-        ? Positioned(
-            left: edgeFromLeft ? 0 : null,
-            right: edgeFromLeft ? null : 0,
-            top: 0,
-            bottom: 0,
-            width: math.min(
-              scene.width,
-              resolvedW +
-                  (edgeFromLeft ? leftPad : rightPad) +
-                  edgeScrimReach,
-            ),
-            child: IgnorePointer(
-              child: RepaintBoundary(
-                child: CustomPaint(
-                  painter: DeclarativeEdgeDimPainter(
-                    shown: anim,
-                    fromLeft: edgeFromLeft,
-                    strength: edgeScrimStrength,
-                  ),
-                ),
-              ),
-            ),
-          )
-        : null;
+    final theme = context.shellTheme;
+    final edgeScrimLayer = buildDeclarativeBackdropEffect(
+      surface: surface,
+      shown: anim,
+      edgeFromLeft: edgeFromLeft,
+      sceneWidth: scene.width,
+      sceneHeight: scene.height,
+      barTop: barTop,
+      resolvedW: resolvedW,
+      resolvedMaxH: resolvedMaxH,
+      sidePad: edgeFromLeft ? leftPad : rightPad,
+      defaultScrimStrength: NcLook.layout.dim,
+      defaultScrimReach: NcLook.layout.dimReach,
+      allowFeatheredBlur:
+          !editingControls &&
+          theme.backdropBlurEnabled &&
+          style.surfaceMode != KitSurfaceMode.solid,
+      dark: theme.brightness == Brightness.dark,
+      featheredOpacityFactor: _featheredHomeOpacity,
+    );
 
     if (surface.placement.mode == ShellPlacementMode.relative) {
       final base = surface.placement.coordSpace == ShellCoordSpace.workArea
@@ -1013,6 +1031,7 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
         children: <Widget>[
           if (edgeScrimLayer != null) edgeScrimLayer,
           Positioned(
+            key: const ValueKey<String>('declarative_panel_surface'),
             left: relRect.left,
             top: relRect.top,
             width: relRect.width,
@@ -1022,6 +1041,7 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
           if (inlineGalleryLayer != null) inlineGalleryLayer,
           if (_menuLifecycle.active case final req?)
             Positioned.fill(
+              key: const ValueKey<String>('declarative_context_menu'),
               child: PanelGlassContextMenuOverlay(
                 request: req,
                 onDismiss: _dismissContextMenu,
@@ -1037,6 +1057,7 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
       children: <Widget>[
         if (edgeScrimLayer != null) edgeScrimLayer,
         positionDeclarativeSurface(
+          key: const ValueKey<String>('declarative_panel_surface'),
           child: presentedPanel,
           anchor: layout.anchor,
           width: resolvedW,
@@ -1053,6 +1074,7 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
         if (inlineGalleryLayer != null) inlineGalleryLayer,
         if (_menuLifecycle.active case final req?)
           Positioned.fill(
+            key: const ValueKey<String>('declarative_context_menu'),
             child: PanelGlassContextMenuOverlay(
               request: req,
               onDismiss: _dismissContextMenu,

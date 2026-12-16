@@ -75,8 +75,9 @@ KitMaterial kitConvexGlassMaterial(
     controlCenter: true,
     systemDark: systemDark,
   );
+  final neutralRgb = systemDark ? 0x52555c : 0xb8bcc2;
   return KitMaterial(
-    fill: KitTone(0xffffff, tuning.fillOpacity),
+    fill: KitTone(neutralRgb, tuning.fillOpacity),
     saturation: tuning.saturation,
     radius: base.radius,
     continuous: base.continuous,
@@ -92,7 +93,7 @@ KitMaterial kitConvexGlassMaterial(
       tail: tuning.innerRimTail,
       reach: tuning.innerRimReach,
     ),
-    shadow: const KitShadow(KitTone(KitTone.black, 0.095), blur: 22, dy: 5),
+    shadow: const KitShadow(KitTone(KitTone.black, 0.068), blur: 18, dy: 4),
   );
 }
 
@@ -136,6 +137,7 @@ class KitConvexGlassShell extends StatefulWidget {
     this.hovered = false,
     this.pressed = false,
     this.grouped = false,
+    this.condenseOpen = true,
     this.fade,
     this.convexityOverride,
     this.material,
@@ -151,6 +153,7 @@ class KitConvexGlassShell extends StatefulWidget {
   final bool hovered;
   final bool pressed;
   final bool grouped;
+  final bool condenseOpen;
   final Animation<double>? fade;
   final double? convexityOverride;
   final KitMaterial? material;
@@ -397,6 +400,7 @@ class _KitConvexGlassShellState extends State<KitConvexGlassShell>
               radius: widget.radius,
               convexityOverride: convexity,
               grouped: widget.grouped,
+              condenseOpen: widget.condenseOpen,
               fade: widget.fade ?? KitMorphGlassScope.maybeFadeOf(context),
               hover: h,
               hoverOrigin: _hoverOrigin,

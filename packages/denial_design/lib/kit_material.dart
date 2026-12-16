@@ -277,14 +277,14 @@ double kitResolveControlCenterConvexity({
         .toDouble();
 
 /// Resolves Control Centre Stagecraft glass brightness along the continuous
-/// Clear (`0.0`) to Tinted (`1.0`) frost curve so Clear remains airy and
-/// luminous over bright windows while Tinted settles into calm frosted silver.
+/// Clear (`0.0`) to Tinted (`1.0`) frost curve so Clear stays luminous silvery
+/// crystal over bright windows while Tinted deepens cleanly into calm frost.
 double kitResolveControlCenterBrightness({
   required double frost,
   bool systemDark = false,
 }) {
   final f = frost.clamp(0.0, 1.0).toDouble();
-  return systemDark ? _lerpNum(-0.180, -0.240, f) : _lerpNum(-0.175, -0.235, f);
+  return systemDark ? _lerpNum(-0.180, -0.240, f) : _lerpNum(-0.165, -0.215, f);
 }
 
 /// Computes unified Liquid Glass optical parameters along a single continuous
@@ -441,38 +441,38 @@ KitLiquidGlassTuning kitResolveMacLiquidGlass({
           // frost fill/levels cleanly across Clear (0.0), Balanced (0.5), and
           // Tinted (1.0).
           ? (
-              sigmaMin: 12.5,
-              sigmaMax: 24.0,
-              opMin: 0.095,
-              opMax: 0.285,
+              sigmaMin: 13.0,
+              sigmaMax: 24.5,
+              opMin: 0.08,
+              opMax: systemDark ? 0.46 : 0.88,
               refrMin: 0.36,
-              refrMax: 0.26,
+              refrMax: 0.25,
               thickMin: 22.0,
               thickMax: 18.0,
               bevelMin: 1.00,
               bevelMax: 0.85,
               depthMin: 1.00,
               depthMax: 0.78,
-              lightMin: 1.32,
-              lightMax: 1.14,
-              edgeMin: 1.14,
-              edgeMax: 0.98,
-              oppMin: 1.00,
-              oppMax: 0.84,
-              innerAlphaMin: 0.44,
-              innerAlphaMax: 0.36,
-              innerWidthMin: 0.78,
-              innerWidthMax: 0.72,
+              lightMin: 1.44,
+              lightMax: 1.24,
+              edgeMin: 1.22,
+              edgeMax: 1.06,
+              oppMin: 1.10,
+              oppMax: 0.92,
+              innerAlphaMin: 0.52,
+              innerAlphaMax: 0.42,
+              innerWidthMin: 0.88,
+              innerWidthMax: 0.78,
               innerTailMin: 0.0,
               innerTailMax: 0.0,
               innerReachMin: 0.0,
               innerReachMax: 0.0,
-              outerAlphaMin: 0.045,
-              outerAlphaMax: 0.045,
-              rimWidthMin: 2.25,
-              rimWidthMax: 1.80,
+              outerAlphaMin: 0.048,
+              outerAlphaMax: 0.048,
+              rimWidthMin: 2.15,
+              rimWidthMax: 1.72,
               tintMin: 0.115,
-              tintMax: 0.215,
+              tintMax: 0.195,
               satMin: 1.77,
               satMax: 1.62,
               convexMin: 1.02,
