@@ -276,6 +276,52 @@ double kitResolveControlCenterConvexity({
         .clamp(0.0, 1.6)
         .toDouble();
 
+/// Computes macOS 26 size-adaptive Liquid Glass thickness, bevel, and
+/// refraction scaling based on the control's short-edge logical dimension
+/// (`shortEdgePt`), aligned with CoreAnimation's observed control-size bands:
+/// - Compact pills (`<= 36 pt`, e.g. Edit Controls): thinner prism (`0.56x`)
+///   so small pills stay crisp without corner distortion.
+/// - 1-row tiles (`66 pt`, 1x1 circle / 2x1 pill / 4x1 slider): `0.72x`
+///   thickness so small circular controls avoid fish-eyeing.
+/// - 2x2 square cards (`144 pt`, Media / Stage Manager): `0.92x` plush pillow.
+/// - Large subpage sheets (`>= 280 pt`, Wi-Fi / Bluetooth detail): calm
+///   architectural bezel (`0.76x` thickness, `0.82x` refraction).
+({double thicknessScale, double bevelScale, double refractionScale})
+kitResolveSizeAdaptiveGlassScales(double? shortEdgePt) {
+  if (shortEdgePt == null || !shortEdgePt.isFinite || shortEdgePt <= 0) {
+    return (thicknessScale: 1.0, bevelScale: 1.0, refractionScale: 1.0);
+  }
+  final s = shortEdgePt.clamp(24.0, 480.0).toDouble();
+  if (s <= 36.0) {
+    return (thicknessScale: 0.56, bevelScale: 0.68, refractionScale: 0.85);
+  }
+  if (s <= 66.0) {
+    final t = (s - 36.0) / 30.0;
+    return (
+      thicknessScale: _lerpNum(0.56, 0.72, t),
+      bevelScale: _lerpNum(0.68, 0.82, t),
+      refractionScale: _lerpNum(0.85, 0.92, t),
+    );
+  }
+  if (s <= 144.0) {
+    final t = (s - 66.0) / 78.0;
+    return (
+      thicknessScale: _lerpNum(0.72, 0.92, t),
+      bevelScale: _lerpNum(0.82, 0.94, t),
+      refractionScale: _lerpNum(0.92, 0.98, t),
+    );
+  }
+  if (s <= 280.0) {
+    final t = (s - 144.0) / 136.0;
+    return (
+      thicknessScale: _lerpNum(0.92, 0.76, t),
+      bevelScale: _lerpNum(0.94, 0.78, t),
+      refractionScale: _lerpNum(0.98, 0.82, t),
+    );
+  }
+  return (thicknessScale: 0.76, bevelScale: 0.78, refractionScale: 0.82);
+}
+
 /// Resolves Control Centre Stagecraft glass brightness along the continuous
 /// Clear (`0.0`) to Tinted (`1.0`) frost curve within Denial's real engine
 /// clamp (`[-0.20, 0.20]`) so Clear stays luminous crystal over bright windows

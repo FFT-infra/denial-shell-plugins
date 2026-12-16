@@ -551,7 +551,7 @@ void registerShellAtoms(ShellServices services) {
                     gap: 12,
                     atomOptions: <String, Object?>{
                       'binding': 'controls',
-                      'cellHeight': 64.0,
+                      'cellHeight': 68.0,
                       'editable': true,
                       'showEntrance': true,
                     },

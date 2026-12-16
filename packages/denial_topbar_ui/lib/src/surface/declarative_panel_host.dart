@@ -710,6 +710,7 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
         radius: style.corner(surface.cornerRadius),
         tier: KitTier.popover,
         interactive: false,
+        opticalSizeHint: layout.width,
         highContrastDarkGlass: highContrast,
         child: Padding(padding: const EdgeInsets.all(10), child: face),
       );

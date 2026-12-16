@@ -28,6 +28,7 @@ ImageFilterConfig kitLiquidGlassFilterFor(
   double press = 0.0,
   double fadeProgress = 1.0,
   bool focusExpand = false,
+  double? opticalSizeHint,
 }) {
   final g = theme.glass;
   final s = strength.clamp(0.0, 1.0).toDouble();
@@ -117,6 +118,7 @@ ImageFilterConfig kitLiquidGlassFilterFor(
       : controlCenter
       ? const Color(0xff000000)
       : (tintDark ? const Color(0xff1c1c1e) : const Color(0xffffffff));
+  final sizeScales = kitResolveSizeAdaptiveGlassScales(opticalSizeHint);
   return ImageFilterConfig.glass(
     sigmaX: sigma,
     sigmaY: sigma,
@@ -125,14 +127,15 @@ ImageFilterConfig kitLiquidGlassFilterFor(
     bottomRight: corner,
     bottomLeft: corner,
     downsampleScale: g.quality,
-    thickness: tuning.thickness.clamp(
+    thickness: (tuning.thickness * sizeScales.thicknessScale).clamp(
       ShellGlassConfiguration.minimumThickness,
       ShellGlassConfiguration.maximumThickness,
     ),
-    refraction: (tuning.refraction * s + 0.24 * p).clamp(
-      ShellGlassConfiguration.minimumRefraction,
-      ShellGlassConfiguration.maximumRefraction,
-    ),
+    refraction: (tuning.refraction * sizeScales.refractionScale * s + 0.24 * p)
+        .clamp(
+          ShellGlassConfiguration.minimumRefraction,
+          ShellGlassConfiguration.maximumRefraction,
+        ),
     dispersion: (tuning.dispersion * s).clamp(
       ShellGlassConfiguration.minimumDispersion,
       ShellGlassConfiguration.maximumDispersion,
@@ -174,10 +177,14 @@ ImageFilterConfig kitLiquidGlassFilterFor(
       ShellGlassConfiguration.maximumEdgeStrength,
     ),
     bevelWidthScale:
-        (tuning.bevelWidthScale * (1.0 + 0.20 * p) * bevelFocusScale).clamp(
-          ShellGlassConfiguration.minimumBevelWidthScale,
-          ShellGlassConfiguration.maximumBevelWidthScale,
-        ),
+        (tuning.bevelWidthScale *
+                sizeScales.bevelScale *
+                (1.0 + 0.20 * p) *
+                bevelFocusScale)
+            .clamp(
+              ShellGlassConfiguration.minimumBevelWidthScale,
+              ShellGlassConfiguration.maximumBevelWidthScale,
+            ),
     refractionDepthScale: tuning.refractionDepthScale.clamp(
       ShellGlassConfiguration.minimumRefractionDepthScale,
       ShellGlassConfiguration.maximumRefractionDepthScale,
@@ -319,6 +326,7 @@ ImageFilterConfig kitStandardGlassFilterFor(
   double press = 0.0,
   double fadeProgress = 1.0,
   bool focusExpand = false,
+  double? opticalSizeHint,
 }) {
   final theme = context.shellTheme;
   final style = KitStyle.of(context);
@@ -386,6 +394,7 @@ ImageFilterConfig kitStandardGlassFilterFor(
       press: press,
       fadeProgress: fadeProgress,
       focusExpand: focusExpand,
+      opticalSizeHint: opticalSizeHint,
     ),
     KitSurfaceMode.blur => kitStandardGlassFilterFor(
       theme,
