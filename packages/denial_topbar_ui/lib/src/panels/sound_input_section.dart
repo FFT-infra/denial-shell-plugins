@@ -4,6 +4,8 @@ import 'package:denial_design/kit_typography.dart';
 import 'package:denial_design/mac_kit.dart';
 import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/theme.dart';
+import 'package:denial_module_engine/kit_module_runtime.dart'
+    show KitModPanelScope;
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -118,6 +120,7 @@ class SoundInputSection extends ConsumerWidget {
                       leading: MacDisc(
                         icon: Icons.mic_rounded,
                         on: device.active,
+                        onGlassCard: KitModPanelScope.of(context).floatingGlass,
                       ),
                       title: device.description.isEmpty
                           ? device.name

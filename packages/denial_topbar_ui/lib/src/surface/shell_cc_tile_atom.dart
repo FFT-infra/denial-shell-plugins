@@ -55,7 +55,7 @@ export 'shell_panel_chrome_atoms.dart';
 void pushShellSubpageFromTile(
   BuildContext ctx,
   String subpageId, {
-  double cornerRadius = 24,
+  double cornerRadius = CcTileMetrics.sliderRadius,
 }) {
   final cb = KitModPanelScope.of(ctx);
   final sid = cb.surfaceId ?? '';
@@ -64,13 +64,15 @@ void pushShellSubpageFromTile(
   final box = ctx.findRenderObject() as RenderBox?;
   if (box != null && box.hasSize) {
     final topLeft = box.localToGlobal(Offset.zero);
+    final bottomRight = box.localToGlobal(box.size.bottomRight(Offset.zero));
+    final globalRect = Rect.fromPoints(topLeft, bottomRight);
     shellSurfaceRuntime.setSubpageAnchor(
       out,
       sid,
-      left: topLeft.dx,
-      top: topLeft.dy,
-      width: box.size.width,
-      height: box.size.height,
+      left: globalRect.left,
+      top: globalRect.top,
+      width: globalRect.width,
+      height: globalRect.height,
       radius: KitStyle.of(ctx).corner(cornerRadius),
     );
   }
@@ -224,8 +226,8 @@ class ShellCcTileAtom extends ConsumerWidget {
             colour: macRed,
             title: title.isNotEmpty ? title : context.tr('Now Playing'),
             detail: playback?.artistLabel ?? context.tr(playing ? 'Playing' : 'Paused'),
-            onToggle: (playback?.available ?? false) ? cmds.playPause : () => pushShellSubpageFromTile(context, 'media'),
-            onOpen: () => pushShellSubpageFromTile(context, 'media', cornerRadius: 26),
+            onToggle: (playback?.available ?? false) ? cmds.playPause : () => pushShellSubpageFromTile(context, 'media', cornerRadius: 30),
+            onOpen: () => pushShellSubpageFromTile(context, 'media', cornerRadius: 30),
           );
         }
         if (tileOpts['visualStyle'] == 'waveform') {
@@ -235,7 +237,7 @@ class ShellCcTileAtom extends ConsumerWidget {
           services: services,
           showAlbumArt: tileOpts['showAlbumArt'] != false,
           showPlayerSwitch: tileOpts['showPlayerSwitch'] != false,
-          onOpen: () => pushShellSubpageFromTile(context, 'media', cornerRadius: 26),
+          onOpen: () => pushShellSubpageFromTile(context, 'media', cornerRadius: 30),
         );
       case 'media_waveform':
         return _buildMediaWaveformTile(context, tileOpts);
@@ -438,7 +440,7 @@ class ShellCcTileAtom extends ConsumerWidget {
       }),
     );
     final style = KitStyle.of(context);
-    final whiteDisc = headphones && floatingGlass;
+    final whiteDisc = floatingGlass;
     final showPct = opts['showPercentage'] != false;
     final showOutIcon = opts['showOutputIcon'] != false;
     return CcSliderTile(
@@ -457,19 +459,19 @@ class ShellCcTileAtom extends ConsumerWidget {
         scale: Pressable.small,
         wash: true,
         darken: true,
-        shape: style.disc(26),
+        shape: style.disc(30),
         child: Container(
-          width: 26,
-          height: 26,
+          width: 30,
+          height: 30,
           decoration: BoxDecoration(
-            borderRadius: style.disc(26),
+            borderRadius: style.disc(30),
             color: whiteDisc
                 ? const Color(0xffffffff)
                 : context.shellTheme.colors.textPrimary.withValues(alpha: 0.14),
           ),
           child: BarGlyph(
-            BarIcons.speaker3Fill,
-            size: 13.5,
+            headphones ? BarIcons.headphones : BarIcons.speaker3Fill,
+            size: 15,
             color: whiteDisc ? style.accent(context.shellTheme) : context.shellTheme.colors.textPrimary,
           ),
         ),
@@ -595,7 +597,7 @@ class ShellCcTileAtom extends ConsumerWidget {
     return CcTileSurface(
       radius: radius,
       child: Pressable(
-        onTap: () => pushShellSubpageFromTile(context, 'media', cornerRadius: 26),
+        onTap: () => pushShellSubpageFromTile(context, 'media', cornerRadius: 30),
         scale: Pressable.small,
         wash: false,
         shape: BorderRadius.circular(radius),
@@ -621,7 +623,7 @@ class ShellCcTileAtom extends ConsumerWidget {
     return CcTileSurface(
       radius: radius,
       child: Pressable(
-        onTap: () => pushShellSubpageFromTile(context, 'vitals', cornerRadius: 26),
+        onTap: () => pushShellSubpageFromTile(context, 'vitals', cornerRadius: 30),
         scale: Pressable.small,
         wash: true,
         shape: BorderRadius.circular(radius),

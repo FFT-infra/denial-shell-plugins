@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
 import 'package:denial_design/kit_convex_glass.dart';
+import 'package:denial_design/kit_feathered_blur.dart';
 import 'package:denial_design/kit_glass.dart';
 import 'package:denial_design/kit_icons.dart';
 import 'package:denial_design/kit_l10n.dart';
@@ -15,6 +16,7 @@ import 'package:denial_design/kit_style.dart';
 import 'package:denial_design/kit_typography.dart';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_module_engine/kit_module_schema.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/physics.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
@@ -220,6 +222,7 @@ class DeclarativeSubpageTransition extends StatefulWidget {
     this.fadeChildren = true,
     this.anchorGlobalRect,
     this.anchorRadius,
+    this.homeOpacityOut,
     super.key,
   });
 
@@ -231,6 +234,7 @@ class DeclarativeSubpageTransition extends StatefulWidget {
   final bool fadeChildren;
   final Rect? anchorGlobalRect;
   final double? anchorRadius;
+  final ValueNotifier<double>? homeOpacityOut;
 
   @override
   State<DeclarativeSubpageTransition> createState() =>
@@ -242,19 +246,23 @@ class _MorphFadeValue extends Animation<double>
   _MorphFadeValue(this._value);
 
   double _value;
+  AnimationStatus _status = AnimationStatus.completed;
 
   @override
   double get value => _value;
 
   @override
-  AnimationStatus get status =>
-      _value <= 0 ? AnimationStatus.dismissed : AnimationStatus.completed;
+  AnimationStatus get status => _status;
 
-  void setValue(double next) {
+  void setState(double next, AnimationStatus nextStatus) {
     final clamped = next.clamp(0.0, 1.0).toDouble();
-    if ((clamped - _value).abs() <= 1e-4) return;
+    final valueChanged = (clamped - _value).abs() > 1e-4;
+    final statusChanged = nextStatus != _status;
+    if (!valueChanged && !statusChanged) return;
     _value = clamped;
-    notifyListeners();
+    _status = nextStatus;
+    if (statusChanged) notifyStatusListeners(_status);
+    if (valueChanged) notifyListeners();
   }
 
   @override
@@ -319,13 +327,13 @@ class _DeclarativeSubpageTransitionState
 
   void _syncFade() {
     final layer = _layerAnim;
-    final layerAlpha = layer == null
-        ? 1.0
-        : (layer.status == AnimationStatus.reverse
-                  ? Curves.easeOut
-                  : Curves.easeOutCubic)
-              .transform(layer.value.clamp(0.0, 1.0));
+    final layerStatus = layer?.status ?? AnimationStatus.completed;
+    final lv = layer?.value.clamp(0.0, 1.0).toDouble() ?? 1.0;
     final hasShown = _shownId != null;
+    // Pass linear layer progress on open/close so KitGlass.condenseOpen
+    // executes its calibrated 120fps macOS condensation & synchronized close
+    // curve undistorted (matching pre-3B _WaveRowFade).
+    final layerAlpha = lv;
     final homeFactor = !hasShown
         ? 1.0
         : KitMorph.floatingHomeOpacity(_grow.value);
@@ -341,9 +349,27 @@ class _DeclarativeSubpageTransitionState
     // visible pixels) while a detail page is mounted so neither opening nor
     // returning stalls mid-spring.
     final prewarm = hasShown && layerAlpha > 0.008;
-    _homeFade.setValue(prewarm && rawHome < 0.004 ? 0.004 : rawHome);
-    _detailShellFade.setValue(prewarm && rawShell < 0.004 ? 0.004 : rawShell);
-    _detailFade.setValue(layerAlpha * detailFactor);
+    final homeStatus = hasShown
+        ? (rawHome <= 0 ? AnimationStatus.dismissed : AnimationStatus.completed)
+        : layerStatus;
+    final shellStatus = hasShown && layerStatus == AnimationStatus.reverse
+        ? AnimationStatus.reverse
+        : (rawShell <= 0
+              ? AnimationStatus.dismissed
+              : AnimationStatus.completed);
+    final detailStatus = rawShell <= 0
+        ? AnimationStatus.dismissed
+        : AnimationStatus.completed;
+    _homeFade.setState(prewarm && rawHome < 0.004 ? 0.004 : rawHome, homeStatus);
+    _detailShellFade.setState(
+      prewarm && rawShell < 0.004 ? 0.004 : rawShell,
+      shellStatus,
+    );
+    _detailFade.setState(layerAlpha * detailFactor, detailStatus);
+    final out = widget.homeOpacityOut;
+    if (out != null && (out.value - homeFactor).abs() > 1e-4) {
+      out.value = homeFactor;
+    }
   }
 
   void _rested() {
@@ -398,7 +424,11 @@ class _DeclarativeSubpageTransitionState
       return;
     }
     final localTopLeft = box.globalToLocal(global.topLeft);
-    _localFrom = localTopLeft & global.size;
+    final localBottomRight = box.globalToLocal(global.bottomRight);
+    final mapped = Rect.fromPoints(localTopLeft, localBottomRight);
+    _localFrom = mapped.width > 4 && mapped.height > 4
+        ? mapped
+        : (localTopLeft & global.size);
   }
 
   @override
@@ -577,6 +607,112 @@ class DeclarativeEdgeDimPainter extends CustomPainter {
       old.shown != shown ||
       old.fromLeft != fromLeft ||
       old.strength != strength;
+}
+
+/// Builds either the single-pass feathered progressive backdrop blur behind
+/// floating Control Centre grids or the linear edge dimming scrim behind
+/// sliding drawers.
+Widget? buildDeclarativeBackdropEffect({
+  required ShellSurfaceSpec surface,
+  required Animation<double> shown,
+  required bool edgeFromLeft,
+  required double sceneWidth,
+  required double sceneHeight,
+  required double barTop,
+  required double resolvedW,
+  required double resolvedMaxH,
+  required double sidePad,
+  required double defaultScrimStrength,
+  required double defaultScrimReach,
+  required bool allowFeatheredBlur,
+  required bool dark,
+  ValueListenable<double>? featheredOpacityFactor,
+}) {
+  final usesFeatheredBlur =
+      allowFeatheredBlur && surface.config['featheredBlur'] == true;
+  if (usesFeatheredBlur) {
+    final rawReach = surface.config['featheredBlurReach'];
+    final reach = rawReach is num && rawReach.isFinite
+        ? rawReach.toDouble().clamp(40.0, 360.0)
+        : 220.0;
+    final rawBottom = surface.config['featheredBlurBottom'];
+    final bottomFeather = rawBottom is num && rawBottom.isFinite
+        ? rawBottom.toDouble().clamp(0.0, 280.0)
+        : 180.0;
+    final rawRadius = surface.config['featheredBlurRadius'];
+    final maxRadius = rawRadius is num && rawRadius.isFinite
+        ? rawRadius.toDouble().clamp(4.0, 36.0)
+        : 18.0;
+    final rawVeil = surface.config['featheredBlurVeil'];
+    final veilAlpha = rawVeil is num && rawVeil.isFinite
+        ? rawVeil.toDouble().clamp(0.0, 0.22)
+        : 0.022;
+    final availH = math.max(1.0, sceneHeight - barTop);
+    final blurW = math.min(sceneWidth, resolvedW + sidePad + reach);
+    final rawMaxH = surface.config['featheredBlurHeight'];
+    final contentCapH = rawMaxH is num && rawMaxH.isFinite
+        ? rawMaxH.toDouble().clamp(240.0, availH)
+        : math.min(resolvedMaxH, 660.0);
+    final blurH = math.min(availH, contentCapH + bottomFeather);
+    final originX = edgeFromLeft ? 0.0 : math.max(0.0, sceneWidth - blurW);
+    return Positioned(
+      key: const ValueKey<String>('declarative_backdrop_effect'),
+      left: edgeFromLeft ? 0 : null,
+      right: edgeFromLeft ? null : 0,
+      top: barTop,
+      width: blurW,
+      height: blurH,
+      child: IgnorePointer(
+        child: RepaintBoundary(
+          child: KitFeatheredBackdropBlur(
+            shown: shown,
+            intensityFactor: featheredOpacityFactor,
+            originX: originX,
+            originY: barTop,
+            width: blurW,
+            height: blurH,
+            horizontalFeatherPx: reach,
+            bottomFeatherPx: bottomFeather,
+            fromLeft: edgeFromLeft,
+            maxRadius: maxRadius,
+            veilAlpha: veilAlpha,
+            dark: dark,
+          ),
+        ),
+      ),
+    );
+  }
+
+  final usesEdgeScrim = surface.config['edgeScrim'] == true;
+  if (!usesEdgeScrim) return null;
+  final rawScrimOpacity = surface.config['edgeScrimOpacity'];
+  final edgeScrimStrength =
+      rawScrimOpacity is num && rawScrimOpacity.isFinite
+      ? rawScrimOpacity.toDouble().clamp(0.0, 0.8)
+      : defaultScrimStrength;
+  final rawScrimReach = surface.config['edgeScrimReach'];
+  final edgeScrimReach = rawScrimReach is num && rawScrimReach.isFinite
+      ? rawScrimReach.toDouble().clamp(0.0, 400.0)
+      : defaultScrimReach;
+  return Positioned(
+    key: const ValueKey<String>('declarative_backdrop_effect'),
+    left: edgeFromLeft ? 0 : null,
+    right: edgeFromLeft ? null : 0,
+    top: 0,
+    bottom: 0,
+    width: math.min(sceneWidth, resolvedW + sidePad + edgeScrimReach),
+    child: IgnorePointer(
+      child: RepaintBoundary(
+        child: CustomPaint(
+          painter: DeclarativeEdgeDimPainter(
+            shown: shown,
+            fromLeft: edgeFromLeft,
+            strength: edgeScrimStrength,
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 /// Generic subpage back header rendered when a declarative subpage does not

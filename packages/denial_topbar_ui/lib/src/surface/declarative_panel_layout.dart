@@ -398,6 +398,14 @@ Widget wrapDeclarativeMotion({
     return child;
   }
   final isFluentSlide = panelEntry == KitPanelEntry.slide;
+  // Floating Liquid Glass Control Centre in macOS dissolve mode condenses and
+  // dissolves purely in place via per-tile KitGlass.condenseOpen without
+  // vertical drop or outer scale transforms.
+  if (openMotion == BarCcOpenMotion.dissolve &&
+      !fadeOpacity &&
+      !isFluentSlide) {
+    return child;
+  }
   final curve = isFluentSlide
       ? const Cubic(0.1, 0.9, 0.2, 1.0)
       : switch (openMotion) {
@@ -471,6 +479,7 @@ Widget wrapDeclarativeMotion({
 }
 
 Widget positionDeclarativeSurface({
+  Key? key,
   required Widget child,
   required ShellSurfaceAnchor anchor,
   required double width,
@@ -495,6 +504,7 @@ Widget positionDeclarativeSurface({
         anchor == ShellSurfaceAnchor.bottomCenter ||
         anchor == ShellSurfaceAnchor.bottomTrailing;
     return Positioned(
+      key: key,
       left: left,
       top: isBottom ? null : topPad,
       bottom: isBottom ? bottomPad : null,
@@ -503,6 +513,7 @@ Widget positionDeclarativeSurface({
   }
   return switch (anchor) {
     ShellSurfaceAnchor.leftFullHeight => Positioned(
+      key: key,
       left: leftPad,
       top: topPad,
       bottom: bottomPad,
@@ -510,6 +521,7 @@ Widget positionDeclarativeSurface({
       child: child,
     ),
     ShellSurfaceAnchor.rightFullHeight => Positioned(
+      key: key,
       right: rightPad,
       top: topPad,
       bottom: bottomPad,
@@ -517,6 +529,7 @@ Widget positionDeclarativeSurface({
       child: child,
     ),
     ShellSurfaceAnchor.fullScreen => Positioned(
+      key: key,
       left: leftPad,
       right: rightPad,
       top: topPad,
@@ -524,28 +537,33 @@ Widget positionDeclarativeSurface({
       child: child,
     ),
     ShellSurfaceAnchor.topLeading => Positioned(
+      key: key,
       left: leftPad,
       top: topPad,
       child: sized,
     ),
     ShellSurfaceAnchor.topCenter => Positioned(
+      key: key,
       left: leftPad,
       right: rightPad,
       top: topPad,
       child: Align(alignment: Alignment.topCenter, child: sized),
     ),
     ShellSurfaceAnchor.topTrailing => Positioned(
+      key: key,
       right: rightPad,
       top: topPad,
       child: sized,
     ),
     ShellSurfaceAnchor.leftCenter => Positioned(
+      key: key,
       left: leftPad,
       top: topPad,
       bottom: bottomPad,
       child: Align(alignment: Alignment.centerLeft, child: sized),
     ),
     ShellSurfaceAnchor.center => Positioned(
+      key: key,
       left: leftPad,
       right: rightPad,
       top: topPad,
@@ -553,23 +571,27 @@ Widget positionDeclarativeSurface({
       child: Align(alignment: Alignment.center, child: sized),
     ),
     ShellSurfaceAnchor.rightCenter => Positioned(
+      key: key,
       right: rightPad,
       top: topPad,
       bottom: bottomPad,
       child: Align(alignment: Alignment.centerRight, child: sized),
     ),
     ShellSurfaceAnchor.bottomLeading => Positioned(
+      key: key,
       left: leftPad,
       bottom: bottomPad,
       child: sized,
     ),
     ShellSurfaceAnchor.bottomCenter => Positioned(
+      key: key,
       left: leftPad,
       right: rightPad,
       bottom: bottomPad,
       child: Align(alignment: Alignment.bottomCenter, child: sized),
     ),
     ShellSurfaceAnchor.bottomTrailing => Positioned(
+      key: key,
       right: rightPad,
       bottom: bottomPad,
       child: sized,

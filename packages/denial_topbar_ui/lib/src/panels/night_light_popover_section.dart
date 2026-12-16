@@ -4,6 +4,8 @@ import 'package:denial_design/kit_icons.dart';
 import 'package:denial_design/kit_typography.dart';
 import 'package:denial_design/mac_kit.dart';
 import 'package:denial_flutter_sdk/theme.dart';
+import 'package:denial_module_engine/kit_module_runtime.dart'
+    show KitModPanelScope;
 import 'package:denial_services/night_light.dart';
 import 'package:flutter/widgets.dart';
 
@@ -145,6 +147,7 @@ class _NightLightDisplaySectionState extends State<NightLightDisplaySection> {
             icon: night ? BarIcons.sunMaxFill : BarIcons.sunMax,
             on: night,
             colour: macOrange,
+            onGlassCard: KitModPanelScope.of(context).floatingGlass,
           ),
           title: context.tr('Night Light'),
           detail: night

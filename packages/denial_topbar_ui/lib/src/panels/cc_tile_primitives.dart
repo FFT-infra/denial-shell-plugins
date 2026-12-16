@@ -17,8 +17,8 @@ export 'cc_tile_extras.dart' show CcPowerRow, CcTrayShelf;
 
 /// Shared dimensional metrics matching the 4-column floating tile grid.
 abstract final class CcTileMetrics {
-  static const double row = 64.0;
-  static const double sliderRadius = 24.0;
+  static const double row = 66.0;
+  static const double sliderRadius = 33.0;
 }
 
 /// Generic tile container wrapping [KitConvexGlassShell] (C1) when the host
@@ -174,7 +174,7 @@ class _CcCapsuleTileState extends State<CcCapsuleTile> {
     final Widget disc = MacDisc(
       icon: widget.icon,
       on: widget.on,
-      size: 42,
+      size: 44,
       colour: widget.colour,
       onGlassCard: true,
     );
@@ -187,7 +187,7 @@ class _CcCapsuleTileState extends State<CcCapsuleTile> {
               scale: Pressable.small,
               wash: true,
               darken: widget.on,
-              shape: style.disc(42),
+              shape: style.disc(44),
               onHighlight: (_, pressed) {
                 if (pressed != _togglePressed && mounted) {
                   setState(() => _togglePressed = pressed);
@@ -237,6 +237,8 @@ class _CcCapsuleTileState extends State<CcCapsuleTile> {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: BarType.title.copyWith(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
                                 color: theme.colors.textPrimary,
                               ),
                             ),
@@ -384,7 +386,7 @@ class _CcLargeActionTileState extends State<CcLargeActionTile> {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final floating = KitModPanelScope.of(context).floatingGlass;
-    final radius = style.corner(26);
+    final radius = style.corner(30);
     return Pressable(
       onTap: widget.onTap,
       scale: floating ? 1.0 : Pressable.large,
@@ -405,14 +407,14 @@ class _CcLargeActionTileState extends State<CcLargeActionTile> {
         hovered: _hovered,
         pressed: _pressed,
         child: Padding(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               MacDisc(
                 icon: widget.icon,
                 on: widget.on,
-                size: 36,
+                size: 38,
                 onGlassCard: true,
               ),
               const Spacer(),
@@ -420,7 +422,11 @@ class _CcLargeActionTileState extends State<CcLargeActionTile> {
                 widget.label,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: BarType.title.copyWith(color: theme.colors.textPrimary),
+                style: BarType.title.copyWith(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: theme.colors.textPrimary,
+                ),
               ),
             ],
           ),
@@ -506,7 +512,7 @@ class _CcSliderTileState extends State<CcSliderTile> {
         hovered: _hovered && floating,
         pressed: _headerPressed,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 8, 8, 5),
+          padding: const EdgeInsets.fromLTRB(16, 9, 14, 9),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
@@ -521,13 +527,15 @@ class _CcSliderTileState extends State<CcSliderTile> {
                   }
                 },
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 7),
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
                   child: Row(
                     children: <Widget>[
                       Expanded(
                         child: Text(
                           widget.label,
                           style: BarType.section.copyWith(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
                             color: theme.colors.textPrimary,
                           ),
                         ),
