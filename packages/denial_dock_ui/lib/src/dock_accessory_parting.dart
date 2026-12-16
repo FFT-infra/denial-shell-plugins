@@ -37,7 +37,9 @@ class DockAccessoryPartingController extends ChangeNotifier {
   final VoidCallback _onNeedsTick;
   final externalDragActive = ValueNotifier<bool>(false);
   final _folders = <String, DockFolderTriggers>{};
-  bool _isBarSpread = false, _extrasLeading = false;
+  bool _isBarSpread = false,
+      _extrasLeading = false,
+      _dividerBeforeBoundary = false;
   DockLayoutFrame? _frame;
   List<int> _accSlots = const [];
   List<String> _accKeys = const [];
@@ -106,6 +108,7 @@ class DockAccessoryPartingController extends ChangeNotifier {
     required double slotStep,
     required bool isBarSpread,
     required bool extrasLeading,
+    bool dividerBeforeBoundary = false,
   }) {
     _frame = frame;
     _accSlots = accessorySlotIndices;
@@ -115,6 +118,7 @@ class DockAccessoryPartingController extends ChangeNotifier {
     ];
     _folderSlots = folderSlots;
     _virtualBoundary = virtualBoundarySlotIndex;
+    _dividerBeforeBoundary = dividerBeforeBoundary;
     _slotStep = slotStep;
     _isBarSpread = isBarSpread;
     _extrasLeading = extrasLeading;
@@ -523,22 +527,21 @@ class DockAccessoryPartingController extends ChangeNotifier {
         end: math.max(start, end).clamp(pStart, pEnd),
       );
     }
-    final split = _virtualBoundary.clamp(0, n);
-    if (n == 0) return (start: pStart, end: pEnd);
-    if (split == 0) {
-      return (start: pStart, end: edge(0, false).clamp(pStart, pEnd));
-    }
-    if (split >= n) {
-      final lead = math.max(pStart, edge(n - 1, true) - _slotStep * 0.35);
-      return (start: lead.clamp(pStart, pEnd), end: pEnd);
-    }
-    // Include the trailing divider itself so dragging anywhere past the divider
-    // into an empty right zone reliably opens the 1x insertion slot.
-    final dividerStart = edge(split - 1, false);
-    final nextEdge = edge(split, false);
-    return (
-      start: dividerStart.clamp(pStart, pEnd),
-      end: math.max(dividerStart, nextEdge).clamp(pStart, pEnd),
+    final slotBounds = <({double start, double end, double half})>[
+      for (var i = 0; i < n; i++)
+        (
+          start: edge(i, false),
+          end: edge(i, true),
+          half: frame.slots[i].half,
+        ),
+    ];
+    return DockAccessoryPartingMath.computeEmptyAccessoryZoneBounds(
+      capsuleStart: pStart,
+      capsuleEnd: pEnd,
+      slotBounds: slotBounds,
+      virtualBoundarySlotIndex: _virtualBoundary,
+      slotStep: _slotStep,
+      dividerBeforeBoundary: _dividerBeforeBoundary,
     );
   }
 

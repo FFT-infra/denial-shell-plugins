@@ -828,6 +828,64 @@ abstract final class DockAccessoryPartingMath {
 
   static double slotStepFor({required double iconSize, required double gap}) =>
       math.max(1.0, iconSize + gap);
+
+  /// Computes the surface main-axis drop/parting hit bounds `[start, end]` for
+  /// an empty accessory zone (`folders`, `files`, and `customShortcuts` all
+  /// empty). Exposes a generous ~1-icon hit band across the boundary gap and
+  /// divider without overlapping the centre of adjacent App or Trash icons.
+  static ({double start, double end}) computeEmptyAccessoryZoneBounds({
+    required double capsuleStart,
+    required double capsuleEnd,
+    required List<({double start, double end, double half})> slotBounds,
+    required int virtualBoundarySlotIndex,
+    required double slotStep,
+    required bool dividerBeforeBoundary,
+  }) {
+    final n = slotBounds.length;
+    if (n == 0 || capsuleEnd <= capsuleStart) {
+      return (start: capsuleStart, end: math.max(capsuleStart, capsuleEnd));
+    }
+    final split = virtualBoundarySlotIndex.clamp(0, n);
+    if (split == 0) {
+      final next = slotBounds[0];
+      final rightLip = math.min(next.half * 0.55, 16.0);
+      final end = (next.start + rightLip).clamp(capsuleStart, capsuleEnd);
+      return (start: capsuleStart, end: math.max(capsuleStart, end));
+    }
+    if (split >= n) {
+      final double start;
+      if (dividerBeforeBoundary && n >= 2) {
+        final prevApp = slotBounds[n - 2];
+        final leftLip = math.min(prevApp.half * 0.30, 10.0);
+        start = prevApp.end - leftLip;
+      } else {
+        final last = slotBounds[n - 1];
+        final leftLip = math.min(last.half * 0.55, 16.0);
+        start = last.end - leftLip;
+      }
+      final clampedStart = start.clamp(capsuleStart, capsuleEnd);
+      return (start: clampedStart, end: math.max(clampedStart, capsuleEnd));
+    }
+    final next = slotBounds[split];
+    final rightLip = math.min(next.half * 0.45, 16.0);
+    final double rawStart;
+    if (dividerBeforeBoundary) {
+      if (split >= 2) {
+        final prevApp = slotBounds[split - 2];
+        final leftLip = math.min(prevApp.half * 0.30, 10.0);
+        rawStart = prevApp.end - leftLip;
+      } else {
+        rawStart = slotBounds[split - 1].start - slotStep * 0.25;
+      }
+    } else {
+      final prevApp = slotBounds[split - 1];
+      final leftLip = math.min(prevApp.half * 0.35, 12.0);
+      rawStart = prevApp.end - leftLip;
+    }
+    final start = rawStart.clamp(capsuleStart, capsuleEnd);
+    final end = (next.start + rightLip).clamp(capsuleStart, capsuleEnd);
+    return (start: start, end: math.max(start, end));
+  }
 }
 
 /// Localized feedback copy for Wayland file drops onto the Dock and Taskbar.

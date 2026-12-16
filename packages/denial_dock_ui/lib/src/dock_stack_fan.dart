@@ -53,10 +53,11 @@ enum DockFanLean { right, left }
 /// icon in a column, drift sideways on a power curve and tilt one step per row,
 /// so the icons trace an arc while the labels stay legible.
 abstract final class DockStackFan {
-  /// Row height: the preview card, leaving 12pt vertical clearance on 64pt pitch.
-  static const double rowHeight = 52;
+  /// Row height: the preview card, leaving 6pt vertical clearance on 64pt pitch
+  /// (measured ~59.5-60pt preview on 2× Retina macOS).
+  static const double rowHeight = 58;
 
-  /// Vertical distance between rows (measured 64.1pt on 2× Retina macOS Tahoe).
+  /// Vertical distance between rows (measured 63.85pt on 2× Retina macOS).
   static const double rowStep = 64;
 
   /// Sideways parabolic drift coefficient (`x = shift * i^2`, ~96pt at row 10).
@@ -69,7 +70,7 @@ abstract final class DockStackFan {
   /// Drift ceiling on tall screens.
   static const double shiftMax = 180;
 
-  /// Initial tilt on row 0 (`1.5°` measured on 2× Retina macOS Tahoe).
+  /// Initial tilt on row 0 (`1.5°` measured on 2× Retina macOS).
   static const double baseTiltDegrees = 1.5;
 
   /// Incremental tilt per row (`+1.20°` per row -> `13.5°` at row 10).
@@ -80,22 +81,23 @@ abstract final class DockStackFan {
   static const double gap = 18;
 
   /// Horizontal padding inside a name pill.
-  static const double padX = 13.5;
+  static const double padX = 12.5;
 
   /// Panel corner radius.
   static const double radius = 16;
 
-  /// Preview slot width/height beside a label (`52pt` -> 12pt row clearance).
-  static const double thumbSize = 52;
+  /// Preview slot width/height beside a label (`58pt`, matching macOS).
+  static const double thumbSize = 58;
 
-  /// Height of the name pill (`27.5pt`, measured `55px @ 2×`).
-  static const double pillHeight = 27.5;
+  /// Height of the name pill (`25.5pt`, measured `51px @ 2×` on macOS).
+  static const double pillHeight = 25.5;
 
   /// Gap between the label pill and the preview slot (`10pt`).
   static const double thumbGap = 10;
 
-  /// The round open-in-Files disc on the fan's top row (`50pt` full circle).
-  static const double openSize = 50;
+  /// The round open-in-Files disc on the fan's top row (`58pt` full circle,
+  /// measured `116px @ 2×` on macOS).
+  static const double openSize = 58;
 
   /// The most rows a fan draws, the open-in-Files row included. Every row
   /// turns one step further, so past this the top names lean too far to read
@@ -112,7 +114,7 @@ abstract final class DockStackFan {
       math.max(160.0, availableWidth);
 
   /// Middle-truncates [text] so both the start, any trailing index/number
-  /// before the extension, and the file extension stay visible (`f_146.png`).
+  /// before the extension, and the file extension stay visible.
   static String middleEllipsize(String text, int maxChars) {
     final runes = text.runes.toList(growable: false);
     if (maxChars < 5 || runes.length <= maxChars) return text;

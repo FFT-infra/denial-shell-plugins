@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:denial_design/kit_glass.dart';
+import 'package:denial_design/kit_material.dart' show KitEdges, KitTier;
+import 'package:denial_design/kit_sdf.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:flutter/material.dart';
@@ -48,7 +50,7 @@ class DockStackPreview {
 }
 
 /// A folder shown as a stack: the newest files piled upright on a rising spine,
-/// matching macOS Tahoe's 3-layer depth stack (`img29_3d95c6ba.png`).
+/// matching macOS Tahoe's 3-layer depth stack.
 class DockStackIcon extends StatelessWidget {
   const DockStackIcon({
     required this.size,
@@ -112,7 +114,7 @@ class DockStackIcon extends StatelessWidget {
                             : isDocSheet
                             ? DockDocumentCard.aspectRatio
                             : 1.0))
-                    .clamp(0.42, 3.0);
+                    .clamp(0.45, 2.2);
                 final cardW = ratio >= 1.0 ? maxEdge : maxEdge * ratio;
                 final cardH = ratio >= 1.0 ? maxEdge / ratio : maxEdge;
                 final cardRadius = math.max(
@@ -131,6 +133,7 @@ class DockStackIcon extends StatelessWidget {
                     width: cardW,
                     height: cardH,
                     fit: BoxFit.cover,
+                    filterQuality: FilterQuality.high,
                     cacheWidth: (size * 3).round(),
                     gaplessPlayback: true,
                     errorBuilder: (_, _, _) => DockDocumentCard(
@@ -268,86 +271,175 @@ class DockStackOpenIcon extends StatelessWidget {
   final int quarterTurns;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    final dark = theme.brightness == Brightness.dark;
-    final palette = DockStackPalette.of(dark: dark);
-    final boxSize = size * 1.04;
-    final cornerRadius = boxSize * 0.235;
-    final blurEnabled =
-        theme.backdropBlurEnabled &&
-        theme.transparencyMode != ShellTransparencyMode.off;
-    final shift = switch (quarterTurns % 4) {
-      0 => Offset(0, -size * 0.05),
-      2 => Offset(0, size * 0.05),
-      1 => Offset(size * 0.05, 0),
-      _ => Offset(-size * 0.05, 0),
-    };
-    Widget face = DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(cornerRadius),
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: <Color>[
-            Color.alphaBlend(palette.pillSheenTop, palette.openFill),
-            palette.openFill,
-          ],
-        ),
-        border: Border.all(color: palette.openEdge, width: 1.0),
-      ),
-      child: Center(
-        child: RotatedBox(
-          quarterTurns: quarterTurns,
-          child: CustomPaint(
-            size: Size.square(boxSize * 0.34),
-            painter: _OpenChevronPainter(palette.openInk),
+  Widget build(BuildContext context) => ValueListenableBuilder<double>(
+    valueListenable: kitGlassFrost,
+    builder: (context, _, _) {
+      final theme = context.shellTheme;
+      final style = KitStyle.of(context);
+      final dark = theme.brightness == Brightness.dark;
+      final frost = kitEffectiveGlassFrost(KitTier.dock);
+      final palette = DockStackPalette.of(dark: dark, frost: frost);
+      final boxSize = size * 1.04;
+      final cornerRadius = boxSize * 0.245;
+      final radii = BorderRadius.circular(cornerRadius);
+      final blurEnabled =
+          theme.backdropBlurEnabled &&
+          theme.transparencyMode != ShellTransparencyMode.off &&
+          style.surfaceMode != KitSurfaceMode.solid;
+      final shift = switch (quarterTurns % 4) {
+        0 => Offset(0, -size * 0.05),
+        2 => Offset(0, size * 0.05),
+        1 => Offset(size * 0.05, 0),
+        _ => Offset(-size * 0.05, 0),
+      };
+      Widget face = DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: radii,
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: <Color>[
+              Color.alphaBlend(palette.pillSheenTop, palette.openFill),
+              palette.openFill,
+            ],
           ),
         ),
-      ),
-    );
-    if (blurEnabled) {
-      final filter = KitGlass.filterFor(
-        theme,
-        sigma: 12,
-        saturation: 1.25,
-        cornerRadius: cornerRadius,
-      );
-      face = ClipRRect(
-        borderRadius: BorderRadius.circular(cornerRadius),
-        child: BackdropFilter(
-          filterConfig: filter,
-          blendMode: ui.BlendMode.srcOver,
-          child: face,
-        ),
-      );
-    }
-    return SizedBox.square(
-      dimension: size,
-      child: Stack(
-        clipBehavior: Clip.none,
-        alignment: Alignment.center,
-        children: <Widget>[
-          Transform.translate(
-            offset: shift,
-            child: Container(
-              width: boxSize,
-              height: boxSize,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(cornerRadius),
-                boxShadow: <BoxShadow>[
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: dark ? 0.32 : 0.16),
-                    blurRadius: math.max(5.0, size * 0.14),
-                    offset: const Offset(0, 2.5),
-                  ),
-                ],
-              ),
-              child: face,
+        child: Center(
+          child: RotatedBox(
+            quarterTurns: quarterTurns,
+            child: CustomPaint(
+              size: Size.square(boxSize * 0.34),
+              painter: _OpenChevronPainter(palette.openInk),
             ),
           ),
-        ],
-      ),
+        ),
+      );
+      if (blurEnabled) {
+        final sigma = 12.0 + 4.0 * frost;
+        final filter = style.surfaceMode == KitSurfaceMode.liquidGlass
+            ? KitGlass.liquidGlassFilterFor(
+                theme,
+                sigma: sigma,
+                cornerRadius: cornerRadius,
+                tier: KitTier.dock,
+                useSystemGlass: style.usesSystemGlass,
+              )
+            : KitGlass.filterFor(
+                theme,
+                sigma: sigma,
+                saturation: 1.25,
+                cornerRadius: cornerRadius,
+              );
+        face = ClipRRect(
+          borderRadius: radii,
+          child: BackdropFilter(
+            filterConfig: filter,
+            blendMode: ui.BlendMode.srcOver,
+            child: face,
+          ),
+        );
+      } else {
+        face = ClipRRect(borderRadius: radii, child: face);
+      }
+      final Widget innerRim = IgnorePointer(
+        child: KitSdfSurface(
+          radius: cornerRadius,
+          continuous: false,
+          fill: const Color(0x00000000),
+          strokeColor: palette.openEdge,
+          strokeWidth: 0.90,
+          outside: false,
+          edges: KitEdges.specular,
+          tail: 0.12,
+          reach: 5.5,
+          fallback: (canvas, s) => _strokeRRect(
+            canvas,
+            s,
+            cornerRadius,
+            palette.openEdge,
+            0.80,
+            outside: false,
+          ),
+        ),
+      );
+      final Widget outerRim = IgnorePointer(
+        child: KitSdfSurface(
+          radius: cornerRadius,
+          continuous: false,
+          fill: const Color(0x00000000),
+          strokeColor: palette.openOuterEdge,
+          strokeWidth: 0.55,
+          outside: true,
+          edges: KitEdges.all,
+          tail: 0,
+          reach: 0,
+          fallback: (canvas, s) => _strokeRRect(
+            canvas,
+            s,
+            cornerRadius,
+            palette.openOuterEdge,
+            0.55,
+            outside: true,
+          ),
+        ),
+      );
+      return SizedBox.square(
+        dimension: size,
+        child: Stack(
+          clipBehavior: Clip.none,
+          alignment: Alignment.center,
+          children: <Widget>[
+            Transform.translate(
+              offset: shift,
+              child: DecoratedBox(
+                decoration: ShapeDecoration(
+                  shape: RoundedRectangleBorder(borderRadius: radii),
+                  shadows: <BoxShadow>[
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: dark ? 0.30 : 0.14),
+                      blurRadius: math.max(6.0, size * 0.16),
+                      offset: const Offset(0, 2.5),
+                    ),
+                  ],
+                ),
+                child: SizedBox.square(
+                  dimension: boxSize,
+                  child: Stack(
+                    fit: StackFit.passthrough,
+                    clipBehavior: Clip.none,
+                    children: <Widget>[
+                      face,
+                      Positioned.fill(child: innerRim),
+                      Positioned.fill(child: outerRim),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    },
+  );
+
+  static void _strokeRRect(
+    Canvas canvas,
+    Size size,
+    double radius,
+    Color color,
+    double width, {
+    required bool outside,
+  }) {
+    final delta = outside ? width / 2 : -width / 2;
+    final rect = (Offset.zero & size).inflate(delta);
+    final r = math.max(0.0, radius + delta);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(rect, Radius.circular(r)),
+      Paint()
+        ..isAntiAlias = true
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = width,
     );
   }
 }
@@ -368,6 +460,7 @@ class _OpenChevronPainter extends CustomPainter {
     canvas.drawPath(
       path,
       Paint()
+        ..isAntiAlias = true
         ..color = color
         ..style = PaintingStyle.stroke
         ..strokeWidth = math.max(2.2, w * 0.15)

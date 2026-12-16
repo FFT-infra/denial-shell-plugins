@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:denial_design/kit_material.dart' show KitTier;
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_services/default_file_manager.dart';
@@ -178,9 +179,19 @@ TextStyle dockStackGridCaptionStyle(ShellThemeData theme) =>
     );
 
 /// A plate under the pointer or the keyboard, [hover] of the way there.
-/// macOS Tahoe uses true Liquid Glass pills following system Light/Dark
-/// appearance without blue selection borders on mouse hover.
-({Color fill, Color ink, Color edge, Color sheen}) dockStackPlateColours(
+/// macOS uses Liquid Glass pills responding to `kitGlassFrost` (`0.0 / 0.5 /
+/// 1.0`) and system Light/Dark appearance without blue selection borders on
+/// mouse hover.
+({
+  Color fill,
+  Color openDiscFill,
+  Color ink,
+  Color edge,
+  Color outerEdge,
+  Color sheen,
+  double frost,
+})
+dockStackPlateColours(
   BuildContext context,
   ShellThemeData theme,
   double hover,
@@ -188,38 +199,94 @@ TextStyle dockStackGridCaptionStyle(ShellThemeData theme) =>
   final style = KitStyle.of(context);
   final mac = style.archetype == KitShellArchetype.macos;
   final dark = theme.brightness == Brightness.dark;
-  final palette = DockStackPalette.of(dark: dark);
+  final frost = kitEffectiveGlassFrost(KitTier.dock);
+  final palette = DockStackPalette.of(dark: dark, frost: frost);
   final baseFill = mac
       ? palette.pillFill
-      : theme.panelColor(theme.colors.surfaceContainerHigh).withValues(alpha: 0.88);
+      : theme
+            .panelColor(theme.colors.surfaceContainerHigh)
+            .withValues(alpha: 0.88);
+  final baseOpenDiscFill = mac ? palette.openDiscFill : baseFill;
   final baseInk = mac ? palette.pillInk : theme.colors.textPrimary;
   final baseEdge = mac ? palette.pillEdge : theme.colors.hairline;
-  final hot = Color.alphaBlend(
-    Colors.white.withValues(alpha: dark ? 0.14 : 0.30),
-    baseFill.withValues(alpha: math.min(0.94, baseFill.a + 0.10)),
+  final baseOuterEdge = mac ? palette.pillOuterEdge : theme.colors.hairlineSoft;
+  Color brighten(Color c) => Color.alphaBlend(
+    Colors.white.withValues(alpha: dark ? 0.14 : 0.28),
+    c.withValues(alpha: math.min(0.95, c.a + 0.10)),
   );
   final hotEdge = Color.alphaBlend(
-    Colors.white.withValues(alpha: dark ? 0.22 : 0.40),
+    Colors.white.withValues(alpha: dark ? 0.22 : 0.34),
     baseEdge,
   );
   return (
-    fill: Color.lerp(baseFill, hot, hover)!,
+    fill: Color.lerp(baseFill, brighten(baseFill), hover)!,
+    openDiscFill: Color.lerp(
+      baseOpenDiscFill,
+      brighten(baseOpenDiscFill),
+      hover,
+    )!,
     ink: baseInk,
     edge: Color.lerp(baseEdge, hotEdge, hover)!,
+    outerEdge: baseOuterEdge,
     sheen: mac ? palette.pillSheenTop : const Color(0x00000000),
+    frost: frost,
   );
 }
 
 List<BoxShadow> dockStackPlateShadow(
   ShellThemeData theme, {
   double opacity = 1.0,
-}) => kitStyle.value.cast(<BoxShadow>[
-  BoxShadow(
-    color: theme.colors.shadow.withValues(alpha: 0.22 * opacity),
-    blurRadius: 10,
-    offset: const Offset(0, 3),
-  ),
-]);
+}) {
+  final dark = theme.brightness == Brightness.dark;
+  return kitStyle.value.cast(<BoxShadow>[
+    BoxShadow(
+      color: theme.colors.shadow.withValues(
+        alpha: (dark ? 0.16 : 0.07) * opacity,
+      ),
+      blurRadius: 3.5,
+      offset: const Offset(0, 1.5),
+    ),
+    BoxShadow(
+      color: theme.colors.shadow.withValues(
+        alpha: (dark ? 0.30 : 0.14) * opacity,
+      ),
+      blurRadius: 14,
+      offset: const Offset(0, 4.0),
+    ),
+  ]);
+}
+
+/// Deep two-layer macOS elevation shadow for Fan preview cards, document
+/// sheets, and blue folders (contact + ~24pt downward ambient falloff).
+///
+/// [fanFactor] (`0..1`) smoothly tightens the elevated Fan shadow into the
+/// grounded `DockStackIcon` contact shadow as cover cards land in the Dock.
+List<BoxShadow> dockStackCardShadow(
+  ShellThemeData theme, {
+  double opacity = 1.0,
+  double fanFactor = 1.0,
+}) {
+  final dark = theme.brightness == Brightness.dark;
+  final f = fanFactor.clamp(0.0, 1.0);
+  final contactAlpha =
+      ((dark ? 0.44 : 0.26) + ((dark ? 0.34 : 0.22) - (dark ? 0.44 : 0.26)) * f) *
+      opacity;
+  return kitStyle.value.cast(<BoxShadow>[
+    BoxShadow(
+      color: theme.colors.shadow.withValues(alpha: contactAlpha),
+      blurRadius: 6.5 + (4.5 - 6.5) * f,
+      offset: Offset(0, 2.2 + (2.0 - 2.2) * f),
+    ),
+    if (f > 0.01)
+      BoxShadow(
+        color: theme.colors.shadow.withValues(
+          alpha: (dark ? 0.48 : 0.34) * f * opacity,
+        ),
+        blurRadius: 6.0 + 12.0 * f,
+        offset: Offset(0, 2.0 + 7.0 * f),
+      ),
+  ]);
+}
 
 /// A muted colour per file family, so a fan of mixed files reads at a glance
 /// instead of as a column of identical grey glyphs.
@@ -753,6 +820,7 @@ abstract final class DockStackLayoutSolver {
           angle: row.angle,
           iconX: row.iconX + shift,
           iconY: row.iconY,
+          iconLeading: row.iconLeading,
         ),
     ];
   }

@@ -153,12 +153,18 @@ extension _DockContainerSurface on _DockContainerState {
         _spreadFor(specs) != null &&
         frame.capsuleStart == 0 &&
         (frame.extent - surfaceMain).abs() < 0.5;
+    final virtualBoundary = _virtualAccessoryBoundary(specs, extrasLeading);
+    final dividerBeforeBoundary =
+        virtualBoundary > 0 &&
+        virtualBoundary <= specs.length &&
+        specs[virtualBoundary - 1].kind == _SlotKind.divider;
     _parting.syncFrame(
       frame: frame,
       accessorySlotIndices: accIndices,
       accessoryKeys: accKeys,
       folderSlots: folderSlots,
-      virtualBoundarySlotIndex: _virtualAccessoryBoundary(specs, extrasLeading),
+      virtualBoundarySlotIndex: virtualBoundary,
+      dividerBeforeBoundary: dividerBeforeBoundary,
       slotStep: DockAccessoryPartingMath.slotStepFor(
         iconSize: _iconSize,
         gap: _look.gap,
@@ -307,9 +313,14 @@ extension _DockContainerSurface on _DockContainerState {
     final main = slot.center + mainOffset - _capsuleStart - slot.half;
     final extent = slot.half * 2;
     final lift = (slot.scale - 1.0) * _iconSize * settings.liftRatio;
+    final isCollapsing =
+        _appDragCollapse > 0.001 || _appDragCollapseTarget > 0.5;
     // Neighbours ease into their new slot while an icon is being dragged,
-    // matching the reorder animation in the reference docks.
-    final shuffle = dragging
+    // matching the reorder animation in the reference docks. During active
+    // pull-out collapse (`_appDragCollapse`), `mainOffset` already animates
+    // smoothly per frame in lockstep with the capsule width, so disable nested
+    // `AnimatedPositioned` lag to prevent icons colliding with dividers.
+    final shuffle = dragging && !isCollapsing
         ? KitMotion.duration(context, KitMotion.enter)
         : Duration.zero;
     // A liquid look lets a neighbour run a hair past its new slot and come
@@ -395,6 +406,8 @@ extension _DockContainerSurface on _DockContainerState {
           inset: inset,
           line: line,
           handle: handle,
+          duration: shuffle,
+          curve: shuffleCurve,
         );
       case _SlotKind.spacer:
         return slotAt(

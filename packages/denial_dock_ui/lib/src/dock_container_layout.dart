@@ -130,6 +130,16 @@ extension _DockContainerLayout on _DockContainerState {
                   settings,
                   minimized: minimizedWindows,
                 );
+              } else {
+                final recentPreview = _applyRecentEntriesPreview(baseEntries);
+                if (!identical(recentPreview, baseEntries)) {
+                  entries = recentPreview;
+                  specs = _specsFor(
+                    entries,
+                    settings,
+                    minimized: minimizedWindows,
+                  );
+                }
               }
             }
             _builtEntries = entries;
@@ -186,11 +196,28 @@ extension _DockContainerLayout on _DockContainerState {
                       entries[specs[i].entry!].pinned)
                     i,
               ];
+              final int leftBoundary;
+              if (pinnedIndices.isNotEmpty) {
+                leftBoundary = pinnedIndices.last + 1;
+              } else {
+                final firstApp = specs.indexWhere(
+                  (s) => s.kind == _SlotKind.app,
+                );
+                if (firstApp >= 0) {
+                  leftBoundary = firstApp;
+                } else {
+                  final leadDiv = specs.indexWhere(
+                    (s) =>
+                        s.kind == _SlotKind.divider &&
+                        s.dividerKey == 'leading',
+                  );
+                  leftBoundary = leadDiv >= 0 ? leadDiv + 1 : 0;
+                }
+              }
               final leftPart = DockAccessoryPartingMath.computeLeftZoneParting(
                 slotCount: specs.length,
                 pinnedAppSlotIndices: pinnedIndices,
-                virtualBoundarySlotIndex:
-                    pinnedIndices.isEmpty ? 0 : pinnedIndices.last + 1,
+                virtualBoundarySlotIndex: leftBoundary,
                 animatedInsertSlot: _launcherPartAnimatedSlot,
                 openness: _launcherPartOpen,
                 slotStep: slotStep,
@@ -236,6 +263,26 @@ extension _DockContainerLayout on _DockContainerState {
                       baseEntries[baseSpecs[i].entry!].pinned)
                     baseFrame.slots[i].center,
               ];
+              final recentCenters = [
+                for (var i = 0; i < baseSpecs.length; i++)
+                  if (baseSpecs[i].kind == _SlotKind.app &&
+                      !baseEntries[baseSpecs[i].entry!].pinned)
+                    baseFrame.slots[i].center,
+              ];
+              double? recentsDividerCenter;
+              for (var i = 0; i < baseSpecs.length; i++) {
+                if (baseSpecs[i].kind == _SlotKind.divider &&
+                    baseSpecs[i].dividerKey == 'pinned') {
+                  recentsDividerCenter = baseFrame.slots[i].center;
+                  break;
+                }
+              }
+              if (recentsDividerCenter == null &&
+                  pinCenters.isNotEmpty &&
+                  recentCenters.isNotEmpty) {
+                recentsDividerCenter =
+                    (pinCenters.last + recentCenters.first) * 0.5;
+              }
               // The last centre is where a new pin at the end would land, so a
               // running entry can be dropped after every existing pin.
               final firstApp = _firstAppCenter(baseFrame, baseSpecs);
@@ -244,6 +291,8 @@ extension _DockContainerLayout on _DockContainerState {
                   : firstApp ??
                         baseFrame.capsuleStart + _look.endPadding + _halfIcon;
               _pinCenters = pinCenters;
+              _recentCenters = recentCenters;
+              _recentsDividerCenter = recentsDividerCenter;
               _appendCenter = appendCenter;
               _mergeDwellTargets = [
                 for (var i = 0; i < specs.length; i++)
@@ -265,7 +314,7 @@ extension _DockContainerLayout on _DockContainerState {
                       isGroup: true,
                     ),
               ];
-              _refreshDragTarget();
+              if (!_settling) _refreshDragTarget();
             }
 
             final labelIndex = _labelShown ? _indexForKey(_labelKey) : null;
@@ -370,14 +419,7 @@ extension _DockContainerLayout on _DockContainerState {
                 break;
               }
             }
-            final willRemove =
-                DockDrag.removalFor(
-                  pinned: dragEntry?.pinned ?? false,
-                  suggestion: dragEntry?.suggestion ?? false,
-                  running: dragEntry?.windows.isNotEmpty ?? false,
-                  outside: _dragOutside,
-                ) !=
-                DockRemoval.none;
+            final willRemove = !_settling && _dragWillRemoveCurrent();
 
             return OverlayPortal.overlayChildLayoutBuilder(
               controller: _menuPortal,

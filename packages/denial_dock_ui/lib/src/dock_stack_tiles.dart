@@ -4,6 +4,8 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:denial_design/kit_glass.dart';
+import 'package:denial_design/kit_material.dart' show KitEdges, KitTier;
+import 'package:denial_design/kit_sdf.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:flutter/material.dart';
@@ -21,6 +23,16 @@ import 'dock_stack_thumbs.dart';
 import 'dock_text_thumb.dart';
 import 'dock_text_thumb_card.dart';
 
+typedef _FanPlateColours = ({
+  Color fill,
+  Color openDiscFill,
+  Color ink,
+  Color edge,
+  Color outerEdge,
+  Color sheen,
+  double frost,
+});
+
 /// One fan row: the file's name on a pill and its preview beside it, which is
 /// the shape a macOS stack draws.
 class DockStackRowTile extends StatelessWidget {
@@ -32,6 +44,8 @@ class DockStackRowTile extends StatelessWidget {
     this.label = 1,
     this.cardOpacity = 1,
     this.labelOpacity = 1,
+    this.fanFactor = 1,
+    this.pileLayer,
     this.dropTarget = false,
     this.iconLeading = false,
     super.key,
@@ -53,6 +67,13 @@ class DockStackRowTile extends StatelessWidget {
   final double cardOpacity;
   final double labelOpacity;
 
+  /// Continuous morph (`0` = landed Dock pile card, `1` = elevated Fan card)
+  /// so cover cards match `DockStackIcon` seamlessly at hand-off.
+  final double fanFactor;
+
+  /// Pile depth (`0..2`) for cover rows that land directly onto `DockStackIcon`.
+  final int? pileLayer;
+
   /// A left-leaning fan keeps its previews on the left, so the card leads.
   final bool iconLeading;
 
@@ -60,57 +81,90 @@ class DockStackRowTile extends StatelessWidget {
   final double tilt;
 
   @override
-  Widget build(BuildContext context) {
-    final colours = dockStackPlateColours(context, theme, hover);
-    final rawCard = row.entry == null
-        ? _openMark(colours)
-        : cardOpacity < 0.999
-        ? Opacity(opacity: cardOpacity.clamp(0.0, 1.0), child: _previewCard())
-        : _previewCard();
-    final name = _labelPill(colours);
-    final body = Align(
-      alignment: iconLeading ? Alignment.centerLeft : Alignment.centerRight,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: iconLeading
-            ? <Widget>[
-                rawCard,
-                const SizedBox(width: DockStackFan.thumbGap),
-                name,
-              ]
-            : <Widget>[
-                name,
-                const SizedBox(width: DockStackFan.thumbGap),
-                rawCard,
-              ],
-      ),
-    );
-    return Transform.rotate(
-      angle: tilt,
-      alignment: iconLeading ? Alignment.centerLeft : Alignment.centerRight,
-      child: body,
+  Widget build(BuildContext context) => ValueListenableBuilder<double>(
+    valueListenable: kitGlassFrost,
+    builder: (context, _, _) {
+      final colours = dockStackPlateColours(context, theme, hover);
+      final rawCard = row.entry == null
+          ? _openMark(context, colours)
+          : cardOpacity < 0.999
+          ? Opacity(opacity: cardOpacity.clamp(0.0, 1.0), child: _previewCard())
+          : _previewCard();
+      final name = _labelPill(context, colours);
+      final body = Align(
+        alignment: iconLeading ? Alignment.centerLeft : Alignment.centerRight,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: iconLeading
+              ? <Widget>[
+                  rawCard,
+                  const SizedBox(width: DockStackFan.thumbGap),
+                  name,
+                ]
+              : <Widget>[
+                  name,
+                  const SizedBox(width: DockStackFan.thumbGap),
+                  rawCard,
+                ],
+        ),
+      );
+      return Transform.rotate(
+        angle: tilt,
+        alignment: iconLeading ? Alignment.centerLeft : Alignment.centerRight,
+        child: body,
+      );
+    },
+  );
+
+  static void _fallbackStroke(
+    Canvas canvas,
+    Size size,
+    double radius,
+    Color color,
+    double width, {
+    required bool outside,
+  }) {
+    if (color.a <= 0 || width <= 0) return;
+    final delta = outside ? width / 2 : -width / 2;
+    final rect = (Offset.zero & size).inflate(delta);
+    final r = math.max(0.0, radius + delta);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(rect, Radius.circular(r)),
+      Paint()
+        ..isAntiAlias = true
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = width,
     );
   }
 
-  /// Wraps a pill or circular button in true Liquid Glass backdrop blur without
-  /// an outer `OpacityLayer` that would cut off screen backdrop sampling.
-  Widget _glassCapsule({
+  /// Wraps a pill or circular button in analytically anti-aliased macOS
+  /// Liquid Glass without placing a `Border.all` inside `ClipRRect` (which
+  /// produces stair-stepped jaggies under `Transform.rotate`).
+  Widget _glassCapsule(
+    BuildContext context, {
     required BorderRadius borderRadius,
     required double radiusScalar,
     required Color fill,
     required Color sheen,
     required Color edge,
+    required Color outerEdge,
+    required double frost,
     required double opacity,
     required Widget child,
   }) {
     final alpha = opacity.clamp(0.0, 1.0).toDouble();
     if (alpha <= 0.005) return const SizedBox.shrink();
+    final style = KitStyle.of(context);
     final blurEnabled =
         theme.backdropBlurEnabled &&
-        theme.transparencyMode != ShellTransparencyMode.off;
+        theme.transparencyMode != ShellTransparencyMode.off &&
+        style.surfaceMode != KitSurfaceMode.solid;
     final scaledFill = fill.withValues(alpha: fill.a * alpha);
     final scaledSheen = sheen.withValues(alpha: sheen.a * alpha);
     final scaledEdge = edge.withValues(alpha: edge.a * alpha);
+    final scaledOuterEdge = outerEdge.withValues(alpha: outerEdge.a * alpha);
+
     Widget foreground = DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -122,27 +176,37 @@ class DockStackRowTile extends StatelessWidget {
           ],
         ),
         borderRadius: borderRadius,
-        border: Border.all(color: scaledEdge, width: 1.0),
       ),
       child: child,
     );
     if (alpha < 0.999) {
       foreground = Opacity(opacity: alpha, child: foreground);
     }
-    final Widget surface;
+
+    final Widget clippedBody;
     if (blurEnabled && alpha > 0.02) {
-      final filter = KitGlass.filterFor(
-        theme,
-        sigma: 13 * alpha,
-        saturation: 1.0 + 0.25 * alpha,
-        cornerRadius: radiusScalar,
-      );
+      final sigma = (13.0 + 5.0 * frost) * alpha;
+      final filter = style.surfaceMode == KitSurfaceMode.liquidGlass
+          ? KitGlass.liquidGlassFilterFor(
+              theme,
+              sigma: sigma,
+              cornerRadius: radiusScalar,
+              tier: KitTier.dock,
+              useSystemGlass: style.usesSystemGlass,
+              strength: alpha,
+            )
+          : KitGlass.filterFor(
+              theme,
+              sigma: sigma,
+              saturation: 1.0 + 0.25 * alpha,
+              cornerRadius: radiusScalar,
+            );
       final Widget backdrop = BackdropFilter(
         filterConfig: filter,
         blendMode: ui.BlendMode.srcOver,
         child: const SizedBox.expand(),
       );
-      surface = ClipRRect(
+      clippedBody = ClipRRect(
         borderRadius: borderRadius,
         child: Stack(
           fit: StackFit.passthrough,
@@ -153,19 +217,73 @@ class DockStackRowTile extends StatelessWidget {
         ),
       );
     } else {
-      surface = foreground;
+      clippedBody = ClipRRect(borderRadius: borderRadius, child: foreground);
     }
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: borderRadius,
-        boxShadow: dockStackPlateShadow(theme, opacity: alpha),
+
+    // Analytical SDF outer structural hairline (0.55pt) + specular inner rim
+    // drawn OUTSIDE the ClipRRect so rotated capsules stay silky smooth.
+    final Widget outerRim = IgnorePointer(
+      child: KitSdfSurface(
+        radius: radiusScalar,
+        continuous: false,
+        fill: const Color(0x00000000),
+        strokeColor: scaledOuterEdge,
+        strokeWidth: 0.55,
+        outside: true,
+        edges: KitEdges.all,
+        tail: 0,
+        reach: 0,
+        fallback: (canvas, size) => _fallbackStroke(
+          canvas,
+          size,
+          radiusScalar,
+          scaledOuterEdge,
+          0.55,
+          outside: true,
+        ),
       ),
-      child: surface,
+    );
+    final Widget innerRim = IgnorePointer(
+      child: KitSdfSurface(
+        radius: radiusScalar,
+        continuous: false,
+        fill: const Color(0x00000000),
+        strokeColor: scaledEdge,
+        strokeWidth: 0.85,
+        outside: false,
+        edges: KitEdges.specular,
+        tail: 0.10,
+        reach: 5.0,
+        fallback: (canvas, size) => _fallbackStroke(
+          canvas,
+          size,
+          radiusScalar,
+          scaledEdge,
+          0.75,
+          outside: false,
+        ),
+      ),
+    );
+
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        shape: RoundedRectangleBorder(borderRadius: borderRadius),
+        shadows: dockStackPlateShadow(theme, opacity: alpha),
+      ),
+      child: Stack(
+        fit: StackFit.passthrough,
+        clipBehavior: Clip.none,
+        children: <Widget>[
+          clippedBody,
+          Positioned.fill(child: innerRim),
+          Positioned.fill(child: outerRim),
+        ],
+      ),
     );
   }
 
   /// The name on its own pre-measured Liquid Glass capsule beside the card.
-  Widget _labelPill(({Color fill, Color ink, Color edge, Color sheen}) colours) {
+  Widget _labelPill(BuildContext context, _FanPlateColours colours) {
     final pillW =
         row.pillWidth ?? DockStackFan.pillWidth(DockStackFan.labelMaxWidth);
     if (labelOpacity <= 0.005) {
@@ -185,11 +303,14 @@ class DockStackRowTile extends StatelessWidget {
         width: pillW,
         height: DockStackFan.pillHeight,
         child: _glassCapsule(
+          context,
           borderRadius: BorderRadius.circular(r),
           radiusScalar: r,
           fill: fill,
           sheen: colours.sheen,
           edge: dropTarget ? theme.kitAccent : colours.edge,
+          outerEdge: dropTarget ? theme.kitAccent : colours.outerEdge,
+          frost: colours.frost,
           opacity: labelOpacity,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: DockStackFan.padX),
@@ -211,8 +332,8 @@ class DockStackRowTile extends StatelessWidget {
     );
   }
 
-  /// The round Liquid Glass Open-in-Files button on the fan's top row.
-  Widget _openMark(({Color fill, Color ink, Color edge, Color sheen}) colours) {
+  /// The round Liquid Glass Open-in-Files button on the fan's top row (`58pt`).
+  Widget _openMark(BuildContext context, _FanPlateColours colours) {
     final discRadius = kitStyle.value.disc(DockStackFan.openSize);
     return SizedBox.square(
       dimension: DockStackFan.thumbSize,
@@ -220,18 +341,21 @@ class DockStackRowTile extends StatelessWidget {
         child: SizedBox.square(
           dimension: DockStackFan.openSize,
           child: _glassCapsule(
+            context,
             borderRadius: discRadius,
             radiusScalar: DockStackFan.openSize / 2,
-            fill: colours.fill,
+            fill: colours.openDiscFill,
             sheen: colours.sheen,
             edge: colours.edge,
+            outerEdge: colours.outerEdge,
+            frost: colours.frost,
             opacity: cardOpacity,
             child: Transform.rotate(
               angle: -tilt,
               child: Transform.flip(
                 flipX: iconLeading,
                 child: Padding(
-                  padding: const EdgeInsets.all(12.5),
+                  padding: const EdgeInsets.all(14.0),
                   child: CustomPaint(
                     painter: DockCurvedOpenArrowPainter(colours.ink),
                   ),
@@ -244,51 +368,84 @@ class DockStackRowTile extends StatelessWidget {
     );
   }
 
-  /// The preview card: natural-aspect thumbnail directly without a heavy box
-  /// when an image/video/PDF preview exists, else a clean type icon card.
+  Widget _withPileDim(Widget art, bool dark) {
+    final layer = pileLayer;
+    final f = fanFactor.clamp(0.0, 1.0);
+    if (layer == null || layer <= 0 || f >= 0.995) return art;
+    final dim = DockStackPalette.pileDimColor(layer, dark: dark);
+    if (dim == null) return art;
+    final scaled = dim.withValues(alpha: dim.a * (1.0 - f));
+    return Stack(
+      fit: StackFit.passthrough,
+      children: <Widget>[
+        art,
+        Positioned.fill(child: ColoredBox(color: scaled)),
+      ],
+    );
+  }
+
+  /// The preview card: macOS white-framed rounded thumbnail card with soft
+  /// drop shadow and high-quality rotated sampling, morphing seamlessly into
+  /// `DockStackIcon`'s frameless pile card as [fanFactor] reaches `0`.
   Widget _previewCard() {
+    final dark = theme.brightness == Brightness.dark;
+    final f = fanFactor.clamp(0.0, 1.0);
     final thumbPath = row.thumbnail;
     if (thumbPath != null && !(row.entry?.isDirectory ?? false)) {
       final ratio = (DockStackThumbs.aspectRatioCached(thumbPath) ?? 1.0)
-          .clamp(0.42, 3.0);
-      final w = ratio >= 1.0
-          ? DockStackFan.thumbSize
-          : math.max(22.0, DockStackFan.thumbSize * ratio);
-      final h = ratio >= 1.0
-          ? math.max(20.0, DockStackFan.thumbSize / ratio)
-          : DockStackFan.thumbSize;
-      final radius = BorderRadius.circular(kitStyle.value.radius(theme, 6));
-      final subtleRim = theme.brightness == Brightness.dark
-          ? Colors.white.withValues(alpha: 0.22)
-          : Colors.black.withValues(alpha: 0.10);
+          .clamp(0.45, 2.2);
+      final maxSlot = DockStackFan.thumbSize - 2.0 * f;
+      final w = ratio >= 1.0 ? maxSlot : maxSlot * ratio;
+      final h = ratio >= 1.0 ? maxSlot / ratio : maxSlot;
+      final outerPad = 1.0 * f;
+      final framePad = 2.0 * f;
+      final pileRadius = math.max(3.5, math.min(w, h) * 0.13);
+      final fanRadius = kitStyle.value.radius(theme, 7);
+      final outerRadius = pileRadius + (fanRadius - pileRadius) * f;
+      final innerRadius = math.max(2.0, outerRadius - framePad);
+      final frameColor = dark
+          ? const Color(0xFF2E3038)
+          : const Color(0xFFFFFFFF);
+      final pileBorder = dark
+          ? Colors.white.withValues(alpha: 0.24)
+          : Colors.black.withValues(alpha: 0.14);
+      final fanRim = dark
+          ? Colors.white.withValues(alpha: 0.16)
+          : Colors.black.withValues(alpha: 0.11);
+      final outerRim = Color.lerp(pileBorder, fanRim, f)!;
+      final borderWidth = 0.85 + (0.55 - 0.85) * f;
+      final image = Image.file(
+        File(thumbPath),
+        key: ValueKey<String>(
+          '$thumbPath:${DockStackThumbs.revisionFor(thumbPath)}',
+        ),
+        width: math.max(1.0, w - framePad * 2),
+        height: math.max(1.0, h - framePad * 2),
+        fit: BoxFit.cover,
+        filterQuality: FilterQuality.high,
+        cacheWidth: (DockStackFan.thumbSize * 3).round(),
+        gaplessPlayback: true,
+        errorBuilder: (_, _, _) => _fallbackCard(),
+      );
       return SizedBox(
         width: DockStackFan.thumbSize,
         height: DockStackFan.thumbSize,
         child: Center(
-          child: Container(
-            width: w,
-            height: h,
-            decoration: BoxDecoration(
-              borderRadius: radius,
-              border: Border.all(
-                color: subtleRim,
-                width: 0.65,
+          child: Padding(
+            padding: EdgeInsets.all(outerPad),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: frameColor,
+                borderRadius: BorderRadius.circular(outerRadius),
+                border: Border.all(color: outerRim, width: borderWidth),
+                boxShadow: dockStackCardShadow(theme, fanFactor: f),
               ),
-              boxShadow: dockStackPlateShadow(theme),
-            ),
-            child: ClipRRect(
-              borderRadius: radius,
-              child: Image.file(
-                File(thumbPath),
-                key: ValueKey<String>(
-                  '$thumbPath:${DockStackThumbs.revisionFor(thumbPath)}',
+              child: Padding(
+                padding: EdgeInsets.all(framePad),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(innerRadius),
+                  child: _withPileDim(image, dark),
                 ),
-                width: w,
-                height: h,
-                fit: BoxFit.cover,
-                cacheWidth: (DockStackFan.thumbSize * 3).round(),
-                gaplessPlayback: true,
-                errorBuilder: (_, _, _) => _fallbackCard(),
               ),
             ),
           ),
@@ -300,13 +457,18 @@ class DockStackRowTile extends StatelessWidget {
         ? DockTextThumb.snippet(entry.path)
         : null;
     if (textSnippet != null && entry != null) {
-      final radius = BorderRadius.circular(kitStyle.value.radius(theme, 6));
+      final w = DockStackFan.thumbSize * (0.75 + (0.82 - 0.75) * f);
+      final pileRadius = math.max(3.5, math.min(w, DockStackFan.thumbSize) * 0.13);
+      final fanRadius = kitStyle.value.radius(theme, 6);
+      final radius = BorderRadius.circular(
+        pileRadius + (fanRadius - pileRadius) * f,
+      );
       return SizedBox(
         width: DockStackFan.thumbSize,
         height: DockStackFan.thumbSize,
         child: Center(
           child: Container(
-            width: DockStackFan.thumbSize * 0.82,
+            width: w,
             height: DockStackFan.thumbSize,
             decoration: BoxDecoration(
               borderRadius: radius,
@@ -314,14 +476,17 @@ class DockStackRowTile extends StatelessWidget {
                 color: Colors.black.withValues(alpha: 0.12),
                 width: 0.75,
               ),
-              boxShadow: dockStackPlateShadow(theme),
+              boxShadow: dockStackCardShadow(theme, fanFactor: f),
             ),
             child: ClipRRect(
               borderRadius: radius,
-              child: DockTextPreviewCard(
-                snippet: textSnippet,
-                extension: entry.extension,
-                size: DockStackFan.thumbSize,
+              child: _withPileDim(
+                DockTextPreviewCard(
+                  snippet: textSnippet,
+                  extension: entry.extension,
+                  size: DockStackFan.thumbSize,
+                ),
+                dark,
               ),
             ),
           ),
@@ -332,45 +497,101 @@ class DockStackRowTile extends StatelessWidget {
   }
 
   Widget _fallbackCard() {
+    final dark = theme.brightness == Brightness.dark;
     final entry = row.entry;
+    final slot = DockStackFan.thumbSize;
+    final f = fanFactor.clamp(0.0, 1.0);
+    final layer = pileLayer;
+    final pileAlpha = layer == null ? 1.0 : (1.0 - 0.10 * layer).clamp(0.72, 1.0);
+    final framelessAlpha = pileAlpha + (1.0 - pileAlpha) * f;
     if (entry != null && entry.isDirectory) {
+      Widget folder = DockFolderIcon(size: slot);
+      if (framelessAlpha < 0.995) {
+        folder = Opacity(opacity: framelessAlpha, child: folder);
+      }
       return SizedBox(
-        width: DockStackFan.thumbSize,
-        height: DockStackFan.thumbSize,
-        child: Center(child: DockFolderIcon(size: DockStackFan.thumbSize)),
-      );
-    }
-    if (entry != null && DockMimeIcons.iconPathCached(entry.path) != null) {
-      return SizedBox(
-        width: DockStackFan.thumbSize,
-        height: DockStackFan.thumbSize,
-        child: Center(
-          child: DockStackItemIcon(
-            entry: entry,
-            thumbnail: null,
-            size: DockStackFan.thumbSize,
-          ),
+        width: slot,
+        height: slot,
+        child: Stack(
+          clipBehavior: Clip.none,
+          alignment: Alignment.center,
+          children: <Widget>[
+            if (f > 0.01)
+              Positioned(
+                left: slot * 0.08,
+                right: slot * 0.08,
+                top: slot * 0.25,
+                bottom: slot * 0.17,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(slot * 0.11),
+                    boxShadow: dockStackCardShadow(theme, opacity: f),
+                  ),
+                ),
+              ),
+            folder,
+          ],
         ),
       );
     }
-    final docW = DockStackFan.thumbSize * DockDocumentCard.aspectRatio;
+    if (entry != null && DockMimeIcons.iconPathCached(entry.path) != null) {
+      Widget icon = DockStackItemIcon(
+        entry: entry,
+        thumbnail: null,
+        size: slot * (0.92 + 0.08 * f),
+      );
+      if (framelessAlpha < 0.995) {
+        icon = Opacity(opacity: framelessAlpha, child: icon);
+      }
+      return SizedBox(
+        width: slot,
+        height: slot,
+        child: Stack(
+          clipBehavior: Clip.none,
+          alignment: Alignment.center,
+          children: <Widget>[
+            if (f > 0.01)
+              Positioned(
+                left: slot * 0.14,
+                right: slot * 0.14,
+                top: slot * 0.14,
+                bottom: slot * 0.14,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(slot * 0.14),
+                    boxShadow: dockStackCardShadow(theme, opacity: 0.85 * f),
+                  ),
+                ),
+              ),
+            icon,
+          ],
+        ),
+      );
+    }
+    final docW = slot * DockDocumentCard.aspectRatio;
+    final docCard = DockDocumentCard(
+      icon: stackFileIcon(entry?.extension ?? ''),
+      accent: stackFileColor(entry?.extension ?? ''),
+      extension: entry?.extension ?? '',
+      size: docW,
+    );
     return SizedBox(
-      width: DockStackFan.thumbSize,
-      height: DockStackFan.thumbSize,
+      width: slot,
+      height: slot,
       child: Center(
         child: Container(
           width: docW,
-          height: DockStackFan.thumbSize,
+          height: slot,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(6),
-            boxShadow: dockStackPlateShadow(theme),
+            boxShadow: dockStackCardShadow(theme, fanFactor: f),
           ),
-          child: DockDocumentCard(
-            icon: stackFileIcon(entry?.extension ?? ''),
-            accent: stackFileColor(entry?.extension ?? ''),
-            extension: entry?.extension ?? '',
-            size: docW,
-          ),
+          child: layer != null && layer > 0 && f < 0.995
+              ? ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: _withPileDim(docCard, dark),
+                )
+              : docCard,
         ),
       ),
     );
