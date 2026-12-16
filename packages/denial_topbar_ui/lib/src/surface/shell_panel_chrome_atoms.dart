@@ -38,7 +38,7 @@ class ShellCcEditFooterAtom extends ConsumerWidget {
     final editing = sid.isNotEmpty && shellSurfaceRuntime.isEditing(out, sid);
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
-    final radius = style.pill(28);
+    final radius = style.pill(40);
     final zh = kitIsChinese(context);
 
     Widget pill(String label, VoidCallback onTap, {bool accentFill = false}) {
@@ -73,6 +73,7 @@ class ShellCcEditFooterAtom extends ConsumerWidget {
             ? KitConvexGlassShell(
                 radius: radius,
                 tier: KitTier.popover,
+                opticalSizeHint: 32.0,
                 highContrastDarkGlass: true,
                 child: body,
               )

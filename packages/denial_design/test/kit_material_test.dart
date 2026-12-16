@@ -439,6 +439,24 @@ void main() {
     'Control Centre brightness and convexity stay aligned across Clear to Tinted',
   );
 
+  // Size-adaptive Liquid Glass scaling across compact pills, 1-row tiles,
+  // 2x2 cards, and large subpage sheets.
+  final szNull = kitResolveSizeAdaptiveGlassScales(null);
+  final szPill = kitResolveSizeAdaptiveGlassScales(32.0);
+  final szRow = kitResolveSizeAdaptiveGlassScales(66.0);
+  final szCard = kitResolveSizeAdaptiveGlassScales(144.0);
+  final szSheet = kitResolveSizeAdaptiveGlassScales(342.0);
+  _expect(
+    szNull.thicknessScale == 1.0 &&
+        szNull.bevelScale == 1.0 &&
+        szNull.refractionScale == 1.0 &&
+        szPill.thicknessScale < szRow.thicknessScale &&
+        szRow.thicknessScale < szCard.thicknessScale &&
+        szSheet.thicknessScale < szCard.thicknessScale &&
+        szSheet.refractionScale < szCard.refractionScale,
+    'size-adaptive glass scales thin compact pills, plush 2x2 cards, and serene subpage sheets',
+  );
+
   // Per-surface override serialization, normalization & clamping.
   const emptyOv = KitGlassSurfaceOverride.empty;
   _expect(emptyOv.isEmpty && !emptyOv.hasOverrides, 'empty surface override');

@@ -32,6 +32,8 @@ uniform float uReach;
 uniform float uConvexity;
 // Physical-pixel width of the inner refractive bevel band.
 uniform float uBevelWidth;
+// Pointer-tracking rim glint: xy in [-1, 1] local alignment, z = glint intensity (0..1), w = press (0..1).
+uniform vec4 uTouch;
 
 out vec4 fragColor;
 
@@ -40,7 +42,7 @@ float signedDist(vec2 p, vec2 hs, float r, float exponent) {
   if (r <= 0.001) {
     return max(q.x, q.y);
   }
-  if (exponent <= 2.01) {
+  if (exponent <= 2.01 || r >= min(hs.x, hs.y) - 0.5) {
     return length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - r;
   }
   if (q.x > 0.0 && q.y > 0.0) {
@@ -106,6 +108,14 @@ void main() {
   }
 
   vec4 base = vec4(uFill.rgb * uFill.a, uFill.a);
+  float dpr = max(0.5 * (uScale.x + uScale.y), 1.0);
+  float touchIntensity = clamp(uTouch.z, 0.0, 1.0);
+  float touchPress = clamp(uTouch.w, 0.0, 1.0);
+  vec2 touchPos = halfSize * (vec2(1.0) + uTouch.xy);
+  float touchReach = max(min(uSize.x, uSize.y) * 0.90, 52.0 * dpr);
+  vec2 touchVec = touchPos - halfSize;
+  float touchVecLen = length(touchVec);
+  vec2 touchDir = touchVecLen > 1.0 ? (touchVec / touchVecLen) : vec2(0.0, -1.0);
 
   if (uConvexity > 0.001 && uBevelWidth > 0.5) {
     float depth = max(-d, 0.0);
@@ -116,8 +126,17 @@ void main() {
           signedDist(pos + vec2(0.0, 0.75), halfSize, r, uExponent) - d);
       vec2 cn = normalize(cGrad + vec2(1e-6));
       float b = clamp(depth / bw, 0.0, 1.0);
-      float dpr = max(0.5 * (uScale.x + uScale.y), 1.0);
       float cNorm = clamp(uConvexity, 0.0, 1.0);
+
+      float bevelGlint = 0.0;
+      if (touchIntensity > 0.005) {
+        vec2 toTouch = touchPos - pos;
+        float prox = exp(-dot(toTouch, toTouch) / (touchReach * touchReach));
+        float dirAlign = touchVecLen > 1.0
+            ? pow(max(dot(cn, touchDir), 0.0), 2.8)
+            : 0.45;
+        bevelGlint = clamp(prox * 0.80 + dirAlign * 0.35, 0.0, 1.0) * touchIntensity;
+      }
 
       // 1) Subtle cool refractive meniscus trough inside the perimeter (~-4..-7 luma).
       float cushion = smoothstep(0.10, 0.42, b) * pow(1.0 - b, 1.5);
@@ -134,11 +153,24 @@ void main() {
       vec4 halo = vec4(vec3(1.0) * haloA, haloA);
       base = halo + base * (1.0 - haloA);
 
-      // 3) Authentic macOS 26 dark vertical side contact edge (<= 0.85 logical px),
-      // crossing over smoothly inside corner arcs where bright vertical rim takes over.
-      float sideAxis = pow(abs(cn.x), 3.0);
-      float sideBand = 1.0 - smoothstep(0.0, 0.85 * dpr, depth);
-      float sideDarkA = clamp(0.32 * cNorm * sideBand * sideAxis, 0.0, 0.36);
+      // 3) Interactive pointer-tracking inner rim caustic wrap on hover/press.
+      if (bevelGlint > 0.005) {
+        float glintHaloA = clamp(
+            exp(-depth / (2.0 * dpr)) * bevelGlint * (0.14 + 0.10 * touchPress),
+            0.0,
+            0.24);
+        vec4 glintHalo = vec4(vec3(1.0) * glintHaloA, glintHaloA);
+        base = glintHalo + base * (1.0 - glintHaloA);
+      }
+
+      // 4) Authentic macOS 26 dark vertical side contact edge (-39..-53 L on
+      // left/right straight walls, crossing over smoothly inside corner arcs).
+      float sideAxis = pow(abs(cn.x), 2.8);
+      float sideBand = 1.0 - smoothstep(0.35 * dpr, 1.45 * dpr, depth);
+      float sideDarkA = clamp(
+          0.42 * sideBand * sideAxis * mix(0.65, 1.0, cNorm) * (1.0 - bevelGlint * 0.85),
+          0.0,
+          0.44);
       if (sideDarkA > 0.001) {
         vec4 sideDark = vec4(vec3(0.04, 0.05, 0.08) * sideDarkA, sideDarkA);
         base = sideDark + base * (1.0 - sideDarkA);
@@ -170,6 +202,7 @@ void main() {
     float insideCov = clamp(0.5 - (d + uStrokeWidth), 0.0, 1.0);
     float strokeWeight = clamp((shapeCov - insideCov) / shapeCov, 0.0, 1.0);
     float ef;
+    float strokeAlpha = uStrokeColor.a;
     if (uEdgeMode > 2.5) {
       vec2 grad = vec2(
           signedDist(pos + vec2(0.75, 0.0), halfSize, r, uExponent) - d,
@@ -189,10 +222,21 @@ void main() {
         float floorRim = 0.12;
         ef = clamp(floorRim + (1.0 - floorRim) * max(primary, opposite), 0.0, 1.0);
       }
+      // Flowing pointer-tracking rim glint (WWDC25 / macOS 26 interactive edge sheen).
+      if (touchIntensity > 0.005) {
+        vec2 toTouch = touchPos - pos;
+        float prox = exp(-dot(toTouch, toTouch) / (touchReach * touchReach));
+        float dirAlign = touchVecLen > 1.0
+            ? pow(max(dot(n, touchDir), 0.0), 2.8)
+            : 0.45;
+        float rimGlint = clamp(prox * 0.80 + dirAlign * 0.35, 0.0, 1.0) * touchIntensity;
+        ef = clamp(ef + rimGlint * (0.72 + 0.28 * touchPress), 0.0, 1.0);
+        strokeAlpha = clamp(strokeAlpha + rimGlint * (0.24 + 0.12 * touchPress), 0.0, 1.0);
+      }
     } else {
       ef = edgeMask(pos, uSize, r, uEdgeMode);
     }
-    float sa = strokeWeight * uStrokeColor.a * ef;
+    float sa = strokeWeight * strokeAlpha * ef;
     vec4 stroke = vec4(uStrokeColor.rgb * sa, sa);
     base = stroke + base * (1.0 - sa);
   }

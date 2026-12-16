@@ -17,7 +17,7 @@ export 'cc_tile_extras.dart' show CcPowerRow, CcTrayShelf;
 
 /// Shared dimensional metrics matching the 4-column floating tile grid.
 abstract final class CcTileMetrics {
-  static const double row = 66.0;
+  static const double row = 68.0;
   static const double sliderRadius = 26.0;
 }
 
@@ -32,6 +32,7 @@ class CcTileSurface extends StatelessWidget {
     this.hovered = false,
     this.pressed = false,
     this.hoverDarken = false,
+    this.opticalSizeHint,
     super.key,
   });
 
@@ -41,6 +42,7 @@ class CcTileSurface extends StatelessWidget {
   final bool hovered;
   final bool pressed;
   final bool hoverDarken;
+  final double? opticalSizeHint;
 
   @override
   Widget build(BuildContext context) {
@@ -64,6 +66,7 @@ class CcTileSurface extends StatelessWidget {
         hovered: hovered,
         pressed: pressed,
         hoverDarken: hoverDarken,
+        opticalSizeHint: opticalSizeHint,
         highContrastDarkGlass: true,
         child: child,
       );
@@ -157,7 +160,7 @@ class _CcCapsuleTileState extends State<CcCapsuleTile> {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final floating = KitModPanelScope.of(context).floatingGlass;
-    final radius = style.pill(CcTileMetrics.row);
+    final radius = style.pill(160);
     final action = widget.onOpen ?? widget.onToggle;
     final hasSeparateDiscToggle =
         widget.onOpen != null && widget.onToggle != null;
@@ -216,6 +219,7 @@ class _CcCapsuleTileState extends State<CcCapsuleTile> {
         interactive: action != null,
         hovered: _hovered && action != null,
         pressed: _togglePressed || _bodyPressed,
+        opticalSizeHint: CcTileMetrics.row,
         child: Row(
           children: <Widget>[
             const SizedBox(width: 11),
@@ -223,45 +227,42 @@ class _CcCapsuleTileState extends State<CcCapsuleTile> {
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(9, 0, 12, 0),
-                child: SizedBox(
-                  height: CcTileMetrics.row,
-                  child: Row(
-                    children: <Widget>[
-                      Expanded(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            Text(
-                              widget.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: BarType.title.copyWith(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w600,
-                                color: theme.colors.textPrimary,
-                              ),
+                child: Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            widget.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: BarType.title.copyWith(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                              color: theme.colors.textPrimary,
                             ),
-                            if (widget.detail.isNotEmpty)
-                              AnimatedSwitcher(
-                                duration: KitMotion.duration(
-                                  context,
-                                  KitMotion.swap,
-                                ),
-                                switchInCurve: KitMotion.outCubic,
-                                switchOutCurve: KitMotion.inCubic,
-                                layoutBuilder: (current, previous) => Stack(
-                                  alignment: Alignment.centerLeft,
-                                  children: <Widget>[...previous, ?current],
-                                ),
-                                child: detail,
+                          ),
+                          if (widget.detail.isNotEmpty)
+                            AnimatedSwitcher(
+                              duration: KitMotion.duration(
+                                context,
+                                KitMotion.swap,
                               ),
-                          ],
-                        ),
+                              switchInCurve: KitMotion.outCubic,
+                              switchOutCurve: KitMotion.inCubic,
+                              layoutBuilder: (current, previous) => Stack(
+                                alignment: Alignment.centerLeft,
+                                children: <Widget>[...previous, ?current],
+                              ),
+                              child: detail,
+                            ),
+                        ],
                       ),
-                      if (widget.onOpen != null) CcOpenHint(hovered: _hovered),
-                    ],
-                  ),
+                    ),
+                    if (widget.onOpen != null) CcOpenHint(hovered: _hovered),
+                  ],
                 ),
               ),
             ),
@@ -302,8 +303,8 @@ class _CcRoundTileState extends State<CcRoundTile> {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final floating = KitModPanelScope.of(context).floatingGlass;
-    final radius = style.pill(CcTileMetrics.row);
-    final shape = style.disc(CcTileMetrics.row);
+    final radius = style.pill(160);
+    final shape = style.disc(160);
     final whiteDisc = widget.on && floating;
     final accentInk = widget.colour != macBlue
         ? widget.colour
@@ -332,27 +333,33 @@ class _CcRoundTileState extends State<CcRoundTile> {
       inner = Opacity(opacity: 0.45, child: inner);
     }
 
-    return Pressable(
-      onTap: widget.onTap,
-      scale: floating ? 1.0 : Pressable.small,
-      wash: !floating,
-      darken: true,
-      shape: shape,
-      onHighlight: (hovered, pressed) {
-        if ((hovered != _hovered || pressed != _pressed) && mounted) {
-          setState(() {
-            _hovered = hovered;
-            _pressed = pressed;
-          });
-        }
-      },
-      child: CcTileSurface(
-        radius: radius,
-        interactive: widget.onTap != null,
-        hovered: _hovered && widget.onTap != null,
-        pressed: _pressed,
-        hoverDarken: whiteDisc,
-        child: inner,
+    return Center(
+      child: AspectRatio(
+        aspectRatio: 1.0,
+        child: Pressable(
+          onTap: widget.onTap,
+          scale: floating ? 1.0 : Pressable.small,
+          wash: !floating,
+          darken: true,
+          shape: shape,
+          onHighlight: (hovered, pressed) {
+            if ((hovered != _hovered || pressed != _pressed) && mounted) {
+              setState(() {
+                _hovered = hovered;
+                _pressed = pressed;
+              });
+            }
+          },
+          child: CcTileSurface(
+            radius: radius,
+            interactive: widget.onTap != null,
+            hovered: _hovered && widget.onTap != null,
+            pressed: _pressed,
+            hoverDarken: whiteDisc,
+            opticalSizeHint: CcTileMetrics.row,
+            child: inner,
+          ),
+        ),
       ),
     );
   }
@@ -406,6 +413,7 @@ class _CcLargeActionTileState extends State<CcLargeActionTile> {
         interactive: true,
         hovered: _hovered,
         pressed: _pressed,
+        opticalSizeHint: CcTileMetrics.row * 2 + 12,
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
@@ -511,6 +519,7 @@ class _CcSliderTileState extends State<CcSliderTile> {
         interactive: floating,
         hovered: _hovered && floating,
         pressed: _headerPressed,
+        opticalSizeHint: CcTileMetrics.row,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 9, 14, 9),
           child: Column(

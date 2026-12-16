@@ -41,7 +41,7 @@ ShellSurfaceSpec _buildFloatingControlCenter({
   outputs: const ShellOutputSelector(scope: ShellOutputScope.active),
   placement: const ShellSurfacePlacementSpec.anchor(
     anchor: ShellSurfaceAnchor.topTrailing,
-    width: 342,
+    width: 320,
     maxHeight: 800,
     insets: ShellSurfaceInsets(top: 8, right: 12, bottom: 16, left: 16),
   ),
@@ -82,7 +82,7 @@ ShellSurfaceSpec _buildFloatingControlCenter({
           'binding': 'controls',
           'layoutScope': prefix,
           'paginated': true,
-          'cellHeight': 66.0,
+          'cellHeight': 68.0,
           'editable': true,
           'showEntrance': true,
           'tileSkin': 'liquidGlass',

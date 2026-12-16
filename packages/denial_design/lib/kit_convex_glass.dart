@@ -139,6 +139,7 @@ class KitConvexGlassShell extends StatefulWidget {
     this.condenseOpen = true,
     this.fade,
     this.convexityOverride,
+    this.opticalSizeHint,
     this.material,
     super.key,
   });
@@ -155,6 +156,7 @@ class KitConvexGlassShell extends StatefulWidget {
   final bool condenseOpen;
   final Animation<double>? fade;
   final double? convexityOverride;
+  final double? opticalSizeHint;
   final KitMaterial? material;
 
   @override
@@ -398,6 +400,7 @@ class _KitConvexGlassShellState extends State<KitConvexGlassShell>
               tier: widget.tier,
               radius: widget.radius,
               convexityOverride: convexity,
+              opticalSizeHint: widget.opticalSizeHint,
               grouped: widget.grouped,
               condenseOpen: widget.condenseOpen,
               fade: widget.fade ?? KitMorphGlassScope.maybeFadeOf(context),

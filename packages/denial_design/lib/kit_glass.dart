@@ -97,6 +97,7 @@ class KitGlass extends StatelessWidget {
     this.surfaceId,
     this.surfaceMode,
     this.convexityOverride,
+    this.opticalSizeHint,
     this.clipPath,
     super.key,
   });
@@ -187,6 +188,10 @@ class KitGlass extends StatelessWidget {
   /// Null follows the active [KitLiquidGlassTuning.convexity].
   final double? convexityOverride;
 
+  /// Optional short-edge logical dimension (in pt) for macOS 26 size-adaptive
+  /// Liquid Glass thickness, bevel, and refraction scaling.
+  final double? opticalSizeHint;
+
   /// Optional custom unified silhouette clipper (e.g. a rounded callout menu
   /// panel fused with its pointer tail). When provided, the backdrop filter and
   /// glass fill clip seamlessly to [clipPath] with no interior seam, leaving
@@ -213,6 +218,7 @@ class KitGlass extends StatelessWidget {
     double press = 0.0,
     double fadeProgress = 1.0,
     bool focusExpand = false,
+    double? opticalSizeHint,
   }) => kitLiquidGlassFilterFor(
     theme,
     sigma: sigma,
@@ -228,6 +234,7 @@ class KitGlass extends StatelessWidget {
     press: press,
     fadeProgress: fadeProgress,
     focusExpand: focusExpand,
+    opticalSizeHint: opticalSizeHint,
   );
 
   /// Target fill alpha for a [KitSurfaceMode.liquidGlass] surface, derived
@@ -305,6 +312,7 @@ class KitGlass extends StatelessWidget {
     double press = 0.0,
     double fadeProgress = 1.0,
     bool focusExpand = false,
+    double? opticalSizeHint,
   }) => kitResolveGlassBackdrop(
     context,
     material: material,
@@ -321,6 +329,7 @@ class KitGlass extends StatelessWidget {
     press: press,
     fadeProgress: fadeProgress,
     focusExpand: focusExpand,
+    opticalSizeHint: opticalSizeHint,
   );
 
   /// The filter for a blur or measured glass the kit carries out itself.
@@ -511,6 +520,7 @@ class KitGlass extends StatelessWidget {
       press: p,
       fadeProgress: fadeProgress,
       focusExpand: condensing,
+      opticalSizeHint: opticalSizeHint,
     );
     final plan = resolved.plan;
     var tone = fill;
@@ -787,9 +797,14 @@ class KitGlass extends StatelessWidget {
               .clamp(0.0, 1.8)
               .toDouble()
         : 0.0;
+    final sizeScales = kitResolveSizeAdaptiveGlassScales(opticalSizeHint);
     final double effectiveBevelWidth = effectiveConvexity > 0.001
-        ? (macRim?.bevelDepthPx ?? 0.0)
+        ? ((macRim?.bevelDepthPx ?? 0.0) * sizeScales.bevelScale)
         : 0.0;
+    final double touchGlintIntensity = hoverDarken
+        ? 0.0
+        : ((h * 0.65 + p * 1.0).clamp(0.0, 1.0) * (fading ? rimAlpha : 1.0));
+    final Alignment touchGlintOrigin = Alignment(sheen.originX, sheen.originY);
     final customClip = clipPath;
     final Widget surface = customClip != null
         ? ColoredBox(
@@ -808,6 +823,9 @@ class KitGlass extends StatelessWidget {
             reach: inner?.reach ?? 0,
             convexity: effectiveConvexity,
             bevelWidth: effectiveBevelWidth,
+            touchOrigin: touchGlintOrigin,
+            touchIntensity: touchGlintIntensity,
+            touchPress: hoverDarken ? 0.0 : p,
             fallback: (canvas, size) => _paintSurfaceFallback(
               canvas,
               size,

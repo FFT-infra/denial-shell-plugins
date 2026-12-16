@@ -65,6 +65,9 @@ class KitSdfSurface extends SingleChildRenderObjectWidget {
     required this.reach,
     this.convexity = 0.0,
     this.bevelWidth = 0.0,
+    this.touchOrigin = Alignment.center,
+    this.touchIntensity = 0.0,
+    this.touchPress = 0.0,
     required this.fallback,
     super.child,
     super.key,
@@ -81,6 +84,9 @@ class KitSdfSurface extends SingleChildRenderObjectWidget {
   final double reach;
   final double convexity;
   final double bevelWidth;
+  final Alignment touchOrigin;
+  final double touchIntensity;
+  final double touchPress;
   final void Function(Canvas canvas, Size size) fallback;
 
   @override
@@ -97,6 +103,9 @@ class KitSdfSurface extends SingleChildRenderObjectWidget {
     reach: reach,
     convexity: convexity,
     bevelWidth: bevelWidth,
+    touchOrigin: touchOrigin,
+    touchIntensity: touchIntensity,
+    touchPress: touchPress,
     fallback: fallback,
   );
 
@@ -115,6 +124,9 @@ class KitSdfSurface extends SingleChildRenderObjectWidget {
       ..reach = reach
       ..convexity = convexity
       ..bevelWidth = bevelWidth
+      ..touchOrigin = touchOrigin
+      ..touchIntensity = touchIntensity
+      ..touchPress = touchPress
       ..fallback = fallback;
   }
 }
@@ -133,6 +145,9 @@ class _RenderKitSdfSurface extends RenderProxyBox {
     required this._reach,
     required this._convexity,
     required this._bevelWidth,
+    required this._touchOrigin,
+    required this._touchIntensity,
+    required this._touchPress,
     required this.fallback,
   });
 
@@ -148,6 +163,9 @@ class _RenderKitSdfSurface extends RenderProxyBox {
   double _reach;
   double _convexity;
   double _bevelWidth;
+  Alignment _touchOrigin;
+  double _touchIntensity;
+  double _touchPress;
   void Function(Canvas canvas, Size size) fallback;
 
   ui.FragmentShader? _shader;
@@ -225,6 +243,24 @@ class _RenderKitSdfSurface extends RenderProxyBox {
     markNeedsPaint();
   }
 
+  set touchOrigin(Alignment v) {
+    if (_touchOrigin == v) return;
+    _touchOrigin = v;
+    markNeedsPaint();
+  }
+
+  set touchIntensity(double v) {
+    if (_touchIntensity == v) return;
+    _touchIntensity = v;
+    markNeedsPaint();
+  }
+
+  set touchPress(double v) {
+    if (_touchPress == v) return;
+    _touchPress = v;
+    markNeedsPaint();
+  }
+
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
@@ -294,7 +330,11 @@ class _RenderKitSdfSurface extends RenderProxyBox {
             ..setFloat(19, _tail)
             ..setFloat(20, reachPx)
             ..setFloat(21, _outside ? 0.0 : _convexity)
-            ..setFloat(22, _outside ? 0.0 : _bevelWidth * scale);
+            ..setFloat(22, _outside ? 0.0 : _bevelWidth * scale)
+            ..setFloat(23, _touchOrigin.x)
+            ..setFloat(24, _touchOrigin.y)
+            ..setFloat(25, _outside ? 0.0 : _touchIntensity)
+            ..setFloat(26, _outside ? 0.0 : _touchPress);
           _paint.shader = shader;
           final pad = _outside ? _strokeWidth + 2.0 : 1.0;
           canvas.drawRect((offset & size).inflate(pad), _paint);
