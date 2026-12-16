@@ -133,9 +133,14 @@ Widget buildKitModDropZone(
   );
 }
 
+/// Minimum pointer travel in logical pixels before a drag source fires
+/// `clipboard.start_drag` or `clipboard.set_text`, preventing normal taps from
+/// clobbering the clipboard or hijacking pointer gestures.
+const double kitModDragSourceSlop = 6.0;
+
 /// Wraps [child] as a native Wayland copy-drag source when `node.dragSource`
 /// is present (`clipboardItemId` starts Wayland compositor drag; `text`/`uri`
-/// copies to clipboard on drag/press).
+/// copies to clipboard once the pointer drags past [kitModDragSourceSlop]).
 Widget wrapKitModDragSource(
   BuildContext context, {
   required KitModSpec spec,
@@ -149,50 +154,120 @@ Widget wrapKitModDragSource(
 }) {
   final drag = node.dragSource;
   if (!interactive || drag == null || drag.isEmpty) return child;
-  return Listener(
-    behavior: HitTestBehavior.translucent,
-    onPointerDown: (_) {
-      final itemIdRaw = drag['clipboardItemId'];
-      final itemId = itemIdRaw is num ? itemIdRaw.toInt() : null;
-      if (itemId != null) {
-        unawaited(
-          runKitModAction(
-            context,
-            spec,
-            KitModAction(
-              envelope: ShellActionEnvelope(
-                id: 'clipboard.start_drag',
-                params: <String, Object?>{'id': itemId},
-              ),
-            ),
-            evalContext: ctx,
-            surfaceId: surfaceId.isNotEmpty ? surfaceId : null,
-            outputName: outputName.isNotEmpty ? outputName : null,
-            monitorId: monitorId,
-          ),
-        );
-        return;
-      }
-      final rawText = drag['text'] ?? drag['uri'] ?? drag['path'];
-      if (rawText is String && rawText.isNotEmpty) {
-        unawaited(
-          runKitModAction(
-            context,
-            spec,
-            KitModAction(
-              envelope: ShellActionEnvelope(
-                id: 'clipboard.set_text',
-                params: <String, Object?>{'text': rawText},
-              ),
-            ),
-            evalContext: ctx,
-            surfaceId: surfaceId.isNotEmpty ? surfaceId : null,
-            outputName: outputName.isNotEmpty ? outputName : null,
-            monitorId: monitorId,
-          ),
-        );
-      }
-    },
+  return _KitModDragSlopSource(
+    spec: spec,
+    drag: drag,
+    ctx: ctx,
+    surfaceId: surfaceId,
+    outputName: outputName,
+    monitorId: monitorId,
     child: child,
   );
+}
+
+class _KitModDragSlopSource extends StatefulWidget {
+  const _KitModDragSlopSource({
+    required this.spec,
+    required this.drag,
+    required this.ctx,
+    required this.surfaceId,
+    required this.outputName,
+    required this.monitorId,
+    required this.child,
+  });
+
+  final KitModSpec spec;
+  final Map<String, Object?> drag;
+  final Map<String, Object?> ctx;
+  final String surfaceId;
+  final String outputName;
+  final int? monitorId;
+  final Widget child;
+
+  @override
+  State<_KitModDragSlopSource> createState() => _KitModDragSlopSourceState();
+}
+
+class _KitModDragSlopSourceState extends State<_KitModDragSlopSource> {
+  int? _pointer;
+  Offset? _downPos;
+  bool _fired = false;
+
+  void _reset() {
+    _pointer = null;
+    _downPos = null;
+    _fired = false;
+  }
+
+  void _triggerDrag() {
+    if (_fired) return;
+    _fired = true;
+    final drag = widget.drag;
+    final itemIdRaw = drag['clipboardItemId'];
+    final itemId = itemIdRaw is num ? itemIdRaw.toInt() : null;
+    if (itemId != null) {
+      unawaited(
+        runKitModAction(
+          context,
+          widget.spec,
+          KitModAction(
+            envelope: ShellActionEnvelope(
+              id: 'clipboard.start_drag',
+              params: <String, Object?>{'id': itemId},
+            ),
+          ),
+          evalContext: widget.ctx,
+          surfaceId: widget.surfaceId.isNotEmpty ? widget.surfaceId : null,
+          outputName: widget.outputName.isNotEmpty ? widget.outputName : null,
+          monitorId: widget.monitorId,
+        ),
+      );
+      return;
+    }
+    final rawText = drag['text'] ?? drag['uri'] ?? drag['path'];
+    if (rawText is String && rawText.isNotEmpty) {
+      unawaited(
+        runKitModAction(
+          context,
+          widget.spec,
+          KitModAction(
+            envelope: ShellActionEnvelope(
+              id: 'clipboard.set_text',
+              params: <String, Object?>{'text': rawText},
+            ),
+          ),
+          evalContext: widget.ctx,
+          surfaceId: widget.surfaceId.isNotEmpty ? widget.surfaceId : null,
+          outputName: widget.outputName.isNotEmpty ? widget.outputName : null,
+          monitorId: widget.monitorId,
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (event) {
+        if (event.buttons != 1) return;
+        _pointer = event.pointer;
+        _downPos = event.position;
+        _fired = false;
+      },
+      onPointerMove: (event) {
+        if (_fired || _pointer != event.pointer || _downPos == null) return;
+        if ((event.position - _downPos!).distance >= kitModDragSourceSlop) {
+          _triggerDrag();
+        }
+      },
+      onPointerUp: (event) {
+        if (_pointer == event.pointer) _reset();
+      },
+      onPointerCancel: (event) {
+        if (_pointer == event.pointer) _reset();
+      },
+      child: widget.child,
+    );
+  }
 }

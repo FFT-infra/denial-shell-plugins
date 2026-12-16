@@ -8,6 +8,7 @@ import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_design/kit_motion.dart';
 import 'package:denial_design/kit_springs.dart';
 import 'package:denial_design/kit_style.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -110,12 +111,17 @@ class _BarWorkspacesState extends ConsumerState<BarWorkspaces>
   ], tolerance: 0.002);
 
   Timer? _intent;
+  Timer? _dragSpringTimer;
   StreamSubscription<Offset>? _cursorSub;
+  StreamSubscription<Offset>? _dragCursorSub;
+  ValueListenable<Object?>? _dragListenable;
   WorkspaceHoverSession? _hoverSession;
   DateTime _lastStep = DateTime(0);
   double _swiped = 0;
   bool _pointerOverStrip = false;
   int? _hoveredWorkspace;
+  int? _dragHoveredWorkspace;
+  int? _dragSpringTarget;
 
   @override
   void initState() {
@@ -123,6 +129,84 @@ class _BarWorkspacesState extends ConsumerState<BarWorkspaces>
     debugCommand.addListener(_debug);
     kitOpenPanel.addListener(_panelChanged);
     kitPressTargets.add(_pressTargetAt);
+    final drag = ref.read(denialBridgeProvider).shellDrops.drag;
+    _dragListenable = drag;
+    drag.addListener(_onExternalDragChanged);
+    if (drag.value != null) _onExternalDragChanged();
+  }
+
+  void _onExternalDragChanged() {
+    if (!mounted) return;
+    final active = _dragListenable?.value != null;
+    if (active) {
+      _dragCursorSub ??= ref
+          .read(denialBridgeProvider)
+          .cursorPositions
+          .listen(_onDragCursorMove);
+      return;
+    }
+    _clearDragSpringState();
+  }
+
+  void _clearDragSpringState() {
+    _dragSpringTimer?.cancel();
+    _dragSpringTimer = null;
+    _dragSpringTarget = null;
+    _dragCursorSub?.cancel();
+    _dragCursorSub = null;
+    if (_dragHoveredWorkspace != null && mounted) {
+      setState(() => _dragHoveredWorkspace = null);
+    } else {
+      _dragHoveredWorkspace = null;
+    }
+  }
+
+  void _onDragCursorMove(Offset globalPos) {
+    if (!mounted || _dragListenable?.value == null) return;
+    final rect = kitSceneRect(_key);
+    if (rect == null || !rect.inflate(6).contains(globalPos)) {
+      _dragSpringTimer?.cancel();
+      _dragSpringTimer = null;
+      _dragSpringTarget = null;
+      if (_dragHoveredWorkspace != null) {
+        setState(() => _dragHoveredWorkspace = null);
+      }
+      return;
+    }
+    final box = _key.currentContext?.findRenderObject();
+    if (box is! RenderBox ||
+        !box.hasSize ||
+        rect.width <= 0 ||
+        rect.height <= 0) {
+      return;
+    }
+    final local = Offset(
+      (globalPos.dx - rect.left) / rect.width * box.size.width,
+      (globalPos.dy - rect.top) / rect.height * box.size.height,
+    );
+    final status = ref.read(widget.services.workspace(widget.monitorId));
+    if (status.count <= 0) return;
+    final ws = _workspaceAtLocal(local, status);
+    if (_dragHoveredWorkspace != ws) {
+      setState(() => _dragHoveredWorkspace = ws);
+    }
+    if (ws == status.active) {
+      _dragSpringTimer?.cancel();
+      _dragSpringTimer = null;
+      _dragSpringTarget = null;
+      return;
+    }
+    if (_dragSpringTarget == ws && (_dragSpringTimer?.isActive ?? false)) {
+      return;
+    }
+    _dragSpringTimer?.cancel();
+    _dragSpringTarget = ws;
+    _dragSpringTimer = Timer(const Duration(milliseconds: 450), () {
+      _dragSpringTimer = null;
+      if (!mounted || _dragListenable?.value == null) return;
+      if (_dragSpringTarget != ws) return;
+      _go(ws);
+    });
   }
 
   void _debug() {
@@ -148,6 +232,9 @@ class _BarWorkspacesState extends ConsumerState<BarWorkspaces>
 
   @override
   void dispose() {
+    _dragListenable?.removeListener(_onExternalDragChanged);
+    _dragSpringTimer?.cancel();
+    _dragCursorSub?.cancel();
     kitPressTargets.remove(_pressTargetAt);
     kitOpenPanel.removeListener(_panelChanged);
     debugCommand.removeListener(_debug);
@@ -459,7 +546,7 @@ class _BarWorkspacesState extends ConsumerState<BarWorkspaces>
         active: status.active,
         occupied: status.occupied,
         urgent: urgentWorkspaces,
-        hoveredWorkspace: _hoveredWorkspace,
+        hoveredWorkspace: _dragHoveredWorkspace ?? _hoveredWorkspace,
         showWindowDots: widget.settings.workspaceShowWindowDots,
         names: widget.settings.workspaceNames,
         vertical: widget.vertical,
@@ -488,7 +575,7 @@ class _BarWorkspacesState extends ConsumerState<BarWorkspaces>
           metrics: metrics,
           visible: visible,
           active: status.active,
-          hoveredWorkspace: _hoveredWorkspace,
+          hoveredWorkspace: _dragHoveredWorkspace ?? _hoveredWorkspace,
           occupied: status.occupied,
           urgent: urgentWorkspaces,
           showWindowDots: widget.settings.workspaceShowWindowDots,

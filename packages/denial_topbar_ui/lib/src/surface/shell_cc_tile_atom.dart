@@ -38,6 +38,7 @@ import '../panels/cc_media_tile.dart';
 import '../panels/cc_subpages.dart' show TimerWatch;
 import '../panels/cc_tile_primitives.dart';
 import '../panels/focus_subpage.dart' show focusTimer;
+import '../shell_power_profiles.dart';
 import '../panels/media_atoms.dart' show MediaWaveformAtom;
 import '../panels/popovers.dart' show outputDeviceIcon;
 import '../panels/vitals_atoms.dart'
@@ -482,6 +483,9 @@ class ShellCcTileAtom extends ConsumerWidget {
 
   Widget _buildPower(BuildContext context, WidgetRef ref, String id, _FitTileFn fit) {
     final power = ref.watch(desktopPowerModesProvider);
+    final available =
+        ref.watch(availablePowerProfilesProvider).asData?.value ??
+        const <String>[];
     final profile = power.systemProfile;
     final saving = profile == PowerProfile.powerSave;
     final fast = profile == PowerProfile.performance;
@@ -499,7 +503,13 @@ class ShellCcTileAtom extends ConsumerWidget {
       title: id == 'powermode' ? context.tr('Power Profile') : context.tr('Power Mode'),
       detail: detail,
       onToggle: power.systemAvailable
-          ? () => unawaited(ref.read(desktopPowerModesProvider.notifier).selectSystemProfile(PowerProfile.next(profile)))
+          ? () => unawaited(
+              ref
+                  .read(desktopPowerModesProvider.notifier)
+                  .selectSystemProfile(
+                    nextAvailablePowerProfile(profile, available),
+                  ),
+            )
           : null,
       onOpen: id == 'powermode' ? () => pushShellSubpageFromTile(context, 'powermode') : null,
     );

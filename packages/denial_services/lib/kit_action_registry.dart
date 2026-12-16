@@ -342,6 +342,27 @@ class KitActionRegistry {
         iconName: 'magnifyingglass',
       ),
       KitActionSpec(
+        id: 'launchpad.toggle',
+        category: KitActionCategory.panel,
+        labelEn: 'Toggle Launchpad',
+        labelZh: '打开/关闭启动台',
+        iconName: 'square.grid.3x3',
+      ),
+      KitActionSpec(
+        id: 'stage_manager.toggle',
+        category: KitActionCategory.workspace,
+        labelEn: 'Toggle Stage Manager',
+        labelZh: '开关台前调度',
+        iconName: 'sidebar.left',
+      ),
+      KitActionSpec(
+        id: 'desktop.reveal',
+        category: KitActionCategory.workspace,
+        labelEn: 'Show Desktop',
+        labelZh: '显示桌面',
+        iconName: 'macwindow',
+      ),
+      KitActionSpec(
         id: 'workspace.overview',
         category: KitActionCategory.workspace,
         labelEn: 'Workspace Overview',

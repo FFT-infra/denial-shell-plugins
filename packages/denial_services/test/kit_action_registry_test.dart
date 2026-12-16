@@ -20,6 +20,16 @@ Future<void> main() async {
       'category $category has at least one built-in action',
     );
   }
+  for (final requiredId in const <String>[
+    'launchpad.toggle',
+    'stage_manager.toggle',
+    'desktop.reveal',
+  ]) {
+    _expect(
+      ids.contains(requiredId),
+      'built-in registry includes $requiredId',
+    );
+  }
 
   // 2. KitActionBinding JSON round-trip and invalid handling.
   const withoutArg = KitActionBinding(actionId: 'panel.control_center');

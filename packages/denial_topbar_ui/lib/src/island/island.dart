@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:denial_design/kit_layer.dart'
     show kitOpenPanel, kitPressTargets;
 import 'package:denial_design/kit_store.dart';
+import 'package:denial_flutter_sdk/drops.dart' show ApplicationDrop;
 import 'package:denial_flutter_sdk/models.dart';
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/state.dart';
@@ -10,6 +11,7 @@ import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_sdk/system.dart' show BatteryStatus;
 import 'package:denial_services/mic_watch.dart';
 import 'package:denial_services/night_light.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,6 +20,7 @@ import '../bar_settings.dart';
 import '../debug_remote.dart';
 import 'island_body.dart';
 import 'island_chrome.dart';
+import 'island_drop_shelf.dart';
 import 'island_face.dart';
 import 'island_gestures.dart';
 import 'island_hud_controller.dart';
@@ -165,6 +168,8 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
   Timer? _clock;
   Timer? _mediaPauseGrace;
   StreamSubscription<Object?>? _outside;
+  ValueListenable<Object?>? _externalDrag;
+  bool _externalDragActive = false;
 
   IslandKind _bubble = IslandKind.media;
   IslandKind _bubbleLeft = IslandKind.media;
@@ -195,7 +200,12 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
     kitIslandHideWhenIdle.addListener(_requestState);
     widget.toggleSignal?.addListener(_onToggleSignal);
     islandHomeActions.addListener(_requestState);
+    islandDropShelf.addListener(_requestState);
     NightLight.enabled.addListener(_requestState);
+    final drag = ref.read(denialBridgeProvider).shellDrops.drag;
+    _externalDrag = drag;
+    _externalDragActive = drag.value != null;
+    drag.addListener(_onExternalDragChanged);
     islandTimer.addListener(_onTimer);
     micWatch.addListener(_onMic);
     _lyrics.line.addListener(_onCompactLyric);
@@ -255,6 +265,8 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
     kitOpenPanel.removeListener(_onPanel);
     kitIslandHideWhenIdle.removeListener(_requestState);
     islandHomeActions.removeListener(_requestState);
+    islandDropShelf.removeListener(_requestState);
+    _externalDrag?.removeListener(_onExternalDragChanged);
     NightLight.enabled.removeListener(_requestState);
     islandTimer.removeListener(_onTimer);
     micWatch.removeListener(_onMic);
@@ -270,6 +282,23 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
     _mediaPauseGrace?.cancel();
     _rig.dispose();
     super.dispose();
+  }
+
+  void _onExternalDragChanged() {
+    final active = _externalDrag?.value != null;
+    if (active == _externalDragActive || !mounted) return;
+    setState(() => _externalDragActive = active);
+  }
+
+  void _handleExternalDrop(ApplicationDrop drop) {
+    final added = islandDropShelf.stashDrop(drop);
+    if (added <= 0 || !mounted) return;
+    _engine.homeCard = true;
+    if (!_engine.expanded) {
+      _setOpen(true);
+    }
+    _engine.showPage(IslandKind.home);
+    _sync();
   }
 
   void _onPanel() {
@@ -413,6 +442,8 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
         kitIslandHideWhenIdle.value &&
         kind == IslandKind.home &&
         !_engine.expanded &&
+        !_externalDragActive &&
+        !islandDropShelf.isNotEmpty &&
         _gestures.dragFrom == null &&
         widget.workspace == null;
     final compact = idleHidden
@@ -552,6 +583,7 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
             _sync();
           },
           onCollapseTap: () => _setOpen(false),
+          onExternalDrop: _handleExternalDrop,
           onHorizontalDragEnd: swipes || canDismissTransient
               ? (d) => _gestures.handleHorizontalDragEnd(
                   d,

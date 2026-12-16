@@ -134,7 +134,7 @@ class SystemVitalsPopover extends ConsumerWidget {
               const SizedBox(height: 6),
               _MetricBarRow(
                 icon: BarIcons.display,
-                label: 'GPU · ${gpu.label}',
+                label: 'GPU (${gpu.label})',
                 valueText: gpu.series.current == null
                     ? '--'
                     : '${(gpu.series.current! * 100).round()}%',

@@ -15,6 +15,7 @@ import 'package:denial_services/night_light.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'shell_power_profiles.dart';
 import 'surface/shell_cc_tile_atom.dart' show pushShellSubpageFromTile;
 
 export 'shell_system_bar_atoms.dart';
@@ -450,6 +451,9 @@ class ShellPowerModeToggleAtom extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final power = ref.watch(desktopPowerModesProvider);
+    final available =
+        ref.watch(availablePowerProfilesProvider).asData?.value ??
+        const <String>[];
     final zh = kitIsChinese(context);
     final profile = power.systemProfile;
     final label = switch (profile) {
@@ -466,11 +470,7 @@ class ShellPowerModeToggleAtom extends ConsumerWidget {
       compact: compact,
       styleMode: styleMode,
       onToggle: () {
-        final next = switch (profile) {
-          PowerProfile.powerSave => PowerProfile.balanced,
-          PowerProfile.balanced => PowerProfile.performance,
-          _ => PowerProfile.powerSave,
-        };
+        final next = nextAvailablePowerProfile(profile, available);
         unawaited(
           ref
               .read(desktopPowerModesProvider.notifier)

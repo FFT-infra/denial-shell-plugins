@@ -2,11 +2,13 @@ import 'dart:math' as math;
 import 'dart:ui' show ImageFilter, lerpDouble;
 
 import 'package:denial_design/kit_control_math.dart' show kitPhase;
+import 'package:denial_flutter_sdk/drops.dart' show ApplicationDrop;
 import 'package:denial_flutter_sdk/input.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
 import '../bar_settings.dart';
+import 'island_drop_shelf.dart';
 import 'island_gestures.dart';
 import 'island_hud_controller.dart';
 import 'island_motion.dart';
@@ -68,6 +70,7 @@ class IslandCapsuleShell extends StatelessWidget {
     required this.onPinPreview,
     required this.onCollapseTap,
     required this.onHorizontalDragEnd,
+    this.onExternalDrop,
     this.customBorderRadius,
     super.key,
   });
@@ -99,6 +102,7 @@ class IslandCapsuleShell extends StatelessWidget {
   final VoidCallback onPinPreview;
   final VoidCallback onCollapseTap;
   final GestureDragEndCallback? onHorizontalDragEnd;
+  final ValueChanged<ApplicationDrop>? onExternalDrop;
   final BorderRadius? customBorderRadius;
 
   @override
@@ -189,12 +193,21 @@ class IslandCapsuleShell extends StatelessWidget {
             borderRadius: BorderRadius.circular(radius),
             child: contentStack,
           );
-    final body = _buildInteractiveBody(
+    final rawBody = _buildInteractiveBody(
       h: h,
       width: width,
       absorbActive: absorbActive,
       content: content,
     );
+    final dropHandler = onExternalDrop;
+    final body = dropHandler == null
+        ? rawBody
+        : IslandDropTargetWrapper(
+            radius: radius,
+            accent: skin.accent,
+            onDrop: dropHandler,
+            child: rawBody,
+          );
     final drops = <IslandDrop>[
       if (hasBubble)
         IslandDrop(Rect.fromLTWH(bubbleAt, 0, h, h), islandNeck(splitValue)),

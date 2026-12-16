@@ -52,7 +52,11 @@ class _ShellDisplaysWindowsHubPageState
         (id: '', key: 'Off'),
         (id: 'workspace.overview', key: 'Overview'),
         (id: 'omni_launcher.toggle', key: 'Launcher'),
+        (id: 'launchpad.toggle', key: 'Launchpad'),
         (id: 'panel.control_center', key: 'Control Center'),
+        (id: 'panel.notifications', key: 'Notifications'),
+        (id: 'desktop.reveal', key: 'Show Desktop'),
+        (id: 'stage_manager.toggle', key: 'Stage Manager'),
         (id: 'system.lock', key: 'Lock Screen'),
       ];
 
@@ -214,8 +218,18 @@ class _ShellDisplaysWindowsHubPageState
 
   @override
   Widget build(BuildContext context) {
-    final activeCorners = kitHotCorners.value.values
-        .where((v) => v != null && v.toString().isNotEmpty)
+    const cornerKeys = <String>[
+      'topLeft',
+      'topRight',
+      'bottomLeft',
+      'bottomRight',
+    ];
+    final hotMap = kitHotCorners.value;
+    final activeCorners = cornerKeys
+        .where((k) {
+          final v = hotMap[k];
+          return v is String && v.trim().isNotEmpty;
+        })
         .length;
     final rulesCount = shellWindowRulesStore.rules.length;
     final displayCount =
