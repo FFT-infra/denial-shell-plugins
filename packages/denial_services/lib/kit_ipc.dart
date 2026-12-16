@@ -404,7 +404,9 @@ class KitIpcServer {
     try {
       final file = File(path);
       final dir = file.parent;
-      if (!dir.existsSync()) return;
+      if (!dir.existsSync()) {
+        dir.createSync(recursive: true);
+      }
       _fileWatchSub = dir
           .watch()
           .where((event) => event.path == file.path)

@@ -707,19 +707,36 @@ Future<bool> spawnDetachedFireAndForget(
 Future<Process> startTethered(
   List<String> command, {
   String? exitCodePath,
-}) => Process.start('sh', <String>[
-  '-c',
-  exitCodePath != null
-      ? r'exec 3<&0; exit_file="$1"; shift; "$@" & pid=$!; '
-            r'{ cat <&3 >/dev/null 2>&1; kill -KILL $pid 2>/dev/null; } >/dev/null 2>&1 & '
-            r'wait $pid; rc=$?; printf "%s" "$rc" > "$exit_file" 2>/dev/null; exit "$rc"'
-      : r'exec 3<&0; "$@" & pid=$!; '
-            r'{ cat <&3 >/dev/null 2>&1; kill -KILL $pid 2>/dev/null; } >/dev/null 2>&1 & '
-            r'wait $pid',
-  'sh',
-  if (exitCodePath != null) exitCodePath,
-  ...command,
-], mode: ProcessStartMode.detachedWithStdio);
+}) {
+  if (command.isEmpty) {
+    return Future<Process>.error(
+      const ProcessException('', <String>[], 'Empty command', 2),
+    );
+  }
+  if (_resolveExecutable(command.first) == null) {
+    return Future<Process>.error(
+      ProcessException(
+        command.first,
+        command.sublist(1),
+        'No such file or directory',
+        2,
+      ),
+    );
+  }
+  return Process.start('sh', <String>[
+    '-c',
+    exitCodePath != null
+        ? r'exec 3<&0; exit_file="$1"; shift; "$@" & pid=$!; '
+              r'{ cat <&3 >/dev/null 2>&1; kill -KILL $pid 2>/dev/null; } >/dev/null 2>&1 & '
+              r'wait $pid; rc=$?; printf "%s" "$rc" > "$exit_file" 2>/dev/null; exit "$rc"'
+        : r'exec 3<&0; "$@" & pid=$!; '
+              r'{ cat <&3 >/dev/null 2>&1; kill -KILL $pid 2>/dev/null; } >/dev/null 2>&1 & '
+              r'wait $pid',
+    'sh',
+    if (exitCodePath != null) exitCodePath,
+    ...command,
+  ], mode: ProcessStartMode.detachedWithStdio);
+}
 
 /// Stops a process started by [startTethered].
 void stopTethered(Process process) {

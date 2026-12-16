@@ -13,7 +13,7 @@ void main() {
       FluentTaskbarWindowRef(
         objectId: 10,
         appId: 'Code',
-        title: 'denial-plugin - VS Code',
+        title: 'project - VS Code',
         isActive: true,
       ),
       FluentTaskbarWindowRef(

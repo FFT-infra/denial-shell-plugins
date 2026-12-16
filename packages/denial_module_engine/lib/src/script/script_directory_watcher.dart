@@ -57,7 +57,14 @@ class ScriptDirectoryWatcher {
   void sync() {
     if (!_active) return;
     final root = rootDirectory();
-    if (root == null || !root.existsSync()) return;
+    if (root == null) return;
+    if (!root.existsSync()) {
+      try {
+        root.createSync(recursive: true);
+      } on Object {
+        return;
+      }
+    }
     final desired = <String>{root.path};
     for (final sub in const <String>['extensions', 'shells']) {
       final group = Directory('${root.path}/$sub');

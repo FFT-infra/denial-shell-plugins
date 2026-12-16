@@ -10,8 +10,6 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  denial_design:
-    path: ../../packages/denial_design
   denial_module_engine:
     path: ../../packages/denial_module_engine
 

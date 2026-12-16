@@ -1491,9 +1491,16 @@ class _ShellAdvancedPageState extends ConsumerState<ShellAdvancedPage> {
                         ? '仅在使用自定义 JS 脚本包时才需要编译一次 libdenial_qjs.so（不影响原生桌面壳功能）。'
                         : 'Only needed if you run custom JS script packs (native shell works fully without it). Run sh tools/build_qjs.sh once to enable.'),
               primaryLabel: zh ? '打开脚本目录' : 'Open Scripts Folder',
-              onPrimaryTap: () => unawaited(
-                spawnDetachedFireAndForget('xdg-open', <String>[scriptsDir]),
-              ),
+              onPrimaryTap: () {
+                try {
+                  Directory(scriptsDir).createSync(recursive: true);
+                } on Object {
+                  // Best-effort folder creation before opening.
+                }
+                unawaited(
+                  spawnDetachedFireAndForget('xdg-open', <String>[scriptsDir]),
+                );
+              },
               secondaryLabel: qjsProbe.found
                   ? (zh ? '重新扫描' : 'Rescan')
                   : (zh ? '复制编译命令' : 'Copy Build Command'),
@@ -1502,7 +1509,10 @@ class _ShellAdvancedPageState extends ConsumerState<ShellAdvancedPage> {
                   unawaited(shellScriptManager.reloadAll());
                 } else {
                   Clipboard.setData(
-                    const ClipboardData(text: 'sh tools/build_qjs.sh'),
+                    const ClipboardData(
+                      text:
+                          'git clone https://github.com/FFT-infra/denial-shell-plugins.git && cd denial-shell-plugins && sh tools/build_qjs.sh',
+                    ),
                   );
                 }
               },
@@ -1530,9 +1540,18 @@ class _ShellAdvancedPageState extends ConsumerState<ShellAdvancedPage> {
                     KitSettingsButton(
                       label: zh ? '打开目录' : 'Open Folder',
                       icon: Icons.folder_open_rounded,
-                      onTap: () => unawaited(
-                        spawnDetachedFireAndForget('xdg-open', <String>[scriptsDir]),
-                      ),
+                      onTap: () {
+                        try {
+                          Directory(scriptsDir).createSync(recursive: true);
+                        } on Object {
+                          // Best-effort folder creation before opening.
+                        }
+                        unawaited(
+                          spawnDetachedFireAndForget('xdg-open', <String>[
+                            scriptsDir,
+                          ]),
+                        );
+                      },
                     ),
                   ],
                 ),
@@ -1643,65 +1662,7 @@ class _ShellAdvancedPageState extends ConsumerState<ShellAdvancedPage> {
             ],
           ],
         ),
-        KitSettingsSection(
-          title: zh ? '宿主系统设置与插件管理' : 'Host System Settings & Plugins',
-          note: zh
-              ? '插件编译安装、锁屏 PIN、指纹与账户等特权项统一由 Denial 系统设置负责。'
-              : 'Privileged tasks such as plugin installation, lock PIN, biometrics, and accounts live in Denial System Settings.',
-          children: <Widget>[
-            KitSettingsRow(
-              label: zh ? '宿主插件管理器' : 'Host Plugin Manager',
-              note: zh
-                  ? '跳转 denial-settings 管理已安装的 Denial 系统插件'
-                  : 'Launch denial-settings to manage installed Denial plugins',
-              trailing: KitSettingsButton(
-                label: zh ? '打开' : 'Open',
-                icon: Icons.open_in_new_rounded,
-                onTap: () => _launchSystemSettings(),
-              ),
-            ),
-            KitSettingsRow(
-              label: zh ? '显示与显示器' : 'Displays',
-              note: zh ? '分辨率、缩放与多显示器排布' : 'Resolution, scaling, and multi-monitor layout',
-              trailing: KitSettingsButton(
-                label: zh ? '打开' : 'Open',
-                icon: Icons.open_in_new_rounded,
-                onTap: () =>
-                    _launchSystemSettings(page: KitSystemSettingsPages.displays),
-              ),
-            ),
-            KitSettingsRow(
-              label: zh ? '声音与音频设备' : 'Sound & Audio Devices',
-              note: zh ? '输出设备、音量与麦克风' : 'Output devices, volume, and microphone',
-              trailing: KitSettingsButton(
-                label: zh ? '打开' : 'Open',
-                icon: Icons.open_in_new_rounded,
-                onTap: () =>
-                    _launchSystemSettings(page: KitSystemSettingsPages.sound),
-              ),
-            ),
-            KitSettingsRow(
-              label: zh ? '电源、锁屏与休眠' : 'Power, Lock & Sleep',
-              note: zh ? '休眠策略、锁屏超时与电源按钮行为' : 'Sleep policy, lock timeout, and power button behavior',
-              trailing: KitSettingsButton(
-                label: zh ? '打开' : 'Open',
-                icon: Icons.open_in_new_rounded,
-                onTap: () =>
-                    _launchSystemSettings(page: KitSystemSettingsPages.power),
-              ),
-            ),
-            KitSettingsRow(
-              label: zh ? '关于本机' : 'About This System',
-              note: zh ? '系统版本、硬件与构建信息' : 'OS version, hardware, and build details',
-              trailing: KitSettingsButton(
-                label: zh ? '打开' : 'Open',
-                icon: Icons.open_in_new_rounded,
-                onTap: () =>
-                    _launchSystemSettings(page: KitSystemSettingsPages.about),
-              ),
-            ),
-          ],
-        ),
+        _buildHostSystemSettingsSection(context, zh),
         KitSettingsSection(
           title: zh ? '本地 IPC 与诊断信息' : 'Local IPC & Diagnostics',
           note: zh
@@ -1744,6 +1705,76 @@ class _ShellAdvancedPageState extends ConsumerState<ShellAdvancedPage> {
               child: KitEventHooksEditor(),
             ),
           ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildHostSystemSettingsSection(BuildContext context, bool zh) {
+    return KitSettingsSection(
+      title: zh ? '宿主系统设置与插件管理' : 'Host System Settings & Plugins',
+      note: zh
+          ? '插件编译安装、锁屏 PIN、指纹与账户等特权项统一由 Denial 系统设置负责。'
+          : 'Privileged tasks such as plugin installation, lock PIN, biometrics, and accounts live in Denial System Settings.',
+      children: <Widget>[
+        KitSettingsRow(
+          label: zh ? '宿主插件管理器' : 'Host Plugin Manager',
+          note: zh
+              ? '跳转 denial-settings 管理已安装的 Denial 系统插件'
+              : 'Launch denial-settings to manage installed Denial plugins',
+          trailing: KitSettingsButton(
+            label: zh ? '打开' : 'Open',
+            icon: Icons.open_in_new_rounded,
+            onTap: () => _launchSystemSettings(),
+          ),
+        ),
+        KitSettingsRow(
+          label: zh ? '显示与显示器' : 'Displays',
+          note: zh
+              ? '分辨率、缩放与多显示器排布'
+              : 'Resolution, scaling, and multi-monitor layout',
+          trailing: KitSettingsButton(
+            label: zh ? '打开' : 'Open',
+            icon: Icons.open_in_new_rounded,
+            onTap: () =>
+                _launchSystemSettings(page: KitSystemSettingsPages.displays),
+          ),
+        ),
+        KitSettingsRow(
+          label: zh ? '声音与音频设备' : 'Sound & Audio Devices',
+          note: zh
+              ? '输出设备、音量与麦克风'
+              : 'Output devices, volume, and microphone',
+          trailing: KitSettingsButton(
+            label: zh ? '打开' : 'Open',
+            icon: Icons.open_in_new_rounded,
+            onTap: () =>
+                _launchSystemSettings(page: KitSystemSettingsPages.sound),
+          ),
+        ),
+        KitSettingsRow(
+          label: zh ? '电源、锁屏与休眠' : 'Power, Lock & Sleep',
+          note: zh
+              ? '休眠策略、锁屏超时与电源按钮行为'
+              : 'Sleep policy, lock timeout, and power button behavior',
+          trailing: KitSettingsButton(
+            label: zh ? '打开' : 'Open',
+            icon: Icons.open_in_new_rounded,
+            onTap: () =>
+                _launchSystemSettings(page: KitSystemSettingsPages.power),
+          ),
+        ),
+        KitSettingsRow(
+          label: zh ? '关于本机' : 'About This System',
+          note: zh
+              ? '系统版本、硬件与构建信息'
+              : 'OS version, hardware, and build details',
+          trailing: KitSettingsButton(
+            label: zh ? '打开' : 'Open',
+            icon: Icons.open_in_new_rounded,
+            onTap: () =>
+                _launchSystemSettings(page: KitSystemSettingsPages.about),
+          ),
         ),
       ],
     );

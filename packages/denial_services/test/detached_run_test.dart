@@ -92,4 +92,14 @@ Future<void> main() async {
   } finally {
     await markerDir.delete(recursive: true);
   }
+
+  // startTethered fails fast with ProcessException when the binary is missing,
+  // allowing callers (e.g. pw-cat -> parec fallback) to catch and fall back.
+  var missingTetheredCaught = false;
+  try {
+    await startTethered(const <String>['no-such-program-here']);
+  } on ProcessException {
+    missingTetheredCaught = true;
+  }
+  expect(missingTetheredCaught, true, 'missing binary startTethered throws');
 }
