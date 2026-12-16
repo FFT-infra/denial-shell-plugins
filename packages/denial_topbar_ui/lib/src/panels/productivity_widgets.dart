@@ -6,7 +6,10 @@ import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_services/detached_run.dart';
+import 'package:denial_design/kit_l10n.dart' show kitIsChinese;
 import 'package:denial_design/kit_style.dart';
+import 'package:denial_module_engine/kit_module_schema.dart'
+    show ShellDragPayloadKind, ShellDropAction;
 import 'package:denial_module_engine/kit_widgets.dart';
 import 'package:flutter/material.dart'
     show InputBorder, InputDecoration, Material, MaterialType, TextField;
@@ -20,6 +23,7 @@ import '../l10n.dart';
 import 'package:denial_services/productivity_widgets_data.dart';
 import 'package:denial_services/vpn_service.dart' as vpn_svc;
 import 'package:denial_design/mac_kit.dart';
+import 'desktop_widget_drop.dart';
 
 enum _TodoFilter { all, active, done }
 
@@ -73,11 +77,120 @@ class _TodoWidgetCardState extends State<TodoWidgetCard> {
     _save(next);
   }
 
+  void _addDroppedText(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return;
+    final titles = extractTodoTitlesFromDroppedText(raw);
+    if (titles.isEmpty) return;
+    final baseTs = DateTime.now().microsecondsSinceEpoch;
+    final added = <TodoItem>[
+      for (var i = 0; i < titles.length; i++)
+        TodoItem(id: '${baseTs + i}', text: titles[i]),
+    ];
+    _save(<TodoItem>[...added, ..._items]);
+  }
+
+  Widget _buildSmallView(
+    BuildContext context, {
+    required ShellThemeData theme,
+    required Color accent,
+    required List<TodoItem> allItems,
+    required List<TodoItem> visible,
+    required int pendingCount,
+  }) {
+    final preview = visible.take(3).toList(growable: false);
+    return Padding(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              BarGlyph(BarIcons.checkmark, size: 13, color: accent),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  context.tr('Todo List'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: BarType.value.copyWith(color: theme.colors.textPrimary),
+                ),
+              ),
+              Text(
+                '$pendingCount',
+                style: BarType.caption.copyWith(color: accent),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          if (preview.isEmpty)
+            Expanded(
+              child: Center(
+                child: Text(
+                  context.tr('All clear'),
+                  style: BarType.caption.copyWith(
+                    color: theme.colors.textSecondary,
+                  ),
+                ),
+              ),
+            )
+          else
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  for (final item in preview)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: GestureDetector(
+                        onTap: () => _save(<TodoItem>[
+                          for (final x in allItems)
+                            x.id == item.id ? x.copyWith(done: !x.done) : x,
+                        ]),
+                        child: Row(
+                          children: <Widget>[
+                            BarGlyph(
+                              item.done
+                                  ? BarIcons.checkmark
+                                  : BarIcons.circleFill,
+                              size: item.done ? 11 : 7,
+                              color: item.done
+                                  ? accent
+                                  : theme.colors.textSecondary,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                item.text,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: BarType.caption.copyWith(
+                                  color: item.done
+                                      ? theme.colors.textSecondary
+                                      : theme.colors.textPrimary,
+                                  decoration: item.done
+                                      ? TextDecoration.lineThrough
+                                      : null,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final accent = style.accent(theme);
+    final zh = kitIsChinese(context);
     final showCompleted = widget.options['showCompleted'] != false;
     final allItems = _items;
     final visible = allItems.where((item) {
@@ -92,94 +205,35 @@ class _TodoWidgetCardState extends State<TodoWidgetCard> {
     final pendingCount = allItems.where((e) => !e.done).length;
     final doneCount = allItems.length - pendingCount;
 
+    Widget wrapDrop(Widget child) => DesktopWidgetDropRegion(
+      zoneId: 'todo',
+      mimeTypes: const <String>['text/plain', 'text/plain;charset=utf-8'],
+      action: ShellDropAction.copy,
+      actionLabel: zh ? '添加待办事项' : 'Add to Todo',
+      radius: style.corner(18),
+      acceptsInternal: (payload) =>
+          payload.kind == ShellDragPayloadKind.text &&
+          (payload.textPayload?.trim().isNotEmpty ?? false),
+      onExternalDrop: (drop) => _addDroppedText(drop.text),
+      onInternalDrop: (payload) => _addDroppedText(payload.textPayload),
+      child: child,
+    );
+
     if (widget.size == KitWidgetSize.small) {
-      final preview = visible.take(3).toList(growable: false);
-      return Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Row(
-              children: <Widget>[
-                BarGlyph(BarIcons.checkmark, size: 13, color: accent),
-                const SizedBox(width: 5),
-                Expanded(
-                  child: Text(
-                    context.tr('Todo List'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: BarType.value.copyWith(color: theme.colors.textPrimary),
-                  ),
-                ),
-                Text(
-                  '$pendingCount',
-                  style: BarType.caption.copyWith(color: accent),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            if (preview.isEmpty)
-              Expanded(
-                child: Center(
-                  child: Text(
-                    context.tr('All clear'),
-                    style: BarType.caption.copyWith(
-                      color: theme.colors.textSecondary,
-                    ),
-                  ),
-                ),
-              )
-            else
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    for (final item in preview)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 4),
-                        child: GestureDetector(
-                          onTap: () => _save(<TodoItem>[
-                            for (final x in allItems)
-                              x.id == item.id ? x.copyWith(done: !x.done) : x,
-                          ]),
-                          child: Row(
-                            children: <Widget>[
-                              BarGlyph(
-                                item.done ? BarIcons.checkmark : BarIcons.circleFill,
-                                size: item.done ? 11 : 7,
-                                color: item.done
-                                    ? accent
-                                    : theme.colors.textSecondary,
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Text(
-                                  item.text,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: BarType.caption.copyWith(
-                                    color: item.done
-                                        ? theme.colors.textSecondary
-                                        : theme.colors.textPrimary,
-                                    decoration: item.done
-                                        ? TextDecoration.lineThrough
-                                        : null,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-          ],
+      return wrapDrop(
+        _buildSmallView(
+          context,
+          theme: theme,
+          accent: accent,
+          allItems: allItems,
+          visible: visible,
+          pendingCount: pendingCount,
         ),
       );
     }
 
-    return Padding(
+    return wrapDrop(
+      Padding(
       padding: const EdgeInsets.all(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -353,6 +407,7 @@ class _TodoWidgetCardState extends State<TodoWidgetCard> {
                   ),
           ),
         ],
+      ),
       ),
     );
   }

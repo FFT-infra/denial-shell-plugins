@@ -99,6 +99,7 @@ class _ShellRuntimeControllerState
   static const String _dragGhostLayerKey = 'denial.cross_surface_drag_ghost';
 
   bool _dragGhostLayerOpen = false;
+  Timer? _dragGhostCloseTimer;
   ShellDataBusBridge? _dataBusBridge;
   ShellActionHandlersHost? _actionHandlers;
   BarIpcCommandDispatcher? _ipcDispatcher;
@@ -202,14 +203,17 @@ class _ShellRuntimeControllerState
   }
 
   void _onCrossSurfaceDragChanged() {
-    if (!mounted || !widget.environment.isMainOutput) return;
+    if (!mounted) return;
+    final key = '$_dragGhostLayerKey:$_monitorId';
     final dragging = shellCrossSurfaceDragBus.isDragging;
-    if (dragging == _dragGhostLayerOpen) return;
-    _dragGhostLayerOpen = dragging;
     if (dragging) {
+      _dragGhostCloseTimer?.cancel();
+      _dragGhostCloseTimer = null;
+      if (_dragGhostLayerOpen) return;
+      _dragGhostLayerOpen = true;
       showKitLayer(
         ref: ref,
-        keyName: _dragGhostLayerKey,
+        keyName: key,
         monitorId: _monitorId,
         debugLabel: 'Cross Surface Drag Ghost',
         dismissOnOutsideTap: false,
@@ -217,13 +221,31 @@ class _ShellRuntimeControllerState
         keyboardPolicy: ShellKeyboardPolicy.none,
         open: Duration.zero,
         close: Duration.zero,
-        builder: (_, _) => const SizedBox.expand(
-          child: ShellCrossSurfaceDragGhostOverlay(),
+        builder: (_, _) => SizedBox.expand(
+          child: ShellCrossSurfaceDragGhostOverlay(services: widget.services),
         ),
       );
-    } else {
-      closeKitDialog(_dragGhostLayerKey);
+      return;
     }
+    if (!_dragGhostLayerOpen) return;
+    final outcome = shellCrossSurfaceDragBus.lastEnded?.outcome;
+    if (outcome == ShellDragEndOutcome.snapBack ||
+        outcome == ShellDragEndOutcome.evaporate) {
+      _dragGhostCloseTimer?.cancel();
+      _dragGhostCloseTimer = Timer(const Duration(milliseconds: 245), () {
+        _dragGhostCloseTimer = null;
+        if (!mounted || shellCrossSurfaceDragBus.isDragging) return;
+        if (_dragGhostLayerOpen) {
+          _dragGhostLayerOpen = false;
+          closeKitDialog(key);
+        }
+      });
+      return;
+    }
+    _dragGhostCloseTimer?.cancel();
+    _dragGhostCloseTimer = null;
+    _dragGhostLayerOpen = false;
+    closeKitDialog(key);
   }
 
   void _onPaletteExportChanged() {
@@ -823,7 +845,6 @@ class _ShellRuntimeControllerState
       unawaited(shellScriptManager.start(owner: this));
       startDebugRemote();
       debugCommand.addListener(_onDebug);
-      shellCrossSurfaceDragBus.addListener(_onCrossSurfaceDragChanged);
       NightLight.ensureHydrated();
       NightLight.schedule.addListener(_syncNightLightSchedule);
       unawaited(
@@ -875,10 +896,18 @@ class _ShellRuntimeControllerState
       );
     }
     kitGlassBatterySaver.addListener(_onChanged);
+    shellCrossSurfaceDragBus.addListener(_onCrossSurfaceDragChanged);
   }
 
   @override
   void dispose() {
+    shellCrossSurfaceDragBus.removeListener(_onCrossSurfaceDragChanged);
+    _dragGhostCloseTimer?.cancel();
+    _dragGhostCloseTimer = null;
+    if (_dragGhostLayerOpen) {
+      closeKitDialog('$_dragGhostLayerKey:$_monitorId');
+      _dragGhostLayerOpen = false;
+    }
     _dataBusBridge?.dispose();
     _dataBusBridge = null;
     _actionHandlers?.dispose();
@@ -909,11 +938,6 @@ class _ShellRuntimeControllerState
       kitPaletteSyncGsettings.removeListener(_onPaletteExportChanged);
       kitPaletteReloadSignals.removeListener(_onPaletteExportChanged);
       _closeEventHookSubs();
-      shellCrossSurfaceDragBus.removeListener(_onCrossSurfaceDragChanged);
-      if (_dragGhostLayerOpen) {
-        closeKitDialog(_dragGhostLayerKey);
-        _dragGhostLayerOpen = false;
-      }
       _ipcEventBridge?.dispose();
       _ipcEventBridge = null;
       _wallpaperRotation?.dispose();

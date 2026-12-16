@@ -6,6 +6,10 @@ import 'dart:io';
 /// with the shell's 127.
 typedef DetachedResult = ({int exitCode, String stdout});
 
+/// Resolves [program] to an existing executable path in `PATH` without spawning
+/// a subprocess, or returns `null` when unavailable.
+String? resolveCommandPath(String program) => _resolveExecutable(program);
+
 /// Checks whether [program] resolves to an existing executable path without
 /// spawning a subprocess.
 String? _resolveExecutable(String program) {

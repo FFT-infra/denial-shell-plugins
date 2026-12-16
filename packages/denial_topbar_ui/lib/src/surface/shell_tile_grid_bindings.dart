@@ -7,6 +7,7 @@ import 'package:denial_design/kit_l10n.dart' show kitIsChinese;
 import 'package:denial_design/kit_material.dart';
 import 'package:denial_design/kit_settings.dart' show openKitSettingsPage;
 import 'package:denial_design/kit_style.dart';
+import 'package:denial_design/tile_grid.dart' show TileDirectDragMode;
 import 'package:denial_design/tile_pack.dart'
     show TileSize, parseTileSizes, writeTileSizes;
 import 'package:denial_flutter_sdk/services.dart';
@@ -22,6 +23,7 @@ import 'package:denial_module_engine/kit_module_schema.dart'
     show
         ShellActionEnvelope,
         ShellActionTarget,
+        ShellDragEndOutcome,
         ShellDragPayload,
         ShellDragPayloadKind,
         ShellDragPoint,
@@ -534,6 +536,15 @@ class _ControlsGridBinding extends KitModTileGridBinding {
   }
 
   @override
+  TileDirectDragMode directDragModeFor(String id) {
+    if (!isCcTileMenuBarLinkable(id)) return TileDirectDragMode.none;
+    if (id == 'display' || id == 'sound') {
+      return TileDirectDragMode.verticalPullOut;
+    }
+    return TileDirectDragMode.anyDirection;
+  }
+
+  @override
   void onTileDragUpdate(
     BuildContext context,
     String id,
@@ -545,12 +556,22 @@ class _ControlsGridBinding extends KitModTileGridBinding {
     if (active == null ||
         active.kind != ShellDragPayloadKind.ccTile ||
         active.id != id) {
+      final spec = kitTileRegistry.byId(id);
+      final rawTitle = spec?.title ?? id;
+      final label = context.tr(rawTitle);
+      final cb = KitModPanelScope.of(context);
+      final sid = cb.surfaceId ?? '';
+      final out = cb.output?.name ?? '';
+      final editing =
+          sid.isNotEmpty && shellSurfaceRuntime.isEditing(out, sid);
       shellCrossSurfaceDragBus.beginDrag(
         ShellDragPayload(
           kind: ShellDragPayloadKind.ccTile,
           id: id,
           sourceSurfaceId: 'controlCenter',
-          label: id,
+          label: label,
+          iconName: spec?.iconName ?? id,
+          extra: <String, Object?>{'direct': !editing},
         ),
         point,
       );
@@ -566,7 +587,10 @@ class _ControlsGridBinding extends KitModTileGridBinding {
     Offset globalPosition,
   ) {
     if (ccBarDragBridge.completeDrop(id, globalPosition)) {
-      shellCrossSurfaceDragBus.cancelDrag();
+      shellCrossSurfaceDragBus.endDrag(
+        commit: false,
+        outcomeOverride: ShellDragEndOutcome.dropped,
+      );
       return true;
     }
     return shellCrossSurfaceDragBus.isDragging &&

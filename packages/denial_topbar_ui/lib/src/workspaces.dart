@@ -5,9 +5,19 @@ import 'package:denial_flutter_sdk/panels.dart';
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/theme.dart';
+import 'package:denial_design/kit_haptics.dart';
+import 'package:denial_design/kit_l10n.dart' show kitIsChinese;
 import 'package:denial_design/kit_motion.dart';
 import 'package:denial_design/kit_springs.dart';
 import 'package:denial_design/kit_style.dart';
+import 'package:denial_module_engine/kit_module_schema.dart'
+    show
+        ShellCrossSurfaceDropTarget,
+        ShellDragPayload,
+        ShellDragPayloadKind,
+        ShellDropAction,
+        ShellDropHover,
+        shellCrossSurfaceDragBus;
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -112,6 +122,8 @@ class _BarWorkspacesState extends ConsumerState<BarWorkspaces>
 
   Timer? _intent;
   Timer? _dragSpringTimer;
+  Timer? _internalSpringTick;
+  DateTime? _internalSpringStartedAt;
   StreamSubscription<Offset>? _cursorSub;
   StreamSubscription<Offset>? _dragCursorSub;
   ValueListenable<Object?>? _dragListenable;
@@ -123,6 +135,9 @@ class _BarWorkspacesState extends ConsumerState<BarWorkspaces>
   int? _dragHoveredWorkspace;
   int? _dragSpringTarget;
 
+  String get _busTargetKey =>
+      'bar.workspaces:${widget.monitorId}:${identityHashCode(this)}';
+
   @override
   void initState() {
     super.initState();
@@ -133,6 +148,167 @@ class _BarWorkspacesState extends ConsumerState<BarWorkspaces>
     _dragListenable = drag;
     drag.addListener(_onExternalDragChanged);
     if (drag.value != null) _onExternalDragChanged();
+    shellCrossSurfaceDragBus.addListener(_onInternalBusDragChanged);
+    _registerWindowDropTarget();
+  }
+
+  void _registerWindowDropTarget() {
+    shellCrossSurfaceDragBus.registerTarget(
+      _busTargetKey,
+      ShellCrossSurfaceDropTarget(
+        surfaceId: 'bar.workspaces',
+        zone: 'workspaces',
+        monitorId: widget.monitorId,
+        priority: 35,
+        accepts: (payload) =>
+            payload.kind == ShellDragPayloadKind.window &&
+            payload.windowIds.isNotEmpty,
+        hitTest: (pos, payload) {
+          final ws = _workspaceAtScenePoint(Offset(pos.dx, pos.dy));
+          if (ws == null) return null;
+          final zh = mounted && kitIsChinese(context);
+          return ShellDropHover(
+            targetSurfaceId: 'bar.workspaces',
+            targetZone: 'workspace:$ws',
+            insertIndex: ws,
+            monitorId: widget.monitorId,
+            action: ShellDropAction.switchWorkspace,
+            actionLabel: zh ? '移至工作区 $ws' : 'Move to Space $ws',
+          );
+        },
+        onDrop: _handleWindowDropOnWorkspace,
+      ),
+    );
+  }
+
+  int? _workspaceAtScenePoint(Offset globalPos) {
+    final rect = kitSceneRect(_key);
+    if (rect == null || !rect.inflate(10).contains(globalPos)) return null;
+    final box = _key.currentContext?.findRenderObject();
+    if (box is! RenderBox ||
+        !box.hasSize ||
+        rect.width <= 0 ||
+        rect.height <= 0) {
+      return null;
+    }
+    final local = Offset(
+      ((globalPos.dx - rect.left) / rect.width * box.size.width).clamp(
+        0.0,
+        box.size.width,
+      ),
+      ((globalPos.dy - rect.top) / rect.height * box.size.height).clamp(
+        0.0,
+        box.size.height,
+      ),
+    );
+    final status = ref.read(widget.services.workspace(widget.monitorId));
+    if (status.count <= 0) return null;
+    return _workspaceAtLocal(local, status);
+  }
+
+  void _handleWindowDropOnWorkspace(
+    ShellDragPayload payload,
+    ShellDropHover hover,
+  ) {
+    final targetWs = hover.insertIndex;
+    if (targetWs == null || targetWs <= 0) return;
+    final bridge = ref.read(denialBridgeProvider);
+    final shell = ref.read(shellControllerProvider);
+    final ids = payload.windowIds.toSet();
+    var moved = 0;
+    for (final w in shell.openAppWindows) {
+      if (!ids.contains(w.windowId) && !ids.contains(w.objectId)) continue;
+      bridge.moveWindowToWorkspace(
+        w,
+        monitorId: widget.monitorId,
+        workspaceId: targetWs,
+        follow: false,
+      );
+      moved++;
+    }
+    if (moved > 0) {
+      KitHaptics.click();
+    }
+  }
+
+  void _onInternalBusDragChanged() {
+    if (!mounted) return;
+    final payload = shellCrossSurfaceDragBus.activePayload;
+    final pt = shellCrossSurfaceDragBus.pointer;
+    if (payload == null || pt == null) {
+      if (_dragListenable?.value == null) {
+        _cancelInternalSpringLoad();
+        if (_dragHoveredWorkspace != null) {
+          setState(() => _dragHoveredWorkspace = null);
+        }
+      }
+      return;
+    }
+    final supportsSpring =
+        payload.kind == ShellDragPayloadKind.file ||
+        payload.kind == ShellDragPayloadKind.dockFile ||
+        payload.kind == ShellDragPayloadKind.text ||
+        payload.kind == ShellDragPayloadKind.window;
+    if (!supportsSpring) return;
+    final ws = _workspaceAtScenePoint(Offset(pt.dx, pt.dy));
+    if (ws == null) {
+      _cancelInternalSpringLoad();
+      if (_dragHoveredWorkspace != null && _dragListenable?.value == null) {
+        setState(() => _dragHoveredWorkspace = null);
+      }
+      return;
+    }
+    if (_dragHoveredWorkspace != ws) {
+      setState(() => _dragHoveredWorkspace = ws);
+    }
+    if (payload.kind == ShellDragPayloadKind.window) {
+      _cancelInternalSpringLoad();
+      return;
+    }
+    final status = ref.read(widget.services.workspace(widget.monitorId));
+    if (ws == status.active) {
+      _cancelInternalSpringLoad();
+      return;
+    }
+    _armInternalSpringLoad(ws);
+  }
+
+  void _armInternalSpringLoad(int ws) {
+    if (_dragSpringTarget == ws && (_internalSpringTick?.isActive ?? false)) {
+      return;
+    }
+    _cancelInternalSpringLoad();
+    _dragSpringTarget = ws;
+    _internalSpringStartedAt = DateTime.now();
+    const totalMs = 420;
+    _internalSpringTick = Timer.periodic(const Duration(milliseconds: 30), (t) {
+      if (!mounted || !shellCrossSurfaceDragBus.isDragging) {
+        _cancelInternalSpringLoad();
+        return;
+      }
+      final started = _internalSpringStartedAt;
+      if (started == null || _dragSpringTarget != ws) {
+        _cancelInternalSpringLoad();
+        return;
+      }
+      final elapsed = DateTime.now().difference(started).inMilliseconds;
+      final progress = (elapsed / totalMs).clamp(0.0, 1.0);
+      shellCrossSurfaceDragBus.setSpringLoadProgress(_busTargetKey, progress);
+      if (elapsed >= totalMs) {
+        _cancelInternalSpringLoad();
+        KitHaptics.click();
+        _go(ws);
+      }
+    });
+  }
+
+  void _cancelInternalSpringLoad() {
+    _internalSpringTick?.cancel();
+    _internalSpringTick = null;
+    _internalSpringStartedAt = null;
+    if (shellCrossSurfaceDragBus.springLoadTargetKey == _busTargetKey) {
+      shellCrossSurfaceDragBus.setSpringLoadProgress(_busTargetKey, 0.0);
+    }
   }
 
   void _onExternalDragChanged() {
@@ -232,6 +408,9 @@ class _BarWorkspacesState extends ConsumerState<BarWorkspaces>
 
   @override
   void dispose() {
+    _cancelInternalSpringLoad();
+    shellCrossSurfaceDragBus.removeListener(_onInternalBusDragChanged);
+    shellCrossSurfaceDragBus.unregisterTarget(_busTargetKey);
     _dragListenable?.removeListener(_onExternalDragChanged);
     _dragSpringTimer?.cancel();
     _dragCursorSub?.cancel();
@@ -547,6 +726,8 @@ class _BarWorkspacesState extends ConsumerState<BarWorkspaces>
         occupied: status.occupied,
         urgent: urgentWorkspaces,
         hoveredWorkspace: _dragHoveredWorkspace ?? _hoveredWorkspace,
+        dragHoveredWorkspace: _dragHoveredWorkspace,
+        accent: style.accent(theme),
         showWindowDots: widget.settings.workspaceShowWindowDots,
         names: widget.settings.workspaceNames,
         vertical: widget.vertical,
@@ -576,6 +757,8 @@ class _BarWorkspacesState extends ConsumerState<BarWorkspaces>
           visible: visible,
           active: status.active,
           hoveredWorkspace: _dragHoveredWorkspace ?? _hoveredWorkspace,
+          dragHoveredWorkspace: _dragHoveredWorkspace,
+          accent: style.accent(theme),
           occupied: status.occupied,
           urgent: urgentWorkspaces,
           showWindowDots: widget.settings.workspaceShowWindowDots,
@@ -675,6 +858,8 @@ class _PillsStrip extends StatelessWidget {
     required this.occupied,
     required this.urgent,
     required this.hoveredWorkspace,
+    required this.dragHoveredWorkspace,
+    required this.accent,
     required this.showWindowDots,
     required this.names,
     required this.vertical,
@@ -690,6 +875,8 @@ class _PillsStrip extends StatelessWidget {
   final Set<int> occupied;
   final Set<int> urgent;
   final int? hoveredWorkspace;
+  final int? dragHoveredWorkspace;
+  final Color accent;
   final bool showWindowDots;
   final Map<int, String> names;
   final bool vertical;
@@ -722,6 +909,7 @@ class _PillsStrip extends StatelessWidget {
 
   Widget _pill(BuildContext context, int ws) {
     final isActive = ws == active;
+    final isDragHovered = ws == dragHoveredWorkspace;
     final isHovered = ws == hoveredWorkspace && !isActive;
     final isOccupied = occupied.contains(ws);
     final isUrgent = urgent.contains(ws);
@@ -732,7 +920,9 @@ class _PillsStrip extends StatelessWidget {
       maxCustomLength: vertical ? 3 : 10,
     );
     final useAccentInk = isActive && activeColor != ink;
-    final fill = isActive
+    final fill = isDragHovered
+        ? accent.withValues(alpha: 0.24)
+        : isActive
         ? activeColor.withValues(alpha: useAccentInk ? 0.92 : 0.22)
         : isHovered
         ? ink.withValues(alpha: 0.12)
@@ -742,7 +932,7 @@ class _PillsStrip extends StatelessWidget {
     final textColor = useAccentInk
         ? onAccentInk
         : ink.withValues(
-            alpha: isActive
+            alpha: isActive || isDragHovered
                 ? 0.98
                 : (isHovered ? 0.92 : (isOccupied ? 0.84 : 0.64)),
           );
@@ -756,11 +946,13 @@ class _PillsStrip extends StatelessWidget {
         vertical: 2.5,
       ),
       decoration: BoxDecoration(
-        color: isUrgent && !isActive
+        color: isUrgent && !isActive && !isDragHovered
             ? _urgentAmber.withValues(alpha: 0.16)
             : fill,
         borderRadius: BorderRadius.circular(corner),
-        border: isUrgent && !isActive
+        border: isDragHovered
+            ? Border.all(color: accent.withValues(alpha: 0.92), width: 1.5)
+            : isUrgent && !isActive
             ? Border.all(
                 color: _urgentAmber.withValues(alpha: 0.55),
                 width: 0.8,
@@ -822,6 +1014,8 @@ class _IndicatorPainter extends CustomPainter {
     required this.visible,
     required this.active,
     required this.hoveredWorkspace,
+    required this.dragHoveredWorkspace,
+    required this.accent,
     required this.occupied,
     required this.urgent,
     required this.showWindowDots,
@@ -845,6 +1039,8 @@ class _IndicatorPainter extends CustomPainter {
   final List<int> visible;
   final int active;
   final int? hoveredWorkspace;
+  final int? dragHoveredWorkspace;
+  final Color accent;
   final Set<int> occupied;
   final Set<int> urgent;
   final bool showWindowDots;
@@ -1019,7 +1215,20 @@ class _IndicatorPainter extends CustomPainter {
         final hovered = hoveredWorkspace == ws;
         final rest = hovered ? 0.92 : (full ? 0.8 : 0.4);
         final cx = metrics.centre(i, at, count);
-        if (hovered && near < 0.5) {
+        if (ws == dragHoveredWorkspace) {
+          final ring = RRect.fromRectAndRadius(
+            _rect(cx - thick / 2, top, thick, thick),
+            radius,
+          );
+          canvas.drawRRect(ring, Paint()..color = accent.withValues(alpha: 0.24));
+          canvas.drawRRect(
+            ring.deflate(0.75),
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.5
+              ..color = accent.withValues(alpha: 0.92),
+          );
+        } else if (hovered && near < 0.5) {
           canvas.drawRRect(
             RRect.fromRectAndRadius(
               _rect(cx - thick / 2, top, thick, thick),
@@ -1118,7 +1327,17 @@ class _IndicatorPainter extends CustomPainter {
         _rect(cx - thick / 2, top, thick, thick),
         radius,
       );
-      if (hovered) {
+      if (ws == dragHoveredWorkspace) {
+        final ring = mark.inflate(3.0);
+        canvas.drawRRect(ring, Paint()..color = accent.withValues(alpha: 0.24));
+        canvas.drawRRect(
+          ring,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.5
+            ..color = accent.withValues(alpha: 0.92),
+        );
+      } else if (hovered) {
         canvas.drawRRect(
           mark.inflate(2.5),
           Paint()..color = ink.withValues(alpha: 0.22),
@@ -1163,6 +1382,8 @@ class _IndicatorPainter extends CustomPainter {
       !_listEquals(old.visible, visible) ||
       old.active != active ||
       old.hoveredWorkspace != hoveredWorkspace ||
+      old.dragHoveredWorkspace != dragHoveredWorkspace ||
+      old.accent != accent ||
       old.occupied.length != occupied.length ||
       !old.occupied.containsAll(occupied) ||
       old.urgent.length != urgent.length ||

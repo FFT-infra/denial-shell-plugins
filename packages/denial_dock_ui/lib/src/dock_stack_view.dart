@@ -189,6 +189,10 @@ class DockStackViewState extends State<DockStackView>
     onOpenEntry: widget.onOpenEntry,
     onReorder: widget.onReorder,
     onTrash: widget.onTrash,
+    toGlobal: (local) {
+      final box = context.findRenderObject() as RenderBox?;
+      return box != null && box.hasSize ? box.localToGlobal(local) : local;
+    },
   );
 
   void _emitProgress() {

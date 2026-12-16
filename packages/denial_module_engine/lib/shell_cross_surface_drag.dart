@@ -17,6 +17,47 @@ enum ShellDragPayloadKind {
   islandHost,
   desktopWidget,
   launcherApp,
+  file,
+  text,
+  window,
+}
+
+/// Semantic drop operation advertised by a hovered target so the cursor-bound
+/// preview renders macOS HIG action badges (green `+`, red `x`, etc.).
+enum ShellDropAction {
+  none,
+  move,
+  copy,
+  pin,
+  merge,
+  remove,
+  stash,
+  openWith,
+  trash,
+  switchWorkspace,
+  setWallpaper,
+}
+
+/// Final outcome of a completed or cancelled drag session, driving authentic
+/// macOS snap-back (invalid/cancelled drop) or evaporate (drag-off removal).
+enum ShellDragEndOutcome { dropped, snapBack, evaporate }
+
+/// Snapshot captured at drag end so overlays can animate snap-back or
+/// evaporate smoothly from [from] back to [origin].
+class ShellDragEndSnapshot {
+  const ShellDragEndSnapshot({
+    required this.payload,
+    required this.from,
+    required this.origin,
+    required this.outcome,
+    required this.sequence,
+  });
+
+  final ShellDragPayload payload;
+  final ShellDragPoint from;
+  final ShellDragPoint origin;
+  final ShellDragEndOutcome outcome;
+  final int sequence;
 }
 
 /// Pure-Dart 2D point in logical scene coordinates.
@@ -61,6 +102,80 @@ class ShellDragPayload {
   final String label;
   final String? iconName;
   final Map<String, Object?> extra;
+
+  /// Number of items carried in a multi-item drag (1 for single items).
+  int get itemCount {
+    final raw = extra['count'];
+    if (raw is int && raw > 0) return raw;
+    final list = extra['paths'];
+    if (list is List && list.isNotEmpty) return list.length;
+    final winIds = extra['windowIds'];
+    if (winIds is List && winIds.isNotEmpty) return winIds.length;
+    return 1;
+  }
+
+  /// Local file paths carried by a `file` or `dockFile` payload.
+  List<String> get filePaths {
+    final raw = extra['paths'];
+    if (raw is List) {
+      final out = <String>[];
+      for (final item in raw) {
+        if (item is String && item.trim().isNotEmpty) {
+          out.add(item.trim());
+        }
+      }
+      if (out.isNotEmpty) return out;
+    }
+    final single = extra['path'];
+    if (single is String && single.trim().isNotEmpty) {
+      return <String>[single.trim()];
+    }
+    if (kind == ShellDragPayloadKind.file && id.startsWith('/')) {
+      return <String>[id];
+    }
+    return const <String>[];
+  }
+
+  /// Optional local image path for live thumbnail drag previews.
+  String? get thumbnailPath {
+    final raw = extra['thumbnailPath'];
+    if (raw is String && raw.trim().isNotEmpty) return raw.trim();
+    return null;
+  }
+
+  /// Optional desktop application ID for live app-icon drag previews.
+  String? get appId {
+    final raw = extra['appId'];
+    if (raw is String && raw.trim().isNotEmpty) return raw.trim();
+    if (kind == ShellDragPayloadKind.launcherApp ||
+        kind == ShellDragPayloadKind.dockApp) {
+      return id.trim().isEmpty ? null : id.trim();
+    }
+    return null;
+  }
+
+  /// Plain text payload carried by a `text` drag.
+  String? get textPayload {
+    final raw = extra['text'];
+    if (raw is String && raw.isNotEmpty) return raw;
+    if (kind == ShellDragPayloadKind.text && id.isNotEmpty) return id;
+    return null;
+  }
+
+  /// Window IDs carried by a `window` drag (Stage Manager group or single preview).
+  List<int> get windowIds {
+    final raw = extra['windowIds'];
+    if (raw is List) {
+      final out = <int>[];
+      for (final item in raw) {
+        if (item is int) out.add(item);
+      }
+      if (out.isNotEmpty) return out;
+    }
+    final single = extra['windowId'];
+    if (single is int) return <int>[single];
+    return const <int>[];
+  }
 
   ShellDragPayload copyWith({
     ShellDragPayloadKind? kind,
@@ -115,6 +230,8 @@ class ShellDropHover {
     this.monitorId,
     this.outputName,
     this.isRemoveZone = false,
+    this.action = ShellDropAction.none,
+    this.actionLabel,
   });
 
   final String targetSurfaceId;
@@ -124,6 +241,8 @@ class ShellDropHover {
   final int? monitorId;
   final String? outputName;
   final bool isRemoveZone;
+  final ShellDropAction action;
+  final String? actionLabel;
 
   @override
   bool operator ==(Object other) =>
@@ -134,7 +253,9 @@ class ShellDropHover {
       other.mergeTargetId == mergeTargetId &&
       other.monitorId == monitorId &&
       other.outputName == outputName &&
-      other.isRemoveZone == isRemoveZone;
+      other.isRemoveZone == isRemoveZone &&
+      other.action == action &&
+      other.actionLabel == actionLabel;
 
   @override
   int get hashCode => Object.hash(
@@ -145,6 +266,8 @@ class ShellDropHover {
     monitorId,
     outputName,
     isRemoveZone,
+    action,
+    actionLabel,
   );
 }
 
@@ -228,13 +351,22 @@ class ShellCrossSurfaceDragBus {
   final List<void Function()> _listeners = <void Function()>[];
 
   ShellDragPayload? _activePayload;
+  ShellDragPoint? _origin;
   ShellDragPoint? _pointer;
   ShellDropHover? _hover;
   String? _matchedTargetKey;
+  String? _springLoadTargetKey;
+  double _springLoadProgress = 0.0;
+  ShellDragEndSnapshot? _lastEnded;
+  int _endSequence = 0;
 
   ShellDragPayload? get activePayload => _activePayload;
+  ShellDragPoint? get origin => _origin;
   ShellDragPoint? get pointer => _pointer;
   ShellDropHover? get hover => _hover;
+  String? get springLoadTargetKey => _springLoadTargetKey;
+  double get springLoadProgress => _springLoadProgress;
+  ShellDragEndSnapshot? get lastEnded => _lastEnded;
   bool get isDragging => _activePayload != null;
   int get targetCount => _targets.length;
 
@@ -266,8 +398,26 @@ class ShellCrossSurfaceDragBus {
 
   void beginDrag(ShellDragPayload payload, ShellDragPoint pointer) {
     _activePayload = payload;
+    _origin = pointer;
     _pointer = pointer;
+    _springLoadTargetKey = null;
+    _springLoadProgress = 0.0;
     _resolveHover(pointer);
+    notifyListeners();
+  }
+
+  /// Reports spring-loading progress (`0.0..1.0`) for a hovered spring-loaded
+  /// target (e.g., workspace pill, Dock folder, Dock app) so the drag preview
+  /// and target can render synchronized macOS spring-load feedback.
+  void setSpringLoadProgress(String? targetKey, double progress) {
+    final clamped = progress.clamp(0.0, 1.0).toDouble();
+    final nextKey = clamped <= 0.001 ? null : targetKey;
+    if (nextKey == _springLoadTargetKey &&
+        (clamped - _springLoadProgress).abs() < 0.01) {
+      return;
+    }
+    _springLoadTargetKey = nextKey;
+    _springLoadProgress = nextKey == null ? 0.0 : clamped;
     notifyListeners();
   }
 
@@ -276,6 +426,11 @@ class ShellCrossSurfaceDragBus {
     final pointerChanged = _pointer != pointer;
     _pointer = pointer;
     final hoverChanged = _resolveHover(pointer);
+    if (hoverChanged && _springLoadTargetKey != null &&
+        _springLoadTargetKey != _matchedTargetKey) {
+      _springLoadTargetKey = null;
+      _springLoadProgress = 0.0;
+    }
     if (pointerChanged || hoverChanged) {
       notifyListeners();
     }
@@ -296,35 +451,63 @@ class ShellCrossSurfaceDragBus {
       monitorId: monitorId,
       outputName: outputName,
       isRemoveZone: true,
+      action: ShellDropAction.remove,
     );
     _matchedTargetKey = null;
+    _springLoadTargetKey = null;
+    _springLoadProgress = 0.0;
     if (_hover != next) {
       _hover = next;
       notifyListeners();
     }
   }
 
-  bool endDrag({bool commit = true}) {
+  bool endDrag({bool commit = true, ShellDragEndOutcome? outcomeOverride}) {
     final payload = _activePayload;
+    final currentOrigin = _origin ?? _pointer ?? ShellDragPoint.zero;
+    final currentPointer = _pointer ?? currentOrigin;
     final currentHover = _hover;
     final targetKey = _matchedTargetKey;
     final target = targetKey != null ? _targets[targetKey] : null;
     final hadState =
         _activePayload != null || _pointer != null || _hover != null;
 
+    final willDrop =
+        commit &&
+        payload != null &&
+        currentHover != null &&
+        !currentHover.isRemoveZone &&
+        target != null;
+
+    if (payload != null) {
+      final outcome =
+          outcomeOverride ??
+          (willDrop
+              ? ShellDragEndOutcome.dropped
+              : (currentHover?.isRemoveZone == true
+                    ? ShellDragEndOutcome.evaporate
+                    : ShellDragEndOutcome.snapBack));
+      _lastEnded = ShellDragEndSnapshot(
+        payload: payload,
+        from: currentPointer,
+        origin: currentOrigin,
+        outcome: outcome,
+        sequence: ++_endSequence,
+      );
+    }
+
     _activePayload = null;
+    _origin = null;
     _pointer = null;
     _hover = null;
     _matchedTargetKey = null;
+    _springLoadTargetKey = null;
+    _springLoadProgress = 0.0;
 
     if (hadState) {
       notifyListeners();
     }
-    if (commit &&
-        payload != null &&
-        currentHover != null &&
-        !currentHover.isRemoveZone &&
-        target != null) {
+    if (willDrop) {
       target.onDrop(payload, currentHover);
       return true;
     }

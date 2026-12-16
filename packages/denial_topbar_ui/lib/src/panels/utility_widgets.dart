@@ -9,7 +9,10 @@ import 'package:denial_flutter_sdk/wallpaper.dart';
 import 'package:denial_services/detached_run.dart';
 import 'package:denial_design/kit_l10n.dart' show kitIsChinese;
 import 'package:denial_design/kit_style.dart';
+import 'package:denial_module_engine/kit_module_schema.dart'
+    show ShellDragPayloadKind, ShellDropAction;
 import 'package:denial_module_engine/kit_widgets.dart';
+import 'package:denial_services/outbound_drag.dart' show ShellOutboundDrag;
 import 'package:denial_services/kit_action_registry.dart'
     show KitActionSpec, kitActions;
 import 'package:denial_services/shell_action_envelope.dart'
@@ -22,10 +25,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:denial_design/kit_icons.dart';
 import 'package:denial_design/kit_typography.dart';
+import '../island/island_drop_shelf.dart' show persistDroppedImageBytes;
 import '../island/island_timer.dart';
 import '../surface/desktop_visibility_gate.dart' show DesktopVisibilityScope;
 import '../l10n.dart';
 import 'package:denial_design/mac_kit.dart';
+import 'desktop_widget_drop.dart';
 import 'sound_app_mixer_section.dart';
 
 /// Inline editable scratchpad/quick notes widget card persisted into
@@ -90,16 +95,58 @@ class _NotesScratchpadWidgetCardState extends State<NotesScratchpadWidgetCard> {
     setState(() {});
   }
 
+  void _appendDropped({
+    Iterable<String> filePaths = const <String>[],
+    String? text,
+  }) {
+    final merged = mergeDroppedTextIntoNotes(
+      _controller.text,
+      filePaths: filePaths,
+      text: text,
+    );
+    if (merged == _controller.text) return;
+    _saveDebounce?.cancel();
+    _controller.text = merged;
+    _emitText(merged);
+    if (mounted) setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final accent = style.accent(theme);
+    final zh = kitIsChinese(context);
     final text = _controller.text;
 
-    return Padding(
-      padding: const EdgeInsets.all(14),
-      child: Column(
+    return DesktopWidgetDropRegion(
+      zoneId: 'notes',
+      mimeTypes: const <String>[
+        'text/plain',
+        'text/plain;charset=utf-8',
+        'text/uri-list',
+      ],
+      action: ShellDropAction.copy,
+      actionLabel: zh ? '添加到备忘录' : 'Add to Notes',
+      radius: style.corner(18),
+      acceptsInternal: (payload) =>
+          payload.kind == ShellDragPayloadKind.text ||
+          payload.kind == ShellDragPayloadKind.file ||
+          payload.kind == ShellDragPayloadKind.dockFile,
+      onExternalDrop: (drop) {
+        final paths = <String>[
+          for (final u in drop.uris)
+            if (u.scheme == 'file') u.toFilePath(),
+        ];
+        _appendDropped(filePaths: paths, text: drop.text);
+      },
+      onInternalDrop: (payload) => _appendDropped(
+        filePaths: payload.filePaths,
+        text: payload.textPayload,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Row(
@@ -169,6 +216,7 @@ class _NotesScratchpadWidgetCardState extends State<NotesScratchpadWidgetCard> {
             ),
           ),
         ],
+      ),
       ),
     );
   }
@@ -1192,18 +1240,77 @@ class _WallpaperQuickWidgetCardState
     }
   }
 
+  Future<void> _applyDroppedImagePath(String path) async {
+    final resource = WallpaperResource.file(path);
+    final fileName = path.split('/').where((s) => s.isNotEmpty).lastOrNull ??
+        'wallpaper';
+    final candidate = WallpaperCandidate(
+      id: resource.path,
+      providerId: 'local',
+      label: fileName,
+      previewUri: Uri.file(resource.path),
+      width: 0,
+      height: 0,
+      resource: resource,
+    );
+    ref.read(wallpaperControllerProvider.notifier).commitCandidate(
+      candidate,
+      resource,
+      revealOriginFraction: const Offset(0.5, 0.5),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final accent = style.accent(theme);
+    final zh = kitIsChinese(context);
     final wallpaperState = ref.watch(wallpaperControllerProvider);
     final dark = ref.watch(shellSettingsProvider.select(kitSystemIsDark));
     final current = wallpaperState.current;
 
-    return Padding(
-      padding: const EdgeInsets.all(14),
-      child: Column(
+    return DesktopWidgetDropRegion(
+      zoneId: 'wallpaper',
+      mimeTypes: const <String>[
+        'text/uri-list',
+        'image/png',
+        'image/jpeg',
+        'image/webp',
+      ],
+      action: ShellDropAction.setWallpaper,
+      actionLabel: zh ? '设为桌面壁纸' : 'Set as Wallpaper',
+      radius: style.corner(18),
+      acceptsInternal: (payload) =>
+          (payload.kind == ShellDragPayloadKind.file ||
+              payload.kind == ShellDragPayloadKind.dockFile) &&
+          payload.filePaths.any(ShellOutboundDrag.isImagePath),
+      onExternalDrop: (drop) {
+        final directPath = extractFirstDroppedImagePath(uris: drop.uris);
+        if (directPath != null) {
+          unawaited(_applyDroppedImagePath(directPath));
+          return;
+        }
+        if (drop.mimeType.toLowerCase().startsWith('image/') &&
+            drop.data.isNotEmpty) {
+          final saved = persistDroppedImageBytes(
+            drop.data,
+            mimeType: drop.mimeType,
+          );
+          if (saved != null) {
+            unawaited(_applyDroppedImagePath(saved));
+          }
+        }
+      },
+      onInternalDrop: (payload) {
+        final path = extractFirstDroppedImagePath(filePaths: payload.filePaths);
+        if (path != null) {
+          unawaited(_applyDroppedImagePath(path));
+        }
+      },
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Row(
@@ -1316,6 +1423,7 @@ class _WallpaperQuickWidgetCardState
                   ),
           ),
         ],
+      ),
       ),
     );
   }

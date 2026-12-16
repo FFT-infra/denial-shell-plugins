@@ -12,6 +12,7 @@ import 'package:denial_module_engine/kit_module_schema.dart'
         ShellDragPayloadKind,
         ShellDragPoint,
         shellCrossSurfaceDragBus;
+import 'package:denial_services/outbound_drag.dart' show ShellOutboundDrag;
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 
@@ -71,21 +72,55 @@ Widget buildOmniEntryArtwork({
   );
 }
 
+ShellDragPayload? _payloadForOmniEntry(OmniLauncherEntry entry) {
+  if (entry.supportsDockPin) {
+    return ShellDragPayload(
+      kind: ShellDragPayloadKind.launcherApp,
+      id: entry.desktopId ?? entry.appId!,
+      sourceSurfaceId: 'omni_launcher',
+      label: entry.title,
+      extra: <String, Object?>{'appId': entry.appId!},
+    );
+  }
+  final path = entry.filePath?.trim();
+  if (path != null && path.isNotEmpty) {
+    final isImg = ShellOutboundDrag.isImagePath(path);
+    return ShellDragPayload(
+      kind: ShellDragPayloadKind.file,
+      id: path,
+      sourceSurfaceId: 'omni_launcher',
+      label: entry.title,
+      iconName: isImg ? 'photo' : 'doc',
+      extra: <String, Object?>{
+        'paths': <String>[path],
+        if (isImg) 'thumbnailPath': path,
+        'count': 1,
+      },
+    );
+  }
+  if (entry.mode == OmniLauncherMode.calc && entry.title.trim().isNotEmpty) {
+    return ShellDragPayload(
+      kind: ShellDragPayloadKind.text,
+      id: entry.id,
+      sourceSurfaceId: 'omni_launcher',
+      label: entry.title,
+      iconName: 'clipboard',
+      extra: <String, Object?>{'text': entry.title},
+    );
+  }
+  return null;
+}
+
 Widget _wrapLauncherAppDrag({
   required OmniLauncherEntry entry,
   required Widget child,
 }) {
-  if (!entry.supportsDockPin) return child;
+  final payload = _payloadForOmniEntry(entry);
+  if (payload == null) return child;
   return GestureDetector(
     behavior: HitTestBehavior.translucent,
     onPanStart: (d) => shellCrossSurfaceDragBus.beginDrag(
-      ShellDragPayload(
-        kind: ShellDragPayloadKind.launcherApp,
-        id: entry.desktopId ?? entry.appId!,
-        sourceSurfaceId: 'omni_launcher',
-        label: entry.title,
-        extra: <String, Object?>{'appId': entry.appId!},
-      ),
+      payload,
       ShellDragPoint(d.globalPosition.dx, d.globalPosition.dy),
     ),
     onPanUpdate: (d) => shellCrossSurfaceDragBus.updatePointer(

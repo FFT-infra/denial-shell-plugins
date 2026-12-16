@@ -6,6 +6,13 @@ import 'package:denial_flutter_sdk/input.dart'
     show ShellInputRegion, ShellKeyboardPolicy, ShellPointerPolicy;
 import 'package:denial_flutter_sdk/services.dart' show ShellServices;
 import 'package:denial_flutter_sdk/theme.dart';
+import 'package:denial_module_engine/kit_module_schema.dart'
+    show
+        ShellDragEndOutcome,
+        ShellDragPayload,
+        ShellDragPayloadKind,
+        ShellDragPoint,
+        shellCrossSurfaceDragBus;
 import 'package:denial_services/stage_manager_model.dart';
 import 'package:flutter/gestures.dart' show kSecondaryMouseButton;
 import 'package:flutter/material.dart' show Colors, Icons;
@@ -496,8 +503,61 @@ class _StageManagerGroupCardWidgetState
           child: Draggable<String>(
             data: widget.group.groupKey,
             dragAnchorStrategy: pointerDragAnchorStrategy,
-            onDragStarted: () => widget.onDragChanged(true),
-            onDragEnd: (_) => widget.onDragChanged(false),
+            onDragStarted: () {
+              widget.onDragChanged(true);
+              final zh = kitIsChinese(context);
+              final box = context.findRenderObject() as RenderBox?;
+              final origin = box != null && box.hasSize
+                  ? box.localToGlobal(box.size.center(Offset.zero))
+                  : Offset.zero;
+              final ids = <int>[
+                for (final w in widget.group.windows)
+                  if (w.windowId >= 0) w.windowId,
+              ];
+              if (ids.isNotEmpty) {
+                shellCrossSurfaceDragBus.beginDrag(
+                  ShellDragPayload(
+                    kind: ShellDragPayloadKind.window,
+                    id: widget.group.groupKey,
+                    sourceSurfaceId: 'stageManager',
+                    label: widget.group.localizedTitle(zh: zh),
+                    iconName: 'macwindow',
+                    extra: <String, Object?>{
+                      'windowIds': ids,
+                      'count': ids.length,
+                      if (widget.group.appIds.isNotEmpty)
+                        'appId': widget.group.appIds.first,
+                    },
+                  ),
+                  ShellDragPoint(origin.dx, origin.dy),
+                );
+              }
+            },
+            onDragUpdate: (details) {
+              if (shellCrossSurfaceDragBus.activePayload?.sourceSurfaceId ==
+                  'stageManager') {
+                shellCrossSurfaceDragBus.updatePointer(
+                  ShellDragPoint(
+                    details.globalPosition.dx,
+                    details.globalPosition.dy,
+                  ),
+                );
+              }
+            },
+            onDragEnd: (details) {
+              widget.onDragChanged(false);
+              if (shellCrossSurfaceDragBus.activePayload?.sourceSurfaceId ==
+                  'stageManager') {
+                if (details.wasAccepted) {
+                  shellCrossSurfaceDragBus.endDrag(
+                    commit: false,
+                    outcomeOverride: ShellDragEndOutcome.dropped,
+                  );
+                } else {
+                  shellCrossSurfaceDragBus.endDrag(commit: true);
+                }
+              }
+            },
             onDraggableCanceled: (_, _) => widget.onDragChanged(false),
             feedback: Opacity(
               opacity: 0.88,
