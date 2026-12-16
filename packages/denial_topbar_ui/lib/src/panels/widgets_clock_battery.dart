@@ -14,6 +14,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../l10n.dart';
+import '../shell_power_profiles.dart';
 import '../surface/desktop_visibility_gate.dart' show DesktopVisibilityScope;
 import 'calendar_widget.dart' show calendarRed;
 import 'widgets_shared_primitives.dart';
@@ -414,50 +415,64 @@ class BatteryWidget extends ConsumerWidget {
             ),
             if (power.systemAvailable) ...<Widget>[
               const SizedBox(height: 8),
-              Row(
-                children: <Widget>[
-                  for (final (profile, label) in const <(String, String)>[
-                    ('power-save', 'Low Power'),
-                    ('balanced', 'Automatic'),
-                    ('performance', 'High Power'),
-                  ]) ...<Widget>[
-                    if (profile != 'power-save') const SizedBox(width: 6),
-                    Expanded(
-                      child: Pressable(
-                        onTap: () => ref
-                            .read(desktopPowerModesProvider.notifier)
-                            .selectSystemProfile(profile),
-                        scale: Pressable.small,
-                        wash: true,
-                        shape: BorderRadius.circular(style.pill(28)),
-                        child: Container(
-                          height: 28,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(style.pill(28)),
-                            color: power.systemProfile == profile
-                                ? style.accent(theme)
-                                : theme.colors.textPrimary.withValues(
-                                    alpha: 0.08,
-                                  ),
-                          ),
-                          child: Text(
-                            context.tr(label),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: BarType.caption.copyWith(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: power.systemProfile == profile
-                                  ? style.onAccent(theme)
-                                  : theme.colors.textPrimary,
+              Builder(
+                builder: (context) {
+                  final available =
+                      ref.watch(availablePowerProfilesProvider).asData?.value ??
+                      const <String>[];
+                  final offered = filterOfferedPowerProfiles(
+                    const <(String, String)>[
+                      ('power-save', 'Low Power'),
+                      ('balanced', 'Automatic'),
+                      ('performance', 'High Power'),
+                    ],
+                    (entry) => entry.$1,
+                    available,
+                  );
+                  return Row(
+                    children: <Widget>[
+                      for (var i = 0; i < offered.length; i++) ...<Widget>[
+                        if (i > 0) const SizedBox(width: 6),
+                        Expanded(
+                          child: Pressable(
+                            onTap: () => ref
+                                .read(desktopPowerModesProvider.notifier)
+                                .selectSystemProfile(offered[i].$1),
+                            scale: Pressable.small,
+                            wash: true,
+                            shape: BorderRadius.circular(style.pill(28)),
+                            child: Container(
+                              height: 28,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(
+                                  style.pill(28),
+                                ),
+                                color: power.systemProfile == offered[i].$1
+                                    ? style.accent(theme)
+                                    : theme.colors.textPrimary.withValues(
+                                        alpha: 0.08,
+                                      ),
+                              ),
+                              child: Text(
+                                context.tr(offered[i].$2),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: BarType.caption.copyWith(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: power.systemProfile == offered[i].$1
+                                      ? style.onAccent(theme)
+                                      : theme.colors.textPrimary,
+                                ),
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    ),
-                  ],
-                ],
+                      ],
+                    ],
+                  );
+                },
               ),
             ],
           ],

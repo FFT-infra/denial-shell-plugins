@@ -148,6 +148,8 @@ const Map<String, String> kitL10nZh = <String, String>{
   'Shortcuts': '快捷键',
   'Wallpaper': '壁纸',
   'App Launcher': '应用启动器',
+  'Launchpad': '启动台',
+  'Stage Manager': '台前调度',
   'Calculator': '计算器',
   'Show History': '显示历史记录',
   'Power Mode': '电源模式',

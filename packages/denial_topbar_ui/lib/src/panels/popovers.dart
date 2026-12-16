@@ -27,6 +27,7 @@ import '../bar_settings.dart' show BarMetric;
 import '../bar_tokens.dart';
 import 'package:denial_design/kit_typography.dart';
 import '../l10n.dart';
+import '../shell_power_profiles.dart';
 import 'package:denial_services/signal.dart';
 import 'package:denial_services/wifi_hotspot_probe.dart';
 import 'caffeine_popover.dart';
@@ -1361,12 +1362,16 @@ class BatteryPopover extends ConsumerWidget {
       if (showProfiles && power.systemAvailable) ...<Widget>[
         const MacDivider(),
         MacSection(context.tr('Energy Mode')),
-        for (final (profile, label, icon)
-            in const <(String, String, IconData)>[
-              ('power-save', 'Low Power', BarIcons.batteryEmpty),
-              ('balanced', 'Automatic', BarIcons.battery75),
-              ('performance', 'High Power', BarIcons.boltFill),
-            ])
+        for (final (profile, label, icon) in filterOfferedPowerProfiles(
+          const <(String, String, IconData)>[
+            ('power-save', 'Low Power', BarIcons.batteryEmpty),
+            ('balanced', 'Automatic', BarIcons.battery75),
+            ('performance', 'High Power', BarIcons.boltFill),
+          ],
+          (entry) => entry.$1,
+          ref.watch(availablePowerProfilesProvider).asData?.value ??
+              const <String>[],
+        ))
           MacRow(
             leading: MacDisc(icon: icon, on: power.systemProfile == profile),
             title: context.tr(label),

@@ -25,6 +25,7 @@ import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../shell_power_profiles.dart';
 import '../surface/shell_bar_status_atoms.dart' show ShellBusTopicView;
 import '../surface/shell_cc_tile_atom.dart' show pushShellSubpageFromTile;
 
@@ -187,6 +188,9 @@ class FluentQuickSettingsGridAtom extends ConsumerWidget {
         );
       case 'powermode':
         final power = ref.watch(desktopPowerModesProvider);
+        final available =
+            ref.watch(availablePowerProfilesProvider).asData?.value ??
+            const <String>[];
         final profile = power.systemProfile;
         final label = switch (profile) {
           PowerProfile.powerSave => zh ? '省电模式' : 'Energy saver',
@@ -199,11 +203,7 @@ class FluentQuickSettingsGridAtom extends ConsumerWidget {
           active: profile != PowerProfile.balanced,
           enabled: power.systemAvailable && !power.systemChanging,
           onToggle: () {
-            final next = switch (profile) {
-              PowerProfile.powerSave => PowerProfile.balanced,
-              PowerProfile.balanced => PowerProfile.performance,
-              _ => PowerProfile.powerSave,
-            };
+            final next = nextAvailablePowerProfile(profile, available);
             unawaited(
               ref
                   .read(desktopPowerModesProvider.notifier)

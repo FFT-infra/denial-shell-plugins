@@ -539,6 +539,7 @@ class IslandHomeCard extends StatelessWidget {
     required this.nothing,
     this.workspace,
     this.digest,
+    this.shelf,
     this.onDigest,
     super.key,
   });
@@ -553,6 +554,7 @@ class IslandHomeCard extends StatelessWidget {
 
   /// The latest notification, or null when there is none; [nothing] says so.
   final IslandDigest? digest;
+  final Widget? shelf;
   final String nothing;
   final VoidCallback? onDigest;
 
@@ -603,74 +605,76 @@ class IslandHomeCard extends StatelessWidget {
             ],
           ),
           Expanded(
-            child: Pressable(
-              onTap: onDigest,
-              scale: Pressable.large,
-              child: Row(
-                children: <Widget>[
-                  if (news != null) ...<Widget>[
-                    SizedBox.square(dimension: 30, child: news.icon),
-                    const SizedBox(width: 12),
-                  ],
-                  Expanded(
-                    child: news == null
-                        ? Text(
-                            nothing,
-                            style: BarType.islandCaption.copyWith(
-                              fontSize: 13,
-                              color: skin.dim,
-                            ),
-                          )
-                        : Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Text(
-                                news.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: BarType.islandTitle.copyWith(
-                                  fontSize: 13,
-                                  color: skin.ink,
-                                ),
-                              ),
-                              if (news.body.isNotEmpty)
-                                Text(
-                                  news.body,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+            child: shelf != null
+                ? Center(child: shelf!)
+                : Pressable(
+                    onTap: onDigest,
+                    scale: Pressable.large,
+                    child: Row(
+                      children: <Widget>[
+                        if (news != null) ...<Widget>[
+                          SizedBox.square(dimension: 30, child: news.icon),
+                          const SizedBox(width: 12),
+                        ],
+                        Expanded(
+                          child: news == null
+                              ? Text(
+                                  nothing,
                                   style: BarType.islandCaption.copyWith(
-                                    fontSize: 12,
+                                    fontSize: 13,
                                     color: skin.dim,
                                   ),
+                                )
+                              : Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: <Widget>[
+                                    Text(
+                                      news.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: BarType.islandTitle.copyWith(
+                                        fontSize: 13,
+                                        color: skin.ink,
+                                      ),
+                                    ),
+                                    if (news.body.isNotEmpty)
+                                      Text(
+                                        news.body,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: BarType.islandCaption.copyWith(
+                                          fontSize: 12,
+                                          color: skin.dim,
+                                        ),
+                                      ),
+                                  ],
                                 ),
-                            ],
-                          ),
-                  ),
-                  if (news != null && news.unread > 0) ...<Widget>[
-                    const SizedBox(width: 10),
-                    Container(
-                      constraints: const BoxConstraints(minWidth: 20),
-                      height: 20,
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: skin.tone(macRed, meaning: true),
-                        borderRadius: skin.disc(20),
-                      ),
-                      child: Text(
-                        '${news.unread}',
-                        style: BarType.islandCaption.copyWith(
-                          fontWeight: FontWeight.w600,
-                          color: const Color(0xffffffff),
-                          fontFeatures: _tabular,
                         ),
-                      ),
+                        if (news != null && news.unread > 0) ...<Widget>[
+                          const SizedBox(width: 10),
+                          Container(
+                            constraints: const BoxConstraints(minWidth: 20),
+                            height: 20,
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: skin.tone(macRed, meaning: true),
+                              borderRadius: skin.disc(20),
+                            ),
+                            child: Text(
+                              '${news.unread}',
+                              style: BarType.islandCaption.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: const Color(0xffffffff),
+                                fontFeatures: _tabular,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
-                  ],
-                ],
-              ),
-            ),
+                  ),
           ),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,

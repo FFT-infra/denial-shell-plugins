@@ -15,6 +15,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../bar_preferences.dart';
 import '../bar_settings.dart';
+import '../shell_power_profiles.dart';
 
 /// Registration callback used by [registerShellMediaAudioActionHandlers].
 typedef ShellActionBinder =
@@ -389,12 +390,15 @@ void registerShellMediaAudioActionHandlers({
     if (!power.systemAvailable) {
       return ShellActionResult.error('power profile unavailable');
     }
+    final available =
+        ref.read(availablePowerProfilesProvider).asData?.value ??
+        const <String>[];
     final target = switch (raw.trim().toLowerCase()) {
       'performance' || 'high' => PowerProfile.performance,
       'power-saver' || 'powersave' || 'low' || 'saver' =>
         PowerProfile.powerSave,
       'balanced' => PowerProfile.balanced,
-      _ => PowerProfile.next(power.systemProfile),
+      _ => nextAvailablePowerProfile(power.systemProfile, available),
     };
     await ref
         .read(desktopPowerModesProvider.notifier)

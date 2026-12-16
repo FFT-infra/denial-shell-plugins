@@ -25,6 +25,7 @@ import '../bar_settings.dart';
 import '../l10n.dart';
 import '../panels/popovers.dart' show outputDeviceIcon;
 import 'island_cards.dart';
+import 'island_drop_shelf.dart';
 import 'island_face.dart' show IslandNoticeIcon;
 import 'island_hud_controller.dart';
 import 'island_lyric_source.dart';
@@ -287,6 +288,7 @@ class IslandExpandedBody extends ConsumerWidget {
     return ListenableBuilder(
       listenable: Listenable.merge(<Listenable>[
         islandHomeActions,
+        islandDropShelf,
         NightLight.enabled,
       ]),
       builder: (context, _) => IslandHomeCard(
@@ -294,6 +296,12 @@ class IslandExpandedBody extends ConsumerWidget {
         date: dateText,
         workspace: workspace,
         nothing: context.tr('No Notifications'),
+        shelf: islandDropShelf.isNotEmpty
+            ? IslandDropShelfStrip(
+                store: islandDropShelf,
+                onAfterOpen: onClose,
+              )
+            : null,
         digest: latest == null
             ? null
             : IslandDigest(

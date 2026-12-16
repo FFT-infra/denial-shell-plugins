@@ -26,6 +26,7 @@ import 'package:flutter/material.dart'
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../shell_power_profiles.dart';
 import 'fluent_quick_settings_atoms.dart' show FluentQuickSettingsSlidersAtom;
 import 'fluent_subpage_chrome.dart';
 import 'popovers.dart' show outputDeviceIcon, outputDeviceLabel;
@@ -871,25 +872,32 @@ class FluentPowerSubpageAtom extends ConsumerWidget {
     final theme = context.shellTheme;
     final zh = kitIsChinese(context);
     final power = ref.watch(desktopPowerModesProvider);
+    final available =
+        ref.watch(availablePowerProfilesProvider).asData?.value ??
+        const <String>[];
     final battery = ref.watch(services.battery);
     final pct = battery.capacity;
-    final modes = <(String, String, String)>[
-      (
-        PowerProfile.powerSave,
-        zh ? '最佳能效' : 'Best power efficiency',
-        zh ? '延长电池续航，降低能耗与发热' : 'Extend battery life with lower power draw',
-      ),
-      (
-        PowerProfile.balanced,
-        zh ? '平衡' : 'Balanced',
-        zh ? '在性能与续航之间自动取得平衡' : 'Automatically balance performance and energy',
-      ),
-      (
-        PowerProfile.performance,
-        zh ? '最佳性能' : 'Best performance',
-        zh ? '优先响应速度与高负载算力' : 'Prioritize responsiveness and peak throughput',
-      ),
-    ];
+    final modes = filterOfferedPowerProfiles(
+      <(String, String, String)>[
+        (
+          PowerProfile.powerSave,
+          zh ? '最佳能效' : 'Best power efficiency',
+          zh ? '延长电池续航，降低能耗与发热' : 'Extend battery life with lower power draw',
+        ),
+        (
+          PowerProfile.balanced,
+          zh ? '平衡' : 'Balanced',
+          zh ? '在性能与续航之间自动取得平衡' : 'Automatically balance performance and energy',
+        ),
+        (
+          PowerProfile.performance,
+          zh ? '最佳性能' : 'Best performance',
+          zh ? '优先响应速度与高负载算力' : 'Prioritize responsiveness and peak throughput',
+        ),
+      ],
+      (entry) => entry.$1,
+      available,
+    );
 
     return FluentSubpageScaffold(
       title: zh ? '电源模式' : 'Power mode',

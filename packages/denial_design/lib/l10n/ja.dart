@@ -148,6 +148,8 @@ const Map<String, String> kitL10nJa = <String, String>{
   'Shortcuts': 'ショートカット',
   'Wallpaper': '壁紙',
   'App Launcher': 'アプリランチャー',
+  'Launchpad': 'ランチパッド',
+  'Stage Manager': 'ステージマネージャ',
   'Calculator': '電卓',
   'Show History': '履歴を表示',
   'Power Mode': '電源モード',

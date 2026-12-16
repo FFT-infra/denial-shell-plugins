@@ -5,12 +5,15 @@ import 'package:denial_design/kit_typography.dart';
 import 'package:denial_design/kit_window_frame_spec.dart';
 import 'package:denial_flutter_sdk/platform.dart';
 import 'package:denial_flutter_sdk/rendering.dart' show ShellMouseCursors;
-import 'package:denial_flutter_sdk/state.dart' show denialBridgeProvider;
+import 'package:denial_flutter_sdk/state.dart'
+    show denialBridgeProvider, displayLayoutProvider;
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_flutter_sdk/window_frames.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'shell_window_frame_tiling.dart';
 
 /// Persona-adaptive decorated window frame implementing Denial's
 /// `ShellWindowFrame` contract.
@@ -35,6 +38,11 @@ class _ShellPersonaWindowFrameState
 
   final KitDoubleClickTracker _clicks = KitDoubleClickTracker();
   bool _trafficGroupHovered = false;
+  bool _tileStripOpen = false;
+  bool _zoomHovered = false;
+  bool _tileStripHovered = false;
+  Timer? _tileOpenTimer;
+  Timer? _tileCloseTimer;
 
   @override
   void initState() {
@@ -44,12 +52,75 @@ class _ShellPersonaWindowFrameState
 
   @override
   void dispose() {
+    _tileOpenTimer?.cancel();
+    _tileCloseTimer?.cancel();
     kitStyle.removeListener(_onStyleChanged);
     super.dispose();
   }
 
   void _onStyleChanged() {
     if (mounted) setState(() {});
+  }
+
+  void _onZoomHoverChanged(bool hovered) {
+    _zoomHovered = hovered;
+    if (hovered) {
+      _tileCloseTimer?.cancel();
+      if (_tileStripOpen) return;
+      _tileOpenTimer?.cancel();
+      _tileOpenTimer = Timer(const Duration(milliseconds: 320), () {
+        if (!mounted || !_zoomHovered) return;
+        setState(() => _tileStripOpen = true);
+      });
+    } else {
+      _tileOpenTimer?.cancel();
+      _scheduleTileStripClose();
+    }
+  }
+
+  void _onTileStripHoverChanged(bool hovered) {
+    _tileStripHovered = hovered;
+    if (hovered) {
+      _tileCloseTimer?.cancel();
+    } else {
+      _scheduleTileStripClose();
+    }
+  }
+
+  void _scheduleTileStripClose() {
+    _tileCloseTimer?.cancel();
+    _tileCloseTimer = Timer(const Duration(milliseconds: 240), () {
+      if (!mounted || _zoomHovered || _tileStripHovered) return;
+      if (_tileStripOpen) setState(() => _tileStripOpen = false);
+    });
+  }
+
+  void _toggleTileStripImmediate() {
+    _tileOpenTimer?.cancel();
+    _tileCloseTimer?.cancel();
+    setState(() => _tileStripOpen = !_tileStripOpen);
+  }
+
+  Rect _resolveOutputRect() {
+    final layout = ref.read(displayLayoutProvider);
+    if (layout != null && layout.outputs.isNotEmpty) {
+      for (final out in layout.outputs) {
+        if (out.monitorId == _window.monitorId) return out.logicalRect;
+      }
+      return layout.mainOutput?.logicalRect ?? layout.outputs.first.logicalRect;
+    }
+    return const Rect.fromLTWH(0, 0, 1920, 1080);
+  }
+
+  void _placeTile(WindowTilePreset preset) {
+    if (!widget.frame.interactive) return;
+    setState(() => _tileStripOpen = false);
+    if (preset == WindowTilePreset.maximize) {
+      _toggleMaximized();
+      return;
+    }
+    final rect = computeWindowTileRect(_resolveOutputRect(), preset);
+    unawaited(_bridge.placeWindow(_window, DenialWindowPlace.free(rect)));
   }
 
   DenialBridge get _bridge => ref.read(denialBridgeProvider);
@@ -142,12 +213,14 @@ class _ShellPersonaWindowFrameState
                 frame: frame,
                 title: title,
                 palette: palette,
+                accent: accent,
               ),
               KitWindowFrameStyle.windows => _buildWindowsTitleBar(
                 context,
                 frame: frame,
                 title: title,
                 palette: palette,
+                accent: accent,
               ),
               KitWindowFrameStyle.omarchy => _buildOmarchyTitleBar(
                 context,
@@ -169,6 +242,7 @@ class _ShellPersonaWindowFrameState
     required ShellWindowFrameContext frame,
     required String title,
     required KitWindowFramePalette palette,
+    required Color accent,
   }) {
     final showGlyphs = frame.interactive && _trafficGroupHovered;
     final trafficRow = MouseRegion(
@@ -213,7 +287,20 @@ class _ShellPersonaWindowFrameState
               interactive: frame.interactive,
               semanticLabel: frame.maximized ? 'Restore' : 'Zoom',
               onPressed: _toggleMaximized,
+              onHoverChanged: frame.interactive ? _onZoomHoverChanged : null,
+              onSecondaryPressed:
+                  frame.interactive ? _toggleTileStripImmediate : null,
             ),
+            if (frame.interactive && _tileStripOpen) ...<Widget>[
+              const SizedBox(width: 8),
+              WindowFrameQuickTileStrip(
+                palette: palette,
+                accent: accent,
+                maximized: frame.maximized,
+                onSelect: _placeTile,
+                onHoverChanged: _onTileStripHoverChanged,
+              ),
+            ],
           ],
         ),
       ),
@@ -255,6 +342,7 @@ class _ShellPersonaWindowFrameState
     required ShellWindowFrameContext frame,
     required String title,
     required KitWindowFramePalette palette,
+    required Color accent,
   }) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -293,6 +381,19 @@ class _ShellPersonaWindowFrameState
             ),
           ),
         ),
+        if (frame.interactive && _tileStripOpen)
+          Center(
+            child: Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: WindowFrameQuickTileStrip(
+                palette: palette,
+                accent: accent,
+                maximized: frame.maximized,
+                onSelect: _placeTile,
+                onHoverChanged: _onTileStripHoverChanged,
+              ),
+            ),
+          ),
         _CaptionButton(
           glyph: _CaptionGlyph.minimize,
           palette: palette,
@@ -310,6 +411,9 @@ class _ShellPersonaWindowFrameState
           interactive: frame.interactive,
           semanticLabel: frame.maximized ? 'Restore' : 'Maximize',
           onPressed: _toggleMaximized,
+          onHoverChanged: frame.interactive ? _onZoomHoverChanged : null,
+          onSecondaryPressed:
+              frame.interactive ? _toggleTileStripImmediate : null,
         ),
         _CaptionButton(
           glyph: _CaptionGlyph.close,
@@ -633,6 +737,8 @@ class _TrafficLightButton extends StatelessWidget {
     required this.interactive,
     required this.semanticLabel,
     required this.onPressed,
+    this.onHoverChanged,
+    this.onSecondaryPressed,
   });
 
   final Color color;
@@ -642,44 +748,51 @@ class _TrafficLightButton extends StatelessWidget {
   final bool interactive;
   final String semanticLabel;
   final VoidCallback onPressed;
+  final ValueChanged<bool>? onHoverChanged;
+  final VoidCallback? onSecondaryPressed;
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: semanticLabel,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: interactive ? onPressed : null,
-        child: SizedBox(
-          width: 14,
-          height: 22,
-          child: Center(
-            child: Container(
-              width: 12,
-              height: 12,
-              decoration: BoxDecoration(
-                color: color,
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: const Color(0x26000000),
-                  width: 0.5,
-                ),
+    Widget btn = GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: interactive ? onPressed : null,
+      onSecondaryTap: interactive ? onSecondaryPressed : null,
+      child: SizedBox(
+        width: 14,
+        height: 22,
+        child: Center(
+          child: Container(
+            width: 12,
+            height: 12,
+            decoration: BoxDecoration(
+              color: color,
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: const Color(0x26000000),
+                width: 0.5,
               ),
-              child: showGlyph
-                  ? CustomPaint(
-                      painter: _CaptionGlyphPainter(
-                        glyph: glyph,
-                        color: glyphColor,
-                        compact: true,
-                      ),
-                    )
-                  : null,
             ),
+            child: showGlyph
+                ? CustomPaint(
+                    painter: _CaptionGlyphPainter(
+                      glyph: glyph,
+                      color: glyphColor,
+                      compact: true,
+                    ),
+                  )
+                : null,
           ),
         ),
       ),
     );
+    if (onHoverChanged != null) {
+      btn = MouseRegion(
+        onEnter: (_) => onHoverChanged!(true),
+        onExit: (_) => onHoverChanged!(false),
+        child: btn,
+      );
+    }
+    return Semantics(button: true, label: semanticLabel, child: btn);
   }
 }
 
@@ -691,6 +804,8 @@ class _CaptionButton extends StatefulWidget {
     required this.interactive,
     required this.semanticLabel,
     required this.onPressed,
+    this.onHoverChanged,
+    this.onSecondaryPressed,
     this.isClose = false,
   });
 
@@ -700,6 +815,8 @@ class _CaptionButton extends StatefulWidget {
   final bool interactive;
   final String semanticLabel;
   final VoidCallback onPressed;
+  final ValueChanged<bool>? onHoverChanged;
+  final VoidCallback? onSecondaryPressed;
   final bool isClose;
 
   @override
@@ -728,14 +845,21 @@ class _CaptionButtonState extends State<_CaptionButton> {
       label: widget.semanticLabel,
       child: MouseRegion(
         onEnter: widget.interactive
-            ? (_) => setState(() => _hovered = true)
+            ? (_) {
+                setState(() => _hovered = true);
+                widget.onHoverChanged?.call(true);
+              }
             : null,
         onExit: widget.interactive
-            ? (_) => setState(() => _hovered = false)
+            ? (_) {
+                setState(() => _hovered = false);
+                widget.onHoverChanged?.call(false);
+              }
             : null,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: widget.interactive ? widget.onPressed : null,
+          onSecondaryTap: widget.interactive ? widget.onSecondaryPressed : null,
           child: ColoredBox(
             color: bg,
             child: SizedBox(

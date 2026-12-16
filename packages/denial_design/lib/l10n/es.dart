@@ -148,6 +148,8 @@ const Map<String, String> kitL10nEs = <String, String>{
   'Shortcuts': 'Atajos',
   'Wallpaper': 'Fondo de pantalla',
   'App Launcher': 'Lanzador de apps',
+  'Launchpad': 'Launchpad',
+  'Stage Manager': 'Organizador visual',
   'Calculator': 'Calculadora',
   'Show History': 'Mostrar historial',
   'Power Mode': 'Modo de energía',

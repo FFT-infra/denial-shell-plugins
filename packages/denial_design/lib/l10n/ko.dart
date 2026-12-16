@@ -148,6 +148,8 @@ const Map<String, String> kitL10nKo = <String, String>{
   'Shortcuts': '단축키',
   'Wallpaper': '배경화면',
   'App Launcher': '앱 런처',
+  'Launchpad': '런치패드',
+  'Stage Manager': '스테이지 매니저',
   'Calculator': '계산기',
   'Show History': '기록 표시',
   'Power Mode': '전원 모드',

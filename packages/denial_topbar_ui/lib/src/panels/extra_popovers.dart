@@ -17,6 +17,7 @@ import 'package:denial_services/calculator_eval.dart';
 import 'package:denial_services/clipboard_history.dart';
 import 'package:denial_services/clipboard_watch.dart';
 import '../l10n.dart';
+import '../shell_power_profiles.dart';
 import 'package:denial_design/mac_kit.dart';
 
 export 'package:denial_services/calculator_eval.dart';
@@ -493,29 +494,57 @@ class _PowerModePopoverState extends ConsumerState<PowerModePopover> {
               MacSection(context.tr('System Profile')),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: Row(
-                  children: <Widget>[
-                    for (final (profile, label, color) in <(String, String, Color)>[
-                      (PowerProfile.powerSave, context.tr('Low Power'), macGreen),
-                      (PowerProfile.balanced, context.tr('Balanced'), accent),
-                      (PowerProfile.performance, context.tr('Performance'), macOrange),
-                    ]) ...<Widget>[
-                      if (profile != PowerProfile.powerSave)
-                        const SizedBox(width: 6),
-                      Expanded(
-                        child: _ChipButton(
-                          label: label,
-                          selected: state.systemProfile == profile,
-                          color: color,
-                          onTap: state.systemChanging
-                              ? null
-                              : () => unawaited(
-                                  controller.selectSystemProfile(profile),
-                                ),
+                child: Builder(
+                  builder: (context) {
+                    final available =
+                        ref
+                            .watch(availablePowerProfilesProvider)
+                            .asData
+                            ?.value ??
+                        const <String>[];
+                    final offered = filterOfferedPowerProfiles(
+                      <(String, String, Color)>[
+                        (
+                          PowerProfile.powerSave,
+                          context.tr('Low Power'),
+                          macGreen,
                         ),
-                      ),
-                    ],
-                  ],
+                        (
+                          PowerProfile.balanced,
+                          context.tr('Balanced'),
+                          accent,
+                        ),
+                        (
+                          PowerProfile.performance,
+                          context.tr('Performance'),
+                          macOrange,
+                        ),
+                      ],
+                      (entry) => entry.$1,
+                      available,
+                    );
+                    return Row(
+                      children: <Widget>[
+                        for (var i = 0; i < offered.length; i++) ...<Widget>[
+                          if (i > 0) const SizedBox(width: 6),
+                          Expanded(
+                            child: _ChipButton(
+                              label: offered[i].$2,
+                              selected: state.systemProfile == offered[i].$1,
+                              color: offered[i].$3,
+                              onTap: state.systemChanging
+                                  ? null
+                                  : () => unawaited(
+                                      controller.selectSystemProfile(
+                                        offered[i].$1,
+                                      ),
+                                    ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    );
+                  },
                 ),
               ),
             ],

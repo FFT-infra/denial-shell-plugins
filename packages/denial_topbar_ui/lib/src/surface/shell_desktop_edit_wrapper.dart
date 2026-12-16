@@ -239,6 +239,21 @@ class _ShellDesktopEditWrapperState
     widget.onChanged();
   }
 
+  void _resetGeo() {
+    clearDesktopSurfaceGeo(widget.outputName, widget.surfaceId);
+    updateUserDesktopWidget(
+      _itemId,
+      (cur) => cur.copyWith(rotationDeg: 0.0),
+    );
+    setState(() {
+      _rotationDeg = 0.0;
+      _resizedByUser = false;
+      _targetCrossOutput = null;
+    });
+    widget.onChanged();
+    _scheduleReportBounds();
+  }
+
   void _commitGroupMove(double dx, double dy) {
     final sel = selectedDesktopWidgetIds.value;
     _commitSingle();
@@ -753,7 +768,7 @@ class _ShellDesktopEditWrapperState
                   width: _width,
                   height: _height,
                   targetCrossOutput: _targetCrossOutput,
-                  onResetGeo: () {},
+                  onResetGeo: _resetGeo,
                 ),
               ),
           ],
