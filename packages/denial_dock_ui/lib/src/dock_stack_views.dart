@@ -3,18 +3,23 @@ import 'dart:math' as math;
 import 'package:denial_design/kit_motion.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/theme.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import 'dock_look_style.dart';
+import 'dock_mac_icons.dart'
+    show DockStackIcon, DockStackOpenIcon, DockStackPreview;
 import 'dock_menu.dart';
+import 'dock_mime_icons.dart';
 import 'dock_pile.dart';
-import 'dock_settings.dart' show DockPosition;
+import 'dock_settings.dart' show DockPosition, DockStackMode;
 import 'dock_stack_callout.dart';
 import 'dock_stack_fan.dart';
 import 'dock_stack_files.dart';
 import 'dock_stack_grid.dart';
 import 'dock_stack_layout.dart';
 import 'dock_stack_style.dart';
+import 'dock_stack_thumbs.dart';
 import 'dock_stack_tiles.dart';
 
 /// Animated fan row positioned along the arc and telescoping out of [icon].
@@ -28,6 +33,7 @@ class DockStackFanRow extends StatelessWidget {
     required this.lit,
     required this.lifting,
     required this.dropTarget,
+    this.stacked = true,
     super.key,
   });
 
@@ -39,6 +45,7 @@ class DockStackFanRow extends StatelessWidget {
   final bool lit;
   final bool lifting;
   final bool dropTarget;
+  final bool stacked;
 
   @override
   Widget build(BuildContext context) {
@@ -62,15 +69,18 @@ class DockStackFanRow extends StatelessWidget {
       return turned * scale;
     }
 
-    final isCover = index < DockPile.count;
+    final isCover = stacked && index < DockPile.count;
     final pile = isCover ? index : DockPile.count - 1;
-    final pileCentre = Offset(
-      icon.center.dx + icon.width * DockPile.offset(pile).dx,
-      icon.center.dy + icon.width * (0.02 + DockPile.offset(pile).dy),
-    );
+    final pileCentre = stacked
+        ? Offset(
+            icon.center.dx + icon.width * DockPile.offset(pile).dx,
+            icon.center.dy + icon.width * (0.02 + DockPile.offset(pile).dy),
+          )
+        : icon.center;
     final angle = box.angle * arcT;
-    final from =
-        icon.width * DockPile.edge(pile) * (isCover ? 1.0 : 0.90) / thumb;
+    final from = stacked
+        ? icon.width * DockPile.edge(pile) * (isCover ? 1.0 : 0.90) / thumb
+        : icon.width * 0.86 / thumb;
     final scale = from + (1 - from) * t;
     final settledCard = centre + cardRel(1, box.angle);
     final cardNow = Offset(
@@ -79,8 +89,19 @@ class DockStackFanRow extends StatelessWidget {
     );
     final travel = cardNow - cardRel(scale, angle);
     final label = ((t - 0.14) / 0.72).clamp(0.0, 1.0);
-    final cardAlpha = isCover ? 1.0 : (t / 0.30).clamp(0.0, 1.0);
+    // Cover cards stay opaque until `DockStackIcon` underneath has reached full
+    // opacity (`t <= 0.07`), then dissolve to `0` by `t = 0.01` so the final
+    // portal unmount is a 0-pixel no-op.
+    final cardAlpha = isCover
+        ? ((t - 0.01) / 0.06).clamp(0.0, 1.0)
+        : stacked
+        ? ((t - 0.04) / 0.26).clamp(0.0, 1.0)
+        : ((t - 0.04) / 0.18).clamp(0.0, 1.0);
+    final fanFactor = isCover ? ((t - 0.04) / 0.66).clamp(0.0, 1.0) : 1.0;
     final rowAlpha = lifting ? 0.35 : cardAlpha;
+    if (rowAlpha <= 0.002 && label <= 0.002) {
+      return const SizedBox.shrink();
+    }
     return Positioned(
       left: 0,
       top: 0,
@@ -105,6 +126,8 @@ class DockStackFanRow extends StatelessWidget {
                     label: label,
                     cardOpacity: rowAlpha,
                     labelOpacity: rowAlpha * label,
+                    fanFactor: fanFactor,
+                    pileLayer: isCover ? index : null,
                     dropTarget: dropTarget,
                     iconLeading: layout.iconLeading,
                   ),
@@ -563,6 +586,131 @@ class DockStackCalloutPanel extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Renders a macOS folder stack tile in the Dock and handles the seamless
+/// cross-fade hand-off between `DockStackIcon` (resting pile / blue folder)
+/// and `DockStackOpenIcon` (`v` chevron squircle) while the stack opens/closes.
+class DockStackFolderFace extends StatelessWidget {
+  const DockStackFolderFace({
+    required this.size,
+    required this.position,
+    required this.folderPath,
+    required this.entries,
+    required this.stacked,
+    required this.pressed,
+    required this.fanOpen,
+    required this.openProgress,
+    required this.activeMode,
+    required this.maxFanItems,
+    super.key,
+  });
+
+  final double size;
+  final DockPosition position;
+  final String folderPath;
+  final List<DockStackEntry> entries;
+  final bool stacked;
+  final bool pressed;
+  final bool fanOpen;
+  final ValueListenable<double> openProgress;
+  final DockStackMode activeMode;
+  final int maxFanItems;
+
+  List<DockStackPreview> _buildPreviews() {
+    if (!stacked) return const <DockStackPreview>[];
+    final coverEntries = entries.take(DockPile.count).toList(growable: false);
+    return <DockStackPreview>[
+      for (final entry in coverEntries)
+        () {
+          final thumbPath = entry.isDirectory
+              ? null
+              : DockStackThumbs.preview(entry.path);
+          return DockStackPreview(
+            folder: entry.isDirectory,
+            filePath: entry.isDirectory ? null : entry.path,
+            mimeIconPath: entry.isDirectory
+                ? null
+                : DockMimeIcons.iconPathCached(entry.path),
+            extension: entry.isDirectory ? null : entry.extension,
+            path: thumbPath,
+            aspectRatio: thumbPath == null
+                ? null
+                : DockStackThumbs.aspectRatioCached(thumbPath),
+            icon: entry.isDirectory ? null : stackFileIcon(entry.extension),
+            color: entry.isDirectory ? null : stackFileColor(entry.extension),
+          );
+        }(),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final previews = _buildPreviews();
+    if (!fanOpen) {
+      return DockStackIcon(
+        key: const ValueKey('stack-pile'),
+        size: size,
+        previews: previews,
+        folderPath: folderPath,
+        pressed: pressed,
+      );
+    }
+    final quarterTurns = switch (position) {
+      DockPosition.bottom => 0,
+      DockPosition.top => 2,
+      DockPosition.left => 1,
+      DockPosition.right => 3,
+    };
+    final maybeGridOrList =
+        activeMode == DockStackMode.grid ||
+        activeMode == DockStackMode.list ||
+        entries.length + 1 > maxFanItems;
+    final stackedPile = stacked && previews.isNotEmpty;
+    return ValueListenableBuilder<double>(
+      valueListenable: openProgress,
+      builder: (context, p, _) {
+        final double openAlpha;
+        final double pileOpacity;
+        if (maybeGridOrList) {
+          openAlpha = (p * 2.4).clamp(0.0, 1.0);
+          pileOpacity = (1.0 - openAlpha).clamp(0.0, 1.0);
+        } else if (stackedPile) {
+          openAlpha = ((p - 0.10) / 0.32).clamp(0.0, 1.0);
+          pileOpacity = ((0.14 - p) / 0.10).clamp(0.0, 1.0);
+        } else {
+          openAlpha = ((p - 0.12) / 0.32).clamp(0.0, 1.0);
+          pileOpacity = ((0.22 - p) / 0.16).clamp(0.0, 1.0);
+        }
+        return Stack(
+          fit: StackFit.expand,
+          clipBehavior: Clip.none,
+          children: <Widget>[
+            if (pileOpacity > 0.001)
+              Opacity(
+                opacity: pileOpacity,
+                child: DockStackIcon(
+                  key: const ValueKey('stack-pile'),
+                  size: size,
+                  previews: previews,
+                  folderPath: folderPath,
+                  pressed: pressed,
+                ),
+              ),
+            if (openAlpha > 0.001)
+              Opacity(
+                opacity: openAlpha,
+                child: DockStackOpenIcon(
+                  key: const ValueKey('stack-open'),
+                  size: size,
+                  quarterTurns: quarterTurns,
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }

@@ -40,6 +40,7 @@ export 'dock_stack_tiles.dart'
         DockStackGridCellTile,
         DockStackItemIcon,
         DockStackRowTile;
+export 'dock_stack_views.dart' show DockStackFolderFace;
 
 /// A folder stack opened above (or beside) its dock icon.
 ///
@@ -73,6 +74,7 @@ class DockStackView extends StatefulWidget {
     this.showHiddenFiles = false,
     this.maxFanItems = DockSettings.defaultFolderMaxFanItems,
     this.maxGridColumns = DockSettings.defaultFolderGridColumns,
+    this.stacked = true,
     this.onProgress,
     super.key,
   });
@@ -127,6 +129,7 @@ class DockStackView extends StatefulWidget {
   final bool showHiddenFiles;
   final int maxFanItems;
   final int maxGridColumns;
+  final bool stacked;
   final ValueChanged<double>? onProgress;
 
   @override
@@ -142,7 +145,7 @@ class DockStackViewState extends State<DockStackView>
   late final KitSprings _springs = KitSprings(
     this,
     <KitSpring>[_spring],
-    tolerance: 0.0008,
+    tolerance: 0.004,
   );
   late final DockStackController _controller = DockStackController(
     isMounted: () => mounted,
@@ -728,6 +731,7 @@ class DockStackViewState extends State<DockStackView>
               icon: icon,
               rowProgress: _rowProgress(i, layout.rows.length),
               closing: _closing,
+              stacked: widget.stacked,
               lit: _controller.hovered == i || _controller.selected == i,
               lifting: _controller.dragFrom == i,
               dropTarget:

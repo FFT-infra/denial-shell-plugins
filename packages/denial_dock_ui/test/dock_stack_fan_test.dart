@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:denial_dock_ui/src/dock_stack_fan.dart';
@@ -395,6 +396,57 @@ void main() {
       'tilted $lean bounds enclose swung label tip',
     );
   }
+
+  // macOS 27.0.1 calibrated Fan metrics (measured @2x Retina).
+  _expect(
+    DockStackFan.pillHeight == 25.5 &&
+        DockStackFan.thumbSize == 58 &&
+        DockStackFan.openSize == 58 &&
+        DockStackFan.rowStep == 64,
+    'DockStackFan metrics match macOS 27.0.1 calibration',
+  );
+
+  // Source guards: _clampFan preserves iconLeading pivot, and rotated Fan
+  // capsules + open chevron squircle render analytical SDF rims outside clips.
+  final layoutSrc = File('lib/src/dock_stack_layout.dart').readAsStringSync();
+  final clampStart = layoutSrc.indexOf('static List<DockFanRow> _clampFan');
+  final clampEnd = layoutSrc.indexOf('static double _maxLabelWidthFor');
+  _expect(
+    clampStart >= 0 &&
+        clampEnd > clampStart &&
+        layoutSrc.substring(clampStart, clampEnd).contains('iconLeading: row.iconLeading'),
+    '_clampFan must preserve row.iconLeading for left-leaning fan hit-tests',
+  );
+
+  final tilesSrc = File('lib/src/dock_stack_tiles.dart').readAsStringSync();
+  _expect(
+    tilesSrc.contains('KitSdfSurface(') &&
+        tilesSrc.contains('FilterQuality.high') &&
+        tilesSrc.contains('kitGlassFrost'),
+    'DockStackRowTile must use KitSdfSurface rims, FilterQuality.high, and kitGlassFrost',
+  );
+
+  final iconsSrc = File('lib/src/dock_mac_icons.dart').readAsStringSync();
+  _expect(
+    iconsSrc.contains('KitSdfSurface(') && iconsSrc.contains('kitGlassFrost'),
+    'DockStackOpenIcon must use KitSdfSurface rims and respond to kitGlassFrost',
+  );
+
+  // Seamless open/close hand-off guards: _iconNow must apply _liftOffset, and
+  // cover cards morph into DockStackIcon and cross-fade before portal unmount.
+  final extrasSrc = File('lib/src/dock_extras_item.dart').readAsStringSync();
+  _expect(
+    extrasSrc.contains('rect.shift(_liftOffset)') &&
+        extrasSrc.contains('DockStackFolderFace('),
+    'DockFolderItem must shift _iconNow by _liftOffset and use DockStackFolderFace',
+  );
+  final viewsSrc = File('lib/src/dock_stack_views.dart').readAsStringSync();
+  _expect(
+    viewsSrc.contains('fanFactor: fanFactor') &&
+        viewsSrc.contains('pileLayer: isCover ? index : null') &&
+        viewsSrc.contains('pileOpacity > 0.001'),
+    'DockStackFanRow/DockStackFolderFace must morph and cross-fade into DockStackIcon',
+  );
 }
 
 void _expect(bool condition, String message) {

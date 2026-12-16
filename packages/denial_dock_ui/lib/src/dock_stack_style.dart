@@ -3,50 +3,106 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart' show Colors, Icons;
 import 'package:flutter/widgets.dart';
 
-/// Modular macOS Tahoe Liquid Glass palette for Dock Stack Fan pills, the top
+/// Modular macOS 27 Liquid Glass palette for Dock Stack Fan pills, the top
 /// "Open in Files" circular disc, the open-state `v` chevron squircle, and
-/// closed-pile depth shading.
+/// closed-pile depth shading. Responds continuously to `frost` (`0.0` Clear,
+/// `0.5` Balanced, `1.0` Tinted).
 class DockStackPalette {
   const DockStackPalette({
     required this.pillFill,
     required this.pillInk,
     required this.pillEdge,
+    required this.pillOuterEdge,
     required this.pillSheenTop,
+    required this.openDiscFill,
     required this.openFill,
     required this.openEdge,
+    required this.openOuterEdge,
     required this.openInk,
   });
 
   final Color pillFill;
   final Color pillInk;
   final Color pillEdge;
+  final Color pillOuterEdge;
   final Color pillSheenTop;
+  final Color openDiscFill;
   final Color openFill;
   final Color openEdge;
+  final Color openOuterEdge;
   final Color openInk;
 
   static const DockStackPalette light = DockStackPalette(
-    pillFill: Color(0xA6E4E5EC),
-    pillInk: Color(0xF0121215),
-    pillEdge: Color(0xB8FFFFFF),
-    pillSheenTop: Color(0x38FFFFFF),
-    openFill: Color(0x9ED8DCE5),
-    openEdge: Color(0xC2FFFFFF),
+    pillFill: Color(0x66EEF1F7),
+    pillInk: Color(0xF2121215),
+    pillEdge: Color(0xCCFFFFFF),
+    pillOuterEdge: Color(0x1E000000),
+    pillSheenTop: Color(0x36FFFFFF),
+    openDiscFill: Color(0x94E3E6EE),
+    openFill: Color(0x3CE8ECF4),
+    openEdge: Color(0xC8FFFFFF),
+    openOuterEdge: Color(0x22000000),
     openInk: Color(0xEB141417),
   );
 
+  static const DockStackPalette lightTinted = DockStackPalette(
+    pillFill: Color(0xDCF6F8FC),
+    pillInk: Color(0xF5121215),
+    pillEdge: Color(0xE0FFFFFF),
+    pillOuterEdge: Color(0x22000000),
+    pillSheenTop: Color(0x40FFFFFF),
+    openDiscFill: Color(0xE6ECEFF5),
+    openFill: Color(0x9EF2F4F9),
+    openEdge: Color(0xD8FFFFFF),
+    openOuterEdge: Color(0x26000000),
+    openInk: Color(0xF0141417),
+  );
+
   static const DockStackPalette dark = DockStackPalette(
-    pillFill: Color(0xAD2A2A2F),
+    pillFill: Color(0x58222328),
     pillInk: Color(0xF7F8F7FC),
-    pillEdge: Color(0x42FFFFFF),
+    pillEdge: Color(0x52FFFFFF),
+    pillOuterEdge: Color(0x30000000),
     pillSheenTop: Color(0x18FFFFFF),
-    openFill: Color(0xA644454B),
-    openEdge: Color(0x4DFFFFFF),
+    openDiscFill: Color(0x8833353C),
+    openFill: Color(0x4226282E),
+    openEdge: Color(0x58FFFFFF),
+    openOuterEdge: Color(0x34000000),
     openInk: Color(0xF5FFFFFF),
   );
 
-  static DockStackPalette of({required bool dark}) =>
-      dark ? DockStackPalette.dark : light;
+  static const DockStackPalette darkTinted = DockStackPalette(
+    pillFill: Color(0xCE2E2F36),
+    pillInk: Color(0xFAFFFFFF),
+    pillEdge: Color(0x66FFFFFF),
+    pillOuterEdge: Color(0x3C000000),
+    pillSheenTop: Color(0x20FFFFFF),
+    openDiscFill: Color(0xDC41434C),
+    openFill: Color(0xA4343640),
+    openEdge: Color(0x68FFFFFF),
+    openOuterEdge: Color(0x3E000000),
+    openInk: Color(0xFAFFFFFF),
+  );
+
+  static DockStackPalette of({required bool dark, double frost = 0.0}) {
+    final t = frost.clamp(0.0, 1.0).toDouble();
+    final a = dark ? DockStackPalette.dark : DockStackPalette.light;
+    if (t <= 0.001) return a;
+    final b = dark ? DockStackPalette.darkTinted : DockStackPalette.lightTinted;
+    if (t >= 0.999) return b;
+    return DockStackPalette(
+      pillFill: Color.lerp(a.pillFill, b.pillFill, t)!,
+      pillInk: Color.lerp(a.pillInk, b.pillInk, t)!,
+      pillEdge: Color.lerp(a.pillEdge, b.pillEdge, t)!,
+      pillOuterEdge: Color.lerp(a.pillOuterEdge, b.pillOuterEdge, t)!,
+      pillSheenTop: Color.lerp(a.pillSheenTop, b.pillSheenTop, t)!,
+      openDiscFill: Color.lerp(a.openDiscFill, b.openDiscFill, t)!,
+      openFill: Color.lerp(a.openFill, b.openFill, t)!,
+      openEdge: Color.lerp(a.openEdge, b.openEdge, t)!,
+      openOuterEdge: Color.lerp(a.openOuterEdge, b.openOuterEdge, t)!,
+      openInk: Color.lerp(a.openInk, b.openInk, t)!,
+    );
+  }
 
   /// Progressive depth scrim painted over deeper cards (`index >= 1`) in a
   /// closed Dock stack pile so even identical white pages separate cleanly into
@@ -167,6 +223,7 @@ class _DocumentSheetPainter extends CustomPainter {
     canvas.drawPath(
       body,
       Paint()
+        ..isAntiAlias = true
         ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
@@ -177,9 +234,10 @@ class _DocumentSheetPainter extends CustomPainter {
     canvas.drawPath(
       body,
       Paint()
+        ..isAntiAlias = true
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.8
-        ..color = Colors.black.withValues(alpha: 0.12),
+        ..strokeWidth = 0.65
+        ..color = Colors.black.withValues(alpha: 0.11),
     );
 
     // Folded dog-ear flap at top-right.
@@ -192,6 +250,7 @@ class _DocumentSheetPainter extends CustomPainter {
     canvas.drawPath(
       flap,
       Paint()
+        ..isAntiAlias = true
         ..color = Color.alphaBlend(
           accent.withValues(alpha: 0.08),
           const Color(0xFFE3E7F0),
@@ -241,7 +300,7 @@ class DockCurvedOpenArrowPainter extends CustomPainter {
 }
 
 /// Dual-fillet smooth liquid callout tail geometry (`baseRadius` + `tipRadius`),
-/// matching macOS Tahoe Dock tooltips & Grid callouts (`img29_3d95c6ba.png`).
+/// matching macOS Tahoe Dock tooltips & Grid callouts.
 abstract final class DockCalloutPath {
   /// Builds a smooth downward-pointing filleted tail inside `Size(width, height)`
   /// where `y = 0` meets the panel edge seamlessly with tangent continuity.

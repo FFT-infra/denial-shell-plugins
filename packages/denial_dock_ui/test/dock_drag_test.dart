@@ -191,6 +191,89 @@ void main() {
       }
     }
   }
+
+  // Reordering visible unpinned/recent apps preserves hidden/pinned members
+  // in place while projecting the visual drag order back onto recentsOrder.
+  _expect(
+    DockDrag.reorderRecents(
+      members: const ['a', 'b', 'c'],
+      shown: const ['a', 'b', 'c'],
+      from: 0,
+      to: 2,
+    ).join() == 'bca',
+    'reorder recents forward',
+  );
+  _expect(
+    DockDrag.reorderRecents(
+      members: const ['a', 'b', 'c'],
+      shown: const ['a', 'b', 'c'],
+      from: 2,
+      to: 0,
+    ).join() == 'cab',
+    'reorder recents backward',
+  );
+  _expect(
+    DockDrag.reorderRecents(
+      members: const ['pin1', 'r1', 'hidden', 'r2', 'r3'],
+      shown: const ['r1', 'r2', 'r3'],
+      from: 0,
+      to: 2,
+    ).join(',') == 'pin1,r2,hidden,r3,r1',
+    'reorder recents keeps non-shown members anchored',
+  );
+  _expect(
+    DockDrag.reorderRecents(
+      members: const ['a', 'b'],
+      shown: const ['a', 'b'],
+      from: 1,
+      to: 1,
+    ).join() == 'ab',
+    'reorder recents no-op when unchanged',
+  );
+  _expect(
+    DockDrag.reorderRecents(
+      members: const ['a'],
+      shown: const ['a'],
+      from: 0,
+      to: 0,
+    ).join() == 'a',
+    'reorder recents no-op with single item',
+  );
+
+  // Hysteresis across the Pinned/Recent divider prevents oscillation when the
+  // cursor rests directly over the hairline.
+  _expect(
+    !DockDrag.isInPinRegionWithHysteresis(
+      pointerMain: 200,
+      dividerBoundary: 200,
+      currentlyInPinned: false,
+    ),
+    'right at divider does not prematurely enter pinned',
+  );
+  _expect(
+    DockDrag.isInPinRegionWithHysteresis(
+      pointerMain: 195,
+      dividerBoundary: 200,
+      currentlyInPinned: false,
+    ),
+    'crossing enter margin enters pinned region',
+  );
+  _expect(
+    DockDrag.isInPinRegionWithHysteresis(
+      pointerMain: 206,
+      dividerBoundary: 200,
+      currentlyInPinned: true,
+    ),
+    'staying within leave margin stays pinned without flicker',
+  );
+  _expect(
+    !DockDrag.isInPinRegionWithHysteresis(
+      pointerMain: 212,
+      dividerBoundary: 200,
+      currentlyInPinned: true,
+    ),
+    'crossing leave margin returns to recent region',
+  );
 }
 
 void _expect(bool condition, String message) {

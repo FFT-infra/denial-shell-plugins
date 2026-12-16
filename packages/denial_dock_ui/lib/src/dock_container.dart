@@ -309,10 +309,14 @@ class _DockContainerState extends ConsumerState<DockContainer>
   /// Saved when they differ from the stored ones, so a slot survives a
   /// restart.
   List<String> _recentsOrder = const [];
+  List<String> _recentsShown = const [];
+  List<String> _baseUnpinnedKeys = const [];
   List<String> _parkedRecents = const [];
   bool _recentsSaveScheduled = false;
   int _dragFrom = -1;
   int _dragTo = -1;
+  int _dragRecentFrom = -1;
+  int _dragRecentTo = -1;
   double _dragDx = 0;
   double _dragDy = 0;
   double _dragOriginX = 0;
@@ -323,6 +327,8 @@ class _DockContainerState extends ConsumerState<DockContainer>
   double _dragStartX = 0;
   double _dragStartY = 0;
   List<double> _pinCenters = const [];
+  List<double> _recentCenters = const [];
+  double? _recentsDividerCenter;
 
   /// Where a new pin appended after the last pinned icon would land.
   double _appendCenter = 0;
@@ -348,6 +354,7 @@ class _DockContainerState extends ConsumerState<DockContainer>
   Offset _settleFrom = Offset.zero;
   Offset _settleTo = Offset.zero;
   List<DockPin>? _settledDisplayPins;
+  List<String>? _settledRecentsKeys;
   double _appDragCollapse = 0.0;
   double _appDragCollapseTarget = 0.0;
 
@@ -550,9 +557,9 @@ class _DockContainerState extends ConsumerState<DockContainer>
   double get _dragLocalMain => _vertical ? _dragLocalY : _dragLocalX;
 
   /// Cross-axis drag distance beyond the Dock capsule (in icon-size multiples)
-  /// required before releasing removes an item, matching modern macOS tolerance
-  /// against accidental unpins while reordering.
-  static const double _dragOutRemovalFactor = 1.8;
+  /// required before releasing removes an item, balancing accidental-unpin
+  /// protection during horizontal reorder against crisp pull-out removal.
+  static const double _dragOutRemovalFactor = 1.25;
 
   bool get _dragOutside => switch (_position) {
     DockPosition.bottom =>
@@ -586,12 +593,30 @@ class _DockContainerState extends ConsumerState<DockContainer>
       _surfaceWidth - _capsuleFar - _iconSize * _dragOutRemovalFactor,
   };
 
-  /// A running entry only joins the pins when it is dragged past the last
-  /// pinned slot (plus three quarters of an icon of slack). Dragging it within
-  /// the running section leaves the order alone.
+  double get _dragOriginMain =>
+      _vertical ? _dragOriginY - _output.top : _dragOriginX - _output.left;
+
+  /// A running/recent entry joins the pins when dragged left across the
+  /// Pinned/Recent divider (with hysteresis to prevent divider oscillation).
+  /// When no apps are pinned yet, dragging within the recent row reorders
+  /// recent apps smoothly in place; pulling past the leading edge pins it.
   bool get _dragInPinRegion {
-    final lastPin = _pinCenters.isNotEmpty ? _pinCenters.last : _appendCenter;
-    return _dragLocalMain <= lastPin + _iconSize * 0.75;
+    if (_pinCenters.isEmpty) {
+      if (_recentCenters.isEmpty) return false;
+      final boundary = _recentCenters.first - _iconSize * 0.55;
+      return DockDrag.isInPinRegionWithHysteresis(
+        pointerMain: _dragLocalMain,
+        dividerBoundary: boundary,
+        currentlyInPinned: _dragTo >= 0,
+      );
+    }
+    final boundary =
+        _recentsDividerCenter ?? (_pinCenters.last + _iconSize * 0.72);
+    return DockDrag.isInPinRegionWithHysteresis(
+      pointerMain: _dragLocalMain,
+      dividerBoundary: boundary,
+      currentlyInPinned: _dragTo >= 0,
+    );
   }
 
   static bool _thumbsWarmedOnce = false;

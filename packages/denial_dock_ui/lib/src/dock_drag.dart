@@ -131,6 +131,52 @@ abstract final class DockDrag {
     return best;
   }
 
+  /// Reorders the visible unpinned/recent application ids [shown] by moving
+  /// [from] to [to], then projects that new visual order back onto the full
+  /// [members] list while keeping any hidden members in place.
+  static List<String> reorderRecents({
+    required List<String> members,
+    required List<String> shown,
+    required int from,
+    required int to,
+  }) {
+    if (shown.length < 2 || from < 0 || from >= shown.length) {
+      return List<String>.of(members);
+    }
+    final clampedTo = to.clamp(0, shown.length - 1);
+    if (clampedTo == from) return List<String>.of(members);
+    final reorderedShown = moved(shown, from, clampedTo);
+    final shownSet = shown.toSet();
+    final result = <String>[];
+    var cursor = 0;
+    for (final id in members) {
+      if (shownSet.contains(id)) {
+        if (cursor < reorderedShown.length) {
+          result.add(reorderedShown[cursor++]);
+        }
+      } else {
+        result.add(id);
+      }
+    }
+    while (cursor < reorderedShown.length) {
+      result.add(reorderedShown[cursor++]);
+    }
+    return result;
+  }
+
+  /// Evaluates whether a dragged unpinned/recent icon is inside the pinned
+  /// region using asymmetric hysteresis around [dividerBoundary] so hovering
+  /// right over the Pinned/Recent divider never oscillates.
+  static bool isInPinRegionWithHysteresis({
+    required double pointerMain,
+    required double dividerBoundary,
+    required bool currentlyInPinned,
+    double enterMargin = 4.0,
+    double leaveMargin = 10.0,
+  }) => currentlyInPinned
+      ? pointerMain <= dividerBoundary + leaveMargin
+      : pointerMain <= dividerBoundary - enterMargin;
+
   /// Releasing a dragged icon outside the dock.
   ///
   /// A pin is the user's own choice, so dragging it out drops the pin even

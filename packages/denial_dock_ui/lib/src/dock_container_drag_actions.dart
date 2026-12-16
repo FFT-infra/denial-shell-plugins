@@ -22,6 +22,10 @@ extension _DockContainerDragActions on _DockContainerState {
         : null;
     _dragFrom = entry.pin == null ? -1 : pinIndex;
     _dragTo = _dragFrom;
+    _dragRecentFrom = entry.pin == null
+        ? _builtEntries.take(entryIndex).where((c) => !c.pinned).length
+        : -1;
+    _dragRecentTo = _dragRecentFrom;
     _dragDx = 0;
     _dragDy = 0;
     final mainCenter = slot?.center ?? _capsuleStart;
@@ -42,6 +46,7 @@ extension _DockContainerDragActions on _DockContainerState {
     _dragStartX = grabIsPlausible ? pointer.dx : _dragOriginX;
     _dragStartY = grabIsPlausible ? pointer.dy : _dragOriginY;
     _settledDisplayPins = null;
+    _settledRecentsKeys = null;
     _appDragCollapse = 0.0;
     _appDragCollapseTarget = 0.0;
     _hoverTarget = 0;
@@ -89,22 +94,34 @@ extension _DockContainerDragActions on _DockContainerState {
         break;
       }
     }
+    final isPinned = _dragFrom >= 0;
+    final running = entry?.windows.isNotEmpty ?? false;
+    final isSuggestion = !isPinned && !running;
     return DockDrag.removalFor(
-          pinned: entry?.pinned ?? (_dragFrom >= 0),
-          suggestion: entry?.suggestion ?? false,
-          running: entry?.windows.isNotEmpty ?? false,
+          pinned: isPinned,
+          suggestion: isSuggestion,
+          running: running,
           outside: _dragOutside,
         ) !=
         DockRemoval.none;
   }
 
   void _refreshDragTarget() {
-    if (_dragKey == null || _pinCenters.isEmpty) return;
-    final nextCollapse = (!_settling && _dragWillRemoveCurrent()) ? 1.0 : 0.0;
+    if (_dragKey == null || _settling) return;
+    final willRemove = _dragWillRemoveCurrent();
+    final nextCollapse = willRemove ? 1.0 : 0.0;
     if ((_appDragCollapseTarget - nextCollapse).abs() > 0.001) {
       _appDragCollapseTarget = nextCollapse;
       KitHaptics.tick();
       _scheduleTicker();
+    }
+    if (willRemove) {
+      if (_dragFrom < 0) {
+        _dragTo = -1;
+        _dragRecentTo = _dragRecentFrom;
+      }
+      _mergeDwell.updateHoverTarget(targetId: null, isGroup: false);
+      return;
     }
     // Real macOS Dock never freezes App reorder parting to merge icons into a
     // folder; keep App-Group merge dwell strictly gated behind explicit Live
@@ -128,15 +145,81 @@ extension _DockContainerDragActions on _DockContainerState {
     final travel = _vertical ? _dragDy : _dragDx;
     if (travel.abs() < _reorderSlop) {
       _dragTo = _dragFrom;
+      _dragRecentTo = _dragRecentFrom;
       return;
     }
-    final centers = [..._pinCenters, _appendCenter];
-    final index = DockDrag.insertionIndex(
-      centers: centers,
-      pointerX: _dragLocalMain,
-      fallback: _dragFrom < 0 ? 0 : _dragFrom,
-    );
-    _dragTo = _dragFrom < 0 && !_dragInPinRegion ? -1 : index;
+    if (_dragFrom >= 0) {
+      _dragRecentTo = -1;
+      if (_pinCenters.isEmpty) return;
+      _dragTo = DockDrag.insertionIndex(
+        centers: _pinCenters,
+        pointerX: _dragLocalMain,
+        fallback: _dragFrom,
+      );
+      return;
+    }
+    if (_dragOutside) {
+      _dragTo = -1;
+      _dragRecentTo = _dragRecentFrom;
+      return;
+    }
+    if (_dragInPinRegion && _dragNewPin != null) {
+      _dragRecentTo = -1;
+      _dragTo = _pinCenters.isEmpty
+          ? 0
+          : DockDrag.insertionIndex(
+              centers: <double>[..._pinCenters, _appendCenter],
+              pointerX: _dragLocalMain,
+              fallback: _pinCenters.length,
+            );
+      return;
+    }
+    _dragTo = -1;
+    _dragRecentTo = _recentCenters.length >= 2
+        ? DockDrag.insertionIndex(
+            centers: _recentCenters,
+            pointerX: _dragLocalMain,
+            fallback: _dragRecentFrom.clamp(0, _recentCenters.length - 1),
+          )
+        : _dragRecentFrom;
+  }
+
+  /// Applies either the settled snapshot or live drag reorder to the unpinned
+  /// (recent/running) slice of [baseEntries] without disturbing pinned entries.
+  List<_DockEntry> _applyRecentEntriesPreview(List<_DockEntry> baseEntries) {
+    final settledKeys = _settling ? _settledRecentsKeys : null;
+    final liveMove =
+        !_settling &&
+            _dragFrom < 0 &&
+            _dragTo < 0 &&
+            _dragRecentFrom >= 0 &&
+            _dragRecentTo >= 0 &&
+            _dragRecentTo != _dragRecentFrom
+        ? (from: _dragRecentFrom, to: _dragRecentTo)
+        : null;
+    if (settledKeys == null && liveMove == null) return baseEntries;
+    final pinned = <_DockEntry>[];
+    final unpinned = <_DockEntry>[];
+    for (final entry in baseEntries) {
+      (entry.pinned ? pinned : unpinned).add(entry);
+    }
+    if (unpinned.length < 2) return baseEntries;
+    if (settledKeys != null) {
+      final byKey = <String, _DockEntry>{
+        for (final entry in unpinned) appIdentity(entry.appId): entry,
+      };
+      final ordered = <_DockEntry>[];
+      for (final key in settledKeys) {
+        final match = byKey.remove(key);
+        if (match != null) ordered.add(match);
+      }
+      ordered.addAll(byKey.values);
+      return <_DockEntry>[...pinned, ...ordered];
+    }
+    return <_DockEntry>[
+      ...pinned,
+      ...DockDrag.moved(unpinned, liveMove!.from, liveMove.to),
+    ];
   }
 
   /// Pins as they would look at the current drop position. A pinned source is
@@ -255,14 +338,42 @@ extension _DockContainerDragActions on _DockContainerState {
             ),
           );
         case DockRemoval.none:
-          break;
+          _beginSettleBack();
+          return;
       }
       _finishDrag();
       return;
     }
     if (newPin != null) {
       if (to < 0) {
-        _finishDrag();
+        final recentFrom = _dragRecentFrom;
+        final recentTo = _dragRecentTo;
+        if (recentFrom >= 0 &&
+            recentTo >= 0 &&
+            recentTo != recentFrom &&
+            recentFrom < _recentsShown.length &&
+            recentFrom < _baseUnpinnedKeys.length) {
+          final nextOrder = DockDrag.reorderRecents(
+            members: _recentsOrder,
+            shown: _recentsShown,
+            from: recentFrom,
+            to: recentTo,
+          );
+          final settledKeys = DockDrag.moved(
+            _baseUnpinnedKeys,
+            recentFrom,
+            recentTo,
+          );
+          _recentsOrder = nextOrder;
+          unawaited(
+            ref
+                .read(dockSettingsProvider.notifier)
+                .setRecentsOrder(nextOrder, _parkedRecents),
+          );
+          _beginSettleRecent(recentTo, settledKeys);
+          return;
+        }
+        _beginSettleBack();
         return;
       }
       unawaited(
@@ -279,7 +390,7 @@ extension _DockContainerDragActions on _DockContainerState {
       return;
     }
     if (pin == null || to < 0 || to == from) {
-      _finishDrag();
+      _beginSettleBack();
       return;
     }
     unawaited(
@@ -305,12 +416,66 @@ extension _DockContainerDragActions on _DockContainerState {
     _finishDrag();
   }
 
+  double? _currentDragSlotRestCenter() {
+    final frame = _frame;
+    final key = _dragKey;
+    if (frame == null || key == null) return null;
+    for (var i = 0; i < _builtSpecs.length && i < frame.slots.length; i++) {
+      final spec = _builtSpecs[i];
+      if (spec.kind == _SlotKind.app &&
+          spec.entry != null &&
+          spec.entry! < _builtEntries.length &&
+          appIdentity(_builtEntries[spec.entry!].appId) == key) {
+        return frame.slots[i].restCenter;
+      }
+    }
+    return null;
+  }
+
   /// Commit the order, then glide the source from its release position into the
   /// slot it now occupies; the row keeps a gap there until the glide lands, so
   /// the icon never jumps back to its old slot.
   void _beginSettle(int to) {
-    final target = to < _pinCenters.length ? _pinCenters[to] : _appendCenter;
-    _settledDisplayPins = _displayPins(_settings.pinned);
+    final fallback = to < _pinCenters.length ? _pinCenters[to] : _appendCenter;
+    final target = _dragFrom < 0
+        ? (_currentDragSlotRestCenter() ?? fallback)
+        : fallback;
+    _beginSettleToMain(
+      target,
+      displayPins: _displayPins(_settings.pinned),
+    );
+  }
+
+  void _beginSettleRecent(int to, List<String> settledKeys) {
+    final target = to >= 0 && to < _recentCenters.length
+        ? _recentCenters[to]
+        : (_currentDragSlotRestCenter() ?? _dragOriginMain);
+    _beginSettleToMain(target, settledRecentsKeys: settledKeys);
+  }
+
+  void _beginSettleBack() {
+    final target = _dragFrom >= 0 && _dragFrom < _pinCenters.length
+        ? _pinCenters[_dragFrom]
+        : (_dragRecentFrom >= 0 && _dragRecentFrom < _recentCenters.length
+              ? _recentCenters[_dragRecentFrom]
+              : (_currentDragSlotRestCenter() ?? _dragOriginMain));
+    final settleTo = _vertical
+        ? Offset(0, _output.top + target - _dragOriginY)
+        : Offset(_output.left + target - _dragOriginX, 0);
+    if ((Offset(_dragDx, _dragDy) - settleTo).distance < 2.0) {
+      _finishDrag();
+      return;
+    }
+    _beginSettleToMain(target);
+  }
+
+  void _beginSettleToMain(
+    double target, {
+    List<DockPin>? displayPins,
+    List<String>? settledRecentsKeys,
+  }) {
+    _settledDisplayPins = displayPins;
+    _settledRecentsKeys = settledRecentsKeys;
     _appDragCollapseTarget = 0.0;
     _settleFrom = Offset(_dragDx, _dragDy);
     _settleTo = _vertical
@@ -329,12 +494,15 @@ extension _DockContainerDragActions on _DockContainerState {
     _settling = false;
     _settleT = 0;
     _settledDisplayPins = null;
+    _settledRecentsKeys = null;
     _appDragCollapse = 0.0;
     _appDragCollapseTarget = 0.0;
     _dragKey = null;
     _dragNewPin = null;
     _dragFrom = -1;
     _dragTo = -1;
+    _dragRecentFrom = -1;
+    _dragRecentTo = -1;
     _dragDx = 0;
     _dragDy = 0;
     _hoverTarget = _pointerOverDock ? 1 : 0;
@@ -941,9 +1109,8 @@ extension _DockContainerDragActions on _DockContainerState {
       removed: removed,
       canonicalize: canonicalKey,
     );
-    _recentsOrder = resolved.members;
-    _parkedRecents = resolved.parked;
-
+    final shownCanonical = <String>[];
+    final unpinnedKeys = <String>[];
     for (final key in resolved.shown) {
       final canonical = canonicalKey(key);
       if (!seen.add(canonical)) continue;
@@ -952,9 +1119,12 @@ extension _DockContainerDragActions on _DockContainerState {
       final windowsHere = group ?? const <ApplicationWindow>[];
       if (!settings.showUnpinnedRunning && windowsHere.isNotEmpty) continue;
       if (windowsHere.isEmpty && app == null) continue;
+      final resolvedAppId = app?.appId ?? windowsHere.first.appId;
+      shownCanonical.add(canonical);
+      unpinnedKeys.add(appIdentity(resolvedAppId));
       entries.add(
         _DockEntry(
-          appId: app?.appId ?? windowsHere.first.appId,
+          appId: resolvedAppId,
           launchId: app?.id ?? windowsHere.firstOrNull?.appId,
           name: app?.name ?? windowsHere.first.title,
           windows: windowsHere,
@@ -962,6 +1132,12 @@ extension _DockContainerDragActions on _DockContainerState {
           suggestion: windowsHere.isEmpty,
         ),
       );
+    }
+    if (pinnedOrder == null) {
+      _recentsOrder = resolved.members;
+      _parkedRecents = resolved.parked;
+      _recentsShown = shownCanonical;
+      _baseUnpinnedKeys = unpinnedKeys;
     }
     return entries;
   }

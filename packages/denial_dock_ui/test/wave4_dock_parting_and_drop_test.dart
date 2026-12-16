@@ -636,6 +636,65 @@ Future<void> main() async {
   _expectClose(leftPart.offsets[1], -30.0, 'left-zone app0 left');
   _expectClose(leftPart.offsets[2], 30.0, 'left-zone app1 right');
 
+  // Empty accessory zone drop bounds: dragging files onto a Dock with zero
+  // pinned folders/files must expose a generous parting band across the
+  // trailing divider without overlapping the centre of the last App or Trash.
+  const emptyDockSlots = <({double start, double end, double half})>[
+    (start: 110.0, end: 158.0, half: 24.0), // 0: app (center 134)
+    (start: 166.0, end: 174.0, half: 4.0), // 1: trailing divider
+    (start: 182.0, end: 230.0, half: 24.0), // 2: trash (center 206)
+  ];
+  final emptyWithDiv = DockAccessoryPartingMath.computeEmptyAccessoryZoneBounds(
+    capsuleStart: 100.0,
+    capsuleEnd: 240.0,
+    slotBounds: emptyDockSlots,
+    virtualBoundarySlotIndex: 2,
+    slotStep: 56.0,
+    dividerBeforeBoundary: true,
+  );
+  _expect(
+    emptyWithDiv.end - emptyWithDiv.start >= 38.0 &&
+        emptyWithDiv.start > 134.0 &&
+        emptyWithDiv.end < 206.0,
+    'empty right zone with divider gives generous hit band without stealing app/trash centers',
+  );
+  // No-divider layout (showDividers: false): never cover the last app center.
+  const noDivSlots = <({double start, double end, double half})>[
+    (start: 110.0, end: 158.0, half: 24.0), // 0: app (center 134)
+    (start: 166.0, end: 214.0, half: 24.0), // 1: trash (center 190)
+  ];
+  final emptyNoDiv = DockAccessoryPartingMath.computeEmptyAccessoryZoneBounds(
+    capsuleStart: 100.0,
+    capsuleEnd: 224.0,
+    slotBounds: noDivSlots,
+    virtualBoundarySlotIndex: 1,
+    slotStep: 56.0,
+    dividerBeforeBoundary: false,
+  );
+  _expect(
+    emptyNoDiv.end - emptyNoDiv.start >= 24.0 &&
+        emptyNoDiv.start > 134.0 &&
+        emptyNoDiv.end < 190.0,
+    'empty right zone without divider keeps app and trash centers unobstructed',
+  );
+  // No-Trash trailing end (split == n): exposes trailing edge band.
+  final emptyNoTrash = DockAccessoryPartingMath.computeEmptyAccessoryZoneBounds(
+    capsuleStart: 100.0,
+    capsuleEnd: 170.0,
+    slotBounds: const <({double start, double end, double half})>[
+      (start: 110.0, end: 158.0, half: 24.0),
+    ],
+    virtualBoundarySlotIndex: 1,
+    slotStep: 56.0,
+    dividerBeforeBoundary: false,
+  );
+  _expect(
+    emptyNoTrash.end == 170.0 &&
+        emptyNoTrash.end - emptyNoTrash.start >= 22.0 &&
+        emptyNoTrash.start > 134.0,
+    'empty right zone without trash exposes trailing edge band',
+  );
+
   // Copy hygiene check: zero middle dots in Wave 4 user-facing copy.
   for (final copy in <String>[
     DockDropCopy.copiedToFolder(

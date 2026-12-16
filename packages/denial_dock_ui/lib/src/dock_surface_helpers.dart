@@ -557,10 +557,13 @@ Widget buildDockDividerSlot({
   required double inset,
   required double line,
   required Widget handle,
+  Duration duration = Duration.zero,
+  Curve curve = Curves.linear,
 }) => switch (position) {
   DockPosition.bottom => AnimatedPositioned(
     key: key,
-    duration: Duration.zero,
+    duration: duration,
+    curve: curve,
     left: main + half - dividerReach,
     bottom: inset,
     width: dividerReach * 2,
@@ -569,7 +572,8 @@ Widget buildDockDividerSlot({
   ),
   DockPosition.top => AnimatedPositioned(
     key: key,
-    duration: Duration.zero,
+    duration: duration,
+    curve: curve,
     left: main + half - dividerReach,
     top: inset,
     width: dividerReach * 2,
@@ -578,7 +582,8 @@ Widget buildDockDividerSlot({
   ),
   DockPosition.left => AnimatedPositioned(
     key: key,
-    duration: Duration.zero,
+    duration: duration,
+    curve: curve,
     top: main + half - dividerReach,
     left: inset,
     height: dividerReach * 2,
@@ -587,7 +592,8 @@ Widget buildDockDividerSlot({
   ),
   DockPosition.right => AnimatedPositioned(
     key: key,
-    duration: Duration.zero,
+    duration: duration,
+    curve: curve,
     top: main + half - dividerReach,
     right: inset,
     height: dividerReach * 2,

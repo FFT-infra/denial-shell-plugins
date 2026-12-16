@@ -1675,17 +1675,24 @@ class _DockFolderItemState extends State<DockFolderItem> {
     if (removed && mounted) _refresh();
   }
 
-  /// The icon's rect where it sits right now, in scene coordinates.
+  Offset get _liftOffset => switch (widget.position) {
+    DockPosition.bottom => Offset(0, -widget.lift),
+    DockPosition.top => Offset(0, widget.lift),
+    DockPosition.left => Offset(widget.lift, 0),
+    DockPosition.right => Offset(-widget.lift, 0),
+  };
+
+  /// The icon's visual rect where it sits right now, in scene coordinates.
   ///
-  /// The rect the portal measured when the fan opened is the icon at the
-  /// moment it was clicked — magnified, and with the dock slid aside for its
-  /// neighbours. By the time the cards fold back the pointer is elsewhere and
-  /// the icon has moved, so a flight aimed at the old rect lands beside it.
+  /// Includes `DockAccessoryItem`'s magnification [widget.lift] translation so
+  /// collapsing fan cards land on the exact rendered `DockStackIcon` center
+  /// without a vertical hand-off jump.
   Rect _iconNow(Rect fallback) {
     final box = context.findRenderObject();
     if (box is! RenderBox || !box.hasSize) return fallback;
     // In the overlay's own space, where the fan is laid out.
-    return kitOverlayRect(context, box)?.rect ?? fallback;
+    final rect = kitOverlayRect(context, box)?.rect;
+    return rect == null ? fallback : rect.shift(_liftOffset);
   }
 
   @override
@@ -1697,7 +1704,7 @@ class _DockFolderItemState extends State<DockFolderItem> {
         final anchor = MatrixUtils.transformRect(
           layout.childPaintTransform,
           Offset.zero & layout.childSize,
-        );
+        ).shift(_liftOffset);
         final scene = Offset.zero & layout.overlaySize;
         final output = widget.monitorBounds.intersect(scene);
         final bounds = output.isEmpty ? scene : output;
@@ -1735,6 +1742,7 @@ class _DockFolderItemState extends State<DockFolderItem> {
             showHiddenFiles: widget.showHiddenFiles,
             maxFanItems: widget.maxFanItems,
             maxGridColumns: widget.maxGridColumns,
+            stacked: widget.folder.stacked,
             onProgress: (progress) => _openProgress.value = progress,
           ),
         );
@@ -1770,100 +1778,18 @@ class _DockFolderItemState extends State<DockFolderItem> {
                 errorBuilder: (_, _, _) => const SizedBox.shrink(),
               ),
         face: widget.appearance == DockAppearance.macos
-            ? (pressed) {
-                // Strictly preserve folder sort order for the 3-card Dock pile
-                // so Card 0, 1, 2 match Row 0, 1, 2 of the expanded Fan 1:1
-                // (macOS Tahoe `img29` + `img30` parity).
-                final coverEntries = widget.folder.stacked
-                    ? _entries.take(DockPile.count).toList(growable: false)
-                    : const <DockStackEntry>[];
-                final previews = widget.folder.stacked
-                    ? [
-                        for (final entry in coverEntries)
-                          () {
-                            final thumbPath = entry.isDirectory
-                                ? null
-                                : DockStackThumbs.preview(entry.path);
-                            return DockStackPreview(
-                              folder: entry.isDirectory,
-                              filePath: entry.isDirectory ? null : entry.path,
-                              mimeIconPath: entry.isDirectory
-                                  ? null
-                                  : DockMimeIcons.iconPathCached(entry.path),
-                              extension: entry.isDirectory
-                                  ? null
-                                  : entry.extension,
-                              path: thumbPath,
-                              aspectRatio: thumbPath == null
-                                  ? null
-                                  : DockStackThumbs.aspectRatioCached(
-                                      thumbPath,
-                                    ),
-                              icon: entry.isDirectory
-                                  ? null
-                                  : stackFileIcon(entry.extension),
-                              color: entry.isDirectory
-                                  ? null
-                                  : stackFileColor(entry.extension),
-                            );
-                          }(),
-                      ]
-                    : const <DockStackPreview>[];
-                // Seamless 1:1 macOS Dock hand-off: while open/collapsing,
-                // `DockStackOpenIcon` (`v` squircle) fades directly with the
-                // stack's own progress so as Fan cards `0, 1, 2` compress down
-                // onto the exact `DockPile` positions (`t -> 0`), they become
-                // `DockStackIcon` with zero scale pop or cross-fade blink.
-                if (!_fanOpen) {
-                  return DockStackIcon(
-                    key: const ValueKey('stack-pile'),
-                    size: widget.size,
-                    previews: previews,
-                    folderPath: widget.folder.path,
-                    pressed: pressed,
-                  );
-                }
-                final quarterTurns = switch (widget.position) {
-                  DockPosition.bottom => 0,
-                  DockPosition.top => 2,
-                  DockPosition.left => 1,
-                  DockPosition.right => 3,
-                };
-                return ValueListenableBuilder<double>(
-                  valueListenable: _openProgress,
-                  builder: (context, p, _) {
-                    final openAlpha = (p * 2.4).clamp(0.0, 1.0);
-                    final activeMode = _debugView ?? widget.folder.view;
-                    final maybeGridOrList =
-                        activeMode == DockStackMode.grid ||
-                        activeMode == DockStackMode.list ||
-                        _entries.length + 1 > widget.maxFanItems;
-                    return Stack(
-                      fit: StackFit.expand,
-                      clipBehavior: Clip.none,
-                      children: <Widget>[
-                        if (maybeGridOrList && openAlpha < 0.99)
-                          Opacity(
-                            opacity: (1.0 - openAlpha).clamp(0.0, 1.0),
-                            child: DockStackIcon(
-                              size: widget.size,
-                              previews: previews,
-                              folderPath: widget.folder.path,
-                            ),
-                          ),
-                        Opacity(
-                          opacity: openAlpha,
-                          child: DockStackOpenIcon(
-                            key: const ValueKey('stack-open'),
-                            size: widget.size,
-                            quarterTurns: quarterTurns,
-                          ),
-                        ),
-                      ],
-                    );
-                  },
-                );
-              }
+            ? (pressed) => DockStackFolderFace(
+                size: widget.size,
+                position: widget.position,
+                folderPath: widget.folder.path,
+                entries: _entries,
+                stacked: widget.folder.stacked,
+                pressed: pressed,
+                fanOpen: _fanOpen,
+                openProgress: _openProgress,
+                activeMode: _debugView ?? widget.folder.view,
+                maxFanItems: widget.maxFanItems,
+              )
             : null,
         size: widget.size,
         lift: widget.lift,
