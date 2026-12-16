@@ -129,7 +129,7 @@ printf 'script deactivate\n' | nc -U "${XDG_RUNTIME_DIR}/denial-shell.sock"
 
 ## Building `libdenial_qjs.so`
 
-QuickJS-ng script packs require the native FFI bridge shared library (`libdenial_qjs.so` on Linux, `libdenial_qjs.dylib` on macOS). Build and install it once into `~/.config/denial/plugins/libs/<arch>/`:
+QuickJS-ng script packs require the native FFI bridge shared library (`libdenial_qjs.so` on Linux, `libdenial_qjs.dylib` on macOS). Build and install it once into `~/.config/denial/plugins/libs/libdenial_qjs.so`:
 
 ```sh
 sh tools/build_qjs.sh

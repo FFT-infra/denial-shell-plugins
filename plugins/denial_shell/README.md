@@ -4,16 +4,19 @@ Thin unified `@Plugin()` entrypoint declared in [`pubspec.yaml`](pubspec.yaml) a
 
 ## Install
 
+Requires Denial `>= 0.7.0` (`>= 0.6.14`) with `denial-plugin-manager`. Keep built-in `denial_desktop` enabled, remove `denial_top_bar`, and remove `denial_window_frames` if installed:
+
 ```sh
-denial-plugins remove denial_topbar denial_dock denial_top_bar
+denial-plugins remove denial_top_bar
 denial-plugins add https://github.com/FFT-infra/denial-shell-plugins.git --path plugins/denial_shell
 denial-plugins apply
 ```
 
-To enable QuickJS-ng JavaScript script packs (`shells/` and `extensions/`), also build and install the native FFI runtime once:
+To enable optional QuickJS-ng JavaScript script packs (`shells/` and `extensions/`), clone the repository and build the native FFI runtime once:
 
 ```sh
-sh ../../tools/build_qjs.sh
+git clone https://github.com/FFT-infra/denial-shell-plugins.git
+cd denial-shell-plugins && sh tools/build_qjs.sh
 ```
 
 All UI, design tokens, headless services, and declarative modules live under `../../packages/`. See [ARCHITECTURE.md](../../ARCHITECTURE.md).

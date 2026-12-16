@@ -4,15 +4,49 @@ English | [简体中文](README.zh-CN.md)
 
 Unified modular desktop shell plugin for [Denial](https://github.com/denialwm/denial) (`plugins/denial_shell`). See [ARCHITECTURE.md](ARCHITECTURE.md) for the internal 5-layer package layout and automated enforcement.
 
+## Requirements
+
+- [Denial](https://github.com/denialwm/denial) `>= 0.7.0` (`>= 0.6.14`) with `denial-plugin-manager` installed (e.g. `sudo pacman -S denial-plugin-manager` on Arch-based distros, or `programs.denial.plugins.enable = true` on NixOS).
+- Keep built-in `denial_desktop` enabled (`denial_shell` layers onto `denial_desktop` and does not replace `ShellApplication`).
+- Remove built-in `denial_top_bar` to avoid duplicate top bars, and remove `denial_window_frames` if previously installed (mutually exclusive with `denial_shell`'s `ShellWindowFrame`).
+
 ## Install
 
+### Option A: Denial Settings (GUI)
+
+1. Open Denial **Settings -> Plugins -> Add plugin**.
+2. Paste `https://github.com/FFT-infra/denial-shell-plugins.git`, click **Find plugins**, and select `denial_shell`.
+3. Disable `denial_top_bar` (and `denial_window_frames` if enabled), keep `denial_desktop` enabled, then click **Apply**.
+
+### Option B: CLI (Direct from GitHub)
+
 ```sh
-denial-plugins remove denial_topbar denial_dock denial_top_bar
+denial-plugins remove denial_top_bar
 denial-plugins add https://github.com/FFT-infra/denial-shell-plugins.git --path plugins/denial_shell
 denial-plugins apply
 ```
 
+### Option C: Local Clone
+
+```sh
+git clone https://github.com/FFT-infra/denial-shell-plugins.git
+denial-plugins remove denial_top_bar
+denial-plugins add ./denial-shell-plugins/plugins/denial_shell
+denial-plugins apply
+```
+
+> **Upgrading from retired split plugins (`denial_topbar` / `denial_dock`)**: remove them individually before applying: `denial-plugins remove denial_topbar` and `denial-plugins remove denial_dock`.
+
 Use `denial-plugins undo` at any time to roll back.
+
+## Optional Runtime Dependencies
+
+Core desktop controls (volume, Bluetooth, Wi-Fi, power profiles, media, notifications, brightness, wallpaper, launcher, windows) use Denial SDK APIs directly. The following external utilities enable optional features and degrade cleanly when absent:
+
+- Screenshots and color picker: `grim`, `slurp`, `magick` (or `convert`), `wl-copy`
+- Audio spectrum and mic monitor: `pw-cat` (or `parec`), `pw-dump`, `pactl`, `pw-play` (or `paplay`)
+- File operations, search, and thumbnails: `gio`, `xdg-open`, `fd`, `ffmpeg`, `mutool` (or `gs`), `zenity` (or `kdialog`)
+- System helpers: `denialctl`, `nmcli`, `tailscale`, `fcitx5-remote` (or `ibus`), `socat` (for IPC)
 
 ## Config & IPC
 

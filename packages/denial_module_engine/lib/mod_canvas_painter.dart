@@ -221,6 +221,7 @@ class _KitModCanvasViewState extends State<KitModCanvasView> {
             commands: widget.commands,
             palette: palette,
             fontFamily: style.fontFamily,
+            fontPackage: style.fontFamily == null ? null : style.fontPackage,
             imageRevision: _imageRev,
           ),
         ),
@@ -292,12 +293,14 @@ class _KitModCanvasPainter extends CustomPainter {
     required this.commands,
     required this.palette,
     required this.fontFamily,
+    required this.fontPackage,
     required this.imageRevision,
   });
 
   final List<KitModCanvasCommand> commands;
   final Map<String, Color> palette;
   final String? fontFamily;
+  final String? fontPackage;
   final int imageRevision;
 
   @override
@@ -556,6 +559,7 @@ class _KitModCanvasPainter extends CustomPainter {
         text: text,
         style: TextStyle(
           fontFamily: fontFamily,
+          package: fontFamily == null ? null : fontPackage,
           fontSize: _d(m['fontSize'], 12).clamp(6.0, 120.0),
           fontWeight: m['fontWeight'] == 'bold'
               ? FontWeight.w700
@@ -679,6 +683,7 @@ class _KitModCanvasPainter extends CustomPainter {
   bool shouldRepaint(_KitModCanvasPainter old) {
     if (old.imageRevision != imageRevision ||
         old.fontFamily != fontFamily ||
+        old.fontPackage != fontPackage ||
         old.palette.length != palette.length ||
         old.commands.length != commands.length) {
       return true;
