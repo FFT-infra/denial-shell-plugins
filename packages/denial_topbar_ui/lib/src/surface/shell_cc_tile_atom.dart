@@ -226,8 +226,8 @@ class ShellCcTileAtom extends ConsumerWidget {
             colour: macRed,
             title: title.isNotEmpty ? title : context.tr('Now Playing'),
             detail: playback?.artistLabel ?? context.tr(playing ? 'Playing' : 'Paused'),
-            onToggle: (playback?.available ?? false) ? cmds.playPause : () => pushShellSubpageFromTile(context, 'media', cornerRadius: 30),
-            onOpen: () => pushShellSubpageFromTile(context, 'media', cornerRadius: 30),
+            onToggle: (playback?.available ?? false) ? cmds.playPause : () => pushShellSubpageFromTile(context, 'media', cornerRadius: 28),
+            onOpen: () => pushShellSubpageFromTile(context, 'media', cornerRadius: 28),
           );
         }
         if (tileOpts['visualStyle'] == 'waveform') {
@@ -237,7 +237,7 @@ class ShellCcTileAtom extends ConsumerWidget {
           services: services,
           showAlbumArt: tileOpts['showAlbumArt'] != false,
           showPlayerSwitch: tileOpts['showPlayerSwitch'] != false,
-          onOpen: () => pushShellSubpageFromTile(context, 'media', cornerRadius: 30),
+          onOpen: () => pushShellSubpageFromTile(context, 'media', cornerRadius: 28),
         );
       case 'media_waveform':
         return _buildMediaWaveformTile(context, tileOpts);
@@ -597,7 +597,7 @@ class ShellCcTileAtom extends ConsumerWidget {
     return CcTileSurface(
       radius: radius,
       child: Pressable(
-        onTap: () => pushShellSubpageFromTile(context, 'media', cornerRadius: 30),
+        onTap: () => pushShellSubpageFromTile(context, 'media', cornerRadius: 28),
         scale: Pressable.small,
         wash: false,
         shape: BorderRadius.circular(radius),
@@ -623,7 +623,7 @@ class ShellCcTileAtom extends ConsumerWidget {
     return CcTileSurface(
       radius: radius,
       child: Pressable(
-        onTap: () => pushShellSubpageFromTile(context, 'vitals', cornerRadius: 30),
+        onTap: () => pushShellSubpageFromTile(context, 'vitals', cornerRadius: 28),
         scale: Pressable.small,
         wash: true,
         shape: BorderRadius.circular(radius),

@@ -271,20 +271,21 @@ double kitResolveControlCenterConvexity({
   required double frost,
   double convexityScale = 1.0,
 }) =>
-    (_lerpNum(1.02, 0.46, frost.clamp(0.0, 1.0).toDouble()) *
+    (_lerpNum(0.68, 0.42, frost.clamp(0.0, 1.0).toDouble()) *
             convexityScale.clamp(0.0, 1.5).toDouble())
         .clamp(0.0, 1.6)
         .toDouble();
 
 /// Resolves Control Centre Stagecraft glass brightness along the continuous
-/// Clear (`0.0`) to Tinted (`1.0`) frost curve so Clear stays luminous silvery
-/// crystal over bright windows while Tinted deepens cleanly into calm frost.
+/// Clear (`0.0`) to Tinted (`1.0`) frost curve within Denial's real engine
+/// clamp (`[-0.20, 0.20]`) so Clear stays luminous crystal over bright windows
+/// while Tinted deepens cleanly into calm frost.
 double kitResolveControlCenterBrightness({
   required double frost,
   bool systemDark = false,
 }) {
   final f = frost.clamp(0.0, 1.0).toDouble();
-  return systemDark ? _lerpNum(-0.180, -0.240, f) : _lerpNum(-0.165, -0.215, f);
+  return systemDark ? _lerpNum(-0.165, -0.200, f) : _lerpNum(-0.155, -0.195, f);
 }
 
 /// Computes unified Liquid Glass optical parameters along a single continuous
@@ -435,49 +436,50 @@ KitLiquidGlassTuning kitResolveMacLiquidGlass({
     ),
     KitTier.popover =>
       controlCenter
-          // Control Centre floating modules preserve the calibrated 3D convex
-          // Liquid Glass perimeter lens, specular meniscus, luminous hairline,
-          // and high chroma while ramping optical blur (12.5 -> 24.0) and
-          // frost fill/levels cleanly across Clear (0.0), Balanced (0.5), and
-          // Tinted (1.0).
+          // Control Centre floating modules preserve macOS Tahoe's calibrated
+          // bidirectional levels face (luminous translucent white veil over
+          // high-chroma refracted backdrop) and restrained 3D convex meniscus
+          // while ramping optical blur (12.0 -> 24.0), black tint compression,
+          // and gentle frost fill (0.105 -> 0.255) across Clear, Balanced, and
+          // Tinted without ever burying background color under opaque gray.
           ? (
-              sigmaMin: 13.0,
-              sigmaMax: 24.5,
-              opMin: 0.08,
-              opMax: systemDark ? 0.46 : 0.88,
-              refrMin: 0.36,
-              refrMax: 0.25,
-              thickMin: 22.0,
-              thickMax: 18.0,
-              bevelMin: 1.00,
-              bevelMax: 0.85,
-              depthMin: 1.00,
-              depthMax: 0.78,
-              lightMin: 1.44,
-              lightMax: 1.24,
-              edgeMin: 1.22,
-              edgeMax: 1.06,
-              oppMin: 1.10,
-              oppMax: 0.92,
-              innerAlphaMin: 0.52,
-              innerAlphaMax: 0.42,
-              innerWidthMin: 0.88,
-              innerWidthMax: 0.78,
+              sigmaMin: 12.0,
+              sigmaMax: 24.0,
+              opMin: 0.105,
+              opMax: systemDark ? 0.215 : 0.255,
+              refrMin: 0.34,
+              refrMax: 0.24,
+              thickMin: 21.0,
+              thickMax: 17.0,
+              bevelMin: 0.96,
+              bevelMax: 0.84,
+              depthMin: 0.96,
+              depthMax: 0.76,
+              lightMin: 1.28,
+              lightMax: 1.06,
+              edgeMin: 1.12,
+              edgeMax: 0.94,
+              oppMin: 1.00,
+              oppMax: 0.96,
+              innerAlphaMin: 0.86,
+              innerAlphaMax: 0.68,
+              innerWidthMin: 1.00,
+              innerWidthMax: 0.88,
               innerTailMin: 0.0,
               innerTailMax: 0.0,
               innerReachMin: 0.0,
               innerReachMax: 0.0,
-              outerAlphaMin: 0.048,
-              outerAlphaMax: 0.048,
+              outerAlphaMin: 0.045,
+              outerAlphaMax: 0.045,
               rimWidthMin: 2.15,
-              rimWidthMax: 1.72,
+              rimWidthMax: 1.75,
               tintMin: 0.115,
-              tintMax: 0.195,
+              tintMax: 0.215,
               satMin: 1.77,
-              satMax: 1.62,
-              convexMin: 1.02,
-              convexMax: 0.46,
-              bevelPxMin: 14.0,
+              satMax: 1.64,
+              convexMin: 0.68,
+              convexMax: 0.42,
+              bevelPxMin: 13.5,
               bevelPxMax: 10.0,
             )
           // General floating sheet popovers (Wi-Fi, Sound, Bluetooth, Battery):

@@ -161,7 +161,10 @@ ImageFilterConfig kitLiquidGlassFilterFor(
               ShellGlassConfiguration.minimumBrightness,
               ShellGlassConfiguration.maximumBrightness,
             ),
-    lightAngle: g.lightAngle * math.pi / 180,
+    // macOS 26 Control Centre tiles use a vertical (90 deg, 12 & 6 o'clock)
+    // symmetric specular axis so adaptive rim glow highlights top/bottom edges
+    // and corner arcs while keeping left/right vertical sides cleanly unbleached.
+    lightAngle: controlCenter ? math.pi / 2 : g.lightAngle * math.pi / 180,
     lightIntensity: (tuning.lightIntensity * s + 0.34 * p).clamp(
       ShellGlassConfiguration.minimumLightIntensity,
       ShellGlassConfiguration.maximumLightIntensity,

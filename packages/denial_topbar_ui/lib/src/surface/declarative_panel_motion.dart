@@ -2,7 +2,6 @@ import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
 import 'package:denial_design/kit_convex_glass.dart';
-import 'package:denial_design/kit_feathered_blur.dart';
 import 'package:denial_design/kit_glass.dart';
 import 'package:denial_design/kit_icons.dart';
 import 'package:denial_design/kit_l10n.dart';
@@ -16,7 +15,6 @@ import 'package:denial_design/kit_style.dart';
 import 'package:denial_design/kit_typography.dart';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_module_engine/kit_module_schema.dart';
-import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/physics.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
@@ -222,7 +220,6 @@ class DeclarativeSubpageTransition extends StatefulWidget {
     this.fadeChildren = true,
     this.anchorGlobalRect,
     this.anchorRadius,
-    this.homeOpacityOut,
     super.key,
   });
 
@@ -234,7 +231,6 @@ class DeclarativeSubpageTransition extends StatefulWidget {
   final bool fadeChildren;
   final Rect? anchorGlobalRect;
   final double? anchorRadius;
-  final ValueNotifier<double>? homeOpacityOut;
 
   @override
   State<DeclarativeSubpageTransition> createState() =>
@@ -366,10 +362,6 @@ class _DeclarativeSubpageTransitionState
       shellStatus,
     );
     _detailFade.setState(layerAlpha * detailFactor, detailStatus);
-    final out = widget.homeOpacityOut;
-    if (out != null && (out.value - homeFactor).abs() > 1e-4) {
-      out.value = homeFactor;
-    }
   }
 
   void _rested() {
@@ -609,80 +601,17 @@ class DeclarativeEdgeDimPainter extends CustomPainter {
       old.strength != strength;
 }
 
-/// Builds either the single-pass feathered progressive backdrop blur behind
-/// floating Control Centre grids or the linear edge dimming scrim behind
-/// sliding drawers.
+/// Builds the linear edge dimming scrim behind sliding drawers when enabled.
 Widget? buildDeclarativeBackdropEffect({
   required ShellSurfaceSpec surface,
   required Animation<double> shown,
   required bool edgeFromLeft,
   required double sceneWidth,
-  required double sceneHeight,
-  required double barTop,
   required double resolvedW,
-  required double resolvedMaxH,
   required double sidePad,
   required double defaultScrimStrength,
   required double defaultScrimReach,
-  required bool allowFeatheredBlur,
-  required bool dark,
-  ValueListenable<double>? featheredOpacityFactor,
 }) {
-  final usesFeatheredBlur =
-      allowFeatheredBlur && surface.config['featheredBlur'] == true;
-  if (usesFeatheredBlur) {
-    final rawReach = surface.config['featheredBlurReach'];
-    final reach = rawReach is num && rawReach.isFinite
-        ? rawReach.toDouble().clamp(40.0, 360.0)
-        : 220.0;
-    final rawBottom = surface.config['featheredBlurBottom'];
-    final bottomFeather = rawBottom is num && rawBottom.isFinite
-        ? rawBottom.toDouble().clamp(0.0, 280.0)
-        : 180.0;
-    final rawRadius = surface.config['featheredBlurRadius'];
-    final maxRadius = rawRadius is num && rawRadius.isFinite
-        ? rawRadius.toDouble().clamp(4.0, 36.0)
-        : 18.0;
-    final rawVeil = surface.config['featheredBlurVeil'];
-    final veilAlpha = rawVeil is num && rawVeil.isFinite
-        ? rawVeil.toDouble().clamp(0.0, 0.22)
-        : 0.022;
-    final availH = math.max(1.0, sceneHeight - barTop);
-    final blurW = math.min(sceneWidth, resolvedW + sidePad + reach);
-    final rawMaxH = surface.config['featheredBlurHeight'];
-    final contentCapH = rawMaxH is num && rawMaxH.isFinite
-        ? rawMaxH.toDouble().clamp(240.0, availH)
-        : math.min(resolvedMaxH, 660.0);
-    final blurH = math.min(availH, contentCapH + bottomFeather);
-    final originX = edgeFromLeft ? 0.0 : math.max(0.0, sceneWidth - blurW);
-    return Positioned(
-      key: const ValueKey<String>('declarative_backdrop_effect'),
-      left: edgeFromLeft ? 0 : null,
-      right: edgeFromLeft ? null : 0,
-      top: barTop,
-      width: blurW,
-      height: blurH,
-      child: IgnorePointer(
-        child: RepaintBoundary(
-          child: KitFeatheredBackdropBlur(
-            shown: shown,
-            intensityFactor: featheredOpacityFactor,
-            originX: originX,
-            originY: barTop,
-            width: blurW,
-            height: blurH,
-            horizontalFeatherPx: reach,
-            bottomFeatherPx: bottomFeather,
-            fromLeft: edgeFromLeft,
-            maxRadius: maxRadius,
-            veilAlpha: veilAlpha,
-            dark: dark,
-          ),
-        ),
-      ),
-    );
-  }
-
   final usesEdgeScrim = surface.config['edgeScrim'] == true;
   if (!usesEdgeScrim) return null;
   final rawScrimOpacity = surface.config['edgeScrimOpacity'];
