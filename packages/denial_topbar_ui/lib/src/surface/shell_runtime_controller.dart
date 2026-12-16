@@ -220,6 +220,7 @@ class _ShellRuntimeControllerState
         debugLabel: 'Cross Surface Drag Ghost',
         dismissOnOutsideTap: false,
         passthrough: true,
+        trackDialog: true,
         keyboardPolicy: ShellKeyboardPolicy.none,
         open: Duration.zero,
         close: Duration.zero,
@@ -230,6 +231,14 @@ class _ShellRuntimeControllerState
       return;
     }
     if (!_dragGhostLayerOpen) return;
+    void closeGhostNow() {
+      _dragGhostLayerOpen = false;
+      closeKitDialog(key);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!_dragGhostLayerOpen) closeKitDialog(key);
+      });
+    }
+
     final outcome = shellCrossSurfaceDragBus.lastEnded?.outcome;
     if (outcome == ShellDragEndOutcome.snapBack ||
         outcome == ShellDragEndOutcome.evaporate) {
@@ -238,16 +247,14 @@ class _ShellRuntimeControllerState
         _dragGhostCloseTimer = null;
         if (!mounted || shellCrossSurfaceDragBus.isDragging) return;
         if (_dragGhostLayerOpen) {
-          _dragGhostLayerOpen = false;
-          closeKitDialog(key);
+          closeGhostNow();
         }
       });
       return;
     }
     _dragGhostCloseTimer?.cancel();
     _dragGhostCloseTimer = null;
-    _dragGhostLayerOpen = false;
-    closeKitDialog(key);
+    closeGhostNow();
   }
 
   void _onPaletteExportChanged() {

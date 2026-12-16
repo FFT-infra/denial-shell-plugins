@@ -18,6 +18,7 @@ import 'package:denial_services/screen_tools.dart';
 import 'package:denial_services/weather_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../launcher/launchpad_warm_host.dart' show shellLaunchpadRuntime;
 import '../panels/weather_widget.dart' show setWidgetWeatherCity;
 import 'shell_action_extra_handlers.dart';
 import 'shell_action_media_audio_handlers.dart';
@@ -97,6 +98,7 @@ class ShellActionHandlersHost {
     // -------------------------------------------------------------------------
     _bind('surface.close', (_) {
       if (!isMounted()) return ShellActionResult.error('unmounted');
+      shellLaunchpadRuntime.close();
       closeKitPanel();
       return ShellActionResult.okResult;
     });
@@ -132,6 +134,10 @@ class ShellActionHandlersHost {
       final sid = env.stringParam('surfaceId', fallbackToArg: true);
       if (sid == null) return ShellActionResult.error('missing surfaceId');
       final canonicalSid = canonicalSurfaceId(sid);
+      if (sid == 'launchpad' || canonicalSid.endsWith('.launchpad')) {
+        shellLaunchpadRuntime.open(monitorId: env.target?.monitorId);
+        return ShellActionResult.okResult;
+      }
       applySurfaceLaunchParams(canonicalSid, env);
       final opened =
           hooks.openDeclarativeSurface?.call(
@@ -148,6 +154,10 @@ class ShellActionHandlersHost {
       final sid = env.stringParam('surfaceId', fallbackToArg: true);
       if (sid == null) return ShellActionResult.error('missing surfaceId');
       final canonicalSid = canonicalSurfaceId(sid);
+      if (sid == 'launchpad' || canonicalSid.endsWith('.launchpad')) {
+        shellLaunchpadRuntime.toggle(monitorId: env.target?.monitorId);
+        return ShellActionResult.okResult;
+      }
       if (kitOpenPanel.value == canonicalSid || kitOpenPanel.value == sid) {
         closeKitPanel();
         return ShellActionResult.okResult;
@@ -348,20 +358,7 @@ class ShellActionHandlersHost {
     });
     _bind('launchpad.toggle', (env) {
       if (!isMounted()) return ShellActionResult.error('unmounted');
-      final surfaceId = canonicalSurfaceId('launchpad');
-      if (kitOpenPanel.value == surfaceId) {
-        closeKitPanel();
-        return ShellActionResult.okResult;
-      }
-      final opened =
-          hooks.openDeclarativeSurface?.call(
-            surfaceId,
-            monitorId: env.target?.monitorId,
-          ) ??
-          false;
-      if (!opened) {
-        services.toggleLauncher();
-      }
+      shellLaunchpadRuntime.toggle(monitorId: env.target?.monitorId);
       return ShellActionResult.okResult;
     });
 

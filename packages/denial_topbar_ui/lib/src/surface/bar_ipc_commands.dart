@@ -26,6 +26,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../bar_hud.dart';
 import '../bar_preferences.dart';
 import '../bar_settings.dart';
+import '../launcher/launchpad_warm_host.dart' show shellLaunchpadRuntime;
 import 'bar_ipc_extra_commands.dart';
 import 'bar_runtime_bridge.dart';
 import 'cua_ui_bridge.dart';
@@ -109,8 +110,15 @@ class BarIpcCommandDispatcher {
       case 'windows':
         return CuaUiBridge.handleWindowsCommand(cmd, ref);
       case 'launchpad':
+        final target = _resolveTargetOutput();
         final res = await shellActions.dispatch(
-          const ShellActionEnvelope(id: 'launchpad.toggle'),
+          ShellActionEnvelope(
+            id: 'launchpad.toggle',
+            target: ShellActionTarget(
+              outputName: target.outputName,
+              monitorId: target.monitorId,
+            ),
+          ),
         );
         return res.isOk
             ? 'ok'
@@ -389,6 +397,7 @@ class BarIpcCommandDispatcher {
           addUserDesktopWidget(kind);
         }
       case 'close':
+        shellLaunchpadRuntime.close();
         fallbackCloseAll();
       case 'editmode':
         final arg = words.length > 1 ? words[1] : 'toggle';

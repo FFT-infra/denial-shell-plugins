@@ -1,6 +1,109 @@
 part of 'launchpad_view.dart';
 
 extension _LaunchpadViewInteractions on _LaunchpadViewState {
+  /// Resets transient interaction state when the permanently warm Launchpad
+  /// host is re-presented (`warmOpenEpoch` incremented), preserving the warm
+  /// mounted grid and cached bitmaps for instant 0ms re-open.
+  void _onWarmReopen() {
+    _closing = false;
+    _edgeFlipTimer?.cancel();
+    _longPressTimer?.cancel();
+    _hoverPreviewTimer?.cancel();
+    _creationHoldTimer?.cancel();
+    _wheelSnapTimer?.cancel();
+    _highlightTimer?.cancel();
+    if (_crossDragActive) {
+      _crossDragActive = false;
+      shellCrossSurfaceDragBus.cancelDrag();
+    }
+    if (_dockPeeked) {
+      _dockPeeked = false;
+      shellLaunchpadRuntime.setDockPeek(false);
+    }
+    if (_searchCtrl.text.isNotEmpty) _searchCtrl.clear();
+    _snapCtrl.stop();
+    _landingCtrl.stop();
+    _dissolveCtrl.stop();
+    _mergeCtrl.stop();
+    _jiggleCtrl.stop();
+    _jiggleCtrl.value = 0.5;
+    _dragPointerNotifier.value = null;
+    final targetPage = shellLaunchpadPrefs.rememberLastPage
+        ? shellLaunchpadLayout.lastPage
+        : 0;
+    final maxPages = math.max(1, _lastPages.length);
+    final clampedPage = targetPage.clamp(0, maxPages - 1);
+    _mutate(() {
+      _currentPage = clampedPage;
+      _openFolderId = null;
+      _openFolderOriginRect = null;
+      _openFolderEditName = false;
+      _openFolderByKeyboard = false;
+      _openFolderHighlightAppId = null;
+      _menuActions = null;
+      _menuAnchor = null;
+      _cursor = null;
+      _highlightedAppKey = null;
+      _jiggleMode = false;
+      _batchMode = false;
+      _batchSelectedKeys.clear();
+      _pointerMode = _PointerMode.idle;
+      _pointerDownPos = null;
+      _suppressNextTap = false;
+      _dragEntry = null;
+      _dragSourcePage = null;
+      _dragSourceLocal = null;
+      _handoffFromFolderId = null;
+      _displayedPreview = const LaunchpadDropPreview.none();
+      _pendingPreview = null;
+      _holdCreationTargetKey = null;
+      _edgeFlipDir = 0;
+      _landing = null;
+      _dissolve = null;
+      _mergeLanding = null;
+    });
+    _scrollXNotifier.value = -clampedPage * _pageStride;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _searchFocus.requestFocus();
+    });
+  }
+
+  /// Interruptible mid-flight drag-landing retargeting: grabbing a tile while
+  /// its `180ms` landing glide is still in progress cancels the glide and
+  /// immediately resumes dragging from the active pointer position.
+  bool _tryInterceptMidFlightLanding(
+    Offset localPos,
+    Size screen,
+    List<LaunchpadGridEntry> pageItems,
+  ) {
+    final active = _landing;
+    if (active == null || active.merging || shellLaunchpadPrefs.lockLayout) {
+      return false;
+    }
+    final t = Curves.easeOutCubic.transform(_landingCtrl.value);
+    final curCenter = Offset.lerp(active.fromCenter, active.toCenter, t)!;
+    if ((localPos - curCenter).distance > _lastIconSize * 0.72) {
+      return false;
+    }
+    final localIdx = pageItems.indexWhere((e) => e.key == active.entry.key);
+    if (localIdx < 0) return false;
+    _landingCtrl.stop();
+    _mutate(() {
+      _landing = null;
+      _pointerMode = _PointerMode.itemDrag;
+      _suppressNextTap = true;
+      _dragSourcePage = _currentPage;
+      _dragSourceLocal = localIdx;
+      _handoffFromFolderId = null;
+      _dragEntry = pageItems[localIdx];
+      _displayedPreview = const LaunchpadDropPreview.none();
+      _pendingPreview = null;
+      _cursor = null;
+    });
+    _updateItemDrag(localPos, screen);
+    return true;
+  }
+
   void _goToPage(int page, int maxPages, {bool animated = true}) {
     final target = page.clamp(0, math.max<int>(0, maxPages - 1)).toInt();
     final pageChanged = _currentPage != target;
@@ -158,9 +261,18 @@ extension _LaunchpadViewInteractions on _LaunchpadViewState {
     final globalPos = _localToGlobal(localPos);
     if (!entry.isFolder && !_batchMode) {
       final app = _lastAppById[entry.appId!];
-      final nearDockEdge = localPos.dy >= screen.height - 82;
+      final wantDockPeek = _dockPeeked
+          ? localPos.dy >= screen.height - 135
+          : localPos.dy >= screen.height - 105;
+      if (wantDockPeek != _dockPeeked) {
+        _dockPeeked = wantDockPeek;
+        shellLaunchpadRuntime.setDockPeek(wantDockPeek);
+      }
+      final nearDockEdge = _crossDragActive
+          ? localPos.dy >= screen.height - 130
+          : localPos.dy >= screen.height - 105;
       if (nearDockEdge && !_crossDragActive) {
-        _crossDragActive = true;
+        _mutate(() => _crossDragActive = true);
         shellCrossSurfaceDragBus.beginDrag(
           ShellDragPayload(
             kind: ShellDragPayloadKind.launcherApp,
@@ -173,7 +285,7 @@ extension _LaunchpadViewInteractions on _LaunchpadViewState {
         );
       } else if (_crossDragActive) {
         if (!nearDockEdge) {
-          _crossDragActive = false;
+          _mutate(() => _crossDragActive = false);
           shellCrossSurfaceDragBus.cancelDrag();
         } else {
           shellCrossSurfaceDragBus.updatePointer(
@@ -257,6 +369,10 @@ extension _LaunchpadViewInteractions on _LaunchpadViewState {
       _crossDragActive = false;
       shellCrossSurfaceDragBus.endDrag(commit: true);
     }
+    if (_dockPeeked) {
+      _dockPeeked = false;
+      shellLaunchpadRuntime.setDockPeek(false);
+    }
 
     final entry = _dragEntry;
     final releasePos = _dragPointerNotifier.value;
@@ -302,6 +418,11 @@ extension _LaunchpadViewInteractions on _LaunchpadViewState {
 
     _dragPointerNotifier.value = null;
     _pendingPreview = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _pointerMode == _PointerMode.idle) {
+        _suppressNextTap = false;
+      }
+    });
     _mutate(() {
       _dragEntry = null;
       _dragSourcePage = null;
@@ -311,6 +432,19 @@ extension _LaunchpadViewInteractions on _LaunchpadViewState {
     });
 
     if (entry == null || releasePos == null || wasCrossDrag) return;
+
+    // Snapshot merge target BEFORE store mutation for the 240ms dual-icon
+    // 3x3 sub-slot merge choreography.
+    final targetBeforeMerge =
+        (mergePage != null &&
+            mergeLocal != null &&
+            mergePage < _lastPages.length &&
+            mergeLocal < _lastPages[mergePage].length)
+        ? _lastPages[mergePage][mergeLocal]
+        : null;
+    final targetCellBeforeMerge = mergeLocal != null
+        ? _cellLocalRect(mergeLocal)
+        : null;
 
     final result = commitLaunchpadDragDrop(
       store: shellLaunchpadLayout,
@@ -336,26 +470,52 @@ extension _LaunchpadViewInteractions on _LaunchpadViewState {
     final dest = result.dest;
     final merging = result.merging;
 
-    if (merging && result.createdOrMergedFolderId != null) {
-      final holdKey = 'folder:${result.createdOrMergedFolderId}';
-      _creationHoldTimer?.cancel();
-      _mutate(() => _holdCreationTargetKey = holdKey);
-      _creationHoldTimer = Timer(
-        const Duration(milliseconds: kLaunchpadCreationHoldMs),
-        () {
-          if (mounted && _holdCreationTargetKey == holdKey) {
-            _mutate(() => _holdCreationTargetKey = null);
-          }
-        },
-      );
-    }
-
     final livePages = shellLaunchpadLayout.pages;
     final targetPage = (dest?.page ?? _currentPage).clamp(
       0,
       math.max<int>(0, livePages.length - 1),
     );
     _goToPage(targetPage, math.max(1, livePages.length));
+
+    if (merging &&
+        result.createdOrMergedFolderId != null &&
+        targetBeforeMerge != null &&
+        !entry.isFolder &&
+        shellLaunchpadPrefs.animationsEnabled) {
+      final destRect =
+          (dest != null ? _cellLocalRect(dest.local) : null) ??
+          targetCellBeforeMerge;
+      if (destRect != null) {
+        final folderKey = 'folder:${result.createdOrMergedFolderId}';
+        final targetCenter = Offset(destRect.center.dx, destRect.center.dy - 10);
+        _creationHoldTimer?.cancel();
+        _mutate(() {
+          _holdCreationTargetKey = null;
+          _mergeLanding = LaunchpadFolderMergeState(
+            folderKey: folderKey,
+            folderCenter: targetCenter,
+            iconSize: _lastIconSize,
+            isNewFolder: !targetBeforeMerge.isFolder,
+            targetAppIconId: !targetBeforeMerge.isFolder
+                ? (_lastAppById[targetBeforeMerge.appId!]?.appId ??
+                      targetBeforeMerge.appId!)
+                : null,
+            existingFolderIconIds: targetBeforeMerge.isFolder
+                ? <String>[
+                    for (final id in targetBeforeMerge.folderAppIds)
+                      _lastAppById[id]?.appId ?? id,
+                  ]
+                : const <String>[],
+            draggedIconId: _lastAppById[entry.appId!]?.appId ?? entry.appId!,
+            draggedFromCenter: releasePos,
+            liquidGlass: shellLaunchpadPrefs.folderLiquidGlass,
+            lightText: _lastLightText,
+          );
+        });
+        _mergeCtrl.forward(from: 0);
+        return;
+      }
+    }
 
     if (dest != null && shellLaunchpadPrefs.animationsEnabled) {
       final destRect = _cellLocalRect(dest.local);
@@ -647,6 +807,7 @@ extension _LaunchpadViewInteractions on _LaunchpadViewState {
     required double iconSize,
     required LaunchpadPrefsStore prefs,
     required bool lightText,
+    required LaunchpadLabelShadow labelShadow,
     required bool zh,
     required int? openFolderPage,
     required int? openFolderLocal,
@@ -659,6 +820,7 @@ extension _LaunchpadViewInteractions on _LaunchpadViewState {
     labelFontSize: prefs.labelFontSize,
     showLabels: prefs.showLabels,
     lightText: lightText,
+    labelShadow: labelShadow,
     lockLayout: prefs.lockLayout,
     folderLayoutMode: prefs.folderLayoutMode,
     labelWeight: prefs.labelWeight,
@@ -710,12 +872,34 @@ extension _LaunchpadViewInteractions on _LaunchpadViewState {
     required int effectivePageCount,
     required double viewportWidth,
     required double topPad,
+    required double topReserve,
+    required double bottomReserve,
     required double horizPad,
     required double iconSize,
     required bool lightText,
+    required LaunchpadLabelShadow labelShadow,
     required bool folderOpen,
     required bool zh,
   }) {
+    final isSingleReorderPreview =
+        _pointerMode == _PointerMode.itemDrag &&
+        _dragEntry != null &&
+        _displayedPreview.isInsert &&
+        _dragSourcePage != null &&
+        _dragSourceLocal != null &&
+        !_batchMode &&
+        _handoffFromFolderId == null;
+    final previewPages = isSingleReorderPreview
+        ? launchpadPreviewPagesWithPlan(
+            canonicalPages: pages,
+            fromPage: _dragSourcePage!,
+            fromLocal: _dragSourceLocal!,
+            toPage: _displayedPreview.page,
+            toLocal: _displayedPreview.local,
+            perPage: prefs.perPage,
+          )?.pages
+        : null;
+
     final mainChrome = LaunchpadMainChrome(
       gridAreaKey: _gridAreaKey,
       searchController: _searchCtrl,
@@ -725,6 +909,7 @@ extension _LaunchpadViewInteractions on _LaunchpadViewState {
       searchHits: searchHits,
       searchSelectedIndex: _searchSelectedIndex,
       pages: pages,
+      previewPages: previewPages,
       appById: appById,
       services: widget.services,
       basePageCount: basePageCount,
@@ -734,9 +919,12 @@ extension _LaunchpadViewInteractions on _LaunchpadViewState {
       pageStride: _pageStride,
       scrollOffsetXListenable: _scrollXNotifier,
       topPad: topPad,
+      topReserve: topReserve,
+      bottomReserve: bottomReserve,
       horizPad: horizPad,
       iconSize: iconSize,
       lightText: lightText,
+      labelShadow: labelShadow,
       folderOpen: folderOpen,
       zh: zh,
       jiggleMode: _jiggleMode,
@@ -749,6 +937,7 @@ extension _LaunchpadViewInteractions on _LaunchpadViewState {
           ? _displayedPreview.local
           : null,
       hiddenDissolveKeys: _dissolve?.hiddenAppKeys ?? const <String>{},
+      hiddenMergeTargetKey: _mergeLanding?.folderKey,
       landingKey: _landing?.entry.key,
       openFolderId: _openFolderId,
       mergeTargetPage: _displayedPreview.isMerge ? _displayedPreview.page : null,
@@ -821,6 +1010,7 @@ extension _LaunchpadViewInteractions on _LaunchpadViewState {
             filter: ui.ImageFilter.blur(
               sigmaX: prefs.blurSigma.clamp(16.0, 36.0),
               sigmaY: prefs.blurSigma.clamp(16.0, 36.0),
+              tileMode: ui.TileMode.clamp,
             ),
             child: Container(
               width: winSize.width,

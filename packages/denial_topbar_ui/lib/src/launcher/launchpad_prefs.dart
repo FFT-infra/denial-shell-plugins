@@ -77,6 +77,90 @@ enum LaunchpadLabelWeight {
   };
 }
 
+/// Scoped grid/icon appearance metrics stored independently for Full-Screen
+/// and 4:3 Windowed modes (matching per-mode appearance scoping).
+class LaunchpadScopedAppearance {
+  const LaunchpadScopedAppearance({
+    required this.columns,
+    required this.rows,
+    required this.columnSpacing,
+    required this.rowSpacing,
+    required this.iconScale,
+    required this.labelFontSize,
+    required this.folderDropZoneScale,
+  });
+
+  static const LaunchpadScopedAppearance fullscreenDefault =
+      LaunchpadScopedAppearance(
+        columns: 7,
+        rows: 5,
+        columnSpacing: 20.0,
+        rowSpacing: 14.0,
+        iconScale: 1.0,
+        labelFontSize: 13.0,
+        folderDropZoneScale: 0.78,
+      );
+
+  static const LaunchpadScopedAppearance windowedDefault =
+      LaunchpadScopedAppearance(
+        columns: 6,
+        rows: 4,
+        columnSpacing: 18.0,
+        rowSpacing: 12.0,
+        iconScale: 1.0,
+        labelFontSize: 12.5,
+        folderDropZoneScale: 0.78,
+      );
+
+  final int columns;
+  final int rows;
+  final double columnSpacing;
+  final double rowSpacing;
+  final double iconScale;
+  final double labelFontSize;
+  final double folderDropZoneScale;
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    'columns': columns,
+    'rows': rows,
+    'columnSpacing': columnSpacing,
+    'rowSpacing': rowSpacing,
+    'iconScale': iconScale,
+    'labelFontSize': labelFontSize,
+    'folderDropZoneScale': folderDropZoneScale,
+  };
+
+  static LaunchpadScopedAppearance fromJson(
+    Object? raw, {
+    required LaunchpadScopedAppearance fallback,
+  }) {
+    if (raw is! Map) return fallback;
+    return LaunchpadScopedAppearance(
+      columns: (raw['columns'] is num)
+          ? (raw['columns'] as num).round().clamp(5, 9)
+          : fallback.columns,
+      rows: (raw['rows'] is num)
+          ? (raw['rows'] as num).round().clamp(3, 7)
+          : fallback.rows,
+      columnSpacing: (raw['columnSpacing'] is num)
+          ? (raw['columnSpacing'] as num).toDouble().clamp(8.0, 44.0)
+          : fallback.columnSpacing,
+      rowSpacing: (raw['rowSpacing'] is num)
+          ? (raw['rowSpacing'] as num).toDouble().clamp(6.0, 40.0)
+          : fallback.rowSpacing,
+      iconScale: (raw['iconScale'] is num)
+          ? (raw['iconScale'] as num).toDouble().clamp(0.75, 1.35)
+          : fallback.iconScale,
+      labelFontSize: (raw['labelFontSize'] is num)
+          ? (raw['labelFontSize'] as num).toDouble().clamp(11.0, 16.0)
+          : fallback.labelFontSize,
+      folderDropZoneScale: (raw['folderDropZoneScale'] is num)
+          ? (raw['folderDropZoneScale'] as num).toDouble().clamp(0.55, 1.10)
+          : fallback.folderDropZoneScale,
+    );
+  }
+}
+
 /// Persistent preferences store for Launchpad.
 class LaunchpadPrefsStore {
   LaunchpadPrefsStore({this.persist = true});
@@ -86,6 +170,10 @@ class LaunchpadPrefsStore {
   bool _loaded = false;
   int _revision = 0;
 
+  LaunchpadScopedAppearance _fullscreenScope =
+      LaunchpadScopedAppearance.fullscreenDefault;
+  LaunchpadScopedAppearance _windowedScope =
+      LaunchpadScopedAppearance.windowedDefault;
   int _columns = 7;
   int _rows = 5;
   double _columnSpacing = 20.0;
@@ -109,6 +197,8 @@ class LaunchpadPrefsStore {
   bool _fuzzySearchEnabled = true;
   double _scrollSensitivity = 1.0;
   bool _showQuickRefreshButton = true;
+  bool _showDockInFullscreen = false;
+  bool _showTopBarInFullscreen = false;
   LaunchpadFolderLayoutMode _folderLayoutMode = LaunchpadFolderLayoutMode.paged;
   LaunchpadLabelWeight _labelWeight = LaunchpadLabelWeight.medium;
   LaunchpadDisplayMode _displayMode = LaunchpadDisplayMode.fullscreen;
@@ -140,10 +230,36 @@ class LaunchpadPrefsStore {
   bool get fuzzySearchEnabled => _fuzzySearchEnabled;
   double get scrollSensitivity => _scrollSensitivity;
   bool get showQuickRefreshButton => _showQuickRefreshButton;
+  bool get showDockInFullscreen => _showDockInFullscreen;
+  bool get showTopBarInFullscreen => _showTopBarInFullscreen;
   LaunchpadFolderLayoutMode get folderLayoutMode => _folderLayoutMode;
   LaunchpadLabelWeight get labelWeight => _labelWeight;
   LaunchpadDisplayMode get displayMode => _displayMode;
   bool get isWindowed => _displayMode == LaunchpadDisplayMode.windowed;
+  LaunchpadScopedAppearance get fullscreenScope =>
+      _displayMode == LaunchpadDisplayMode.fullscreen
+      ? LaunchpadScopedAppearance(
+          columns: _columns,
+          rows: _rows,
+          columnSpacing: _columnSpacing,
+          rowSpacing: _rowSpacing,
+          iconScale: _iconScale,
+          labelFontSize: _labelFontSize,
+          folderDropZoneScale: _folderDropZoneScale,
+        )
+      : _fullscreenScope;
+  LaunchpadScopedAppearance get windowedScope =>
+      _displayMode == LaunchpadDisplayMode.windowed
+      ? LaunchpadScopedAppearance(
+          columns: _columns,
+          rows: _rows,
+          columnSpacing: _columnSpacing,
+          rowSpacing: _rowSpacing,
+          iconScale: _iconScale,
+          labelFontSize: _labelFontSize,
+          folderDropZoneScale: _folderDropZoneScale,
+        )
+      : _windowedScope;
   LaunchpadBackgroundStyle get backgroundStyle => _backgroundStyle;
   LaunchpadContrastMode get contrastMode => _contrastMode;
 
@@ -171,6 +287,8 @@ class LaunchpadPrefsStore {
       !_fuzzySearchEnabled ||
       (_scrollSensitivity - 1.0).abs() > 0.005 ||
       !_showQuickRefreshButton ||
+      _showDockInFullscreen ||
+      _showTopBarInFullscreen ||
       _folderLayoutMode != LaunchpadFolderLayoutMode.paged ||
       _labelWeight != LaunchpadLabelWeight.medium ||
       _displayMode != LaunchpadDisplayMode.fullscreen ||
@@ -193,6 +311,8 @@ class LaunchpadPrefsStore {
   }
 
   void _resetFields() {
+    _fullscreenScope = LaunchpadScopedAppearance.fullscreenDefault;
+    _windowedScope = LaunchpadScopedAppearance.windowedDefault;
     _columns = 7;
     _rows = 5;
     _columnSpacing = 20.0;
@@ -216,11 +336,43 @@ class LaunchpadPrefsStore {
     _fuzzySearchEnabled = true;
     _scrollSensitivity = 1.0;
     _showQuickRefreshButton = true;
+    _showDockInFullscreen = false;
+    _showTopBarInFullscreen = false;
     _folderLayoutMode = LaunchpadFolderLayoutMode.paged;
     _labelWeight = LaunchpadLabelWeight.medium;
     _displayMode = LaunchpadDisplayMode.fullscreen;
     _backgroundStyle = LaunchpadBackgroundStyle.gaussian;
     _contrastMode = LaunchpadContrastMode.auto;
+  }
+
+  LaunchpadScopedAppearance _captureCurrentScope() =>
+      LaunchpadScopedAppearance(
+        columns: _columns,
+        rows: _rows,
+        columnSpacing: _columnSpacing,
+        rowSpacing: _rowSpacing,
+        iconScale: _iconScale,
+        labelFontSize: _labelFontSize,
+        folderDropZoneScale: _folderDropZoneScale,
+      );
+
+  void _applyScope(LaunchpadScopedAppearance scope) {
+    _columns = scope.columns;
+    _rows = scope.rows;
+    _columnSpacing = scope.columnSpacing;
+    _rowSpacing = scope.rowSpacing;
+    _iconScale = scope.iconScale;
+    _labelFontSize = scope.labelFontSize;
+    _folderDropZoneScale = scope.folderDropZoneScale;
+  }
+
+  void _syncActiveScope() {
+    final current = _captureCurrentScope();
+    if (_displayMode == LaunchpadDisplayMode.windowed) {
+      _windowedScope = current;
+    } else {
+      _fullscreenScope = current;
+    }
   }
 
   void reloadFromStore() {
@@ -282,6 +434,10 @@ class LaunchpadPrefsStore {
     if (ss is num) _scrollSensitivity = ss.toDouble().clamp(0.5, 2.0);
     final sqr = raw['showQuickRefreshButton'];
     if (sqr is bool) _showQuickRefreshButton = sqr;
+    final sdf = raw['showDockInFullscreen'];
+    if (sdf is bool) _showDockInFullscreen = sdf;
+    final stf = raw['showTopBarInFullscreen'];
+    if (stf is bool) _showTopBarInFullscreen = stf;
     if (raw.containsKey('folderLayoutMode')) {
       _folderLayoutMode = LaunchpadFolderLayoutMode.parse(
         raw['folderLayoutMode'],
@@ -299,40 +455,60 @@ class LaunchpadPrefsStore {
     if (raw.containsKey('contrastMode')) {
       _contrastMode = LaunchpadContrastMode.parse(raw['contrastMode']);
     }
+    _fullscreenScope = LaunchpadScopedAppearance.fromJson(
+      raw['fullscreenScope'],
+      fallback: _displayMode == LaunchpadDisplayMode.fullscreen
+          ? _captureCurrentScope()
+          : LaunchpadScopedAppearance.fullscreenDefault,
+    );
+    _windowedScope = LaunchpadScopedAppearance.fromJson(
+      raw['windowedScope'],
+      fallback: _displayMode == LaunchpadDisplayMode.windowed
+          ? _captureCurrentScope()
+          : LaunchpadScopedAppearance.windowedDefault,
+    );
   }
 
-  Map<String, Object?> toJson() => <String, Object?>{
-    'columns': _columns,
-    'rows': _rows,
-    'columnSpacing': _columnSpacing,
-    'rowSpacing': _rowSpacing,
-    'iconScale': _iconScale,
-    'showLabels': _showLabels,
-    'labelFontSize': _labelFontSize,
-    'blurSigma': _blurSigma,
-    'scrimOpacity': _scrimOpacity,
-    'hoverMagnification': _hoverMagnification,
-    'hoverMagnificationScale': _hoverMagnificationScale,
-    'activePressEffect': _activePressEffect,
-    'animationsEnabled': _animationsEnabled,
-    'naturalScrollPaging': _naturalScrollPaging,
-    'rememberLastPage': _rememberLastPage,
-    'lockLayout': _lockLayout,
-    'folderLiquidGlass': _folderLiquidGlass,
-    'folderQuickLaunch': _folderQuickLaunch,
-    'folderDropZoneScale': _folderDropZoneScale,
-    'showHiddenAppsInSearch': _showHiddenAppsInSearch,
-    'fuzzySearchEnabled': _fuzzySearchEnabled,
-    'scrollSensitivity': _scrollSensitivity,
-    'showQuickRefreshButton': _showQuickRefreshButton,
-    'folderLayoutMode': _folderLayoutMode.name,
-    'labelWeight': _labelWeight.name,
-    'displayMode': _displayMode.name,
-    'backgroundStyle': _backgroundStyle.name,
-    'contrastMode': _contrastMode.name,
-  };
+  Map<String, Object?> toJson() {
+    _syncActiveScope();
+    return <String, Object?>{
+      'columns': _columns,
+      'rows': _rows,
+      'columnSpacing': _columnSpacing,
+      'rowSpacing': _rowSpacing,
+      'iconScale': _iconScale,
+      'showLabels': _showLabels,
+      'labelFontSize': _labelFontSize,
+      'blurSigma': _blurSigma,
+      'scrimOpacity': _scrimOpacity,
+      'hoverMagnification': _hoverMagnification,
+      'hoverMagnificationScale': _hoverMagnificationScale,
+      'activePressEffect': _activePressEffect,
+      'animationsEnabled': _animationsEnabled,
+      'naturalScrollPaging': _naturalScrollPaging,
+      'rememberLastPage': _rememberLastPage,
+      'lockLayout': _lockLayout,
+      'folderLiquidGlass': _folderLiquidGlass,
+      'folderQuickLaunch': _folderQuickLaunch,
+      'folderDropZoneScale': _folderDropZoneScale,
+      'showHiddenAppsInSearch': _showHiddenAppsInSearch,
+      'fuzzySearchEnabled': _fuzzySearchEnabled,
+      'scrollSensitivity': _scrollSensitivity,
+      'showQuickRefreshButton': _showQuickRefreshButton,
+      'showDockInFullscreen': _showDockInFullscreen,
+      'showTopBarInFullscreen': _showTopBarInFullscreen,
+      'folderLayoutMode': _folderLayoutMode.name,
+      'labelWeight': _labelWeight.name,
+      'displayMode': _displayMode.name,
+      'backgroundStyle': _backgroundStyle.name,
+      'contrastMode': _contrastMode.name,
+      'fullscreenScope': _fullscreenScope.toJson(),
+      'windowedScope': _windowedScope.toJson(),
+    };
+  }
 
   void _save() {
+    _syncActiveScope();
     if (persist) {
       kitStore.put(_launchpadPrefsStoreKey, toJson());
     }
@@ -537,6 +713,20 @@ class LaunchpadPrefsStore {
     _save();
   }
 
+  set showDockInFullscreen(bool v) {
+    ensureLoaded();
+    if (_showDockInFullscreen == v) return;
+    _showDockInFullscreen = v;
+    _save();
+  }
+
+  set showTopBarInFullscreen(bool v) {
+    ensureLoaded();
+    if (_showTopBarInFullscreen == v) return;
+    _showTopBarInFullscreen = v;
+    _save();
+  }
+
   set folderLayoutMode(LaunchpadFolderLayoutMode v) {
     ensureLoaded();
     if (_folderLayoutMode == v) return;
@@ -554,7 +744,11 @@ class LaunchpadPrefsStore {
   set displayMode(LaunchpadDisplayMode v) {
     ensureLoaded();
     if (_displayMode == v) return;
+    _syncActiveScope();
     _displayMode = v;
+    _applyScope(
+      v == LaunchpadDisplayMode.windowed ? _windowedScope : _fullscreenScope,
+    );
     _save();
   }
 

@@ -149,8 +149,8 @@ class _LaunchpadSettingsSectionState extends State<LaunchpadSettingsSection> {
     KitSettingsSegmentedRow<LaunchpadDisplayMode>(
       label: zh ? '显示形态' : 'Presentation Mode',
       note: zh
-          ? '全屏模式铺满当前显示器壁纸；窗口模式以 4:3 圆角磨砂玻璃卡片居中悬浮。'
-          : 'Full-screen fills the display over blurred wallpaper; Windowed floats a 4:3 glass card.',
+          ? '全屏模式铺满当前显示器壁纸，窗口模式以 4:3 圆角玻璃卡片居中悬浮；两种模式分别独立保存网格行列、间距与图标缩放。'
+          : 'Full-screen fills the display over blurred wallpaper; Windowed floats a 4:3 glass card. Each mode remembers its own grid, spacing, and icon scale.',
       value: prefs.displayMode,
       onReset: prefs.displayMode != LaunchpadDisplayMode.fullscreen
           ? () => prefs.displayMode = LaunchpadDisplayMode.fullscreen
@@ -167,6 +167,30 @@ class _LaunchpadSettingsSectionState extends State<LaunchpadSettingsSection> {
       ],
       onChanged: (v) => prefs.displayMode = v,
     ),
+    if (!prefs.isWindowed) ...<Widget>[
+      KitSettingsToggle(
+        label: zh ? '全屏时显示程序坞 (Dock)' : 'Show Dock in Full-Screen',
+        note: zh
+            ? '关闭时全屏启动台更沉浸；拖拽图标靠近屏幕底边时仍会自动浮出程序坞以便固定应用。'
+            : 'Hide Dock for an immersive grid; dragging an app near the bottom edge still auto-peeks Dock for pinning.',
+        value: prefs.showDockInFullscreen,
+        onReset: prefs.showDockInFullscreen
+            ? () => prefs.showDockInFullscreen = false
+            : null,
+        onChanged: (v) => prefs.showDockInFullscreen = v,
+      ),
+      KitSettingsToggle(
+        label: zh ? '全屏时显示顶栏' : 'Show Top Bar in Full-Screen',
+        note: zh
+            ? '开启后全屏启动台顶部自动预留顶栏高度，方便随时查看时间与状态图标。'
+            : 'Keep the top menu bar visible above full-screen Launchpad with automatic top spacing.',
+        value: prefs.showTopBarInFullscreen,
+        onReset: prefs.showTopBarInFullscreen
+            ? () => prefs.showTopBarInFullscreen = false
+            : null,
+        onChanged: (v) => prefs.showTopBarInFullscreen = v,
+      ),
+    ],
     KitSettingsRow(
       label: zh ? '网格密度预设' : 'Grid Density Preset',
       note: zh
@@ -206,11 +230,17 @@ class _LaunchpadSettingsSectionState extends State<LaunchpadSettingsSection> {
   List<Widget> _buildGridAndVisualControls(
     LaunchpadPrefsStore prefs,
     bool zh,
-  ) => <Widget>[
+  ) {
+    final defScope = prefs.isWindowed
+        ? LaunchpadScopedAppearance.windowedDefault
+        : LaunchpadScopedAppearance.fullscreenDefault;
+    return <Widget>[
     KitSettingsSegmentedRow<int>(
       label: zh ? '每页列数' : 'Columns per Page',
       value: prefs.columns,
-      onReset: prefs.columns != 7 ? () => prefs.columns = 7 : null,
+      onReset: prefs.columns != defScope.columns
+          ? () => prefs.columns = defScope.columns
+          : null,
       options: const <KitSegmentOption<int>>[
         KitSegmentOption<int>(value: 5, label: '5'),
         KitSegmentOption<int>(value: 6, label: '6'),
@@ -223,7 +253,9 @@ class _LaunchpadSettingsSectionState extends State<LaunchpadSettingsSection> {
     KitSettingsSegmentedRow<int>(
       label: zh ? '每页行数' : 'Rows per Page',
       value: prefs.rows,
-      onReset: prefs.rows != 5 ? () => prefs.rows = 5 : null,
+      onReset: prefs.rows != defScope.rows
+          ? () => prefs.rows = defScope.rows
+          : null,
       options: const <KitSegmentOption<int>>[
         KitSegmentOption<int>(value: 3, label: '3'),
         KitSegmentOption<int>(value: 4, label: '4'),
@@ -240,8 +272,8 @@ class _LaunchpadSettingsSectionState extends State<LaunchpadSettingsSection> {
       min: 0.75,
       max: 1.35,
       step: 0.05,
-      onReset: (prefs.iconScale - 1.0).abs() > 0.001
-          ? () => prefs.iconScale = 1.0
+      onReset: (prefs.iconScale - defScope.iconScale).abs() > 0.001
+          ? () => prefs.iconScale = defScope.iconScale
           : null,
       onChanged: (v) => prefs.iconScale = v,
     ),
@@ -252,8 +284,8 @@ class _LaunchpadSettingsSectionState extends State<LaunchpadSettingsSection> {
       min: 8,
       max: 44,
       step: 2,
-      onReset: (prefs.columnSpacing - 20.0).abs() > 0.1
-          ? () => prefs.columnSpacing = 20.0
+      onReset: (prefs.columnSpacing - defScope.columnSpacing).abs() > 0.1
+          ? () => prefs.columnSpacing = defScope.columnSpacing
           : null,
       onChanged: (v) => prefs.columnSpacing = v,
     ),
@@ -264,8 +296,8 @@ class _LaunchpadSettingsSectionState extends State<LaunchpadSettingsSection> {
       min: 6,
       max: 40,
       step: 2,
-      onReset: (prefs.rowSpacing - 14.0).abs() > 0.1
-          ? () => prefs.rowSpacing = 14.0
+      onReset: (prefs.rowSpacing - defScope.rowSpacing).abs() > 0.1
+          ? () => prefs.rowSpacing = defScope.rowSpacing
           : null,
       onChanged: (v) => prefs.rowSpacing = v,
     ),
@@ -420,6 +452,7 @@ class _LaunchpadSettingsSectionState extends State<LaunchpadSettingsSection> {
       onChanged: (v) => prefs.contrastMode = v,
     ),
   ];
+  }
 
   List<Widget> _buildInteractionControls(
     LaunchpadPrefsStore prefs,

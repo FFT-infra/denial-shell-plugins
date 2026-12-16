@@ -28,12 +28,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../bar_wallpaper_strip.dart';
 import 'launchpad_context_menu.dart';
+import 'launchpad_folder_overlays.dart';
 import 'launchpad_folder_ui.dart';
 import 'launchpad_grid_surface.dart';
 import 'launchpad_key_handler.dart';
 import 'launchpad_model.dart';
 import 'launchpad_physics.dart';
 import 'launchpad_prefs.dart';
+import 'launchpad_render_cache.dart';
+import 'launchpad_warm_host.dart';
 import 'omni_launcher_models.dart';
 import 'omni_spotlight_grids.dart';
 
@@ -52,9 +55,22 @@ enum _PointerMode { idle, tileCandidate, itemDrag, blankCandidate, pageDrag }
 ///   Liquid Glass 3x3 folders, folder right-click quick-launch, Mandarin
 ///   pinyin + folder search, Jiggle & batch multi-select, and keyboard nav.
 class LaunchpadView extends ConsumerStatefulWidget {
-  const LaunchpadView({required this.services, super.key});
+  const LaunchpadView({
+    required this.services,
+    this.presentAnimation,
+    this.warmOpenEpoch = 0,
+    this.topReserve = 0.0,
+    this.bottomReserve = 0.0,
+    this.onRequestClose,
+    super.key,
+  });
 
   final ShellServices services;
+  final Animation<double>? presentAnimation;
+  final int warmOpenEpoch;
+  final double topReserve;
+  final double bottomReserve;
+  final VoidCallback? onRequestClose;
 
   @override
   ConsumerState<LaunchpadView> createState() => _LaunchpadViewState();
@@ -65,6 +81,7 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
   late final AnimationController _snapCtrl;
   late final AnimationController _landingCtrl;
   late final AnimationController _dissolveCtrl;
+  late final AnimationController _mergeCtrl;
   late final AnimationController _jiggleCtrl;
   Animation<double>? _boundLayerAnim;
   CurvedAnimation? _layerFadeAnim;
@@ -82,6 +99,7 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
   );
 
   bool _crossDragActive = false;
+  bool _dockPeeked = false;
   bool _panZoomActive = false;
   double _panZoomStartScrollX = 0;
   double _panZoomAccumX = 0;
@@ -131,6 +149,7 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
   bool _suppressNextTap = false;
   LaunchpadDragLandingState? _landing;
   LaunchpadFolderDissolveState? _dissolve;
+  LaunchpadFolderMergeState? _mergeLanding;
 
   // Trackpad / wheel 1:1 continuous scroll state.
   bool _wheelScrolling = false;
@@ -175,6 +194,7 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
     shellLaunchpadLayout.addListener(_onStoreChanged);
     shellLaunchpadPrefs.addListener(_onStoreChanged);
     BarWallpaperStripCache.addListener(_onStoreChanged);
+    LaunchpadBlurredWallpaperCache.addListener(_onStoreChanged);
     shellSpotlightAppCategories.addListener(_onCategoryStoreChanged);
     _searchCtrl.addListener(_onSearchChanged);
     _currentPage = shellLaunchpadPrefs.rememberLastPage
@@ -204,6 +224,14 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
           setState(() => _dissolve = null);
         }
       });
+    _mergeCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: kLaunchpadMergeDurationMs),
+    )..addStatusListener((s) {
+        if (s == AnimationStatus.completed && mounted) {
+          setState(() => _mergeLanding = null);
+        }
+      });
     _jiggleCtrl = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 135),
@@ -214,10 +242,9 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
     });
   }
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
+  void _bindPresentAnimation() {
     final layerAnim =
+        widget.presentAnimation ??
         context.dependOnInheritedWidgetOfExactType<KitLayer>()?.animation;
     if (!identical(layerAnim, _boundLayerAnim)) {
       _layerFadeAnim?.dispose();
@@ -240,10 +267,31 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _bindPresentAnimation();
+  }
+
+  @override
+  void didUpdateWidget(covariant LaunchpadView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.presentAnimation, widget.presentAnimation)) {
+      _bindPresentAnimation();
+    }
+    if (oldWidget.warmOpenEpoch != widget.warmOpenEpoch) {
+      _onWarmReopen();
+    }
+  }
+
+  @override
   void dispose() {
     if (_crossDragActive) {
       _crossDragActive = false;
       shellCrossSurfaceDragBus.cancelDrag();
+    }
+    if (_dockPeeked) {
+      _dockPeeked = false;
+      shellLaunchpadRuntime.setDockPeek(false);
     }
     _edgeFlipTimer?.cancel();
     _longPressTimer?.cancel();
@@ -254,6 +302,7 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
     shellLaunchpadLayout.removeListener(_onStoreChanged);
     shellLaunchpadPrefs.removeListener(_onStoreChanged);
     BarWallpaperStripCache.removeListener(_onStoreChanged);
+    LaunchpadBlurredWallpaperCache.removeListener(_onStoreChanged);
     shellSpotlightAppCategories.removeListener(_onCategoryStoreChanged);
     _searchCtrl.removeListener(_onSearchChanged);
     _scrollXNotifier.dispose();
@@ -261,6 +310,7 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
     _snapCtrl.dispose();
     _landingCtrl.dispose();
     _dissolveCtrl.dispose();
+    _mergeCtrl.dispose();
     _jiggleCtrl.dispose();
     _layerFadeAnim?.dispose();
     _searchCtrl.dispose();
@@ -374,10 +424,18 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
     _hoverPreviewTimer?.cancel();
     _creationHoldTimer?.cancel();
     _wheelSnapTimer?.cancel();
+    if (_dockPeeked) {
+      _dockPeeked = false;
+      shellLaunchpadRuntime.setDockPeek(false);
+    }
     if (shellLaunchpadPrefs.rememberLastPage) {
       shellLaunchpadLayout.setLastPage(_currentPage);
     }
     if (!mounted) return;
+    if (widget.onRequestClose != null) {
+      widget.onRequestClose!();
+      return;
+    }
     final sid = KitModPanelScope.of(context).surfaceId;
     if (sid != null && sid.isNotEmpty) {
       closeKitPanel(sid);
@@ -580,6 +638,9 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
     final pageItems = _currentPage < _lastPages.length
         ? _lastPages[_currentPage]
         : const <LaunchpadGridEntry>[];
+    if (_tryInterceptMidFlightLanding(localPos, screen, pageItems)) {
+      return;
+    }
     if (hit != null && hit.local < pageItems.length) {
       _pointerMode = _PointerMode.tileCandidate;
       _dragSourcePage = _currentPage;
@@ -768,9 +829,14 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
     final topPad = windowed
         ? 16.0
         : (viewportHeight * 0.044).clamp(24.0, 56.0);
+    final effTopReserve = windowed ? 0.0 : widget.topReserve;
+    final effBottomReserve = windowed ? 0.0 : widget.bottomReserve;
     final iconSize = computeLaunchpadIconSize(
       screenWidth: viewportWidth,
-      screenHeight: viewportHeight,
+      screenHeight: math.max(
+        240.0,
+        viewportHeight - effTopReserve - effBottomReserve,
+      ),
       columns: prefs.columns,
       rows: prefs.rows,
       iconScale: prefs.iconScale,
@@ -792,8 +858,10 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
       outputName: output?.name ?? '',
       screen: screen,
       prefs: prefs,
+      darkAppearance: theme.brightness == Brightness.dark,
     );
     final lightText = wp.lightText;
+    final labelShadow = wp.labelShadow;
     _lastLightText = lightText;
 
     final query = _searchCtrl.text.trim();
@@ -840,9 +908,12 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
       effectivePageCount: effectivePageCount,
       viewportWidth: viewportWidth,
       topPad: topPad,
+      topReserve: effTopReserve,
+      bottomReserve: effBottomReserve,
       horizPad: horizPad,
       iconSize: iconSize,
       lightText: lightText,
+      labelShadow: labelShadow,
       folderOpen: openFolder != null,
       zh: zh,
     );
@@ -931,10 +1002,13 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
                     : 1,
                 folderLiquidGlass: prefs.folderLiquidGlass,
                 lightText: lightText,
+                hideFloatingDragIcon: _crossDragActive,
                 landing: _landing,
                 landingAnimation: _landingCtrl,
                 dissolve: _dissolve,
                 dissolveAnimation: _dissolveCtrl,
+                mergeLanding: _mergeLanding,
+                mergeAnimation: _mergeCtrl,
               ),
               if (openFolder != null)
                 _buildFolderOverlay(
@@ -943,6 +1017,7 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
                   iconSize: iconSize,
                   prefs: prefs,
                   lightText: lightText,
+                  labelShadow: labelShadow,
                   zh: zh,
                   openFolderPage: openFolderPage,
                   openFolderLocal: openFolderLocal,

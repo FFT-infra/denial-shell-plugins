@@ -8,12 +8,15 @@ import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/input.dart' show KeyboardOnTap;
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:flutter/gestures.dart' show PointerScrollEvent;
+import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import 'launchpad_folder_overlays.dart';
 import 'launchpad_model.dart';
 import 'launchpad_physics.dart';
 import 'launchpad_prefs.dart';
+import 'launchpad_render_cache.dart';
 
 /// Maps pure-Dart [LaunchpadLabelWeight] preference to Flutter [FontWeight].
 FontWeight launchpadFlutterFontWeight(LaunchpadLabelWeight w) => switch (w) {
@@ -42,27 +45,30 @@ class LaunchpadSpringCurve extends Curve {
 }
 
 /// Shared classic macOS Launchpad label style with adaptive ink and crisp
-/// neutral legibility shadow.
+/// neutral legibility shadow computed from 64x64 wallpaper luminance.
 TextStyle launchpadLabelStyle(
   BuildContext context, {
   double fontSize = 13,
   bool lightText = true,
   FontWeight fontWeight = FontWeight.w500,
+  LaunchpadLabelShadow? labelShadow,
 }) {
   final style = KitStyle.of(context);
-  return TextStyle(
-    fontFamily: style.fontFamily,
-    package: style.fontFamily == null ? null : style.fontPackage,
-    fontFamilyFallback: const <String>[
-      'Source Han Sans CN',
-      'Noto Sans CJK SC',
-    ],
-    fontSize: fontSize,
-    fontWeight: fontWeight,
-    height: 1.2,
-    color: lightText ? const Color(0xFFFFFFFF) : const Color(0xFF14161D),
-    decoration: TextDecoration.none,
-    shadows: lightText
+  final List<Shadow>? shadows;
+  if (labelShadow != null) {
+    shadows = labelShadow.isVisible
+        ? <Shadow>[
+            Shadow(
+              color: const Color(0xFF000000).withValues(
+                alpha: labelShadow.opacity.clamp(0.0, 0.90),
+              ),
+              offset: Offset(0, labelShadow.offset),
+              blurRadius: labelShadow.radius * 1.4,
+            ),
+          ]
+        : null;
+  } else {
+    shadows = lightText
         ? const <Shadow>[
             Shadow(
               color: Color(0x99000000),
@@ -76,7 +82,21 @@ TextStyle launchpadLabelStyle(
               offset: Offset(0, 0.8),
               blurRadius: 1.8,
             ),
-          ],
+          ];
+  }
+  return TextStyle(
+    fontFamily: style.fontFamily,
+    package: style.fontFamily == null ? null : style.fontPackage,
+    fontFamilyFallback: const <String>[
+      'Source Han Sans CN',
+      'Noto Sans CJK SC',
+    ],
+    fontSize: fontSize,
+    fontWeight: fontWeight,
+    height: 1.2,
+    color: lightText ? const Color(0xFFFFFFFF) : const Color(0xFF14161D),
+    decoration: TextDecoration.none,
+    shadows: shadows,
   );
 }
 
@@ -170,9 +190,10 @@ class LaunchpadFolderCreationBackplate extends StatelessWidget {
   }
 }
 
-/// Launchpad 3x3 folder icon with exact optical plate proportions and
-/// `RepaintBoundary` caching (zero idle tickers on unhighlighted folders).
-class LaunchpadFolderIcon extends StatelessWidget {
+/// Launchpad 3x3 folder icon with exact optical plate proportions backed by
+/// the bounded 4 MiB [LaunchpadFolderBitmapCache] (collapses 9 nested child
+/// icons into a single GPU `RawImage` quad once painted, zero idle tickers).
+class LaunchpadFolderIcon extends StatefulWidget {
   const LaunchpadFolderIcon({
     required this.appIds,
     required this.services,
@@ -191,33 +212,93 @@ class LaunchpadFolderIcon extends StatelessWidget {
   final bool lightText;
 
   @override
+  State<LaunchpadFolderIcon> createState() => _LaunchpadFolderIconState();
+}
+
+class _LaunchpadFolderIconState extends State<LaunchpadFolderIcon> {
+  final GlobalKey _boundaryKey = GlobalKey();
+  Timer? _captureTimer;
+  String? _scheduledKey;
+
+  @override
+  void dispose() {
+    _captureTimer?.cancel();
+    super.dispose();
+  }
+
+  void _scheduleCapture(String cacheKey, double dpr) {
+    if (_scheduledKey == cacheKey) return;
+    _captureTimer?.cancel();
+    _scheduledKey = cacheKey;
+    _captureTimer = Timer(const Duration(milliseconds: 320), () async {
+      if (!mounted || widget.highlighted) return;
+      final img = await LaunchpadFolderBitmapCache.captureBoundary(
+        boundaryKey: _boundaryKey,
+        cacheKey: cacheKey,
+        pixelRatio: dpr,
+      );
+      if (img != null && mounted) {
+        setState(() {});
+      }
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final m = launchpadFolderPreviewMetrics(size);
-    final glassGradient = liquidGlass
+    final dpr = launchpadFolderSnapshotDpr(context);
+    final cacheKey = LaunchpadFolderBitmapCache.keyFor(
+      topAppIds: widget.appIds,
+      size: widget.size,
+      liquidGlass: widget.liquidGlass,
+      lightText: widget.lightText,
+      pixelRatio: dpr,
+    );
+    if (!widget.highlighted) {
+      final cached = LaunchpadFolderBitmapCache.lookup(cacheKey);
+      if (cached != null) {
+        return RepaintBoundary(
+          child: SizedBox(
+            width: widget.size,
+            height: widget.size,
+            child: RawImage(
+              image: cached,
+              width: widget.size,
+              height: widget.size,
+              fit: BoxFit.contain,
+              filterQuality: FilterQuality.medium,
+            ),
+          ),
+        );
+      }
+      _scheduleCapture(cacheKey, dpr);
+    }
+
+    final m = launchpadFolderPreviewMetrics(widget.size);
+    final glassGradient = widget.liquidGlass
         ? LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: lightText
+            colors: widget.lightText
                 ? <Color>[
                     const Color(0xFFFFFFFF).withValues(
-                      alpha: highlighted ? 0.42 : 0.28,
+                      alpha: widget.highlighted ? 0.42 : 0.28,
                     ),
                     const Color(0xFFE6EEFF).withValues(
-                      alpha: highlighted ? 0.24 : 0.14,
+                      alpha: widget.highlighted ? 0.24 : 0.14,
                     ),
                     const Color(0xFFFFFFFF).withValues(
-                      alpha: highlighted ? 0.32 : 0.20,
+                      alpha: widget.highlighted ? 0.32 : 0.20,
                     ),
                   ]
                 : <Color>[
                     const Color(0xFFFFFFFF).withValues(
-                      alpha: highlighted ? 0.88 : 0.76,
+                      alpha: widget.highlighted ? 0.88 : 0.76,
                     ),
                     const Color(0xFFEEF3FA).withValues(
-                      alpha: highlighted ? 0.74 : 0.62,
+                      alpha: widget.highlighted ? 0.74 : 0.62,
                     ),
                     const Color(0xFFFFFFFF).withValues(
-                      alpha: highlighted ? 0.82 : 0.70,
+                      alpha: widget.highlighted ? 0.82 : 0.70,
                     ),
                   ],
           )
@@ -228,28 +309,34 @@ class LaunchpadFolderIcon extends StatelessWidget {
       height: m.plateSide,
       padding: EdgeInsets.all(m.innerInset),
       decoration: ShapeDecoration(
-        color: liquidGlass
+        color: widget.liquidGlass
             ? null
-            : (lightText ? const Color(0xFFFFFFFF) : const Color(0xFFE8EDF5))
-                  .withValues(alpha: highlighted ? 0.36 : 0.24),
+            : (widget.lightText
+                      ? const Color(0xFFFFFFFF)
+                      : const Color(0xFFE8EDF5))
+                  .withValues(alpha: widget.highlighted ? 0.36 : 0.24),
         gradient: glassGradient,
         shape: ContinuousCorners(
           radius: m.cornerRadius,
           side: BorderSide(
             color: const Color(0xFFFFFFFF).withValues(
-              alpha: highlighted
+              alpha: widget.highlighted
                   ? 0.74
-                  : (liquidGlass ? (lightText ? 0.44 : 0.82) : 0.34),
+                  : (widget.liquidGlass
+                        ? (widget.lightText ? 0.44 : 0.82)
+                        : 0.34),
             ),
-            width: highlighted ? 1.35 : (liquidGlass ? 0.85 : 0.75),
+            width: widget.highlighted
+                ? 1.35
+                : (widget.liquidGlass ? 0.85 : 0.75),
           ),
         ),
         shadows: <BoxShadow>[
           BoxShadow(
             color: const Color(0xFF000000).withValues(
-              alpha: lightText ? 0.22 : 0.16,
+              alpha: widget.lightText ? 0.22 : 0.16,
             ),
-            blurRadius: liquidGlass ? 11 : 10,
+            blurRadius: widget.liquidGlass ? 11 : 10,
             offset: const Offset(0, 3),
           ),
         ],
@@ -270,12 +357,12 @@ class LaunchpadFolderIcon extends StatelessWidget {
                       height: m.tileSize,
                       child: () {
                         final i = r * 3 + c;
-                        if (i >= appIds.length) {
+                        if (i >= widget.appIds.length) {
                           return const SizedBox.shrink();
                         }
-                        return services.buildApplicationIcon(
+                        return widget.services.buildApplicationIcon(
                           context,
-                          appIds[i],
+                          widget.appIds[i],
                         );
                       }(),
                     ),
@@ -288,24 +375,26 @@ class LaunchpadFolderIcon extends StatelessWidget {
       ),
     );
 
-    return RepaintBoundary(
-      child: SizedBox(
-        width: size,
-        height: size,
-        child: Center(
-          child: highlighted
-              ? TweenAnimationBuilder<double>(
-                  tween: Tween<double>(begin: 1.0, end: 1.12),
-                  duration: const Duration(milliseconds: 160),
-                  curve: Curves.easeOutCubic,
-                  child: plate,
-                  builder: (context, s, child) =>
-                      Transform.scale(scale: s, child: child),
-                )
-              : plate,
-        ),
-      ),
+    final liveBox = SizedBox(
+      width: widget.size,
+      height: widget.size,
+      child: Center(child: plate),
     );
+
+    if (widget.highlighted) {
+      return RepaintBoundary(
+        child: TweenAnimationBuilder<double>(
+          tween: Tween<double>(begin: 1.0, end: 1.12),
+          duration: const Duration(milliseconds: 160),
+          curve: Curves.easeOutCubic,
+          child: liveBox,
+          builder: (context, s, child) =>
+              Transform.scale(scale: s, child: child),
+        ),
+      );
+    }
+
+    return RepaintBoundary(key: _boundaryKey, child: liveBox);
   }
 }
 
@@ -449,6 +538,7 @@ class LaunchpadFolderOverlay extends StatefulWidget {
     this.openedByKeyboard = false,
     this.highlightAppId,
     this.lightText = true,
+    this.labelShadow,
     this.lockLayout = false,
     this.folderLayoutMode = LaunchpadFolderLayoutMode.paged,
     this.labelWeight = LaunchpadLabelWeight.medium,
@@ -469,6 +559,7 @@ class LaunchpadFolderOverlay extends StatefulWidget {
   final bool openedByKeyboard;
   final String? highlightAppId;
   final bool lightText;
+  final LaunchpadLabelShadow? labelShadow;
   final bool lockLayout;
   final LaunchpadFolderLayoutMode folderLayoutMode;
   final LaunchpadLabelWeight labelWeight;
@@ -489,7 +580,15 @@ class _LaunchpadFolderOverlayState extends State<LaunchpadFolderOverlay>
   static const int _rows = 3;
   static const int _perPage = _cols * _rows;
 
-  late final AnimationController _presentCtrl;
+  late final Ticker _motionTicker;
+  LaunchpadHermiteMotion _motion = LaunchpadHermiteMotion(
+    start: 0.0,
+    target: 1.0,
+    baseDurationSeconds: kLaunchpadFolderMotionDurationMs / 1000.0,
+  );
+  double _motionElapsedSec = 0.0;
+  double _motionProgress = 0.0;
+  bool _isOpening = true;
   late final TextEditingController _nameCtrl = TextEditingController(
     text: widget.folder.folderName ?? '',
   );
@@ -502,7 +601,6 @@ class _LaunchpadFolderOverlayState extends State<LaunchpadFolderOverlay>
   DateTime _lastWheelPage = DateTime.fromMillisecondsSinceEpoch(0);
 
   bool _editingName = false;
-  bool _closing = false;
   int _folderPage = 0;
   int? _keyboardIndex;
 
@@ -520,13 +618,21 @@ class _LaunchpadFolderOverlayState extends State<LaunchpadFolderOverlay>
   @override
   void initState() {
     super.initState();
-    _presentCtrl = AnimationController(
-      vsync: this,
-      duration: widget.animationsEnabled
-          ? const Duration(milliseconds: 240)
-          : Duration.zero,
-    );
-    unawaited(_presentCtrl.forward());
+    _motionTicker = createTicker(_onMotionTick);
+    if (widget.animationsEnabled) {
+      _motionProgress = 0.0;
+      _isOpening = true;
+      _motionElapsedSec = 0.0;
+      _motion = LaunchpadHermiteMotion(
+        start: 0.0,
+        target: 1.0,
+        baseDurationSeconds: kLaunchpadFolderMotionDurationMs / 1000.0,
+      );
+      _motionTicker.start();
+    } else {
+      _motionProgress = 1.0;
+      _isOpening = true;
+    }
     _editingName = widget.startEditingName;
 
     if (widget.highlightAppId != null) {
@@ -575,7 +681,7 @@ class _LaunchpadFolderOverlayState extends State<LaunchpadFolderOverlay>
   void dispose() {
     _hoverSlotTimer?.cancel();
     _dragPointerNotifier.dispose();
-    _presentCtrl.dispose();
+    _motionTicker.dispose();
     _nameCtrl.dispose();
     _nameFocus.dispose();
     _overlayFocus.dispose();
@@ -584,14 +690,63 @@ class _LaunchpadFolderOverlayState extends State<LaunchpadFolderOverlay>
     super.dispose();
   }
 
-  Future<void> _dismissAnimated() async {
-    if (_closing) return;
-    _closing = true;
-    if (_editingName) _commitName();
-    if (widget.animationsEnabled) {
-      await _presentCtrl.reverse();
+  void _onMotionTick(Duration elapsed) {
+    _motionElapsedSec = elapsed.inMicroseconds / 1000000.0;
+    final next = _motion.positionAt(_motionElapsedSec);
+    final finished = _motionElapsedSec >= _motion.durationSeconds;
+    if (finished) {
+      _motionTicker.stop();
+      _motionProgress = _motion.target;
+      if (!_isOpening) {
+        if (mounted) widget.onClose();
+        return;
+      }
+      if (mounted) setState(() {});
+      return;
     }
-    if (mounted) widget.onClose();
+    if ((next - _motionProgress).abs() > 0.0005 && mounted) {
+      setState(() => _motionProgress = next);
+    }
+  }
+
+  void _retargetMotion({required bool opening}) {
+    if (_isOpening == opening &&
+        (_motionTicker.isActive ||
+            (opening ? _motionProgress >= 0.999 : _motionProgress <= 0.001))) {
+      return;
+    }
+    if (!opening && _editingName) _commitName();
+    _isOpening = opening;
+    if (!widget.animationsEnabled) {
+      _motionTicker.stop();
+      _motionProgress = opening ? 1.0 : 0.0;
+      if (!opening) {
+        if (mounted) widget.onClose();
+      } else if (mounted) {
+        setState(() {});
+      }
+      return;
+    }
+    final curPos = _motionTicker.isActive
+        ? _motion.positionAt(_motionElapsedSec)
+        : _motionProgress;
+    final curVel = _motionTicker.isActive
+        ? _motion.velocityAt(_motionElapsedSec)
+        : 0.0;
+    _motion = LaunchpadHermiteMotion(
+      start: curPos,
+      target: opening ? 1.0 : 0.0,
+      initialVelocity: curVel,
+      baseDurationSeconds: kLaunchpadFolderMotionDurationMs / 1000.0,
+    );
+    _motionElapsedSec = 0.0;
+    _motionTicker.stop();
+    _motionTicker.start();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _dismissAnimated() async {
+    _retargetMotion(opening: false);
   }
 
   void _commitName() {
@@ -820,9 +975,12 @@ class _LaunchpadFolderOverlayState extends State<LaunchpadFolderOverlay>
 
     final origin = widget.originRect;
     final targetCenter = Offset(screen.width / 2, screen.height / 2 + 18);
-    final originDelta = origin == null
-        ? Offset.zero
-        : (origin.center - targetCenter);
+    final cardRect = Rect.fromCenter(
+      center: targetCenter,
+      width: cardWidth,
+      height: cardHeight,
+    );
+    final isSettledOpen = _motionProgress >= 0.998 && _isOpening;
 
     final isDraggingInner =
         _draggingIndex != null && _dragPointerNotifier.value != null;
@@ -848,135 +1006,171 @@ class _LaunchpadFolderOverlayState extends State<LaunchpadFolderOverlay>
       child: Stack(
         fit: StackFit.expand,
         children: <Widget>[
-          AnimatedBuilder(
-            animation: _presentCtrl,
-            builder: (context, child) {
-              final t = Curves.easeOutCubic.transform(_presentCtrl.value);
-              final dx = originDelta.dx * (1 - t);
-              final dy = originDelta.dy * (1 - t);
-              final scale = ui.lerpDouble(0.24, 1.0, t)!;
-
-              return Stack(
-                fit: StackFit.expand,
-                children: <Widget>[
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () {
-                      if (_editingName) {
-                        _commitName();
-                      } else {
-                        unawaited(_dismissAnimated());
-                      }
-                    },
-                    child: ColoredBox(
-                      color: Color.fromARGB((0x2E * t).round(), 0, 0, 0),
-                    ),
-                  ),
-                  Center(
-                    child: Opacity(
-                      opacity: t.clamp(0.0, 1.0),
-                      child: Transform.translate(
-                        offset: Offset(dx, dy),
-                        child: Transform.scale(scale: scale, child: child),
-                      ),
-                    ),
-                  ),
-                ],
-              );
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              if (_editingName) {
+                _commitName();
+              } else {
+                _retargetMotion(opening: false);
+              }
             },
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: _editingName ? _commitName : () {},
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  _buildFolderTitle(context, cardWidth),
-                  const SizedBox(height: 18),
-                  RepaintBoundary(
-                    child: ClipPath(
-                      clipper: ShapeBorderClipper(
-                        shape: ContinuousCorners(radius: 30),
-                      ),
-                      child: BackdropFilter(
-                        filter: ui.ImageFilter.blur(sigmaX: 28, sigmaY: 28),
-                        child: Container(
-                          key: _cardKey,
-                          width: cardWidth,
-                          height: cardHeight,
-                          padding: const EdgeInsets.all(34),
-                          decoration: ShapeDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: <Color>[
-                                const Color(0xFFFFFFFF).withValues(alpha: 0.24),
-                                const Color(0xFFEAF0FA).withValues(alpha: 0.14),
-                                const Color(0xFFFFFFFF).withValues(alpha: 0.19),
+            child: ColoredBox(
+              color: Color.fromARGB(
+                (0x2E * _motionProgress).round().clamp(0, 255),
+                0,
+                0,
+                0,
+              ),
+            ),
+          ),
+          if (!isSettledOpen && origin != null)
+            LaunchpadFolderHermiteFlight(
+              apps: apps,
+              appTitles: widget.appTitles,
+              appIconIds: widget.appIconIds,
+              services: widget.services,
+              originRect: origin,
+              cardRect: cardRect,
+              progress: _motionProgress,
+              folderPage: _folderPage,
+              cols: _cols,
+              rows: _rows,
+              iconSize: widget.iconSize,
+              showLabels: widget.showLabels,
+              labelFontSize: widget.labelFontSize,
+              lightText: widget.lightText,
+              labelWeight: widget.labelWeight,
+              labelShadow: widget.labelShadow,
+              titleBuilder: _buildFolderTitle,
+              onTapCard: () {
+                if (!_isOpening) _retargetMotion(opening: true);
+              },
+            )
+          else
+            () {
+              final p = _motionProgress;
+              final originDelta = origin == null
+                  ? Offset.zero
+                  : (origin.center - targetCenter);
+              final cardColumn = GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _editingName ? _commitName : () {},
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    _buildFolderTitle(context, cardWidth),
+                    const SizedBox(height: 18),
+                    RepaintBoundary(
+                      child: ClipPath(
+                        clipper: ShapeBorderClipper(
+                          shape: ContinuousCorners(radius: 30),
+                        ),
+                        child: BackdropFilter(
+                          filter: ui.ImageFilter.blur(
+                            sigmaX: 28,
+                            sigmaY: 28,
+                            tileMode: ui.TileMode.clamp,
+                          ),
+                          child: Container(
+                            key: _cardKey,
+                            width: cardWidth,
+                            height: cardHeight,
+                            padding: const EdgeInsets.all(34),
+                            decoration: ShapeDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: <Color>[
+                                  const Color(0xFFFFFFFF).withValues(alpha: 0.24),
+                                  const Color(0xFFEAF0FA).withValues(alpha: 0.14),
+                                  const Color(0xFFFFFFFF).withValues(alpha: 0.19),
+                                ],
+                              ),
+                              shape: ContinuousCorners(
+                                radius: 30,
+                                side: BorderSide(
+                                  color: const Color(0xFFFFFFFF).withValues(
+                                    alpha: 0.36,
+                                  ),
+                                  width: 0.9,
+                                ),
+                              ),
+                              shadows: const <BoxShadow>[
+                                BoxShadow(
+                                  color: Color(0x4D000000),
+                                  blurRadius: 40,
+                                  offset: Offset(0, 16),
+                                ),
                               ],
                             ),
-                            shape: ContinuousCorners(
-                              radius: 30,
-                              side: BorderSide(
-                                color: const Color(0xFFFFFFFF).withValues(
-                                  alpha: 0.36,
-                                ),
-                                width: 0.9,
-                              ),
+                            child: _buildFolderCardBody(
+                              context,
+                              previewApps: previewApps,
+                              totalApps: apps.length,
+                              pageCount: pageCount,
+                              draggedAppId: draggedAppId,
                             ),
-                            shadows: const <BoxShadow>[
-                              BoxShadow(
-                                color: Color(0x4D000000),
-                                blurRadius: 40,
-                                offset: Offset(0, 16),
-                              ),
-                            ],
-                          ),
-                          child: _buildFolderCardBody(
-                            context,
-                            previewApps: previewApps,
-                            totalApps: apps.length,
-                            pageCount: pageCount,
-                            draggedAppId: draggedAppId,
                           ),
                         ),
                       ),
                     ),
-                  ),
-                  if (widget.folderLayoutMode ==
-                          LaunchpadFolderLayoutMode.paged &&
-                      pageCount > 1)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 14),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          for (var i = 0; i < pageCount; i++)
-                            GestureDetector(
-                              onTap: () => _goFolderPage(i, pageCount),
-                              child: SizedBox(
-                                width: 16,
-                                height: 22,
-                                child: Center(
-                                  child: Container(
-                                    width: 8,
-                                    height: 8,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: const Color(0xFFFFFFFF).withValues(
-                                        alpha: i == _folderPage ? 1.0 : 0.48,
+                    if (widget.folderLayoutMode ==
+                            LaunchpadFolderLayoutMode.paged &&
+                        pageCount > 1)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 14),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            for (var i = 0; i < pageCount; i++)
+                              GestureDetector(
+                                onTap: () => _goFolderPage(i, pageCount),
+                                child: SizedBox(
+                                  width: 16,
+                                  height: 22,
+                                  child: Center(
+                                    child: Container(
+                                      width: 8,
+                                      height: 8,
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        color: const Color(0xFFFFFFFF)
+                                            .withValues(
+                                              alpha: i == _folderPage
+                                                  ? 1.0
+                                                  : 0.48,
+                                            ),
                                       ),
                                     ),
                                   ),
                                 ),
                               ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
+                  ],
+                ),
+              );
+              if (isSettledOpen) {
+                return Center(child: cardColumn);
+              }
+              return Center(
+                child: Opacity(
+                  opacity: p.clamp(0.0, 1.0),
+                  child: Transform.translate(
+                    offset: Offset(
+                      originDelta.dx * (1.0 - p),
+                      originDelta.dy * (1.0 - p),
                     ),
-                ],
-              ),
-            ),
-          ),
+                    child: Transform.scale(
+                      scale: ui.lerpDouble(0.24, 1.0, p)!,
+                      child: cardColumn,
+                    ),
+                  ),
+                ),
+              );
+            }(),
           if (draggedAppId != null)
             ValueListenableBuilder<Offset?>(
               valueListenable: _dragPointerNotifier,
@@ -1040,6 +1234,7 @@ class _LaunchpadFolderOverlayState extends State<LaunchpadFolderOverlay>
                       context,
                       fontSize: 30,
                       lightText: widget.lightText,
+                      labelShadow: widget.labelShadow,
                     ).copyWith(fontWeight: FontWeight.w400),
                     cursorColor: widget.lightText
                         ? const Color(0xFFFFFFFF)
@@ -1072,6 +1267,7 @@ class _LaunchpadFolderOverlayState extends State<LaunchpadFolderOverlay>
                         context,
                         fontSize: 32,
                         lightText: widget.lightText,
+                        labelShadow: widget.labelShadow,
                       ).copyWith(fontWeight: FontWeight.w300),
                     ),
                   ),
@@ -1260,6 +1456,7 @@ class _LaunchpadFolderOverlayState extends State<LaunchpadFolderOverlay>
                                     fontWeight: launchpadFlutterFontWeight(
                                       widget.labelWeight,
                                     ),
+                                    labelShadow: widget.labelShadow,
                                   ),
                                 ),
                               ),

@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'launchpad_model.dart';
 import 'launchpad_prefs.dart';
@@ -10,9 +11,366 @@ const int kLaunchpadPartingDurationMs = 450;
 const int kLaunchpadLandingDurationMs = 180;
 const int kLaunchpadHoverUpdateDelayMs = 150;
 const int kLaunchpadCreationHoldMs = 420;
+const int kLaunchpadMergeDurationMs = 240;
 const int kLaunchpadDissolveDurationMs = 240;
+const int kLaunchpadFolderMotionDurationMs = 260;
 const int kLaunchpadPageSnapDurationMs = 360;
 const int kLaunchpadEdgeFlipIntervalMs = 800;
+
+/// Complete single-item reorder calculation with per-page compaction and
+/// cross-page cascading spill. Both the multi-page drag preview, landing
+/// animation destination, and layout model commit consume this same plan.
+class LaunchpadReorderPlan {
+  const LaunchpadReorderPlan({
+    required this.slots,
+    required this.destinationIndex,
+  });
+
+  /// Flat page-padded index array (`page * itemsPerPage + local`). Each
+  /// non-null integer is the source slot index in the original flat list;
+  /// `null` represents trailing empty padding on a partially filled page.
+  final List<int?> slots;
+
+  /// Final flat index of the moved item after compaction and empty-page pruning.
+  final int destinationIndex;
+
+  int destinationPage(int itemsPerPage) =>
+      itemsPerPage > 0 ? destinationIndex ~/ itemsPerPage : 0;
+
+  int destinationLocal(int itemsPerPage) =>
+      itemsPerPage > 0 ? destinationIndex % itemsPerPage : 0;
+
+  static LaunchpadReorderPlan? make({
+    required List<bool> occupied,
+    required int from,
+    required int to,
+    required int itemsPerPage,
+    required bool cascading,
+  }) {
+    if (itemsPerPage <= 0 ||
+        from < 0 ||
+        from >= occupied.length ||
+        !occupied[from] ||
+        to < 0 ||
+        to > occupied.length) {
+      return null;
+    }
+    final p = itemsPerPage;
+    final slots = <int?>[for (var i = 0; i < occupied.length; i++) i];
+    bool isOccupied(int? slot) =>
+        slot != null && slot >= 0 && slot < occupied.length && occupied[slot];
+
+    if (cascading) {
+      slots[from] = null;
+      final padding = (p - (slots.length % p)) % p;
+      if (padding > 0) slots.addAll(List<int?>.filled(padding, null));
+      var page = to ~/ p;
+      var local = to % p;
+      int? carry = from;
+      while (carry != null) {
+        final moving = carry;
+        final start = page * p;
+        final end = start + p;
+        if (slots.length < end) {
+          slots.addAll(List<int?>.filled(end - slots.length, null));
+        }
+        final slice = slots.sublist(start, end);
+        slice.insert(local.clamp(0, slice.length), moving);
+        final spilled = slice.removeLast();
+        slots.setRange(start, end, slice);
+        carry = isOccupied(spilled) ? spilled : null;
+        page += 1;
+        local = 0;
+      }
+    } else {
+      if (from ~/ p != to ~/ p) return null;
+      final start = (from ~/ p) * p;
+      final end = math.min(start + p, slots.length);
+      final dest = math.min(to, end - 1);
+      final moving = slots.removeAt(from);
+      slots.insert(dest, moving);
+    }
+
+    final finalSlots = <int?>[];
+    for (var start = 0; start < slots.length; start += p) {
+      final end = math.min(start + p, slots.length);
+      final pageSlice = slots.sublist(start, end);
+      final filled = <int?>[
+        for (final s in pageSlice)
+          if (isOccupied(s)) s,
+      ];
+      if (cascading && filled.isEmpty) continue;
+      finalSlots.addAll(filled);
+      finalSlots.addAll(
+        <int?>[
+          for (final s in pageSlice)
+            if (!isOccupied(s)) s,
+        ],
+      );
+    }
+    final destIdx = finalSlots.indexOf(from);
+    if (destIdx < 0) return null;
+    return LaunchpadReorderPlan(slots: finalSlots, destinationIndex: destIdx);
+  }
+}
+
+/// Applies [LaunchpadReorderPlan] across a paged Launchpad grid so the source
+/// page, target page, and any spilled trailing page preview in exact lockstep
+/// with the drop commit.
+({
+  List<List<LaunchpadGridEntry>> pages,
+  int destinationPage,
+  int destinationLocal,
+})? launchpadPreviewPagesWithPlan({
+  required List<List<LaunchpadGridEntry>> canonicalPages,
+  required int fromPage,
+  required int fromLocal,
+  required int toPage,
+  required int toLocal,
+  required int perPage,
+}) {
+  if (perPage <= 0 ||
+      fromPage < 0 ||
+      fromPage >= canonicalPages.length ||
+      fromLocal < 0 ||
+      fromLocal >= canonicalPages[fromPage].length) {
+    return null;
+  }
+  final totalPages = math.max(canonicalPages.length, toPage + 1);
+  final flatEntries = <LaunchpadGridEntry?>[];
+  final occupied = <bool>[];
+  for (var p = 0; p < totalPages; p++) {
+    final page = p < canonicalPages.length
+        ? canonicalPages[p]
+        : const <LaunchpadGridEntry>[];
+    for (var i = 0; i < perPage; i++) {
+      if (i < page.length) {
+        flatEntries.add(page[i]);
+        occupied.add(true);
+      } else {
+        flatEntries.add(null);
+        occupied.add(false);
+      }
+    }
+  }
+  final srcFlat = fromPage * perPage + fromLocal;
+  final targetPageItems = toPage < canonicalPages.length
+      ? canonicalPages[toPage].length
+      : 0;
+  final clampedLocal = toLocal
+      .clamp(
+        0,
+        fromPage == toPage
+            ? math.max(0, targetPageItems - 1)
+            : math.min(targetPageItems, perPage - 1),
+      )
+      .toInt();
+  final dstFlat = toPage * perPage + clampedLocal;
+  final plan = LaunchpadReorderPlan.make(
+    occupied: occupied,
+    from: srcFlat,
+    to: dstFlat,
+    itemsPerPage: perPage,
+    cascading: fromPage != toPage,
+  );
+  if (plan == null) return null;
+
+  final outPages = <List<LaunchpadGridEntry>>[];
+  for (var start = 0; start < plan.slots.length; start += perPage) {
+    final end = math.min(start + perPage, plan.slots.length);
+    final pageOut = <LaunchpadGridEntry>[];
+    for (var i = start; i < end; i++) {
+      final srcIdx = plan.slots[i];
+      if (srcIdx != null && srcIdx >= 0 && srcIdx < flatEntries.length) {
+        final entry = flatEntries[srcIdx];
+        if (entry != null) pageOut.add(entry);
+      }
+    }
+    if (pageOut.isNotEmpty) outPages.add(pageOut);
+  }
+  return (
+    pages: outPages,
+    destinationPage: plan.destinationPage(perPage),
+    destinationLocal: plan.destinationLocal(perPage),
+  );
+}
+
+/// Bounded cubic Hermite trajectory with velocity continuity for interruptible
+/// folder open/close presentation (retargeting mid-flight preserves momentum
+/// without snapping or overshooting `[0, 1]`).
+class LaunchpadHermiteMotion {
+  factory LaunchpadHermiteMotion({
+    required double start,
+    required double target,
+    double initialVelocity = 0.0,
+    double baseDurationSeconds = 0.26,
+  }) {
+    final s = start.clamp(0.0, 1.0);
+    final tgt = target.clamp(0.0, 1.0);
+    var v = initialVelocity;
+    if ((tgt - s).abs() < 1e-6) v = 0.0;
+    if ((s <= 0.0 && v < 0.0) || (s >= 1.0 && v > 0.0)) v = 0.0;
+    var dur = baseDurationSeconds * math.max(0.25, math.sqrt((tgt - s).abs()));
+    if (v > 0.0) dur = math.min(dur, 3.0 * (1.0 - s) / v);
+    if (v < 0.0) dur = math.min(dur, 3.0 * s / -v);
+    dur = math.max(0.0001, dur);
+    return LaunchpadHermiteMotion._(
+      start: s,
+      target: tgt,
+      initialVelocity: v,
+      durationSeconds: dur,
+    );
+  }
+
+  const LaunchpadHermiteMotion._({
+    required this.start,
+    required this.target,
+    required this.initialVelocity,
+    required this.durationSeconds,
+  });
+
+  final double start;
+  final double target;
+  final double initialVelocity;
+  final double durationSeconds;
+
+  double positionAt(double elapsedSeconds) {
+    final t = (elapsedSeconds / durationSeconds).clamp(0.0, 1.0);
+    return (start +
+            (target - start) * t * t * (3.0 - 2.0 * t) +
+            initialVelocity * durationSeconds * t * (1.0 - t) * (1.0 - t))
+        .clamp(0.0, 1.0);
+  }
+
+  double velocityAt(double elapsedSeconds) {
+    if (elapsedSeconds < 0.0 || elapsedSeconds >= durationSeconds) return 0.0;
+    final t = elapsedSeconds / durationSeconds;
+    return (target - start) * 6.0 * t * (1.0 - t) / durationSeconds +
+        initialVelocity * (1.0 - 4.0 * t + 3.0 * t * t);
+  }
+}
+
+/// Neutral adaptive text legibility shadow computed from full-wallpaper pixel
+/// luminance distribution.
+class LaunchpadLabelShadow {
+  const LaunchpadLabelShadow({
+    required this.opacity,
+    required this.radius,
+    required this.offset,
+  });
+
+  static const LaunchpadLabelShadow none = LaunchpadLabelShadow(
+    opacity: 0.0,
+    radius: 0.0,
+    offset: 0.0,
+  );
+
+  static const LaunchpadLabelShadow fallbackLightText = LaunchpadLabelShadow(
+    opacity: 0.56,
+    radius: 1.8,
+    offset: 0.5,
+  );
+
+  final double opacity;
+  final double radius;
+  final double offset;
+
+  bool get isVisible => opacity > 0.01 && radius > 0.01;
+}
+
+class LaunchpadWallpaperContrastResult {
+  const LaunchpadWallpaperContrastResult({
+    required this.usesWhiteText,
+    required this.shadow,
+  });
+
+  final bool usesWhiteText;
+  final LaunchpadLabelShadow shadow;
+}
+
+/// Evaluates wallpaper readability from a downsampled RGBA pixel buffer
+/// (e.g., `64x64`): chooses dark ink only when `>= 2/3` of composited pixels
+/// reach linear luminance `>= 0.45`, and ramps a bounded neutral shadow
+/// monotonically based on the low-contrast pixel fraction (`luminance > 0.2`).
+LaunchpadWallpaperContrastResult computeLaunchpadWallpaperContrast({
+  required Uint8List rgba,
+  required int width,
+  required int height,
+  required bool darkAppearance,
+  required double scrimOpacity,
+  double wallpaperDarkness = 0.0,
+  LaunchpadContrastMode mode = LaunchpadContrastMode.auto,
+}) {
+  if (mode == LaunchpadContrastMode.darkText) {
+    return const LaunchpadWallpaperContrastResult(
+      usesWhiteText: false,
+      shadow: LaunchpadLabelShadow.none,
+    );
+  }
+  final total = width * height;
+  if (total <= 0 || rgba.length < total * 4) {
+    return const LaunchpadWallpaperContrastResult(
+      usesWhiteText: true,
+      shadow: LaunchpadLabelShadow.fallbackLightText,
+    );
+  }
+
+  double linear(double v) =>
+      v <= 0.04045 ? v / 12.92 : math.pow((v + 0.055) / 1.055, 2.4).toDouble();
+
+  final darkAlpha = wallpaperDarkness.clamp(0.0, 0.85);
+  final scrimAlpha = scrimOpacity.clamp(0.0, 0.90);
+  // Scrim tint: dark neutral scrim over dark/auto, light mist over bright mode.
+  final scrimTint = darkAppearance ? 0.05 : 0.05;
+  final bgBase = darkAppearance ? 0.0 : 1.0;
+
+  var brightPixels = 0;
+  var lowContrastPixels = 0;
+  for (var i = 0; i < total; i++) {
+    final off = i * 4;
+    final alpha = rgba[off + 3] / 255.0;
+    final uncovered = bgBase * (1.0 - alpha);
+    var r = rgba[off] / 255.0 + uncovered;
+    var g = rgba[off + 1] / 255.0 + uncovered;
+    var b = rgba[off + 2] / 255.0 + uncovered;
+    if (darkAlpha > 0.001) {
+      final keep = 1.0 - darkAlpha;
+      r *= keep;
+      g *= keep;
+      b *= keep;
+    }
+    if (scrimAlpha > 0.001) {
+      final keep = 1.0 - scrimAlpha;
+      r = r * keep + scrimTint * scrimAlpha;
+      g = g * keep + scrimTint * scrimAlpha;
+      b = b * keep + scrimTint * scrimAlpha;
+    }
+    final lum = 0.2126 * linear(r.clamp(0.0, 1.0)) +
+        0.7152 * linear(g.clamp(0.0, 1.0)) +
+        0.0722 * linear(b.clamp(0.0, 1.0));
+    if (lum >= 0.45) brightPixels++;
+    if (lum > 0.20) lowContrastPixels++;
+  }
+
+  final usesWhite = mode == LaunchpadContrastMode.lightText ||
+      (brightPixels / total) < (2.0 / 3.0);
+  if (!usesWhite || lowContrastPixels == 0) {
+    return LaunchpadWallpaperContrastResult(
+      usesWhiteText: usesWhite,
+      shadow: LaunchpadLabelShadow.none,
+    );
+  }
+  final strength = math.min(1.0, (lowContrastPixels / total) / 0.5);
+  final adjusted = strength + 0.8 * strength * (1.0 - strength);
+  return LaunchpadWallpaperContrastResult(
+    usesWhiteText: true,
+    shadow: LaunchpadLabelShadow(
+      opacity: 0.30 + 0.50 * math.sqrt(adjusted),
+      radius: 0.80 + 0.70 * adjusted,
+      offset: 0.50,
+    ),
+  );
+}
 
 /// Smooth underdamped spring curve matching native macOS page-snap feel
 /// (`damping: 0.78`, `frequency: 1.4` yields ~2% calm overshoot).
