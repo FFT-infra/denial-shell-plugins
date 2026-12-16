@@ -988,6 +988,10 @@ class LaunchpadLayoutStore {
     return _findEntryPosition(extracted.first.key);
   }
 
+  /// Finds the current `(page, local)` of a folder by [folderId], or `null`.
+  ({int page, int local})? locateFolder(String folderId) =>
+      _findEntryPosition('folder:$folderId');
+
   /// Merges one or more apps (single drag or batch drag) onto the target slot
   /// at `(targetPage, targetLocal)`.
   String? mergeAppsIntoSlot({
@@ -1031,6 +1035,7 @@ class LaunchpadLayoutStore {
       _pages[pos.page][pos.local] = liveTarget.copyWithFolder(
         appIds: <String>[...liveTarget.folderAppIds, ...toAdd],
       );
+      _pruneEmptyPages();
       _save();
       return liveTarget.folderId;
     }
@@ -1042,6 +1047,7 @@ class LaunchpadLayoutStore {
       name: defaultName,
       appIds: <String>[liveTarget.appId!, ...toAdd],
     );
+    _pruneEmptyPages();
     _save();
     return newId;
   }

@@ -82,11 +82,11 @@ class _LaunchpadSearchPillState extends State<LaunchpadSearchPill> {
         ? const Color(0xFFFFFFFF).withValues(alpha: expanded ? 0.36 : 0.22)
         : const Color(0xFF000000).withValues(alpha: expanded ? 0.26 : 0.16);
 
-    return GestureDetector(
+    return Listener(
       behavior: HitTestBehavior.opaque,
-      onTap: () {
+      onPointerDown: (_) {
         if (!_explicitlyTapped) setState(() => _explicitlyTapped = true);
-        widget.focusNode.requestFocus();
+        if (!widget.focusNode.hasFocus) widget.focusNode.requestFocus();
       },
       child: AnimatedContainer(
         duration: widget.animationsEnabled
@@ -177,8 +177,15 @@ class _LaunchpadSearchPillState extends State<LaunchpadSearchPill> {
                 if (hasText)
                   MouseRegion(
                     cursor: SystemMouseCursors.click,
-                    child: GestureDetector(
-                      onTap: widget.controller.clear,
+                    child: Listener(
+                      behavior: HitTestBehavior.opaque,
+                      onPointerDown: (_) {
+                        widget.controller.clear();
+                        if (!_explicitlyTapped) {
+                          setState(() => _explicitlyTapped = true);
+                        }
+                        widget.focusNode.requestFocus();
+                      },
                       child: Padding(
                         padding: const EdgeInsets.only(left: 4),
                         child: Icon(

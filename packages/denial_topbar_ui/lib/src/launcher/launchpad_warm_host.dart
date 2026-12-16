@@ -8,8 +8,11 @@ import 'package:denial_flutter_sdk/services.dart' show ShellServices;
 import 'package:denial_module_engine/kit_module_runtime.dart'
     show KitModPanelCallbacks, KitModPanelScope;
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../workspace_overview_cards.dart' show resolveWorkspaceOutputWallpaper;
 import 'launchpad_prefs.dart';
+import 'launchpad_render_cache.dart' show LaunchpadBlurredWallpaperCache;
 import 'launchpad_view.dart';
 
 /// Singleton lifecycle controller for the permanently warm Launchpad surface.
@@ -119,7 +122,7 @@ final LaunchpadRuntimeController shellLaunchpadRuntime =
 /// - Once opened: retains `LaunchpadView` mounted across closes, freezing all
 ///   tickers (`TickerMode(enabled: false)`), layout/paint (`Offstage`), and
 ///   Wayland input capture (`ShellInputRegion(active: false)`) while hidden.
-class LaunchpadWarmOverlayHost extends StatefulWidget {
+class LaunchpadWarmOverlayHost extends ConsumerStatefulWidget {
   const LaunchpadWarmOverlayHost({
     required this.output,
     required this.isActiveOverlayTarget,
@@ -136,13 +139,15 @@ class LaunchpadWarmOverlayHost extends StatefulWidget {
   final double bottomInsetReserve;
 
   @override
-  State<LaunchpadWarmOverlayHost> createState() =>
+  ConsumerState<LaunchpadWarmOverlayHost> createState() =>
       _LaunchpadWarmOverlayHostState();
 }
 
-class _LaunchpadWarmOverlayHostState extends State<LaunchpadWarmOverlayHost>
+class _LaunchpadWarmOverlayHostState
+    extends ConsumerState<LaunchpadWarmOverlayHost>
     with SingleTickerProviderStateMixin {
   late final AnimationController _presentCtrl;
+  Timer? _prewarmTimer;
   bool _mountedWarm = false;
   bool _wasVisibleHere = false;
 
@@ -162,6 +167,25 @@ class _LaunchpadWarmOverlayHostState extends State<LaunchpadWarmOverlayHost>
     shellLaunchpadRuntime.addListener(_onRuntimeChanged);
     kitOpenPanel.addListener(_onKitPanelChanged);
     _syncPresentation(initial: true);
+    // Politely pre-bake the 360px blurred wallpaper + 64x64 contrast buffer
+    // once after boot settles so even the very first cold open has 0ms bake.
+    _prewarmTimer = Timer(const Duration(milliseconds: 900), _prewarmBackdrop);
+  }
+
+  void _prewarmBackdrop() {
+    if (!mounted) return;
+    shellLaunchpadPrefs.ensureLoaded();
+    final wp = resolveWorkspaceOutputWallpaper(ref, widget.output.monitorId);
+    final size = widget.output.logicalRect.size;
+    if (size.width > 1 && size.height > 1) {
+      LaunchpadBlurredWallpaperCache.lookupOrBake(
+        resource: wp.resource,
+        alignment: wp.alignment,
+        darkness: wp.darkness,
+        blurSigma: shellLaunchpadPrefs.blurSigma,
+        screenSize: size,
+      );
+    }
   }
 
   @override
@@ -175,6 +199,7 @@ class _LaunchpadWarmOverlayHostState extends State<LaunchpadWarmOverlayHost>
 
   @override
   void dispose() {
+    _prewarmTimer?.cancel();
     shellLaunchpadRuntime.removeListener(_onRuntimeChanged);
     kitOpenPanel.removeListener(_onKitPanelChanged);
     _presentCtrl.dispose();

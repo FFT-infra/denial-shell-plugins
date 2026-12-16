@@ -652,8 +652,10 @@ LaunchpadDropCommitResult commitLaunchpadDragDrop({
       defaultName: zh ? '新建文件夹' : 'New Folder',
     );
     if (fid != null) {
+      final liveDest =
+          store.locateFolder(fid) ?? (page: mergePage, local: mergeLocal);
       return LaunchpadDropCommitResult(
-        dest: (page: mergePage, local: mergeLocal),
+        dest: liveDest,
         merging: true,
         createdOrMergedFolderId: fid,
       );

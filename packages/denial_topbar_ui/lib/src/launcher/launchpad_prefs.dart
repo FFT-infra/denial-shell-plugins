@@ -120,6 +120,15 @@ class LaunchpadScopedAppearance {
   final double labelFontSize;
   final double folderDropZoneScale;
 
+  bool matches(LaunchpadScopedAppearance other) =>
+      columns == other.columns &&
+      rows == other.rows &&
+      (columnSpacing - other.columnSpacing).abs() <= 0.1 &&
+      (rowSpacing - other.rowSpacing).abs() <= 0.1 &&
+      (iconScale - other.iconScale).abs() <= 0.001 &&
+      (labelFontSize - other.labelFontSize).abs() <= 0.01 &&
+      (folderDropZoneScale - other.folderDropZoneScale).abs() <= 0.005;
+
   Map<String, Object?> toJson() => <String, Object?>{
     'columns': columns,
     'rows': rows,
@@ -264,13 +273,9 @@ class LaunchpadPrefsStore {
   LaunchpadContrastMode get contrastMode => _contrastMode;
 
   bool get hasCustomizations =>
-      _columns != 7 ||
-      _rows != 5 ||
-      (_columnSpacing - 20.0).abs() > 0.1 ||
-      (_rowSpacing - 14.0).abs() > 0.1 ||
-      (_iconScale - 1.0).abs() > 0.001 ||
+      !fullscreenScope.matches(LaunchpadScopedAppearance.fullscreenDefault) ||
+      !windowedScope.matches(LaunchpadScopedAppearance.windowedDefault) ||
       !_showLabels ||
-      (_labelFontSize - 13.0).abs() > 0.01 ||
       (_blurSigma - 34.0).abs() > 0.1 ||
       (_scrimOpacity - 0.34).abs() > 0.005 ||
       !_hoverMagnification ||
@@ -282,7 +287,6 @@ class LaunchpadPrefsStore {
       _lockLayout ||
       !_folderLiquidGlass ||
       !_folderQuickLaunch ||
-      (_folderDropZoneScale - 0.78).abs() > 0.005 ||
       !_showHiddenAppsInSearch ||
       !_fuzzySearchEnabled ||
       (_scrollSensitivity - 1.0).abs() > 0.005 ||

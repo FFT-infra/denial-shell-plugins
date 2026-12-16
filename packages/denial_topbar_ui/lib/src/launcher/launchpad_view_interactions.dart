@@ -848,12 +848,13 @@ extension _LaunchpadViewInteractions on _LaunchpadViewState {
       zh: zh,
     ),
     onClose: () => _mutate(() {
+      final wasKeyboard = _openFolderByKeyboard;
       _openFolderId = null;
       _openFolderOriginRect = null;
       _openFolderEditName = false;
       _openFolderByKeyboard = false;
       _openFolderHighlightAppId = null;
-      if (openFolderPage != null && openFolderLocal != null) {
+      if (wasKeyboard && openFolderPage != null && openFolderLocal != null) {
         _cursor = LaunchpadGridCursor(openFolderPage, openFolderLocal);
       }
       _rootFocus.requestFocus();
@@ -902,6 +903,10 @@ extension _LaunchpadViewInteractions on _LaunchpadViewState {
 
     final mainChrome = LaunchpadMainChrome(
       gridAreaKey: _gridAreaKey,
+      searchPillKey: _searchPillKey,
+      rightToolsKey: _rightToolsKey,
+      pageDotsKey: _pageDotsKey,
+      refreshSpinEpoch: _refreshSpinEpoch,
       searchController: _searchCtrl,
       searchFocus: _searchFocus,
       prefs: prefs,
@@ -1000,52 +1005,60 @@ extension _LaunchpadViewInteractions on _LaunchpadViewState {
     );
 
     if (!windowed) return mainChrome;
+    final fadeAnim = prefs.animationsEnabled ? _layerFadeAnim : null;
+    final cardContent = fadeAnim != null
+        ? FadeTransition(opacity: fadeAnim, child: mainChrome)
+        : mainChrome;
+    final cardTint = lightText
+        ? const Color(0xFF141822)
+        : const Color(0xFFF4F6FA);
+    final targetAlpha = (prefs.scrimOpacity + 0.16).clamp(0.28, 0.72);
+    final borderAlpha = lightText ? 0.24 : 0.65;
+    final maxSigma = prefs.blurSigma.clamp(16.0, 36.0);
+
+    Widget buildCard(double t) => ClipPath(
+      clipper: ShapeBorderClipper(shape: ContinuousCorners(radius: 30)),
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(
+          sigmaX: math.max(0.5, maxSigma * t),
+          sigmaY: math.max(0.5, maxSigma * t),
+          tileMode: ui.TileMode.clamp,
+        ),
+        child: Container(
+          width: winSize.width,
+          height: winSize.height,
+          decoration: ShapeDecoration(
+            color: cardTint.withValues(alpha: targetAlpha * t),
+            shape: ContinuousCorners(
+              radius: 30,
+              side: BorderSide(
+                color: const Color(0xFFFFFFFF).withValues(
+                  alpha: borderAlpha * t,
+                ),
+                width: 0.9,
+              ),
+            ),
+            shadows: <BoxShadow>[
+              BoxShadow(
+                color: const Color(0xFF000000).withValues(alpha: 0.40 * t),
+                blurRadius: 48,
+                offset: const Offset(0, 20),
+              ),
+            ],
+          ),
+          child: cardContent,
+        ),
+      ),
+    );
+
     return Center(
       child: RepaintBoundary(
-        child: ClipPath(
-          clipper: ShapeBorderClipper(
-            shape: ContinuousCorners(radius: 30),
-          ),
-          child: BackdropFilter(
-            filter: ui.ImageFilter.blur(
-              sigmaX: prefs.blurSigma.clamp(16.0, 36.0),
-              sigmaY: prefs.blurSigma.clamp(16.0, 36.0),
-              tileMode: ui.TileMode.clamp,
-            ),
-            child: Container(
-              width: winSize.width,
-              height: winSize.height,
-              decoration: ShapeDecoration(
-                color: (lightText
-                        ? const Color(0xFF141822)
-                        : const Color(0xFFF4F6FA))
-                    .withValues(
-                      alpha: (prefs.scrimOpacity + 0.16).clamp(
-                        0.28,
-                        0.72,
-                      ),
-                    ),
-                shape: ContinuousCorners(
-                  radius: 30,
-                  side: BorderSide(
-                    color: const Color(0xFFFFFFFF).withValues(
-                      alpha: lightText ? 0.24 : 0.65,
-                    ),
-                    width: 0.9,
-                  ),
-                ),
-                shadows: const <BoxShadow>[
-                  BoxShadow(
-                    color: Color(0x66000000),
-                    blurRadius: 48,
-                    offset: Offset(0, 20),
-                  ),
-                ],
-              ),
-              child: mainChrome,
-            ),
-          ),
-        ),
+        child: fadeAnim != null
+            ? AnimatedBuilder(
+                animation: fadeAnim,
+                builder: (_, _) => buildCard(fadeAnim.value.clamp(0.0, 1.0)),
+              )
+            : buildCard(1.0),
       ),
     );
   }

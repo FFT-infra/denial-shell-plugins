@@ -129,6 +129,7 @@ class LaunchpadBackdropLayer extends StatefulWidget {
     required this.scrimOpacity,
     required this.lightText,
     this.backgroundStyle = LaunchpadBackgroundStyle.gaussian,
+    this.fadeAnimation,
     super.key,
   });
 
@@ -140,6 +141,7 @@ class LaunchpadBackdropLayer extends StatefulWidget {
   final double scrimOpacity;
   final bool lightText;
   final LaunchpadBackgroundStyle backgroundStyle;
+  final Animation<double>? fadeAnimation;
 
   @override
   State<LaunchpadBackdropLayer> createState() => _LaunchpadBackdropLayerState();
@@ -172,24 +174,50 @@ class _LaunchpadBackdropLayerState extends State<LaunchpadBackdropLayer> {
     if (widget.backgroundStyle == LaunchpadBackgroundStyle.glass &&
         widget.backdropBlurEnabled &&
         widget.blurSigma > 0.5) {
+      // Never wrap BackdropFilter inside FadeTransition/Opacity (triggers
+      // Impeller SetInheritedOpacity validation & extra fullscreen saveLayer).
+      final baseTint = widget.lightText
+          ? const Color(0xFF141822)
+          : const Color(0xFFF4F6FA);
+      final targetAlpha = (widget.scrimOpacity * 0.85).clamp(0.14, 0.55);
+      final maxSigma = widget.blurSigma.clamp(12.0, 38.0);
+      final anim = widget.fadeAnimation;
+      if (anim == null) {
+        return RepaintBoundary(
+          child: BackdropFilter(
+            filter: ui.ImageFilter.blur(
+              sigmaX: maxSigma,
+              sigmaY: maxSigma,
+              tileMode: ui.TileMode.clamp,
+            ),
+            child: ColoredBox(color: baseTint.withValues(alpha: targetAlpha)),
+          ),
+        );
+      }
       return RepaintBoundary(
-        child: BackdropFilter(
-          filter: ui.ImageFilter.blur(
-            sigmaX: widget.blurSigma.clamp(12.0, 38.0),
-            sigmaY: widget.blurSigma.clamp(12.0, 38.0),
-            tileMode: ui.TileMode.clamp,
-          ),
-          child: ColoredBox(
-            color: (widget.lightText
-                    ? const Color(0xFF141822)
-                    : const Color(0xFFF4F6FA))
-                .withValues(
-                  alpha: (widget.scrimOpacity * 0.85).clamp(0.14, 0.55),
-                ),
-          ),
+        child: AnimatedBuilder(
+          animation: anim,
+          builder: (_, _) {
+            final t = anim.value.clamp(0.0, 1.0);
+            final sigma = math.max(0.5, maxSigma * t);
+            return BackdropFilter(
+              filter: ui.ImageFilter.blur(
+                sigmaX: sigma,
+                sigmaY: sigma,
+                tileMode: ui.TileMode.clamp,
+              ),
+              child: ColoredBox(
+                color: baseTint.withValues(alpha: targetAlpha * t),
+              ),
+            );
+          },
         ),
       );
     }
+
+    Widget maybeFade(Widget child) => widget.fadeAnimation != null
+        ? FadeTransition(opacity: widget.fadeAnimation!, child: child)
+        : child;
 
     if (widget.wallpaper != null) {
       final useBlur =
@@ -205,7 +233,53 @@ class _LaunchpadBackdropLayerState extends State<LaunchpadBackdropLayer> {
           blurSigma: widget.blurSigma,
           screenSize: screen,
         );
-        return RepaintBoundary(
+        return maybeFade(
+          RepaintBoundary(
+            child: Stack(
+              fit: StackFit.expand,
+              children: <Widget>[
+                ColoredBox(
+                  color: widget.lightText
+                      ? const Color(0xFF0E1118)
+                      : const Color(0xFFEDF0F5),
+                ),
+                if (baked != null)
+                  RawImage(
+                    image: baked.blurredImage,
+                    fit: BoxFit.cover,
+                    filterQuality: FilterQuality.low,
+                  )
+                else
+                  Image(
+                    image: wallpaperImageProvider(
+                      widget.wallpaper!,
+                      targetPixelSize: const Size(128, 86),
+                    ),
+                    fit: BoxFit.cover,
+                    alignment: widget.wallpaperAlignment,
+                    gaplessPlayback: true,
+                    filterQuality: FilterQuality.low,
+                    errorBuilder: (_, _, _) => ColoredBox(
+                      color: widget.lightText
+                          ? const Color(0xFF141822)
+                          : const Color(0xFFE7ECF3),
+                    ),
+                  ),
+                if (baked == null && widget.wallpaperDarkness > 0.01)
+                  ColoredBox(
+                    color: const Color(0xFF000000).withValues(
+                      alpha: widget.wallpaperDarkness.clamp(0.0, 0.75),
+                    ),
+                  ),
+                ColoredBox(color: scrimColor),
+              ],
+            ),
+          ),
+        );
+      }
+
+      return maybeFade(
+        RepaintBoundary(
           child: Stack(
             fit: StackFit.expand,
             children: <Widget>[
@@ -214,31 +288,22 @@ class _LaunchpadBackdropLayerState extends State<LaunchpadBackdropLayer> {
                     ? const Color(0xFF0E1118)
                     : const Color(0xFFEDF0F5),
               ),
-              if (baked != null)
-                RawImage(
-                  image: baked.blurredImage,
-                  fit: BoxFit.cover,
-                  filterQuality: FilterQuality.medium,
-                )
-              else
-                // Instant soft low-res fallback during the ~2ms one-time bake
-                // on cold boot (zero live full-res ImageFiltered stall).
-                Image(
-                  image: wallpaperImageProvider(
-                    widget.wallpaper!,
-                    targetPixelSize: const Size(128, 86),
-                  ),
-                  fit: BoxFit.cover,
-                  alignment: widget.wallpaperAlignment,
-                  gaplessPlayback: true,
-                  filterQuality: FilterQuality.medium,
-                  errorBuilder: (_, _, _) => ColoredBox(
-                    color: widget.lightText
-                        ? const Color(0xFF141822)
-                        : const Color(0xFFE7ECF3),
-                  ),
+              Image(
+                image: wallpaperImageProvider(
+                  widget.wallpaper!,
+                  targetPixelSize: screen,
                 ),
-              if (baked == null && widget.wallpaperDarkness > 0.01)
+                fit: BoxFit.cover,
+                alignment: widget.wallpaperAlignment,
+                gaplessPlayback: true,
+                filterQuality: FilterQuality.medium,
+                errorBuilder: (_, _, _) => ColoredBox(
+                  color: widget.lightText
+                      ? const Color(0xFF141822)
+                      : const Color(0xFFE7ECF3),
+                ),
+              ),
+              if (widget.wallpaperDarkness > 0.01)
                 ColoredBox(
                   color: const Color(0xFF000000).withValues(
                     alpha: widget.wallpaperDarkness.clamp(0.0, 0.75),
@@ -247,41 +312,6 @@ class _LaunchpadBackdropLayerState extends State<LaunchpadBackdropLayer> {
               ColoredBox(color: scrimColor),
             ],
           ),
-        );
-      }
-
-      return RepaintBoundary(
-        child: Stack(
-          fit: StackFit.expand,
-          children: <Widget>[
-            ColoredBox(
-              color: widget.lightText
-                  ? const Color(0xFF0E1118)
-                  : const Color(0xFFEDF0F5),
-            ),
-            Image(
-              image: wallpaperImageProvider(
-                widget.wallpaper!,
-                targetPixelSize: screen,
-              ),
-              fit: BoxFit.cover,
-              alignment: widget.wallpaperAlignment,
-              gaplessPlayback: true,
-              filterQuality: FilterQuality.medium,
-              errorBuilder: (_, _, _) => ColoredBox(
-                color: widget.lightText
-                    ? const Color(0xFF141822)
-                    : const Color(0xFFE7ECF3),
-              ),
-            ),
-            if (widget.wallpaperDarkness > 0.01)
-              ColoredBox(
-                color: const Color(0xFF000000).withValues(
-                  alpha: widget.wallpaperDarkness.clamp(0.0, 0.75),
-                ),
-              ),
-            ColoredBox(color: scrimColor),
-          ],
         ),
       );
     }
@@ -298,12 +328,14 @@ class _LaunchpadBackdropLayerState extends State<LaunchpadBackdropLayer> {
         ),
       );
     }
-    return RepaintBoundary(
-      child: ColoredBox(
-        color: (widget.lightText
-                ? const Color(0xFF10131C)
-                : const Color(0xFFE8ECF2))
-            .withValues(alpha: 0.90),
+    return maybeFade(
+      RepaintBoundary(
+        child: ColoredBox(
+          color: (widget.lightText
+                  ? const Color(0xFF10131C)
+                  : const Color(0xFFE8ECF2))
+              .withValues(alpha: 0.90),
+        ),
       ),
     );
   }
@@ -672,6 +704,10 @@ class LaunchpadMainChrome extends StatelessWidget {
     required this.onTapEntry,
     required this.onSecondaryTapEntry,
     required this.onSecondaryTapBlank,
+    this.searchPillKey,
+    this.rightToolsKey,
+    this.pageDotsKey,
+    this.refreshSpinEpoch = 0,
     this.labelShadow,
     this.topReserve = 0.0,
     this.bottomReserve = 0.0,
@@ -684,6 +720,10 @@ class LaunchpadMainChrome extends StatelessWidget {
   });
 
   final GlobalKey gridAreaKey;
+  final GlobalKey? searchPillKey;
+  final GlobalKey? rightToolsKey;
+  final GlobalKey? pageDotsKey;
+  final int refreshSpinEpoch;
   final TextEditingController searchController;
   final FocusNode searchFocus;
   final LaunchpadPrefsStore prefs;
@@ -776,6 +816,7 @@ class LaunchpadMainChrome extends StatelessWidget {
                     alignment: Alignment.center,
                     children: <Widget>[
                       LaunchpadSearchPill(
+                        key: searchPillKey,
                         controller: searchController,
                         focusNode: searchFocus,
                         zh: zh,
@@ -787,36 +828,70 @@ class LaunchpadMainChrome extends StatelessWidget {
                       ),
                       Positioned(
                         right: math.max(20.0, horizPad),
-                        child: (jiggleMode || batchMode)
-                            ? Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: <Widget>[
-                                  if (batchMode &&
-                                      batchSelectedKeys.length >= 2 &&
-                                      onCreateFolderFromBatch != null) ...<
-                                    Widget
-                                  >[
+                        child: KeyedSubtree(
+                          key: rightToolsKey,
+                          child: (jiggleMode || batchMode)
+                              ? Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    if (batchMode &&
+                                        batchSelectedKeys.length >= 2 &&
+                                        onCreateFolderFromBatch != null) ...<
+                                      Widget
+                                    >[
+                                      GestureDetector(
+                                        behavior: HitTestBehavior.opaque,
+                                        onTap: onCreateFolderFromBatch,
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 5,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFFFFFFFF)
+                                                .withValues(alpha: 0.22),
+                                            borderRadius: BorderRadius.circular(
+                                              999,
+                                            ),
+                                            border: Border.all(
+                                              color: const Color(0xFFFFFFFF)
+                                                  .withValues(alpha: 0.42),
+                                              width: 0.85,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            zh ? '合成文件夹' : 'New Folder',
+                                            style: const TextStyle(
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.w600,
+                                              color: Color(0xFFFFFFFF),
+                                              decoration: TextDecoration.none,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                    ],
                                     GestureDetector(
-                                      onTap: onCreateFolderFromBatch,
+                                      behavior: HitTestBehavior.opaque,
+                                      onTap: onDoneEditing,
                                       child: Container(
                                         padding: const EdgeInsets.symmetric(
-                                          horizontal: 12,
+                                          horizontal: 14,
                                           vertical: 5,
                                         ),
                                         decoration: BoxDecoration(
-                                          color: const Color(0xFFFFFFFF)
-                                              .withValues(alpha: 0.22),
+                                          color: const Color(0xFF0A84FF),
                                           borderRadius: BorderRadius.circular(
                                             999,
                                           ),
-                                          border: Border.all(
-                                            color: const Color(0xFFFFFFFF)
-                                                .withValues(alpha: 0.42),
-                                            width: 0.85,
-                                          ),
                                         ),
                                         child: Text(
-                                          zh ? '合成文件夹' : 'New Folder',
+                                          batchSelectedKeys.isNotEmpty
+                                              ? (zh
+                                                    ? '完成（已选 ${batchSelectedKeys.length}）'
+                                                    : 'Done (${batchSelectedKeys.length})')
+                                              : (zh ? '完成' : 'Done'),
                                           style: const TextStyle(
                                             fontSize: 12.5,
                                             fontWeight: FontWeight.w600,
@@ -826,58 +901,30 @@ class LaunchpadMainChrome extends StatelessWidget {
                                         ),
                                       ),
                                     ),
-                                    const SizedBox(width: 8),
                                   ],
-                                  GestureDetector(
-                                    onTap: onDoneEditing,
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 14,
-                                        vertical: 5,
+                                )
+                              : Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    if (prefs.showQuickRefreshButton) ...<Widget>[
+                                      _LaunchpadHeaderIconButton(
+                                        icon: Icons.refresh_rounded,
+                                        lightText: lightText,
+                                        tooltip: zh ? '刷新应用列表' : 'Refresh',
+                                        spinEpoch: refreshSpinEpoch,
+                                        onTap: onRefreshLayout,
                                       ),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFF0A84FF),
-                                        borderRadius: BorderRadius.circular(
-                                          999,
-                                        ),
-                                      ),
-                                      child: Text(
-                                        batchSelectedKeys.isNotEmpty
-                                            ? (zh
-                                                  ? '完成（已选 ${batchSelectedKeys.length}）'
-                                                  : 'Done (${batchSelectedKeys.length})')
-                                            : (zh ? '完成' : 'Done'),
-                                        style: const TextStyle(
-                                          fontSize: 12.5,
-                                          fontWeight: FontWeight.w600,
-                                          color: Color(0xFFFFFFFF),
-                                          decoration: TextDecoration.none,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              )
-                            : Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: <Widget>[
-                                  if (prefs.showQuickRefreshButton) ...<Widget>[
+                                      const SizedBox(width: 6),
+                                    ],
                                     _LaunchpadHeaderIconButton(
-                                      icon: Icons.refresh_rounded,
+                                      icon: Icons.more_horiz_rounded,
                                       lightText: lightText,
-                                      tooltip: zh ? '刷新应用列表' : 'Refresh',
-                                      onTap: onRefreshLayout,
+                                      tooltip: zh ? 'Launchpad 设置' : 'Settings',
+                                      onTap: onOpenSettings,
                                     ),
-                                    const SizedBox(width: 6),
                                   ],
-                                  _LaunchpadHeaderIconButton(
-                                    icon: Icons.more_horiz_rounded,
-                                    lightText: lightText,
-                                    tooltip: zh ? 'Launchpad 设置' : 'Settings',
-                                    onTap: onOpenSettings,
-                                  ),
-                                ],
-                              ),
+                                ),
+                        ),
                       ),
                     ],
                   ),
@@ -946,6 +993,7 @@ class LaunchpadMainChrome extends StatelessWidget {
                           (prefs.isWindowed ? 0.0 : bottomReserve),
                     ),
                     child: LaunchpadPageDots(
+                      key: pageDotsKey,
                       pageCount: effectivePageCount,
                       currentPage: currentPage.clamp(0, effectivePageCount - 1),
                       lightText: lightText,
@@ -974,12 +1022,14 @@ class _LaunchpadHeaderIconButton extends StatefulWidget {
     required this.lightText,
     required this.tooltip,
     required this.onTap,
+    this.spinEpoch = 0,
   });
 
   final IconData icon;
   final bool lightText;
   final String tooltip;
   final VoidCallback onTap;
+  final int spinEpoch;
 
   @override
   State<_LaunchpadHeaderIconButton> createState() =>
@@ -995,6 +1045,11 @@ class _LaunchpadHeaderIconButtonState
     final ink = widget.lightText
         ? const Color(0xFFFFFFFF)
         : const Color(0xFF14161D);
+    final iconWidget = Icon(
+      widget.icon,
+      size: 16,
+      color: ink.withValues(alpha: _hovered ? 0.96 : 0.72),
+    );
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hovered = true),
@@ -1018,11 +1073,19 @@ class _LaunchpadHeaderIconButtonState
                 width: 0.75,
               ),
             ),
-            child: Icon(
-              widget.icon,
-              size: 16,
-              color: ink.withValues(alpha: _hovered ? 0.96 : 0.72),
-            ),
+            child: widget.spinEpoch > 0
+                ? TweenAnimationBuilder<double>(
+                    key: ValueKey<int>(widget.spinEpoch),
+                    tween: Tween<double>(begin: 0.0, end: 1.0),
+                    duration: const Duration(milliseconds: 420),
+                    curve: Curves.easeOutCubic,
+                    child: iconWidget,
+                    builder: (_, t, child) => Transform.rotate(
+                      angle: t * math.pi * 2.0,
+                      child: child,
+                    ),
+                  )
+                : iconWidget,
           ),
         ),
       ),
@@ -1356,46 +1419,46 @@ class LaunchpadDragOverlays extends StatelessWidget {
             },
           ),
         if (landing != null)
-          AnimatedBuilder(
-            animation: landingAnimation,
-            builder: (context, _) {
-              final l = landing!;
-              final t = Curves.easeOutCubic.transform(landingAnimation.value);
-              final pos = Offset.lerp(l.fromCenter, l.toCenter, t)!;
-              final scale = l.merging
-                  ? ui.lerpDouble(0.90, 0.35, t)!
-                  : ui.lerpDouble(1.12, 1.0, t)!;
-              final opacity = l.merging ? (1.0 - t * 0.85) : 1.0;
-              return Positioned(
-                left: pos.dx - l.iconSize / 2,
-                top: pos.dy - l.iconSize / 2,
-                child: IgnorePointer(
-                  child: Opacity(
-                    opacity: opacity.clamp(0.0, 1.0),
-                    child: Transform.scale(
-                      scale: scale,
-                      child: l.entry.isFolder
-                          ? LaunchpadFolderIcon(
-                              appIds: l.folderIconIds,
-                              services: services,
-                              size: l.iconSize,
-                              liquidGlass: l.liquidGlass,
-                              lightText: l.lightText,
-                            )
-                          : SizedBox(
-                              width: l.iconSize,
-                              height: l.iconSize,
-                              child: services.buildApplicationIcon(
-                                context,
-                                l.iconId,
-                              ),
-                            ),
+          () {
+            final l = landing!;
+            final landingVisual = IgnorePointer(
+              child: l.entry.isFolder
+                  ? LaunchpadFolderIcon(
+                      appIds: l.folderIconIds,
+                      services: services,
+                      size: l.iconSize,
+                      liquidGlass: l.liquidGlass,
+                      lightText: l.lightText,
+                    )
+                  : SizedBox(
+                      width: l.iconSize,
+                      height: l.iconSize,
+                      child: services.buildApplicationIcon(context, l.iconId),
                     ),
-                  ),
-                ),
-              );
-            },
-          ),
+            );
+            return AnimatedBuilder(
+              animation: landingAnimation,
+              child: landingVisual,
+              builder: (context, child) {
+                final t = Curves.easeOutCubic.transform(landingAnimation.value);
+                final pos = Offset.lerp(l.fromCenter, l.toCenter, t)!;
+                final scale = l.merging
+                    ? ui.lerpDouble(0.90, 0.35, t)!
+                    : ui.lerpDouble(1.12, 1.0, t)!;
+                final opacity = l.merging ? (1.0 - t * 0.85) : 1.0;
+                return Positioned(
+                  left: pos.dx - l.iconSize / 2,
+                  top: pos.dy - l.iconSize / 2,
+                  child: opacity < 0.999
+                      ? Opacity(
+                          opacity: opacity.clamp(0.0, 1.0),
+                          child: Transform.scale(scale: scale, child: child),
+                        )
+                      : Transform.scale(scale: scale, child: child),
+                );
+              },
+            );
+          }(),
         if (dissolve != null)
           LaunchpadFolderDissolveOverlay(
             state: dissolve!,

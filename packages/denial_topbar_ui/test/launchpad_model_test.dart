@@ -882,5 +882,97 @@ void main() {
     'scoped fullscreen/windowed preferences and fullscreen visibility toggles round-trip JSON',
   );
 
+  // 28. Forward same-page merge returns exact post-compaction folder destination,
+  // and cross-page merge that empties page 0 prunes the empty page cleanly.
+  final mergeStore = LaunchpadLayoutStore(persist: false);
+  mergeStore.resetLayout(flatAlphabetical: true);
+  mergeStore.reconcilePages(realisticApps.take(6).toList(), perPage: 35, zh: true);
+  final p0Before = mergeStore.pages.first;
+  final draggedEntry = p0Before[1];
+  final targetEntry = p0Before[4];
+  final forwardMerge = commitLaunchpadDragDrop(
+    store: mergeStore,
+    entry: draggedEntry,
+    currentPage: 0,
+    currentPageLength: p0Before.length,
+    perPage: 35,
+    zh: true,
+    fromPage: 0,
+    fromLocal: 1,
+    mergePage: 0,
+    mergeLocal: 4,
+    batchAppIds: <String>[draggedEntry.appId!],
+  );
+  _expect(
+    forwardMerge.merging &&
+        forwardMerge.createdOrMergedFolderId != null &&
+        forwardMerge.dest != null &&
+        forwardMerge.dest!.page == 0 &&
+        forwardMerge.dest!.local == 3 &&
+        mergeStore.pages[0][3].isFolder &&
+        mergeStore.pages[0][3].folderAppIds.contains(targetEntry.appId) &&
+        mergeStore.pages[0][3].folderAppIds.contains(draggedEntry.appId),
+    'same-page forward merge resolves post-compaction slot (local 3, not stale 4)',
+  );
+
+  // Cross-page merge that removes the only app on page 0 must prune empty page 0.
+  final crossStore = LaunchpadLayoutStore(persist: false);
+  crossStore.resetLayout(flatAlphabetical: true);
+  crossStore.reconcilePages(realisticApps.take(3).toList(), perPage: 2, zh: true);
+  // Move item 1 of page 0 to page 1 so page 0 has exactly 1 solo app.
+  crossStore.moveItemToSlot(
+    fromPage: 0,
+    fromLocal: 1,
+    toPage: 1,
+    toLocal: 1,
+    perPage: 5,
+  );
+  _expect(
+    crossStore.pages.length == 2 && crossStore.pages[0].length == 1,
+    'setup produces solo-item page 0 before cross-page merge',
+  );
+  final soloEntry = crossStore.pages[0][0];
+  final crossMerge = commitLaunchpadDragDrop(
+    store: crossStore,
+    entry: soloEntry,
+    currentPage: 1,
+    currentPageLength: crossStore.pages[1].length,
+    perPage: 5,
+    zh: true,
+    fromPage: 0,
+    fromLocal: 0,
+    mergePage: 1,
+    mergeLocal: 0,
+    batchAppIds: <String>[soloEntry.appId!],
+  );
+  _expect(
+    crossMerge.merging &&
+        crossStore.pages.length == 1 &&
+        crossMerge.dest != null &&
+        crossMerge.dest!.page == 0 &&
+        crossMerge.dest!.local == 0 &&
+        crossStore.pages[0][0].isFolder,
+    'cross-page merge emptying page 0 prunes empty page and reports dest page 0',
+  );
+
+  // 29. LaunchpadPrefsStore.hasCustomizations inspects both fullscreen and windowed scopes.
+  final customPrefs = LaunchpadPrefsStore(persist: false);
+  _expect(
+    !customPrefs.hasCustomizations,
+    'fresh LaunchpadPrefsStore reports hasCustomizations == false',
+  );
+  customPrefs.displayMode = LaunchpadDisplayMode.windowed;
+  customPrefs.columns = 5;
+  customPrefs.displayMode = LaunchpadDisplayMode.fullscreen;
+  _expect(
+    customPrefs.hasCustomizations,
+    'customizing windowedScope keeps hasCustomizations == true even back in default fullscreen mode',
+  );
+  customPrefs.resetAll();
+  _expect(
+    !customPrefs.hasCustomizations,
+    'resetAll clears customizations across both fullscreen and windowed scopes',
+  );
+
   print('PASS: launchpad_model_test');
 }
