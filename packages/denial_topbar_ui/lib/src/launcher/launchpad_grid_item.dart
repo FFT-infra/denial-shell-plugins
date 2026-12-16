@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 
 import 'launchpad_folder_ui.dart';
 import 'launchpad_model.dart';
+import 'launchpad_prefs.dart';
 
 /// 1:1 macOS Sequoia centered-idle -> left-slide Launchpad search capsule:
 /// - When empty and unfocused (default on open), `🔍 搜索` sits centered with
@@ -74,11 +75,11 @@ class _LaunchpadSearchPillState extends State<LaunchpadSearchPill> {
         ? const Color(0xFFFFFFFF)
         : const Color(0xFF14161D);
     final fill = widget.lightText
-        ? const Color(0xFFFFFFFF).withValues(alpha: expanded ? 0.17 : 0.13)
+        ? const Color(0xFFFFFFFF).withValues(alpha: expanded ? 0.19 : 0.13)
         : const Color(0xFF000000).withValues(alpha: expanded ? 0.12 : 0.08);
     final border = widget.lightText
-        ? const Color(0xFFFFFFFF).withValues(alpha: expanded ? 0.36 : 0.25)
-        : const Color(0xFF000000).withValues(alpha: expanded ? 0.28 : 0.18);
+        ? const Color(0xFFFFFFFF).withValues(alpha: expanded ? 0.36 : 0.22)
+        : const Color(0xFF000000).withValues(alpha: expanded ? 0.26 : 0.16);
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -90,13 +91,15 @@ class _LaunchpadSearchPillState extends State<LaunchpadSearchPill> {
         duration: widget.animationsEnabled
             ? const Duration(milliseconds: 170)
             : Duration.zero,
-        width: 268,
-        height: 31,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        decoration: BoxDecoration(
+        width: 340,
+        height: 35,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: ShapeDecoration(
           color: fill,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: border, width: 0.8),
+          shape: ContinuousCorners(
+            radius: 16,
+            side: BorderSide(color: border, width: 0.9),
+          ),
         ),
         child: Stack(
           alignment: Alignment.center,
@@ -194,9 +197,9 @@ class _LaunchpadSearchPillState extends State<LaunchpadSearchPill> {
   }
 }
 
-/// 1:1 macOS Launchpad / `LaunchNext/LaunchpadPageIndicator.swift` page dots:
-/// 8px dots in a 16x28 hit row that fades in a subtle translucent capsule pill
-/// on pointer hover without shifting surrounding layout.
+/// Classic macOS Launchpad page dots: `8px` dots in a `16x28` hit row that
+/// fades in a subtle translucent capsule pill on pointer hover without
+/// shifting surrounding layout.
 class LaunchpadPageDots extends StatefulWidget {
   const LaunchpadPageDots({
     required this.pageCount,
@@ -274,7 +277,7 @@ class _LaunchpadPageDotsState extends State<LaunchpadPageDots> {
                           color: dotColor.withValues(
                             alpha: i == widget.currentPage
                                 ? 1.0
-                                : (_hovered ? 0.72 : 0.44),
+                                : (_hovered ? 0.75 : 0.55),
                           ),
                         ),
                       ),
@@ -307,16 +310,22 @@ class LaunchpadTileVisual extends StatefulWidget {
     required this.lightText,
     required this.hoverMagnification,
     required this.animationsEnabled,
+    this.labelWeight = LaunchpadLabelWeight.medium,
+    this.hoverMagnificationScale = 1.10,
+    this.activePressEffect = true,
+    this.folderLiquidGlass = true,
     this.folderIconIds = const <String>[],
     this.isSelected = false,
     this.isHighlighted = false,
     this.isMergeHover = false,
+    this.holdCreationBackplate = false,
     this.isHiddenBadge = false,
     this.subtitleBadge,
     this.batchMode = false,
     this.isBatchSelected = false,
     this.jiggleMode = false,
-    this.jiggleAngle = 0.0,
+    this.jiggleAnimation,
+    this.jiggleSeed = 0,
     this.zh = false,
     this.onTap,
     this.onHideApp,
@@ -332,18 +341,24 @@ class LaunchpadTileVisual extends StatefulWidget {
   final double iconSize;
   final bool showLabel;
   final double labelFontSize;
+  final LaunchpadLabelWeight labelWeight;
   final bool lightText;
   final bool hoverMagnification;
+  final double hoverMagnificationScale;
+  final bool activePressEffect;
+  final bool folderLiquidGlass;
   final bool animationsEnabled;
   final bool isSelected;
   final bool isHighlighted;
   final bool isMergeHover;
+  final bool holdCreationBackplate;
   final bool isHiddenBadge;
   final String? subtitleBadge;
   final bool batchMode;
   final bool isBatchSelected;
   final bool jiggleMode;
-  final double jiggleAngle;
+  final Animation<double>? jiggleAnimation;
+  final int jiggleSeed;
   final bool zh;
   final VoidCallback? onTap;
   final VoidCallback? onHideApp;
@@ -359,8 +374,12 @@ class _LaunchpadTileVisualState extends State<LaunchpadTileVisual> {
 
   @override
   Widget build(BuildContext context) {
-    final hoverScale = widget.hoverMagnification && _hovered ? 1.07 : 1.0;
-    final pressScale = _pressed ? 0.93 : hoverScale;
+    final hoverScale = widget.hoverMagnification && _hovered
+        ? widget.hoverMagnificationScale
+        : 1.0;
+    final pressScale = (_pressed && widget.activePressEffect)
+        ? 0.92
+        : hoverScale;
     final dur = widget.animationsEnabled
         ? const Duration(milliseconds: 140)
         : Duration.zero;
@@ -384,12 +403,60 @@ class _LaunchpadTileVisualState extends State<LaunchpadTileVisual> {
             services: widget.services,
             size: widget.iconSize,
             highlighted: widget.isMergeHover,
+            liquidGlass: widget.folderLiquidGlass,
+            lightText: widget.lightText,
           )
         : SizedBox(
             width: widget.iconSize,
             height: widget.iconSize,
             child: widget.services.buildApplicationIcon(context, widget.iconId),
           );
+
+    final scaledIcon =
+        (pressScale != 1.0 || _hovered || _pressed)
+        ? AnimatedScale(
+            scale: pressScale,
+            duration: dur,
+            curve: Curves.easeOutCubic,
+            child: iconWidget,
+          )
+        : iconWidget;
+
+    final animatedIcon =
+        (widget.jiggleMode && widget.jiggleAnimation != null)
+        ? AnimatedBuilder(
+            animation: widget.jiggleAnimation!,
+            child: scaledIcon,
+            builder: (context, child) {
+              final phase = widget.jiggleAnimation!.value * 2.0 - 1.0;
+              final sign = widget.jiggleSeed.isEven ? 1.35 : -1.35;
+              return Transform.rotate(
+                angle: sign * phase * math.pi / 180.0,
+                child: child,
+              );
+            },
+          )
+        : scaledIcon;
+
+    final showBackplate =
+        !widget.entry.isFolder &&
+        (widget.isMergeHover || widget.holdCreationBackplate);
+    final framedIcon = showRing
+        ? Container(
+            padding: const EdgeInsets.all(6),
+            decoration: ShapeDecoration(
+              color: focusBg,
+              shape: ContinuousCorners(
+                radius: widget.iconSize * 0.28,
+                side: BorderSide(
+                  color: focusBorder,
+                  width: widget.isHighlighted ? 2.2 : 1.5,
+                ),
+              ),
+            ),
+            child: animatedIcon,
+          )
+        : Padding(padding: const EdgeInsets.all(6), child: animatedIcon);
 
     Widget content = Column(
       mainAxisSize: MainAxisSize.min,
@@ -399,37 +466,15 @@ class _LaunchpadTileVisualState extends State<LaunchpadTileVisual> {
           alignment: Alignment.center,
           clipBehavior: Clip.none,
           children: <Widget>[
-            if (!widget.entry.isFolder)
+            if (showBackplate)
               LaunchpadFolderCreationBackplate(
-                active: widget.isMergeHover,
+                active: true,
                 size: widget.iconSize,
                 animated: widget.animationsEnabled,
+                liquidGlass: widget.folderLiquidGlass,
+                lightText: widget.lightText,
               ),
-            AnimatedContainer(
-              duration: dur,
-              padding: const EdgeInsets.all(6),
-              decoration: ShapeDecoration(
-                color: showRing ? focusBg : const Color(0x00000000),
-                shape: ContinuousCorners(
-                  radius: widget.iconSize * 0.28,
-                  side: showRing
-                      ? BorderSide(
-                          color: focusBorder,
-                          width: widget.isHighlighted ? 2.2 : 1.5,
-                        )
-                      : BorderSide.none,
-                ),
-              ),
-              child: Transform.rotate(
-                angle: widget.jiggleAngle * math.pi / 180.0,
-                child: AnimatedScale(
-                  scale: pressScale,
-                  duration: dur,
-                  curve: Curves.easeOutCubic,
-                  child: iconWidget,
-                ),
-              ),
-            ),
+            framedIcon,
             if (widget.jiggleMode &&
                 !widget.batchMode &&
                 !widget.entry.isFolder &&
@@ -528,6 +573,7 @@ class _LaunchpadTileVisualState extends State<LaunchpadTileVisual> {
                 context,
                 fontSize: widget.labelFontSize,
                 lightText: widget.lightText,
+                fontWeight: launchpadFlutterFontWeight(widget.labelWeight),
               ),
             ),
           ),

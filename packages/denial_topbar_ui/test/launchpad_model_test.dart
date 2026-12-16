@@ -408,5 +408,298 @@ void main() {
     'mergeExtractedAppFromFolder targets exact slot without off-by-one shift',
   );
 
+  // 16. Damped spring page-snap curve (`damping: 0.78, frequency: 1.4`).
+  _expect(
+    launchpadSpringEaseOut(0.0) == 0.0 && launchpadSpringEaseOut(1.0) == 1.0,
+    'springEaseOut hits exact 0 and 1 endpoints',
+  );
+  double springPeak = 0.0;
+  for (var i = 1; i < 100; i++) {
+    final v = launchpadSpringEaseOut(i / 100.0);
+    if (v > springPeak) springPeak = v;
+  }
+  _expect(
+    springPeak > 1.005 && springPeak < 1.06,
+    'springEaseOut produces calm ~2% overshoot ($springPeak)',
+  );
+
+  // 17. Drop-preview state machine: immediate merge, 150ms debounced insert,
+  // immediate merge exit, and no timer reset when staying on same pending slot.
+  const nonePreview = LaunchpadDropPreview.none();
+  const insertSlot3 = LaunchpadDropPreview.insert(page: 0, local: 3);
+  const insertSlot4 = LaunchpadDropPreview.insert(page: 0, local: 4);
+  const mergeSlot3 = LaunchpadDropPreview.merge(
+    page: 0,
+    local: 3,
+    targetKey: 'app:target',
+  );
+  final toInsert = decideLaunchpadDropPreviewTransition(
+    displayed: nonePreview,
+    pending: null,
+    requested: insertSlot3,
+  );
+  _expect(
+    toInsert.immediate == null &&
+        toInsert.delayed == insertSlot3 &&
+        toInsert.cancelPendingTimer,
+    'entering insert schedules delayed 150ms preview without immediate thrash',
+  );
+  final repeatPending = decideLaunchpadDropPreviewTransition(
+    displayed: nonePreview,
+    pending: insertSlot3,
+    requested: insertSlot3,
+  );
+  _expect(
+    repeatPending.immediate == null &&
+        repeatPending.delayed == null &&
+        !repeatPending.cancelPendingTimer,
+    'staying on pending insert slot keeps existing 150ms timer running',
+  );
+  final toMerge = decideLaunchpadDropPreviewTransition(
+    displayed: insertSlot4,
+    pending: insertSlot3,
+    requested: mergeSlot3,
+  );
+  _expect(
+    toMerge.immediate == mergeSlot3 &&
+        toMerge.delayed == null &&
+        toMerge.cancelPendingTimer,
+    'entering merge applies immediately and cancels pending insert timer',
+  );
+  final leaveMergeToInsert = decideLaunchpadDropPreviewTransition(
+    displayed: mergeSlot3,
+    pending: null,
+    requested: insertSlot4,
+  );
+  _expect(
+    leaveMergeToInsert.immediate == nonePreview &&
+        leaveMergeToInsert.delayed == insertSlot4 &&
+        leaveMergeToInsert.cancelPendingTimer,
+    'leaving merge clears merge highlight immediately and debounces next insert',
+  );
+
+  // 18. Merge vs insert hit-test with boundary hysteresis.
+  final hitCenter = launchpadHitTestSlot(
+    posX: 100 + 50,
+    posY: 100 + 50 - 8,
+    areaLeft: 100,
+    areaTop: 100,
+    areaWidth: 700,
+    areaHeight: 500,
+    horizPad: 0,
+    iconSize: 80,
+    columns: 7,
+    rows: 5,
+    folderDropZoneScale: 0.78,
+  );
+  final hitGapEdge = launchpadHitTestSlot(
+    posX: 100 + 5,
+    posY: 100 + 50 - 8,
+    areaLeft: 100,
+    areaTop: 100,
+    areaWidth: 700,
+    areaHeight: 500,
+    horizPad: 0,
+    iconSize: 80,
+    columns: 7,
+    rows: 5,
+    folderDropZoneScale: 0.78,
+  );
+  // Boundary dx = 33px (baseHalf = 31.2px, hysteresis half = 36.0px).
+  final hitBoundaryFresh = launchpadHitTestSlot(
+    posX: 100 + 50 + 33,
+    posY: 100 + 50 - 8,
+    areaLeft: 100,
+    areaTop: 100,
+    areaWidth: 700,
+    areaHeight: 500,
+    horizPad: 0,
+    iconSize: 80,
+    columns: 7,
+    rows: 5,
+    folderDropZoneScale: 0.78,
+    currentlyMergingSlot: null,
+  );
+  final hitBoundarySticky = launchpadHitTestSlot(
+    posX: 100 + 50 + 33,
+    posY: 100 + 50 - 8,
+    areaLeft: 100,
+    areaTop: 100,
+    areaWidth: 700,
+    areaHeight: 500,
+    horizPad: 0,
+    iconSize: 80,
+    columns: 7,
+    rows: 5,
+    folderDropZoneScale: 0.78,
+    currentlyMergingSlot: 0,
+  );
+  _expect(
+    hitCenter != null &&
+        hitCenter.local == 0 &&
+        hitCenter.inMergeBox &&
+        hitGapEdge != null &&
+        hitGapEdge.local == 0 &&
+        !hitGapEdge.inMergeBox &&
+        hitBoundaryFresh != null &&
+        !hitBoundaryFresh.inMergeBox &&
+        hitBoundarySticky != null &&
+        hitBoundarySticky.inMergeBox,
+    'launchpadHitTestSlot cleanly separates gap insert, center merge, and boundary hysteresis',
+  );
+
+  // 19. Cascading full-page preview never spills past perPage.
+  final fullPage = <LaunchpadGridEntry>[
+    for (var i = 0; i < 35; i++) LaunchpadGridEntry.app('p0_$i.desktop'),
+  ];
+  final cascaded = launchpadPreviewPageEntries(
+    fullPage,
+    draggedEntry: const LaunchpadGridEntry.app('from_p1.desktop'),
+    hoverLocalIndex: 2,
+    perPage: 35,
+  );
+  _expect(
+    cascaded.length == 35 &&
+        cascaded[2].appId == 'from_p1.desktop' &&
+        !cascaded.any((e) => e.appId == 'p0_34.desktop'),
+    'launchpadPreviewPageEntries clamps full-page cross-page drag to perPage cleanly',
+  );
+
+  // 20. Folder 3x3 preview geometry & 4:3 windowed Launchpad layout.
+  final fm = launchpadFolderPreviewMetrics(90);
+  final r0 = fm.miniIconRect(0);
+  final r8 = fm.miniIconRect(8);
+  _expect(
+    fm.plateSide == 79.0 &&
+        (fm.cornerRadius - 79.0 * 0.24).abs() < 0.01 &&
+        r0 != null &&
+        r8 != null &&
+        r8.left > r0.left &&
+        r8.top > r0.top &&
+        fm.miniIconRect(9) == null,
+    'launchpadFolderPreviewMetrics yields optical 0.88x plate with 0.24x radius and 3x3 tiles',
+  );
+  final win3k = computeLaunchpadWindowSize(screenWidth: 1524, screenHeight: 1016);
+  final winUltrawide = computeLaunchpadWindowSize(
+    screenWidth: 3440,
+    screenHeight: 1440,
+  );
+  _expect(
+    ((win3k.width / win3k.height) - (4.0 / 3.0)).abs() < 0.02 &&
+        win3k.width < 1524 &&
+        win3k.height < 1016 &&
+        winUltrawide.width <= 1180,
+    'computeLaunchpadWindowSize maintains crisp 4:3 card bounds across aspect ratios',
+  );
+
+  // 21. Extended prefs presets, revision tracking, and JSON round-trip.
+  final p2 = LaunchpadPrefsStore(persist: false);
+  final rev0 = p2.revision;
+  p2.applyGridPreset('compact');
+  p2.displayMode = LaunchpadDisplayMode.windowed;
+  p2.backgroundStyle = LaunchpadBackgroundStyle.glass;
+  p2.folderLiquidGlass = false;
+  p2.folderQuickLaunch = false;
+  p2.rememberLastPage = false;
+  p2.folderDropZoneScale = 0.90;
+  p2.hoverMagnificationScale = 1.18;
+  p2.folderLayoutMode = LaunchpadFolderLayoutMode.vertical;
+  p2.labelWeight = LaunchpadLabelWeight.semibold;
+  p2.showHiddenAppsInSearch = false;
+  p2.fuzzySearchEnabled = false;
+  p2.scrollSensitivity = 1.5;
+  p2.showQuickRefreshButton = false;
+  final p2Copy = LaunchpadPrefsStore(persist: false)..applyJson(p2.toJson());
+  _expect(
+    p2.revision > rev0 &&
+        p2Copy.columns == 6 &&
+        p2Copy.rows == 4 &&
+        p2Copy.displayMode == LaunchpadDisplayMode.windowed &&
+        p2Copy.backgroundStyle == LaunchpadBackgroundStyle.glass &&
+        !p2Copy.folderLiquidGlass &&
+        !p2Copy.folderQuickLaunch &&
+        !p2Copy.rememberLastPage &&
+        p2Copy.folderLayoutMode == LaunchpadFolderLayoutMode.vertical &&
+        p2Copy.labelWeight == LaunchpadLabelWeight.semibold &&
+        !p2Copy.showHiddenAppsInSearch &&
+        !p2Copy.fuzzySearchEnabled &&
+        (p2Copy.scrollSensitivity - 1.5).abs() < 0.001 &&
+        !p2Copy.showQuickRefreshButton &&
+        (p2Copy.folderDropZoneScale - 0.90).abs() < 0.001 &&
+        (p2Copy.hoverMagnificationScale - 1.18).abs() < 0.001,
+    'extended LaunchpadPrefsStore presets and fields round-trip cleanly',
+  );
+
+  // 22. Batch createFolderFromApps, folder quick-launch pinning, and JSON backup/restore.
+  final featStore = LaunchpadLayoutStore(persist: false);
+  featStore.resetLayout(flatAlphabetical: true);
+  featStore.reconcilePages(realisticApps, perPage: 35, zh: true);
+  final created = featStore.createFolderFromApps(
+    const <String>[
+      'desktop:firefox.desktop',
+      'desktop:ghostty.desktop',
+      'desktop:blender.desktop',
+    ],
+    defaultName: 'Pinned Set',
+    perPage: 35,
+  );
+  _expect(
+    created != null &&
+        featStore.pages[created.page][created.local].isFolder &&
+        featStore.pages[created.page][created.local].folderAppIds.length == 3,
+    'createFolderFromApps gathers batch-selected apps into a folder at first slot',
+  );
+  final pinnedNow = featStore.toggleFolderQuickLaunchPin(
+    created!.folderId,
+    'desktop:blender.desktop',
+  );
+  _expect(
+    pinnedNow &&
+        featStore
+                .pages[created.page][created.local]
+                .orderedQuickLaunchIds
+                .first ==
+            'desktop:blender.desktop',
+    'toggleFolderQuickLaunchPin moves pinned app to top of folder quick-launch list',
+  );
+  featStore.hideApp('desktop:kos-calc.desktop');
+  final backupJson = featStore.exportLayoutJson();
+  final restoredStore = LaunchpadLayoutStore(persist: false);
+  _expect(
+    !restoredStore.importLayoutJson('{bad json'),
+    'importLayoutJson safely rejects malformed JSON',
+  );
+  _expect(
+    restoredStore.importLayoutJson(backupJson) &&
+        restoredStore.isHidden('desktop:kos-calc.desktop') &&
+        restoredStore.isFolderQuickLaunchPinned(
+          created.folderId,
+          'desktop:blender.desktop',
+        ),
+    'exportLayoutJson / importLayoutJson round-trips folders, quick-launch pins, and hidden apps',
+  );
+
+  // 23. Search toggles: includeHidden=false excludes hidden apps; fuzzyEnabled=false enforces substring.
+  final hiddenFiltered = launchpadSearchApps(
+    apps: realisticApps,
+    query: '计算器',
+    hiddenAppIds: const <String>{'desktop:kos-calc.desktop'},
+    includeHidden: false,
+  );
+  _expect(
+    hiddenFiltered.isEmpty,
+    'launchpadSearchApps respects includeHidden: false',
+  );
+  final strictSub = launchpadSearchApps(
+    apps: realisticApps,
+    query: 'ffx',
+    hiddenAppIds: const <String>{},
+    fuzzyEnabled: false,
+  );
+  _expect(
+    strictSub.isEmpty,
+    'launchpadSearchApps respects fuzzyEnabled: false for non-substring query',
+  );
+
   print('PASS: launchpad_model_test');
 }

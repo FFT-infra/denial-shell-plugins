@@ -67,10 +67,16 @@ void showDeclarativePanelSurface({
   final isFloatingCc =
       resolved.slot == 'primaryPanel' &&
       resolved.material == ShellSurfaceMaterial.frameless;
+  final isLaunchpadSurface = resolved.config['motionStyle'] == 'launchpad';
   final BarCcOpenMotion ccMotion =
       ref.read(barSettingsProvider).value?.ccOpenMotion ??
       BarCcOpenMotion.dissolve;
-  final (Duration openDur, Duration closeDur) = isFloatingCc
+  final (Duration openDur, Duration closeDur) = isLaunchpadSurface
+      ? (
+          const Duration(milliseconds: 210),
+          const Duration(milliseconds: 160),
+        )
+      : isFloatingCc
       ? switch (ccMotion) {
           BarCcOpenMotion.dissolve => (
             const Duration(milliseconds: 160),
@@ -902,21 +908,10 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
             child: panel,
           )
         : isLaunchpadEntry
-        ? AnimatedBuilder(
-            animation: anim,
-            child: panel,
-            builder: (context, inner) {
-              final t = Curves.easeOutCubic.transform(
-                anim.value.clamp(0.0, 1.0),
-              );
-              final scale = 1.06 - 0.06 * t;
-              return Transform.scale(
-                scale: scale,
-                alignment: Alignment.center,
-                child: inner,
-              );
-            },
-          )
+        // LaunchpadView drives its own zero-rebuild compositor FadeTransition
+        // on the pre-blurred backdrop and ScaleTransition+FadeTransition on
+        // its RepaintBoundary-cached grid directly from KitLayer.animation.
+        ? panel
         : isSpotlightEntry
         ? AnimatedBuilder(
             animation: anim,

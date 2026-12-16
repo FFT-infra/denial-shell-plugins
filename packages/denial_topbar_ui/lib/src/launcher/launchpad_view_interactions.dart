@@ -1,6 +1,157 @@
 part of 'launchpad_view.dart';
 
 extension _LaunchpadViewInteractions on _LaunchpadViewState {
+  void _goToPage(int page, int maxPages, {bool animated = true}) {
+    final target = page.clamp(0, math.max<int>(0, maxPages - 1)).toInt();
+    final pageChanged = _currentPage != target;
+    _currentPage = target;
+    if (shellLaunchpadPrefs.rememberLastPage && target < _lastPages.length) {
+      shellLaunchpadLayout.setLastPage(target);
+    }
+    final destX = -target * _pageStride;
+    if (!animated || !shellLaunchpadPrefs.animationsEnabled) {
+      _snapCtrl.stop();
+      _scrollXNotifier.value = destX;
+      if (pageChanged && mounted) _mutate(() {});
+      return;
+    }
+    _snapFromX = _scrollXNotifier.value;
+    _snapToX = destX;
+    if (pageChanged && mounted) _mutate(() {});
+    _snapCtrl.forward(from: 0);
+  }
+
+  void _applyRubberBandScroll(double rawOffset, int maxPages) {
+    final minX = -math.max<int>(0, maxPages - 1) * _pageStride;
+    const maxX = 0.0;
+    double clamped = rawOffset;
+    if (rawOffset > maxX) {
+      clamped = maxX +
+          launchpadRubberBand(
+            rawOffset - maxX,
+            limit: _lastViewportWidth * 0.22,
+          );
+    } else if (rawOffset < minX) {
+      clamped = minX +
+          launchpadRubberBand(
+            rawOffset - minX,
+            limit: _lastViewportWidth * 0.22,
+          );
+    }
+    _scrollXNotifier.value = clamped;
+  }
+
+  void _handlePointerScroll(PointerScrollEvent event, int pageCount) {
+    if (_openFolderId != null ||
+        _menuActions != null ||
+        _searchCtrl.text.isNotEmpty ||
+        pageCount <= 1) {
+      return;
+    }
+    final dx = event.scrollDelta.dx;
+    final dy = event.scrollDelta.dy;
+    final raw = dx.abs() > dy.abs() ? dx : dy;
+    if (raw.abs() < 0.5) return;
+    final dir = shellLaunchpadPrefs.naturalScrollPaging ? -1.0 : 1.0;
+    final deltaX = raw * dir * 2.2 * shellLaunchpadPrefs.scrollSensitivity;
+
+    if (!_wheelScrolling) {
+      _snapCtrl.stop();
+      _wheelScrolling = true;
+      _wheelStartScrollX = _scrollXNotifier.value;
+      _wheelAccumX = 0;
+    }
+    _wheelAccumX += deltaX;
+    _wheelLastDelta = deltaX;
+    _applyRubberBandScroll(_wheelStartScrollX + _wheelAccumX, pageCount);
+
+    _wheelSnapTimer?.cancel();
+    _wheelSnapTimer = Timer(const Duration(milliseconds: 130), () {
+      if (!mounted) return;
+      final threshold = _pageStride * 0.14;
+      var target = _currentPage;
+      if (_wheelAccumX < -threshold || _wheelLastDelta < -28) {
+        target = _currentPage + 1;
+      } else if (_wheelAccumX > threshold || _wheelLastDelta > 28) {
+        target = _currentPage - 1;
+      }
+      _wheelScrolling = false;
+      _wheelAccumX = 0;
+      _goToPage(target, pageCount);
+    });
+  }
+
+  void _handlePanZoomStart(PointerPanZoomStartEvent event, int pageCount) {
+    if (_openFolderId != null ||
+        _menuActions != null ||
+        _searchCtrl.text.isNotEmpty ||
+        pageCount <= 1) {
+      return;
+    }
+    _snapCtrl.stop();
+    _panZoomActive = true;
+    _panZoomStartScrollX = _scrollXNotifier.value;
+    _panZoomAccumX = 0;
+    _panZoomLastDelta = 0;
+  }
+
+  void _handlePanZoomUpdate(PointerPanZoomUpdateEvent event, int pageCount) {
+    if (!_panZoomActive || pageCount <= 1) return;
+    final dir = shellLaunchpadPrefs.naturalScrollPaging ? 1.0 : -1.0;
+    final deltaX =
+        event.localPanDelta.dx * dir * shellLaunchpadPrefs.scrollSensitivity;
+    if (deltaX.abs() < 0.2) return;
+    _panZoomAccumX += deltaX;
+    _panZoomLastDelta = deltaX;
+    _applyRubberBandScroll(_panZoomStartScrollX + _panZoomAccumX, pageCount);
+  }
+
+  void _handlePanZoomEnd(PointerPanZoomEndEvent event, int pageCount) {
+    if (!_panZoomActive) return;
+    _panZoomActive = false;
+    final threshold = _pageStride * 0.14;
+    var target = _currentPage;
+    if (_panZoomAccumX < -threshold || _panZoomLastDelta < -10) {
+      target = _currentPage + 1;
+    } else if (_panZoomAccumX > threshold || _panZoomLastDelta > 10) {
+      target = _currentPage - 1;
+    }
+    _panZoomAccumX = 0;
+    _goToPage(target, pageCount);
+  }
+
+  void _requestDropPreview(LaunchpadDropPreview requested) {
+    final decision = decideLaunchpadDropPreviewTransition(
+      displayed: _displayedPreview,
+      pending: _pendingPreview,
+      requested: requested,
+    );
+    if (decision.cancelPendingTimer) {
+      _hoverPreviewTimer?.cancel();
+      _hoverPreviewTimer = null;
+      _pendingPreview = null;
+    }
+    if (decision.immediate != null &&
+        decision.immediate != _displayedPreview) {
+      _mutate(() => _displayedPreview = decision.immediate!);
+    }
+    if (decision.delayed != null) {
+      final delayed = decision.delayed!;
+      _pendingPreview = delayed;
+      _hoverPreviewTimer = Timer(
+        const Duration(milliseconds: kLaunchpadHoverUpdateDelayMs),
+        () {
+          if (!mounted || _pointerMode != _PointerMode.itemDrag) return;
+          final ready = _pendingPreview;
+          _pendingPreview = null;
+          if (ready != null && ready != _displayedPreview) {
+            _mutate(() => _displayedPreview = ready);
+          }
+        },
+      );
+    }
+  }
+
   void _updateItemDrag(Offset localPos, Size screen) {
     if (_dragEntry == null) return;
     final entry = _dragEntry!;
@@ -32,22 +183,30 @@ extension _LaunchpadViewInteractions on _LaunchpadViewState {
       }
     }
 
-    const edgeZone = 62.0;
-    final nextEdgeDir = localPos.dx < edgeZone
+    // Move floating icon via ValueNotifier (zero full-tree setState at 120Hz).
+    _dragPointerNotifier.value = localPos;
+
+    final cardRect = _lastCardRect;
+    final leftEdge = (cardRect?.left ?? 0.0) + 62.0;
+    final rightEdge = (cardRect?.right ?? screen.width) - 62.0;
+    final nextEdgeDir = localPos.dx < leftEdge
         ? -1
-        : (localPos.dx > screen.width - edgeZone ? 1 : 0);
+        : (localPos.dx > rightEdge ? 1 : 0);
     if (nextEdgeDir != _edgeFlipDir) {
-      _edgeFlipDir = nextEdgeDir;
+      _mutate(() => _edgeFlipDir = nextEdgeDir);
       _edgeFlipTimer?.cancel();
       if (nextEdgeDir != 0) {
         _edgeFlipTimer = Timer.periodic(
-          const Duration(milliseconds: 650),
+          const Duration(milliseconds: kLaunchpadEdgeFlipIntervalMs),
           (_) {
             if (!mounted || _pointerMode != _PointerMode.itemDrag) return;
             final maxPages = _lastPages.length + 1;
             final next = (_currentPage + _edgeFlipDir).clamp(0, maxPages - 1);
             if (next != _currentPage) {
               KitHaptics.tick();
+              _hoverPreviewTimer?.cancel();
+              _pendingPreview = null;
+              _displayedPreview = const LaunchpadDropPreview.none();
               _goToPage(next, maxPages);
             }
           },
@@ -55,9 +214,7 @@ extension _LaunchpadViewInteractions on _LaunchpadViewState {
       }
     }
 
-    int? nextMergePage;
-    int? nextMergeLocal;
-    int? nextReorderLocal;
+    LaunchpadDropPreview requested = const LaunchpadDropPreview.none();
     final hit = _hitTestGridSlot(localPos);
     if (hit != null) {
       final pageItems = _currentPage < _lastPages.length
@@ -68,27 +225,31 @@ extension _LaunchpadViewInteractions on _LaunchpadViewState {
         final isSelf =
             target.key == entry.key || _batchSelectedKeys.contains(target.key);
         if (!isSelf && hit.inMergeBox && !entry.isFolder) {
-          nextMergePage = _currentPage;
-          nextMergeLocal = hit.local;
-        } else {
-          nextReorderLocal = hit.local;
+          requested = LaunchpadDropPreview.merge(
+            page: _currentPage,
+            local: hit.local,
+            targetKey: target.key,
+          );
+        } else if (!isSelf) {
+          requested = LaunchpadDropPreview.insert(
+            page: _currentPage,
+            local: hit.local,
+          );
         }
       } else {
-        nextReorderLocal = pageItems.length;
+        requested = LaunchpadDropPreview.insert(
+          page: _currentPage,
+          local: pageItems.length,
+        );
       }
     }
-
-    _mutate(() {
-      _cursor = null;
-      _dragPointerGlobal = localPos;
-      _dragMergeTargetPage = nextMergePage;
-      _dragMergeTargetLocal = nextMergeLocal;
-      _dragHoverReorderLocal = nextMergeLocal == null ? nextReorderLocal : null;
-    });
+    _requestDropPreview(requested);
   }
 
   void _finishItemDrag({required bool zh}) {
     _edgeFlipTimer?.cancel();
+    _hoverPreviewTimer?.cancel();
+    _hoverPreviewTimer = null;
     _edgeFlipDir = 0;
 
     final wasCrossDrag = _crossDragActive;
@@ -98,13 +259,27 @@ extension _LaunchpadViewInteractions on _LaunchpadViewState {
     }
 
     final entry = _dragEntry;
-    final releasePos = _dragPointerGlobal;
+    final releasePos = _dragPointerNotifier.value;
     final fromPage = _dragSourcePage;
     final fromLocal = _dragSourceLocal;
     final handoffFolder = _handoffFromFolderId;
-    final mergePage = _dragMergeTargetPage;
-    final mergeLocal = _dragMergeTargetLocal;
-    final reorderLocal = _dragHoverReorderLocal;
+
+    // Single source of truth: commit strictly what is currently displayed
+    // (or for a quick folder handoff inside the grid, the pending insert slot).
+    var committedPreview = _displayedPreview;
+    if (committedPreview.isNone &&
+        handoffFolder != null &&
+        _pendingPreview != null &&
+        _pendingPreview!.isInsert) {
+      committedPreview = _pendingPreview!;
+    }
+    final mergePage = committedPreview.isMerge ? committedPreview.page : null;
+    final mergeLocal = committedPreview.isMerge ? committedPreview.local : null;
+    final reorderLocal = committedPreview.isInsert
+        ? committedPreview.local
+        : (fromPage != null && fromLocal != null && _currentPage == fromPage
+              ? fromLocal
+              : null);
     final perPage = shellLaunchpadPrefs.perPage;
 
     final isBatchDrag =
@@ -125,15 +300,14 @@ extension _LaunchpadViewInteractions on _LaunchpadViewState {
               ? <String>[entry.appId!]
               : <String>[]);
 
+    _dragPointerNotifier.value = null;
+    _pendingPreview = null;
     _mutate(() {
       _dragEntry = null;
       _dragSourcePage = null;
       _dragSourceLocal = null;
       _handoffFromFolderId = null;
-      _dragPointerGlobal = null;
-      _dragMergeTargetPage = null;
-      _dragMergeTargetLocal = null;
-      _dragHoverReorderLocal = null;
+      _displayedPreview = const LaunchpadDropPreview.none();
     });
 
     if (entry == null || releasePos == null || wasCrossDrag) return;
@@ -162,6 +336,20 @@ extension _LaunchpadViewInteractions on _LaunchpadViewState {
     final dest = result.dest;
     final merging = result.merging;
 
+    if (merging && result.createdOrMergedFolderId != null) {
+      final holdKey = 'folder:${result.createdOrMergedFolderId}';
+      _creationHoldTimer?.cancel();
+      _mutate(() => _holdCreationTargetKey = holdKey);
+      _creationHoldTimer = Timer(
+        const Duration(milliseconds: kLaunchpadCreationHoldMs),
+        () {
+          if (mounted && _holdCreationTargetKey == holdKey) {
+            _mutate(() => _holdCreationTargetKey = null);
+          }
+        },
+      );
+    }
+
     final livePages = shellLaunchpadLayout.pages;
     final targetPage = (dest?.page ?? _currentPage).clamp(
       0,
@@ -188,6 +376,8 @@ extension _LaunchpadViewInteractions on _LaunchpadViewState {
             toCenter: Offset(destRect.center.dx, destRect.center.dy - 10),
             iconSize: _lastIconSize,
             merging: merging,
+            liquidGlass: shellLaunchpadPrefs.folderLiquidGlass,
+            lightText: _lastLightText,
           );
         });
         _landingCtrl.forward(from: 0);
@@ -195,11 +385,81 @@ extension _LaunchpadViewInteractions on _LaunchpadViewState {
     }
   }
 
+  void _dissolveFolderAnimated(LaunchpadGridEntry folder, int localIndex) {
+    final folderId = folder.folderId;
+    if (folderId == null) return;
+    final folderRect = _cellLocalRect(localIndex);
+    final folderAppIds = List<String>.of(folder.folderAppIds);
+    final iconSize = _lastIconSize;
+    final metrics = launchpadFolderPreviewMetrics(iconSize);
+
+    shellLaunchpadLayout.dissolveFolder(
+      folderId,
+      perPage: shellLaunchpadPrefs.perPage,
+    );
+
+    if (folderRect == null || !shellLaunchpadPrefs.animationsEnabled) return;
+    final folderCenter = Offset(folderRect.center.dx, folderRect.center.dy - 10);
+    final iconTopLeft = Offset(
+      folderCenter.dx - iconSize / 2,
+      folderCenter.dy - iconSize / 2,
+    );
+    final livePages = shellLaunchpadLayout.pages;
+    final pageItems = _currentPage < livePages.length
+        ? livePages[_currentPage]
+        : const <LaunchpadGridEntry>[];
+    final dissolveApps = <LaunchpadFolderDissolveApp>[];
+    for (var i = 0; i < folderAppIds.length && i < 9; i++) {
+      final appId = folderAppIds[i];
+      final destIdx = pageItems.indexWhere(
+        (e) => !e.isFolder && e.appId == appId,
+      );
+      if (destIdx < 0) continue;
+      final destCell = _cellLocalRect(destIdx);
+      final mini = metrics.miniIconRect(i);
+      if (destCell == null || mini == null) continue;
+      final fromRect = Rect.fromLTWH(
+        iconTopLeft.dx + mini.left,
+        iconTopLeft.dy + mini.top,
+        mini.size,
+        mini.size,
+      );
+      final toCenter = Offset(destCell.center.dx, destCell.center.dy - 10);
+      final toRect = Rect.fromCenter(
+        center: toCenter,
+        width: iconSize,
+        height: iconSize,
+      );
+      dissolveApps.add(
+        LaunchpadFolderDissolveApp(
+          appId: appId,
+          iconId: _lastAppById[appId]?.appId ?? appId,
+          fromRect: fromRect,
+          toRect: toRect,
+        ),
+      );
+    }
+    if (dissolveApps.isEmpty) return;
+    _mutate(() {
+      _dissolve = LaunchpadFolderDissolveState(
+        folderCenter: folderCenter,
+        iconSize: iconSize,
+        liquidGlass: shellLaunchpadPrefs.folderLiquidGlass,
+        lightText: _lastLightText,
+        apps: dissolveApps,
+      );
+    });
+    _dissolveCtrl.forward(from: 0);
+  }
+
   void _beginFolderHandoffDrag(
     String folderId,
     String appId,
     Offset globalPos,
   ) {
+    _dragPointerNotifier.value = globalPos;
+    _pendingPreview = null;
+    _hoverPreviewTimer?.cancel();
     _mutate(() {
       _openFolderId = null;
       _openFolderOriginRect = null;
@@ -209,7 +469,7 @@ extension _LaunchpadViewInteractions on _LaunchpadViewState {
       _dragSourcePage = null;
       _dragSourceLocal = null;
       _dragEntry = LaunchpadGridEntry.app(appId);
-      _dragPointerGlobal = globalPos;
+      _displayedPreview = const LaunchpadDropPreview.none();
     });
   }
 
@@ -240,6 +500,25 @@ extension _LaunchpadViewInteractions on _LaunchpadViewState {
     );
   }
 
+  String? _resolveDesktopFilePath(String appId) {
+    final clean = appId.startsWith('desktop:') ? appId.substring(8) : appId;
+    final candidates = <String>[
+      if (clean.startsWith('/')) clean,
+      '${Platform.environment['HOME'] ?? ''}/.local/share/applications/$clean',
+      '/usr/share/applications/$clean',
+      '/usr/local/share/applications/$clean',
+      '/var/lib/flatpak/exports/share/applications/$clean',
+      if (!clean.endsWith('.desktop')) ...<String>[
+        '${Platform.environment['HOME'] ?? ''}/.local/share/applications/$clean.desktop',
+        '/usr/share/applications/$clean.desktop',
+      ],
+    ];
+    for (final path in candidates) {
+      if (path.isNotEmpty && File(path).existsSync()) return path;
+    }
+    return null;
+  }
+
   void _showAppMenu(
     String appId,
     Offset anchor, {
@@ -247,42 +526,106 @@ extension _LaunchpadViewInteractions on _LaunchpadViewState {
     bool showInLayoutOption = false,
     bool isLocal = false,
     required bool zh,
-  }) => _showMenu(
-    anchor,
-    buildLaunchpadAppMenuActions(
-      appId: appId,
-      zh: zh,
-      batchMode: _batchMode,
-      insideFolderId: insideFolderId,
-      showInLayoutOption: showInLayoutOption,
-      onLaunch: () => _launchApp(appId),
-      onPinToDock: () => _pinAppToDock(appId),
-      onShowInLayout: () => _showInLayout(appId),
-      onToggleBatch: () =>
-          _toggleBatchMode(!_batchMode, initialKey: 'app:$appId'),
-      onOpenSettings: _openSettings,
-    ),
-    isLocal: isLocal,
-  );
+  }) {
+    final desktopPath = _resolveDesktopFilePath(appId);
+    final pinInFolder =
+        insideFolderId != null && shellLaunchpadPrefs.folderQuickLaunch;
+    _showMenu(
+      anchor,
+      buildLaunchpadAppMenuActions(
+        appId: appId,
+        zh: zh,
+        batchMode: _batchMode,
+        insideFolderId: insideFolderId,
+        desktopFilePath: desktopPath,
+        isPinnedInFolder: pinInFolder
+            ? shellLaunchpadLayout.isFolderQuickLaunchPinned(
+                insideFolderId,
+                appId,
+              )
+            : false,
+        onTogglePinInFolder: pinInFolder
+            ? () {
+                KitHaptics.tick();
+                shellLaunchpadLayout.toggleFolderQuickLaunchPin(
+                  insideFolderId,
+                  appId,
+                );
+              }
+            : null,
+        onRevealDesktopFile: desktopPath != null
+            ? () {
+                unawaited(_closeLaunchpad());
+                openPath(File(desktopPath).parent.path);
+              }
+            : null,
+        showInLayoutOption: showInLayoutOption,
+        onLaunch: () => _launchApp(appId),
+        onPinToDock: () => _pinAppToDock(appId),
+        onShowInLayout: () => _showInLayout(appId),
+        onToggleBatch: () =>
+            _toggleBatchMode(!_batchMode, initialKey: 'app:$appId'),
+        onOpenSettings: _openSettings,
+      ),
+      isLocal: isLocal,
+    );
+  }
 
   void _showFolderMenu(
     LaunchpadGridEntry folder,
     int localIndex,
     Offset anchor, {
     required bool zh,
-  }) => _showMenu(
-    anchor,
-    buildLaunchpadFolderMenuActions(
-      folderId: folder.folderId!,
-      zh: zh,
-      onOpen: () => _openFolder(folder.folderId!, localIndex: localIndex),
-      onRename: () => _openFolder(
-        folder.folderId!,
-        localIndex: localIndex,
-        startEditingName: true,
+  }) {
+    final pinnedSet = folder.pinnedQuickLaunchIds.toSet();
+    final quickLaunch = shellLaunchpadPrefs.folderQuickLaunch
+        ? <({String label, bool pinned, VoidCallback onLaunch})>[
+            for (final id in folder.orderedQuickLaunchIds)
+              (
+                label: _lastAppById[id]?.name ?? id,
+                pinned: pinnedSet.contains(id),
+                onLaunch: () => _launchApp(id),
+              ),
+          ]
+        : const <({String label, bool pinned, VoidCallback onLaunch})>[];
+    _showMenu(
+      anchor,
+      buildLaunchpadFolderMenuActions(
+        folderId: folder.folderId!,
+        zh: zh,
+        quickLaunchApps: quickLaunch,
+        onOpen: () => _openFolder(folder.folderId!, localIndex: localIndex),
+        onRename: () => _openFolder(
+          folder.folderId!,
+          localIndex: localIndex,
+          startEditingName: true,
+        ),
+        onDissolve: () => _dissolveFolderAnimated(folder, localIndex),
       ),
-    ),
-  );
+    );
+  }
+
+  void _createFolderFromBatchSelection({required bool zh}) {
+    final appIds = <String>[
+      for (final key in _batchSelectedKeys)
+        if (key.startsWith('app:')) key.substring(4),
+    ];
+    if (appIds.length < 2) return;
+    final created = shellLaunchpadLayout.createFolderFromApps(
+      appIds,
+      defaultName: zh ? '新建文件夹' : 'New Folder',
+      perPage: shellLaunchpadPrefs.perPage,
+    );
+    if (created == null) return;
+    KitHaptics.tick();
+    _toggleBatchMode(false);
+    _goToPage(created.page, math.max(1, shellLaunchpadLayout.pages.length));
+    _openFolder(
+      created.folderId,
+      localIndex: created.local,
+      startEditingName: true,
+    );
+  }
 
   void _showBlankMenu(Offset anchor, {required bool zh}) => _showMenu(
     anchor,
@@ -317,6 +660,8 @@ extension _LaunchpadViewInteractions on _LaunchpadViewState {
     showLabels: prefs.showLabels,
     lightText: lightText,
     lockLayout: prefs.lockLayout,
+    folderLayoutMode: prefs.folderLayoutMode,
+    labelWeight: prefs.labelWeight,
     zh: zh,
     animationsEnabled: prefs.animationsEnabled,
     originRect: _openFolderOriginRect,
@@ -352,4 +697,166 @@ extension _LaunchpadViewInteractions on _LaunchpadViewState {
       _rootFocus.requestFocus();
     }),
   );
+
+  Widget _buildLaunchpadSurfaceBody({
+    required LaunchpadPrefsStore prefs,
+    required bool windowed,
+    required ({double width, double height}) winSize,
+    required String query,
+    required List<LaunchpadSearchHit> searchHits,
+    required List<List<LaunchpadGridEntry>> pages,
+    required Map<String, LaunchableApplication> appById,
+    required int basePageCount,
+    required int effectivePageCount,
+    required double viewportWidth,
+    required double topPad,
+    required double horizPad,
+    required double iconSize,
+    required bool lightText,
+    required bool folderOpen,
+    required bool zh,
+  }) {
+    final mainChrome = LaunchpadMainChrome(
+      gridAreaKey: _gridAreaKey,
+      searchController: _searchCtrl,
+      searchFocus: _searchFocus,
+      prefs: prefs,
+      query: query,
+      searchHits: searchHits,
+      searchSelectedIndex: _searchSelectedIndex,
+      pages: pages,
+      appById: appById,
+      services: widget.services,
+      basePageCount: basePageCount,
+      effectivePageCount: effectivePageCount,
+      currentPage: _currentPage,
+      viewportWidth: viewportWidth,
+      pageStride: _pageStride,
+      scrollOffsetXListenable: _scrollXNotifier,
+      topPad: topPad,
+      horizPad: horizPad,
+      iconSize: iconSize,
+      lightText: lightText,
+      folderOpen: folderOpen,
+      zh: zh,
+      jiggleMode: _jiggleMode,
+      batchMode: _batchMode,
+      batchSelectedKeys: _batchSelectedKeys,
+      isDraggingItem: _pointerMode == _PointerMode.itemDrag,
+      dragEntry: _dragEntry,
+      dragHoverReorderLocal:
+          (_displayedPreview.isInsert && _displayedPreview.page == _currentPage)
+          ? _displayedPreview.local
+          : null,
+      hiddenDissolveKeys: _dissolve?.hiddenAppKeys ?? const <String>{},
+      landingKey: _landing?.entry.key,
+      openFolderId: _openFolderId,
+      mergeTargetPage: _displayedPreview.isMerge ? _displayedPreview.page : null,
+      mergeTargetLocal: _displayedPreview.isMerge
+          ? _displayedPreview.local
+          : null,
+      holdCreationTargetKey: _holdCreationTargetKey,
+      cursor: _cursor,
+      highlightedAppKey: _highlightedAppKey,
+      jiggleAnimation: _jiggleCtrl,
+      onDoneEditing: () => _setJiggleMode(false),
+      onCreateFolderFromBatch: () => _createFolderFromBatchSelection(zh: zh),
+      onOpenSettings: _openSettings,
+      onRefreshLayout: _refreshApps,
+      onSelectPage: (p) => _goToPage(p, effectivePageCount),
+      onLaunchApp: _launchApp,
+      onSubmitSearch: () {
+        if (searchHits.isEmpty) return;
+        final idx = _searchSelectedIndex.clamp(0, searchHits.length - 1);
+        _launchApp(searchHits[idx].app.id);
+      },
+      onHideApp: (id) {
+        KitHaptics.tick();
+        shellLaunchpadLayout.hideApp(id);
+      },
+      onSecondaryTapHit: (hit, pos) => _showAppMenu(
+        hit.app.id,
+        pos,
+        showInLayoutOption: true,
+        zh: zh,
+      ),
+      onTapEntry: (entry, localIdx) {
+        if (_suppressNextTap) {
+          _suppressNextTap = false;
+          return;
+        }
+        if (_batchMode && !entry.isFolder) {
+          _mutate(() {
+            if (!_batchSelectedKeys.remove(entry.key)) {
+              _batchSelectedKeys.add(entry.key);
+            }
+          });
+          return;
+        }
+        if (_jiggleMode && !entry.isFolder) return;
+        if (entry.isFolder) {
+          _openFolder(entry.folderId!, localIndex: localIdx);
+        } else {
+          _launchApp(entry.appId!);
+        }
+      },
+      onSecondaryTapEntry: (entry, localIdx, pos) {
+        if (entry.isFolder) {
+          _showFolderMenu(entry, localIdx, pos, zh: zh);
+        } else {
+          _showAppMenu(entry.appId!, pos, zh: zh);
+        }
+      },
+      onSecondaryTapBlank: (pos) => _showBlankMenu(pos, zh: zh),
+    );
+
+    if (!windowed) return mainChrome;
+    return Center(
+      child: RepaintBoundary(
+        child: ClipPath(
+          clipper: ShapeBorderClipper(
+            shape: ContinuousCorners(radius: 30),
+          ),
+          child: BackdropFilter(
+            filter: ui.ImageFilter.blur(
+              sigmaX: prefs.blurSigma.clamp(16.0, 36.0),
+              sigmaY: prefs.blurSigma.clamp(16.0, 36.0),
+            ),
+            child: Container(
+              width: winSize.width,
+              height: winSize.height,
+              decoration: ShapeDecoration(
+                color: (lightText
+                        ? const Color(0xFF141822)
+                        : const Color(0xFFF4F6FA))
+                    .withValues(
+                      alpha: (prefs.scrimOpacity + 0.16).clamp(
+                        0.28,
+                        0.72,
+                      ),
+                    ),
+                shape: ContinuousCorners(
+                  radius: 30,
+                  side: BorderSide(
+                    color: const Color(0xFFFFFFFF).withValues(
+                      alpha: lightText ? 0.24 : 0.65,
+                    ),
+                    width: 0.9,
+                  ),
+                ),
+                shadows: const <BoxShadow>[
+                  BoxShadow(
+                    color: Color(0x66000000),
+                    blurRadius: 48,
+                    offset: Offset(0, 20),
+                  ),
+                ],
+              ),
+              child: mainChrome,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

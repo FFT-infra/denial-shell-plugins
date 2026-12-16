@@ -29,6 +29,7 @@ KeyEventResult handleLaunchpadKeyEvent(
   required ValueChanged<int> onSetSearchIndex,
   required ValueChanged<String> onLaunchApp,
   required void Function(String folderId, int localIndex) onOpenFolderByKey,
+  VoidCallback? onRefresh,
 }) {
   if (folderOpen) return KeyEventResult.ignored;
   if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
@@ -59,6 +60,34 @@ KeyEventResult handleLaunchpadKeyEvent(
     }
     onCloseLaunchpad();
     return KeyEventResult.handled;
+  }
+
+  // Command/Ctrl shortcuts: Focus Search (F), Refresh (R), Direct Page Jump (1-9).
+  if (hasMod && !hw.isAltPressed) {
+    if (key == LogicalKeyboardKey.keyF) {
+      searchFocus.requestFocus();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.keyR && onRefresh != null) {
+      onRefresh();
+      return KeyEventResult.handled;
+    }
+    final digitPage = switch (key) {
+      LogicalKeyboardKey.digit1 => 0,
+      LogicalKeyboardKey.digit2 => 1,
+      LogicalKeyboardKey.digit3 => 2,
+      LogicalKeyboardKey.digit4 => 3,
+      LogicalKeyboardKey.digit5 => 4,
+      LogicalKeyboardKey.digit6 => 5,
+      LogicalKeyboardKey.digit7 => 6,
+      LogicalKeyboardKey.digit8 => 7,
+      LogicalKeyboardKey.digit9 => 8,
+      _ => null,
+    };
+    if (digitPage != null && pages.isNotEmpty) {
+      onGoToPage(digitPage.clamp(0, pages.length - 1));
+      return KeyEventResult.handled;
+    }
   }
 
   // Type-to-search (or Backspace while browsing search results from rootFocus).
@@ -144,6 +173,14 @@ KeyEventResult handleLaunchpadKeyEvent(
     return KeyEventResult.handled;
   }
 
+  if (key == LogicalKeyboardKey.home && pages.isNotEmpty) {
+    onGoToPage(0);
+    return KeyEventResult.handled;
+  }
+  if (key == LogicalKeyboardKey.end && pages.isNotEmpty) {
+    onGoToPage(pages.length - 1);
+    return KeyEventResult.handled;
+  }
   if (key == LogicalKeyboardKey.pageDown ||
       (hasMod && key == LogicalKeyboardKey.arrowRight)) {
     onGoToPage(currentPage + 1);

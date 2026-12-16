@@ -13,6 +13,8 @@
 /// `dart`.
 library;
 
+import 'dart:convert';
+
 import 'package:denial_design/kit_store.dart';
 
 import 'omni_launcher_models.dart';
@@ -41,12 +43,14 @@ class LaunchpadGridEntry {
   const LaunchpadGridEntry.app(this.appId)
     : folderId = null,
       folderName = null,
-      folderAppIds = const <String>[];
+      folderAppIds = const <String>[],
+      pinnedQuickLaunchIds = const <String>[];
 
   const LaunchpadGridEntry.folder({
     required String id,
     required String name,
     required List<String> appIds,
+    this.pinnedQuickLaunchIds = const <String>[],
   }) : appId = null,
        folderId = id,
        folderName = name,
@@ -56,16 +60,40 @@ class LaunchpadGridEntry {
   final String? folderId;
   final String? folderName;
   final List<String> folderAppIds;
+  final List<String> pinnedQuickLaunchIds;
 
   bool get isFolder => folderId != null;
   String get key => isFolder ? 'folder:$folderId' : 'app:$appId';
 
-  LaunchpadGridEntry copyWithFolder({String? name, List<String>? appIds}) {
+  /// Returns folder apps ordered with pinned quick-launch apps first.
+  List<String> get orderedQuickLaunchIds {
+    if (!isFolder || pinnedQuickLaunchIds.isEmpty) return folderAppIds;
+    final pinnedSet = pinnedQuickLaunchIds.toSet();
+    return <String>[
+      for (final id in pinnedQuickLaunchIds)
+        if (folderAppIds.contains(id)) id,
+      for (final id in folderAppIds)
+        if (!pinnedSet.contains(id)) id,
+    ];
+  }
+
+  LaunchpadGridEntry copyWithFolder({
+    String? name,
+    List<String>? appIds,
+    List<String>? pinnedQuickLaunchIds,
+  }) {
     assert(isFolder);
+    final nextApps = appIds ?? folderAppIds;
+    final rawPinned = pinnedQuickLaunchIds ?? this.pinnedQuickLaunchIds;
+    final cleanPinned = <String>[
+      for (final id in rawPinned)
+        if (nextApps.contains(id)) id,
+    ];
     return LaunchpadGridEntry.folder(
       id: folderId!,
       name: name ?? folderName ?? 'Folder',
-      appIds: appIds ?? folderAppIds,
+      appIds: nextApps,
+      pinnedQuickLaunchIds: cleanPinned,
     );
   }
 
@@ -75,6 +103,7 @@ class LaunchpadGridEntry {
           'id': folderId,
           'name': folderName,
           'apps': folderAppIds,
+          if (pinnedQuickLaunchIds.isNotEmpty) 'pinned': pinnedQuickLaunchIds,
         }
       : <String, Object?>{'kind': 'app', 'id': appId};
 
@@ -92,11 +121,19 @@ class LaunchpadGridEntry {
               a.toString().trim(),
       ];
       if (apps.isEmpty) return null;
+      final rawPinned = raw['pinned'];
+      final pinned = <String>[
+        if (rawPinned is List)
+          for (final p in rawPinned)
+            if (p != null && apps.contains(p.toString().trim()))
+              p.toString().trim(),
+      ];
       final name = raw['name']?.toString().trim();
       return LaunchpadGridEntry.folder(
         id: id,
         name: (name == null || name.isEmpty) ? 'Folder' : name,
         appIds: apps,
+        pinnedQuickLaunchIds: pinned,
       );
     }
     return LaunchpadGridEntry.app(id);
@@ -138,7 +175,7 @@ class LaunchpadGridCursor {
 }
 
 /// Computes the next `(page, localIndex)` cursor when navigating a true
-/// per-page grid with arrow keys (matching `LaunchNext` / native macOS).
+/// per-page grid with arrow keys (matching native macOS Launchpad).
 LaunchpadGridCursor? launchpadNextPageCursor({
   required LaunchpadGridCursor? current,
   required LaunchpadNavDir dir,
@@ -245,18 +282,29 @@ int? launchpadNextFlatIndex({
 
 /// Computes a non-mutating live-gap preview for a single page while dragging an
 /// item (either from the same page or from another page!).
+///
+/// When [perPage] is supplied and inserting an external item would push the
+/// page beyond [perPage], the trailing overflow item cascades cleanly onto the
+/// next page instead of drawing below the bottom grid row.
 List<LaunchpadGridEntry> launchpadPreviewPageEntries(
   List<LaunchpadGridEntry> pageEntries, {
   required LaunchpadGridEntry draggedEntry,
   required int hoverLocalIndex,
   Set<String> hiddenBatchKeys = const <String>{},
+  int? perPage,
 }) {
   final filtered = <LaunchpadGridEntry>[
     for (final e in pageEntries)
       if (e.key != draggedEntry.key && !hiddenBatchKeys.contains(e.key)) e,
   ];
-  final insertAt = hoverLocalIndex.clamp(0, filtered.length);
+  final maxInsert = perPage != null && perPage > 0
+      ? (filtered.length < perPage ? filtered.length : perPage - 1)
+      : filtered.length;
+  final insertAt = hoverLocalIndex.clamp(0, maxInsert);
   filtered.insert(insertAt, draggedEntry);
+  if (perPage != null && perPage > 0 && filtered.length > perPage) {
+    return filtered.sublist(0, perPage);
+  }
   return filtered;
 }
 
@@ -439,27 +487,48 @@ class LaunchpadSearchHit {
   final String? folderName;
 }
 
-/// Searches all installed apps (including hidden apps and apps inside matching
-/// folders) using Mandarin pinyin, initials, prefix, and strict substring scoring.
+/// Searches installed apps (optionally including hidden apps and apps inside
+/// matching folders) using Mandarin pinyin, initials, prefix, substring, and
+/// optional subsequence fuzzy scoring.
 List<LaunchpadSearchHit> launchpadSearchApps({
   required List<LaunchpadAppMeta> apps,
   required String query,
   required Set<String> hiddenAppIds,
   Map<String, String> folderNameByAppId = const <String, String>{},
+  bool includeHidden = true,
+  bool fuzzyEnabled = true,
 }) {
   final q = query.trim().toLowerCase();
   if (q.isEmpty) return const <LaunchpadSearchHit>[];
 
   final hits = <LaunchpadSearchHit>[];
   for (final app in apps) {
+    final hidden = hiddenAppIds.contains(app.id);
+    if (hidden && !includeHidden) continue;
     final folderName = folderNameByAppId[app.id];
-    var score = OmniFrecencyStore.fuzzyTextScore(
-      q,
-      app.name,
-      secondary: app.appId,
-    );
-    // Also check folder name (including Mandarin pinyin on folder names like
-    // "其他" -> "qita" or "开发工具" -> "kaifa").
+    int score;
+    if (fuzzyEnabled) {
+      score = OmniFrecencyStore.fuzzyTextScore(
+        q,
+        app.name,
+        secondary: app.appId,
+      );
+    } else {
+      final nameLower = app.name.toLowerCase();
+      final idLower = app.appId.toLowerCase();
+      final namePinyin = omniHasChinese(nameLower) ? omniPinyinOf(nameLower) : '';
+      if (nameLower == q) {
+        score = 1000;
+      } else if (nameLower.startsWith(q)) {
+        score = 700;
+      } else if (nameLower.contains(q) || idLower.contains(q)) {
+        score = 450;
+      } else if (namePinyin.isNotEmpty && namePinyin.contains(q)) {
+        score = 350;
+      } else {
+        score = 0;
+      }
+    }
     if (score == 0 && folderName != null && folderName.isNotEmpty) {
       final fLower = folderName.toLowerCase();
       final fPinyin = omniHasChinese(fLower) ? omniPinyinOf(fLower) : '';
@@ -472,7 +541,7 @@ List<LaunchpadSearchHit> launchpadSearchApps({
         LaunchpadSearchHit(
           app: app,
           score: score,
-          isHidden: hiddenAppIds.contains(app.id),
+          isHidden: hidden,
           folderName: folderName,
         ),
       );
@@ -499,6 +568,9 @@ class LaunchpadLayoutStore {
   bool _loaded = false;
   bool _preferFlatReset = false;
   int _folderSeq = 1;
+  int _revision = 0;
+
+  int get revision => _revision;
 
   List<List<LaunchpadGridEntry>> get pages => <List<LaunchpadGridEntry>>[
     for (final p in _pages) List<LaunchpadGridEntry>.unmodifiable(p),
@@ -518,6 +590,7 @@ class LaunchpadLayoutStore {
   void removeListener(void Function() listener) => _listeners.remove(listener);
 
   void _notify() {
+    _revision++;
     for (final cb in List<void Function()>.of(_listeners)) {
       cb();
     }
@@ -1131,6 +1204,147 @@ class LaunchpadLayoutStore {
       appIds: apps,
     );
     _save();
+  }
+
+  /// Toggles whether [appId] is pinned at the top of [folderId]'s right-click
+  /// quick-launch list.
+  bool toggleFolderQuickLaunchPin(String folderId, String appId) {
+    ensureLoaded();
+    final pos = _findEntryPosition('folder:$folderId');
+    if (pos == null) return false;
+    final folder = _pages[pos.page][pos.local];
+    if (!folder.folderAppIds.contains(appId)) return false;
+    final pinned = List<String>.of(folder.pinnedQuickLaunchIds);
+    final nowPinned = !pinned.contains(appId);
+    if (nowPinned) {
+      pinned.insert(0, appId);
+    } else {
+      pinned.remove(appId);
+    }
+    _pages[pos.page][pos.local] = folder.copyWithFolder(
+      pinnedQuickLaunchIds: pinned,
+    );
+    _save();
+    return nowPinned;
+  }
+
+  bool isFolderQuickLaunchPinned(String folderId, String appId) {
+    ensureLoaded();
+    final pos = _findEntryPosition('folder:$folderId');
+    if (pos == null) return false;
+    return _pages[pos.page][pos.local].pinnedQuickLaunchIds.contains(appId);
+  }
+
+  /// Gathers two or more top-level apps into a brand-new folder placed at the
+  /// first selected app's slot (used by Batch Select "Create Folder").
+  ({String folderId, int page, int local})? createFolderFromApps(
+    List<String> appIds, {
+    String defaultName = 'New Folder',
+    int perPage = 35,
+  }) {
+    ensureLoaded();
+    final unique = <String>[];
+    final seen = <String>{};
+    for (final id in appIds) {
+      if (id.isNotEmpty && seen.add(id)) unique.add(id);
+    }
+    if (unique.length < 2) return null;
+    ({int page, int local})? anchor;
+    final gathered = <String>[];
+    for (var p = 0; p < _pages.length; p++) {
+      for (var i = 0; i < _pages[p].length; i++) {
+        final e = _pages[p][i];
+        if (!e.isFolder && seen.contains(e.appId)) {
+          anchor ??= (page: p, local: i);
+          gathered.add(e.appId!);
+        }
+      }
+    }
+    if (anchor == null || gathered.length < 2) return null;
+    final gatheredSet = gathered.toSet();
+    final newId =
+        'lp_folder_${DateTime.now().millisecondsSinceEpoch}_${_folderSeq++}';
+    var inserted = false;
+    for (var p = 0; p < _pages.length; p++) {
+      final next = <LaunchpadGridEntry>[];
+      for (final e in _pages[p]) {
+        if (!e.isFolder && gatheredSet.contains(e.appId)) {
+          if (!inserted && p == anchor.page) {
+            next.add(
+              LaunchpadGridEntry.folder(
+                id: newId,
+                name: defaultName,
+                appIds: gathered,
+              ),
+            );
+            inserted = true;
+          }
+          continue;
+        }
+        next.add(e);
+      }
+      _pages[p] = next;
+    }
+    _reflowOverflow(perPage);
+    _save();
+    final pos = _findEntryPosition('folder:$newId');
+    if (pos == null) return null;
+    return (folderId: newId, page: pos.page, local: pos.local);
+  }
+
+  /// Exports pages, folders, pinned quick-launch apps, and hidden apps as a
+  /// portable pretty-printed JSON backup string.
+  String exportLayoutJson() {
+    ensureLoaded();
+    final payload = <String, Object?>{
+      'version': 1,
+      'pages': <List<Map<String, Object?>>>[
+        for (final p in _pages)
+          <Map<String, Object?>>[for (final e in p) e.toJson()],
+      ],
+      'hidden': _hiddenAppIds.toList()..sort(),
+    };
+    return const JsonEncoder.withIndent('  ').convert(payload);
+  }
+
+  /// Imports a previously exported JSON backup string, returning `true` on
+  /// valid structure and rejecting malformed input safely without data loss.
+  bool importLayoutJson(String raw) {
+    ensureLoaded();
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return false;
+      final rawPages = decoded['pages'];
+      if (rawPages is! List) return false;
+      final parsedPages = <List<LaunchpadGridEntry>>[];
+      for (final p in rawPages) {
+        if (p is! List) continue;
+        final pageList = <LaunchpadGridEntry>[];
+        for (final item in p) {
+          final entry = LaunchpadGridEntry.fromJson(item);
+          if (entry != null) pageList.add(entry);
+        }
+        if (pageList.isNotEmpty) parsedPages.add(pageList);
+      }
+      if (parsedPages.isEmpty) return false;
+      final parsedHidden = <String>{};
+      final rawHidden = decoded['hidden'];
+      if (rawHidden is List) {
+        for (final h in rawHidden) {
+          final id = h?.toString().trim() ?? '';
+          if (id.isNotEmpty) parsedHidden.add(id);
+        }
+      }
+      _pages = parsedPages;
+      _hiddenAppIds
+        ..clear()
+        ..addAll(parsedHidden);
+      _lastPage = _lastPage.clamp(0, _pages.length - 1);
+      _save();
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   void alphabetizeOrder(
