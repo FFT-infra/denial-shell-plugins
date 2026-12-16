@@ -56,7 +56,8 @@ class ShellActionUiHooks {
   final void Function()? openForceQuit;
   final void Function(SessionPowerAction action)? openConfirmPower;
   final void Function(WifiNetwork network)? openJoinWifi;
-  final bool Function(String surfaceId)? openDeclarativeSurface;
+  final bool Function(String surfaceId, {int? monitorId})?
+  openDeclarativeSurface;
   final void Function()? exportPalette;
 }
 
@@ -132,7 +133,12 @@ class ShellActionHandlersHost {
       if (sid == null) return ShellActionResult.error('missing surfaceId');
       final canonicalSid = canonicalSurfaceId(sid);
       applySurfaceLaunchParams(canonicalSid, env);
-      final opened = hooks.openDeclarativeSurface?.call(canonicalSid) ?? false;
+      final opened =
+          hooks.openDeclarativeSurface?.call(
+            canonicalSid,
+            monitorId: env.target?.monitorId,
+          ) ??
+          false;
       return opened
           ? ShellActionResult.okResult
           : ShellActionResult.error('surface not found: $sid');
@@ -147,7 +153,12 @@ class ShellActionHandlersHost {
         return ShellActionResult.okResult;
       }
       applySurfaceLaunchParams(canonicalSid, env);
-      final opened = hooks.openDeclarativeSurface?.call(canonicalSid) ?? false;
+      final opened =
+          hooks.openDeclarativeSurface?.call(
+            canonicalSid,
+            monitorId: env.target?.monitorId,
+          ) ??
+          false;
       return opened
           ? ShellActionResult.okResult
           : ShellActionResult.error('surface not found: $sid');
@@ -295,7 +306,12 @@ class ShellActionHandlersHost {
       if (query != null && query.isNotEmpty) {
         shellSurfaceRuntime.setLocalState(out, surfaceId, 'query', query);
       }
-      final opened = hooks.openDeclarativeSurface?.call(surfaceId) ?? false;
+      final opened =
+          hooks.openDeclarativeSurface?.call(
+            surfaceId,
+            monitorId: env.target?.monitorId,
+          ) ??
+          false;
       return opened
           ? ShellActionResult.okResult
           : ShellActionResult.error('omniLauncher surface not found');
@@ -320,7 +336,12 @@ class ShellActionHandlersHost {
       if (query != null && query.isNotEmpty) {
         shellSurfaceRuntime.setLocalState(out, surfaceId, 'query', query);
       }
-      final opened = hooks.openDeclarativeSurface?.call(surfaceId) ?? false;
+      final opened =
+          hooks.openDeclarativeSurface?.call(
+            surfaceId,
+            monitorId: env.target?.monitorId,
+          ) ??
+          false;
       return opened
           ? ShellActionResult.okResult
           : ShellActionResult.error('omniLauncher surface not found');
@@ -332,7 +353,12 @@ class ShellActionHandlersHost {
         closeKitPanel();
         return ShellActionResult.okResult;
       }
-      final opened = hooks.openDeclarativeSurface?.call(surfaceId) ?? false;
+      final opened =
+          hooks.openDeclarativeSurface?.call(
+            surfaceId,
+            monitorId: env.target?.monitorId,
+          ) ??
+          false;
       if (!opened) {
         services.toggleLauncher();
       }

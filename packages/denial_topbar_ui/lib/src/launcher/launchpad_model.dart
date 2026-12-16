@@ -262,33 +262,66 @@ List<LaunchpadGridEntry> launchpadPreviewPageEntries(
 
 /// Classifies an installed application into a macOS Launchpad default folder
 /// bucket (or `null` when it should remain a top-level standalone icon).
-String? classifyLaunchpadDefaultFolder(LaunchpadAppMeta app) {
+/// Prefers freedesktop XDG `.desktop` [xdgCategories] when available and falls
+/// back to generic open-source desktop naming hints.
+String? classifyLaunchpadDefaultFolder(
+  LaunchpadAppMeta app, {
+  Iterable<String> xdgCategories = const <String>[],
+}) {
   final hint = '${app.name} ${app.appId} ${app.id}'.toLowerCase();
 
-  // Keep daily flagship top-level apps directly visible on Page 1.
+  // Keep daily flagship browsers, file managers, and chat apps directly on Page 1.
   if (hint.contains('firefox') ||
       hint.contains('chrome') ||
-      hint.contains('antigravity') ||
-      hint.contains('chatgpt') ||
-      hint.contains('grok') ||
-      hint.contains('clash') ||
+      hint.contains('chromium') ||
+      hint.contains('brave') ||
+      hint.contains('zen') ||
       hint.contains('files') ||
       hint.contains('nautilus') ||
+      hint.contains('dolphin') ||
+      hint.contains('thunar') ||
       hint.contains('localsend') ||
-      hint.contains('qq') ||
-      hint.contains('wechat') ||
       hint.contains('telegram') ||
       hint.contains('discord') ||
-      hint.contains('starnote') ||
-      hint.contains('luciole') ||
-      hint.contains('folia') ||
-      hint.contains('manggo') ||
-      hint.contains('magpie')) {
+      hint.contains('signal') ||
+      hint.contains('slack')) {
     return null;
+  }
+
+  // Standard XDG Desktop Entry categories take precedence when provided.
+  final cats = <String>{
+    for (final raw in xdgCategories) raw.trim().toLowerCase(),
+  };
+  if (cats.contains('development') ||
+      cats.contains('ide') ||
+      cats.contains('terminalemulator')) {
+    return 'dev';
+  }
+  if (cats.contains('audiovideo') ||
+      cats.contains('audio') ||
+      cats.contains('video') ||
+      cats.contains('graphics') ||
+      cats.contains('photography') ||
+      cats.contains('game')) {
+    return 'media';
+  }
+  if (cats.contains('office') ||
+      cats.contains('calendar') ||
+      cats.contains('calculator')) {
+    return 'productivity';
+  }
+  if (cats.contains('settings') ||
+      cats.contains('system') ||
+      cats.contains('hardwareSettings'.toLowerCase()) ||
+      cats.contains('desktopsettings') ||
+      cats.contains('packagemanager') ||
+      cats.contains('monitor')) {
+    return 'other';
   }
 
   // System tools & utilities -> classic macOS "其他" ("Other") folder.
   if (hint.contains('fcitx') ||
+      hint.contains('ibus') ||
       hint.contains('系统设置') ||
       hint.contains('桌面设置') ||
       hint.contains('欢迎使用') ||
@@ -297,32 +330,21 @@ String? classifyLaunchpadDefaultFolder(LaunchpadAppMeta app) {
       hint.contains('blueman') ||
       hint.contains('蓝牙') ||
       hint.contains('键盘布局') ||
-      hint.contains('keyboard') && hint.contains('test') ||
+      (hint.contains('keyboard') && hint.contains('test')) ||
       hint.contains('文档扫描') ||
       hint.contains('simple-scan') ||
       hint.contains('scanner') ||
       hint.contains('systemsettings') ||
       hint.contains('theme') ||
       hint.contains('主题设置') ||
-      hint.contains('fix charge') ||
-      hint.contains('appmanager') ||
       hint.contains('settings') ||
       hint.contains('preferences') ||
       hint.contains('monitor') ||
-      hint.contains('mupdf') ||
-      hint.contains('oneko') ||
-      hint.contains('waydroid') && hint.contains('settings') ||
       hint.contains('kvantum') ||
       hint.contains('btop') ||
       hint.contains('htop') ||
       hint.contains('spectacle') ||
       hint.contains('截图') ||
-      hint.contains('uperf') ||
-      hint.contains('家长控制') ||
-      hint.contains('手写笔') ||
-      hint.contains('rustdesk') ||
-      hint.contains('sunshine') ||
-      hint.contains('uu 远程') ||
       hint.contains('音量') ||
       hint.contains('网络')) {
     return 'other';
@@ -345,8 +367,6 @@ String? classifyLaunchpadDefaultFolder(LaunchpadAppMeta app) {
       hint.contains('qt6') ||
       hint.contains('qt5') ||
       hint.contains('designer') ||
-      hint.contains('tikzit') ||
-      hint.contains('android') ||
       hint.contains('cmake') ||
       hint.contains('git')) {
     return 'dev';
@@ -370,16 +390,12 @@ String? classifyLaunchpadDefaultFolder(LaunchpadAppMeta app) {
       hint.contains('vlc') ||
       hint.contains('媒体播放器') ||
       hint.contains('music') ||
-      hint.contains('listenfree') ||
       hint.contains('spotify') ||
-      hint.contains('bilibili') ||
-      hint.contains('哔哩哔哩') ||
-      hint.contains('moonlight') ||
       hint.contains('steam')) {
     return 'media';
   }
 
-  // Productivity & Office -> "效率与办公" ("Productivity") folder.
+  // Productivity & Office -> "效率与工具" ("Productivity") folder.
   if (hint.contains('wps') ||
       hint.contains('日历') ||
       hint.contains('calendar') ||
@@ -389,7 +405,6 @@ String? classifyLaunchpadDefaultFolder(LaunchpadAppMeta app) {
       hint.contains('weather') ||
       hint.contains('计算器') ||
       hint.contains('calculator') ||
-      hint.contains('speedynote') ||
       hint.contains('libreoffice') ||
       hint.contains('obsidian') ||
       hint.contains('notion')) {
@@ -617,10 +632,27 @@ class LaunchpadLayoutStore {
   /// - Preserves independent per-page slots & folders (never pulls Page 2 back
   ///   onto Page 1 when a Page 1 app is removed/hidden).
   /// - Appends newly installed visible apps onto the last page with room.
+  bool _pendingPersist = false;
+
+  /// Flushes any deferred page layout write scheduled during a build pass.
+  void flushPendingPersist() {
+    if (!_pendingPersist || !persist) return;
+    _pendingPersist = false;
+    kitStore.put(
+      _launchpadPagesKey,
+      <List<Map<String, Object?>>>[
+        for (final p in _pages)
+          <Map<String, Object?>>[for (final e in p) e.toJson()],
+      ],
+    );
+  }
+
   List<List<LaunchpadGridEntry>> reconcilePages(
     List<LaunchpadAppMeta> installedApps, {
     int perPage = 35,
     bool zh = true,
+    bool deferPersist = false,
+    Iterable<String> Function(LaunchpadAppMeta app)? categoriesForApp,
   }) {
     ensureLoaded();
     final visibleApps = <LaunchpadAppMeta>[
@@ -635,17 +667,26 @@ class LaunchpadLayoutStore {
           ? <LaunchpadGridEntry>[
               for (final a in visibleApps) LaunchpadGridEntry.app(a.id),
             ]
-          : _buildSmartDefaultEntries(visibleApps, zh: zh);
+          : _buildSmartDefaultEntries(
+              visibleApps,
+              zh: zh,
+              perPage: perPage,
+              categoriesForApp: categoriesForApp,
+            );
       _preferFlatReset = false;
       _pages = paginate(seeded, perPage: perPage);
       if (persist) {
-        kitStore.put(
-          _launchpadPagesKey,
-          <List<Map<String, Object?>>>[
-            for (final p in _pages)
-              <Map<String, Object?>>[for (final e in p) e.toJson()],
-          ],
-        );
+        if (deferPersist) {
+          _pendingPersist = true;
+        } else {
+          kitStore.put(
+            _launchpadPagesKey,
+            <List<Map<String, Object?>>>[
+              for (final p in _pages)
+                <Map<String, Object?>>[for (final e in p) e.toJson()],
+            ],
+          );
+        }
       }
       return pages;
     }
@@ -693,11 +734,16 @@ class LaunchpadLayoutStore {
   List<LaunchpadGridEntry> _buildSmartDefaultEntries(
     List<LaunchpadAppMeta> apps, {
     required bool zh,
+    required int perPage,
+    Iterable<String> Function(LaunchpadAppMeta app)? categoriesForApp,
   }) {
     final standalone = <LaunchpadAppMeta>[];
     final buckets = <String, List<LaunchpadAppMeta>>{};
     for (final app in apps) {
-      final bucket = classifyLaunchpadDefaultFolder(app);
+      final bucket = classifyLaunchpadDefaultFolder(
+        app,
+        xdgCategories: categoriesForApp?.call(app) ?? const <String>[],
+      );
       if (bucket == null) {
         standalone.add(app);
       } else {
@@ -732,7 +778,10 @@ class LaunchpadLayoutStore {
     );
     // Keep default folders prominently visible on Page 0 alongside the core
     // daily apps (matching native macOS Launchpad).
-    final page0StandaloneCap = (35 - folders.length).clamp(0, standalone.length);
+    final page0StandaloneCap = (perPage - folders.length).clamp(
+      0,
+      standalone.length,
+    );
     return <LaunchpadGridEntry>[
       for (final a in standalone.take(page0StandaloneCap))
         LaunchpadGridEntry.app(a.id),
@@ -922,6 +971,79 @@ class LaunchpadLayoutStore {
     );
     _save();
     return newId;
+  }
+
+  /// Atomically extracts [appId] from [folderId] and merges it onto the target
+  /// entry currently at `(targetPage, targetLocal)` without shifting indices.
+  ({String folderId, ({int page, int local}) dest})?
+  mergeExtractedAppFromFolder({
+    required String folderId,
+    required String appId,
+    required int targetPage,
+    required int targetLocal,
+    String defaultName = 'New Folder',
+  }) {
+    ensureLoaded();
+    if (targetPage < 0 ||
+        targetPage >= _pages.length ||
+        targetLocal < 0 ||
+        targetLocal >= _pages[targetPage].length) {
+      return null;
+    }
+    final target = _pages[targetPage][targetLocal];
+    if (target.isFolder && target.folderId == folderId) return null;
+    if (target.isFolder
+        ? target.folderAppIds.contains(appId)
+        : target.appId == appId) {
+      return null;
+    }
+    final srcPos = _findEntryPosition('folder:$folderId');
+    if (srcPos == null) return null;
+    final srcFolder = _pages[srcPos.page][srcPos.local];
+    if (!srcFolder.folderAppIds.contains(appId)) return null;
+
+    final targetKey = target.key;
+    final remaining = <String>[
+      for (final id in srcFolder.folderAppIds)
+        if (id != appId) id,
+    ];
+    if (remaining.length >= 2) {
+      _pages[srcPos.page][srcPos.local] = srcFolder.copyWithFolder(
+        appIds: remaining,
+      );
+    } else if (remaining.length == 1) {
+      _pages[srcPos.page][srcPos.local] = LaunchpadGridEntry.app(
+        remaining.first,
+      );
+    } else {
+      _pages[srcPos.page].removeAt(srcPos.local);
+    }
+
+    final livePos = _findEntryPosition(targetKey);
+    if (livePos == null) {
+      _save();
+      return null;
+    }
+    final liveTarget = _pages[livePos.page][livePos.local];
+    final String resultFolderId;
+    if (liveTarget.isFolder) {
+      resultFolderId = liveTarget.folderId!;
+      _pages[livePos.page][livePos.local] = liveTarget.copyWithFolder(
+        appIds: <String>[...liveTarget.folderAppIds, appId],
+      );
+    } else {
+      resultFolderId =
+          'lp_folder_${DateTime.now().millisecondsSinceEpoch}_${_folderSeq++}';
+      _pages[livePos.page][livePos.local] = LaunchpadGridEntry.folder(
+        id: resultFolderId,
+        name: defaultName,
+        appIds: <String>[liveTarget.appId!, appId],
+      );
+    }
+    _pruneEmptyPages();
+    _save();
+    final finalPos = _findEntryPosition('folder:$resultFolderId') ?? livePos;
+    return (folderId: resultFolderId, dest: finalPos);
   }
 
   void renameFolder(String folderId, String newName) {

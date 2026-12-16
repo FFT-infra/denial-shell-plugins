@@ -61,19 +61,27 @@ KeyEventResult handleLaunchpadKeyEvent(
     return KeyEventResult.handled;
   }
 
-  // Type-to-search from idle centered search pill.
-  if (!searchFocus.hasFocus &&
-      !hasMod &&
-      !hw.isAltPressed &&
-      event.character != null &&
-      event.character!.trim().isNotEmpty &&
-      event.character!.codeUnitAt(0) >= 32) {
-    searchFocus.requestFocus();
-    searchCtrl.text = searchCtrl.text + event.character!;
-    searchCtrl.selection = TextSelection.collapsed(
-      offset: searchCtrl.text.length,
-    );
-    return KeyEventResult.handled;
+  // Type-to-search (or Backspace while browsing search results from rootFocus).
+  if (!searchFocus.hasFocus && !hasMod && !hw.isAltPressed) {
+    if (key == LogicalKeyboardKey.backspace && searchCtrl.text.isNotEmpty) {
+      searchFocus.requestFocus();
+      final text = searchCtrl.text;
+      searchCtrl.text = text.substring(0, text.length - 1);
+      searchCtrl.selection = TextSelection.collapsed(
+        offset: searchCtrl.text.length,
+      );
+      return KeyEventResult.handled;
+    }
+    if (event.character != null &&
+        event.character!.trim().isNotEmpty &&
+        event.character!.codeUnitAt(0) >= 32) {
+      searchFocus.requestFocus();
+      searchCtrl.text = searchCtrl.text + event.character!;
+      searchCtrl.selection = TextSelection.collapsed(
+        offset: searchCtrl.text.length,
+      );
+      return KeyEventResult.handled;
+    }
   }
 
   if (searchCtrl.text.trim().isNotEmpty) {
@@ -86,6 +94,16 @@ KeyEventResult handleLaunchpadKeyEvent(
       );
       return KeyEventResult.handled;
     }
+    if (key == LogicalKeyboardKey.tab) {
+      if (searchFocus.hasFocus) {
+        searchFocus.unfocus();
+        rootFocus.requestFocus();
+      }
+      final step = hw.isShiftPressed ? -1 : 1;
+      final next = (searchSelectedIndex + step) % searchHits.length;
+      onSetSearchIndex(next < 0 ? next + searchHits.length : next);
+      return KeyEventResult.handled;
+    }
     final delta = switch (key) {
       LogicalKeyboardKey.arrowRight => 1,
       LogicalKeyboardKey.arrowLeft => -1,
@@ -94,9 +112,35 @@ KeyEventResult handleLaunchpadKeyEvent(
       _ => 0,
     };
     if (delta == 0) return KeyEventResult.ignored;
+    if (searchFocus.hasFocus &&
+        (key == LogicalKeyboardKey.arrowDown ||
+            key == LogicalKeyboardKey.arrowUp)) {
+      searchFocus.unfocus();
+      rootFocus.requestFocus();
+    }
     onSetSearchIndex(
       (searchSelectedIndex + delta).clamp(0, searchHits.length - 1),
     );
+    return KeyEventResult.handled;
+  }
+
+  if (key == LogicalKeyboardKey.tab && pages.isNotEmpty) {
+    if (searchFocus.hasFocus) {
+      searchFocus.unfocus();
+      rootFocus.requestFocus();
+    }
+    final next = launchpadNextPageCursor(
+      current: cursor,
+      dir: hw.isShiftPressed ? LaunchpadNavDir.left : LaunchpadNavDir.right,
+      pages: pages,
+      columns: shellLaunchpadPrefs.columns,
+      rows: shellLaunchpadPrefs.rows,
+      fallbackPage: currentPage,
+    );
+    if (next != null) {
+      onSetCursor(next);
+      onGoToPage(next.page);
+    }
     return KeyEventResult.handled;
   }
 
@@ -117,6 +161,10 @@ KeyEventResult handleLaunchpadKeyEvent(
   if (key == LogicalKeyboardKey.arrowDown) dir = LaunchpadNavDir.down;
   if (key == LogicalKeyboardKey.arrowUp) dir = LaunchpadNavDir.up;
   if (dir != null && pages.isNotEmpty) {
+    if (searchFocus.hasFocus) {
+      searchFocus.unfocus();
+      rootFocus.requestFocus();
+    }
     final next = launchpadNextPageCursor(
       current: cursor,
       dir: dir,

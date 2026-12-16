@@ -32,25 +32,19 @@ LaunchpadDropCommitResult commitLaunchpadDragDrop({
 }) {
   if (handoffFolderId != null && !entry.isFolder) {
     if (mergePage != null && mergeLocal != null) {
-      store.extractAppFromFolderToSlot(
-        handoffFolderId,
-        entry.appId!,
-        targetPage: currentPage,
-        targetLocal: 0,
-        perPage: perPage,
-      );
-      final fid = store.mergeAppsIntoSlot(
-        draggedAppIds: <String>[entry.appId!],
+      final merged = store.mergeExtractedAppFromFolder(
+        folderId: handoffFolderId,
+        appId: entry.appId!,
         targetPage: mergePage,
         targetLocal: mergeLocal,
         defaultName: zh ? '新建文件夹' : 'New Folder',
       );
-      if (fid != null) {
-        return LaunchpadDropCommitResult(
-          dest: (page: mergePage, local: mergeLocal),
-          merging: true,
-        );
+      if (merged != null) {
+        return LaunchpadDropCommitResult(dest: merged.dest, merging: true);
       }
+      return const LaunchpadDropCommitResult();
+    }
+    if (reorderLocal == null) {
       return const LaunchpadDropCommitResult();
     }
     return LaunchpadDropCommitResult(
@@ -58,7 +52,7 @@ LaunchpadDropCommitResult commitLaunchpadDragDrop({
         handoffFolderId,
         entry.appId!,
         targetPage: currentPage,
-        targetLocal: reorderLocal ?? currentPageLength,
+        targetLocal: reorderLocal,
         perPage: perPage,
       ),
     );

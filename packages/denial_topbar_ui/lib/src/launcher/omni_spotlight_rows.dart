@@ -33,16 +33,20 @@ abstract final class OmniSpotType {
     BuildContext context,
     double size,
     FontWeight weight,
-  ) => TextStyle(
-    fontFamily: KitStyle.of(context).fontFamily,
-    fontFamilyFallback: _fallback,
-    fontSize: size,
-    fontWeight: weight,
-    height: 1.2,
-    letterSpacing: 0,
-    leadingDistribution: TextLeadingDistribution.even,
-    decoration: TextDecoration.none,
-  );
+  ) {
+    final style = KitStyle.of(context);
+    return TextStyle(
+      fontFamily: style.fontFamily,
+      package: style.fontFamily == null ? null : style.fontPackage,
+      fontFamilyFallback: _fallback,
+      fontSize: size,
+      fontWeight: weight,
+      height: 1.2,
+      letterSpacing: 0,
+      leadingDistribution: TextLeadingDistribution.even,
+      decoration: TextDecoration.none,
+    );
+  }
 
   static TextStyle calc(BuildContext context) =>
       _base(context, 22, FontWeight.w500);
@@ -943,7 +947,7 @@ class OmniSpotlightAppGridCell extends StatelessWidget {
               : const Color(0xFF000000).withValues(alpha: 0.26))
         : const Color(0x00000000);
 
-    return MouseRegion(
+    Widget tile = MouseRegion(
       cursor: SystemMouseCursors.click,
       onHover: (e) => onHover(e.position),
       child: Listener(
@@ -1008,6 +1012,28 @@ class OmniSpotlightAppGridCell extends StatelessWidget {
         ),
       ),
     );
+    if (entry.supportsDockPin) {
+      tile = GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onPanStart: (d) => shellCrossSurfaceDragBus.beginDrag(
+          ShellDragPayload(
+            kind: ShellDragPayloadKind.launcherApp,
+            id: entry.desktopId ?? entry.appId!,
+            sourceSurfaceId: 'omni_launcher',
+            label: entry.title,
+            extra: <String, Object?>{'appId': entry.appId!},
+          ),
+          ShellDragPoint(d.globalPosition.dx, d.globalPosition.dy),
+        ),
+        onPanUpdate: (d) => shellCrossSurfaceDragBus.updatePointer(
+          ShellDragPoint(d.globalPosition.dx, d.globalPosition.dy),
+        ),
+        onPanEnd: (_) => shellCrossSurfaceDragBus.endDrag(commit: true),
+        onPanCancel: () => shellCrossSurfaceDragBus.cancelDrag(),
+        child: tile,
+      );
+    }
+    return tile;
   }
 }
 

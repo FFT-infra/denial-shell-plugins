@@ -19,6 +19,7 @@ import 'omni_spotlight_rows.dart';
 /// the UI thread.
 class OmniAppCategoryIndex {
   final Map<String, String> _byKey = <String, String>{};
+  final Map<String, List<String>> _rawByKey = <String, List<String>>{};
   bool _loaded = false;
   bool _loading = false;
   final List<VoidCallback> _listeners = <VoidCallback>[];
@@ -27,6 +28,27 @@ class OmniAppCategoryIndex {
 
   void addListener(VoidCallback listener) => _listeners.add(listener);
   void removeListener(VoidCallback listener) => _listeners.remove(listener);
+
+  /// Returns raw freedesktop `.desktop` `Categories=` tokens for [id]/[appId],
+  /// or an empty list if not indexed yet.
+  List<String> rawCategoriesFor({
+    required String id,
+    required String appId,
+  }) {
+    String norm(String raw) {
+      var s = raw.trim().toLowerCase();
+      if (s.startsWith('desktop:')) s = s.substring(8);
+      return s;
+    }
+
+    final a = norm(id);
+    final b = norm(appId);
+    return _rawByKey[a] ??
+        _rawByKey['$a.desktop'] ??
+        _rawByKey[b] ??
+        _rawByKey['$b.desktop'] ??
+        const <String>[];
+  }
 
   String categoryFor(OmniLauncherEntry entry) {
     final desk = (entry.desktopId ?? '').toLowerCase();
@@ -94,6 +116,16 @@ class OmniAppCategoryIndex {
               );
               _byKey[fileName] = bucket;
               _byKey[stem] = bucket;
+              if (rawCats.isNotEmpty) {
+                final tokens = <String>[
+                  for (final part in rawCats.split(';'))
+                    if (part.trim().isNotEmpty) part.trim(),
+                ];
+                if (tokens.isNotEmpty) {
+                  _rawByKey[fileName] = tokens;
+                  _rawByKey[stem] = tokens;
+                }
+              }
             } finally {
               await raf.close();
             }
@@ -343,85 +375,116 @@ class OmniSpotlightFilesGridPane extends StatelessWidget {
     }
 
     final dark = theme.brightness == Brightness.dark;
-    final groups = _groupFilesByRecency(entries, zh: zh);
+    return ValueListenableBuilder<int>(
+      valueListenable: _mtimeRevision,
+      builder: (context, _, _) {
+        final groups = _groupFilesByRecency(entries, zh: zh);
 
-    Widget buildGridRows(List<({int index, OmniLauncherEntry entry})> items) {
-      final rows = (items.length + columns - 1) ~/ columns;
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          for (var r = 0; r < rows; r++) ...<Widget>[
-            if (r > 0) const SizedBox(height: 8),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                for (var c = 0; c < columns; c++) ...<Widget>[
-                  if (c > 0) const SizedBox(width: 8),
-                  Expanded(
-                    child: () {
-                      final localIdx = r * columns + c;
-                      if (localIdx >= items.length) {
-                        return const SizedBox.shrink();
-                      }
-                      final cell = items[localIdx];
-                      return KeyedSubtree(
-                        key: rowKeyFor(cell.index),
-                        child: _SpotlightFileTile(
-                          entry: cell.entry,
-                          focusVisual: cell.index == selectedIndex
-                              ? focusVisual
-                              : SpotlightFocusVisual.none,
-                          onHover: (pos) => onHover(cell.index, pos),
-                          onPress: ({required touch}) =>
-                              onPress(cell.index, cell.entry, touch: touch),
-                        ),
-                      );
-                    }(),
-                  ),
-                ],
-              ],
-            ),
-          ],
-        ],
-      );
-    }
-
-    return RawScrollbar(
-      controller: controller,
-      thickness: 4.5,
-      radius: const Radius.circular(3),
-      mainAxisMargin: 10,
-      crossAxisMargin: 5,
-      thumbColor: (dark ? const Color(0xFFFFFFFF) : const Color(0xFF000000))
-          .withValues(alpha: dark ? 0.24 : 0.22),
-      child: ScrollConfiguration(
-        behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-        child: SingleChildScrollView(
-          controller: controller,
-          padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
-          child: Column(
+        Widget buildGridRows(List<({int index, OmniLauncherEntry entry})> items) {
+          final rows = (items.length + columns - 1) ~/ columns;
+          return Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              for (var g = 0; g < groups.length; g++) ...<Widget>[
-                if (g > 0) const SizedBox(height: 12),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(6, 4, 6, 8),
-                  child: Text(
-                    groups[g].label,
-                    style: OmniSpotType.section(
-                      context,
-                    ).copyWith(color: theme.colors.textSecondary),
-                  ),
+              for (var r = 0; r < rows; r++) ...<Widget>[
+                if (r > 0) const SizedBox(height: 8),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    for (var c = 0; c < columns; c++) ...<Widget>[
+                      if (c > 0) const SizedBox(width: 8),
+                      Expanded(
+                        child: () {
+                          final localIdx = r * columns + c;
+                          if (localIdx >= items.length) {
+                            return const SizedBox.shrink();
+                          }
+                          final cell = items[localIdx];
+                          return KeyedSubtree(
+                            key: rowKeyFor(cell.index),
+                            child: _SpotlightFileTile(
+                              entry: cell.entry,
+                              focusVisual: cell.index == selectedIndex
+                                  ? focusVisual
+                                  : SpotlightFocusVisual.none,
+                              onHover: (pos) => onHover(cell.index, pos),
+                              onPress: ({required touch}) =>
+                                  onPress(cell.index, cell.entry, touch: touch),
+                            ),
+                          );
+                        }(),
+                      ),
+                    ],
+                  ],
                 ),
-                buildGridRows(groups[g].items),
               ],
             ],
+          );
+        }
+
+        return RawScrollbar(
+          controller: controller,
+          thickness: 4.5,
+          radius: const Radius.circular(3),
+          mainAxisMargin: 10,
+          crossAxisMargin: 5,
+          thumbColor: (dark ? const Color(0xFFFFFFFF) : const Color(0xFF000000))
+              .withValues(alpha: dark ? 0.24 : 0.22),
+          child: ScrollConfiguration(
+            behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+            child: SingleChildScrollView(
+              controller: controller,
+              padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  for (var g = 0; g < groups.length; g++) ...<Widget>[
+                    if (g > 0) const SizedBox(height: 12),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(6, 4, 6, 8),
+                      child: Text(
+                        groups[g].label,
+                        style: OmniSpotType.section(
+                          context,
+                        ).copyWith(color: theme.colors.textSecondary),
+                      ),
+                    ),
+                    buildGridRows(groups[g].items),
+                  ],
+                ],
+              ),
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
+  }
+
+  static final Map<String, DateTime?> _mtimeCache = <String, DateTime?>{};
+  static final Set<String> _mtimePending = <String>{};
+  static final ValueNotifier<int> _mtimeRevision = ValueNotifier<int>(0);
+
+  static DateTime? _cachedMtime(String path) {
+    if (_mtimeCache.containsKey(path)) return _mtimeCache[path];
+    if (_mtimePending.add(path)) {
+      unawaited(
+        FileStat.stat(path).then(
+          (stat) {
+            _mtimePending.remove(path);
+            _mtimeCache[path] = stat.type == FileSystemEntityType.notFound
+                ? null
+                : stat.modified;
+            _mtimeRevision.value++;
+          },
+          onError: (Object _) {
+            _mtimePending.remove(path);
+            _mtimeCache[path] = null;
+          },
+        ),
+      );
+    }
+    return null;
   }
 
   static List<
@@ -444,8 +507,8 @@ class OmniSpotlightFilesGridPane extends StatelessWidget {
       final path = entry.filePath;
       String key = 'earlier';
       if (path != null && path.isNotEmpty) {
-        try {
-          final mod = FileStat.statSync(path).modified;
+        final mod = _cachedMtime(path);
+        if (mod != null) {
           anyStat = true;
           if (!mod.isBefore(todayStart)) {
             key = 'today';
@@ -454,8 +517,6 @@ class OmniSpotlightFilesGridPane extends StatelessWidget {
           } else if (!mod.isBefore(weekStart)) {
             key = 'week';
           }
-        } on Object {
-          // Keep in earlier bucket.
         }
       }
       buckets[key]!.add((index: i, entry: entry));

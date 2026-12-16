@@ -95,7 +95,7 @@ String computeSpotlightInlineCompletion(String rawQuery, String? topTitle) {
 }
 
 /// Concise macOS 26 Spotlight inline header action verb appended inside the
-/// completion pill (e.g. `antigravity Prism — 打开`).
+/// completion pill (e.g. `Notes — 打开`).
 String spotlightPrimaryActionVerb(
   OmniLauncherEntry entry, {
   required bool zh,

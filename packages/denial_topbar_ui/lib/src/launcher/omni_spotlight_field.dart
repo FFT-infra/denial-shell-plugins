@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:denial_design/kit_style.dart';
+import 'package:denial_flutter_sdk/input.dart' show KeyboardOnTap;
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:flutter/gestures.dart' show TapDragUpDetails;
 import 'package:flutter/services.dart';
@@ -164,6 +165,7 @@ class _OmniSpotlightFieldState extends State<OmniSpotlightField>
     final accent = style.accent(theme);
     final queryStyle = TextStyle(
       fontFamily: style.fontFamily,
+      package: style.fontFamily == null ? null : style.fontPackage,
       fontFamilyFallback: const <String>[
         'Source Han Sans CN',
         'Noto Sans CJK SC',
@@ -263,27 +265,30 @@ class _OmniSpotlightFieldState extends State<OmniSpotlightField>
             ),
             MouseRegion(
               cursor: SystemMouseCursors.text,
-              child: _gestures.buildGestureDetector(
-                behavior: HitTestBehavior.translucent,
-                child: EditableText(
-                  key: editableTextKey,
-                  controller: widget.controller,
-                  focusNode: widget.focusNode,
-                  autofocus: true,
-                  maxLines: 1,
-                  keyboardType: TextInputType.text,
-                  textInputAction: TextInputAction.search,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  rendererIgnoresPointer: true,
-                  onEditingComplete: () {},
-                  onSubmitted: (_) => widget.onSubmit(),
-                  onTapOutside: (_) {},
-                  style: queryStyle,
-                  cursorColor: accent,
-                  backgroundCursorColor: theme.colors.textTertiary,
-                  selectionColor: accent.withValues(alpha: 0.30),
-                  inputFormatters: _formatters,
+              child: KeyboardOnTap(
+                focusNode: widget.focusNode,
+                child: _gestures.buildGestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  child: EditableText(
+                    key: editableTextKey,
+                    controller: widget.controller,
+                    focusNode: widget.focusNode,
+                    autofocus: true,
+                    maxLines: 1,
+                    keyboardType: TextInputType.text,
+                    textInputAction: TextInputAction.search,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    rendererIgnoresPointer: true,
+                    onEditingComplete: () {},
+                    onSubmitted: (_) => widget.onSubmit(),
+                    onTapOutside: (_) {},
+                    style: queryStyle,
+                    cursorColor: accent,
+                    backgroundCursorColor: theme.colors.textTertiary,
+                    selectionColor: accent.withValues(alpha: 0.30),
+                    inputFormatters: _formatters,
+                  ),
                 ),
               ),
             ),
