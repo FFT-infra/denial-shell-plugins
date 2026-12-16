@@ -3,8 +3,6 @@ import 'dart:typed_data';
 
 import 'package:denial_design/kit_feathered_blur.dart';
 import 'package:denial_design/kit_style.dart';
-import 'package:denial_design/tile_grid.dart'
-    show TileDirectDragMode, shouldActivateDirectTileDrag;
 import 'package:denial_flutter_sdk/drops.dart' show ApplicationDrop;
 import 'package:denial_flutter_sdk/system_services.dart' show PowerProfile;
 import 'package:denial_flutter_sdk/theme.dart';
@@ -266,46 +264,6 @@ void main() {
       );
     });
 
-    test('shouldActivateDirectTileDrag protects horizontal slider scrubbing', () {
-      expect(
-        shouldActivateDirectTileDrag(
-          mode: TileDirectDragMode.none,
-          delta: const Offset(0, -80),
-        ),
-        isFalse,
-      );
-      expect(
-        shouldActivateDirectTileDrag(
-          mode: TileDirectDragMode.anyDirection,
-          delta: const Offset(10, 6),
-        ),
-        isFalse,
-      );
-      expect(
-        shouldActivateDirectTileDrag(
-          mode: TileDirectDragMode.anyDirection,
-          delta: const Offset(16, -16),
-        ),
-        isTrue,
-      );
-      // Horizontal scrub on brightness/volume slider must never lift the tile.
-      expect(
-        shouldActivateDirectTileDrag(
-          mode: TileDirectDragMode.verticalPullOut,
-          delta: const Offset(60, -10),
-        ),
-        isFalse,
-      );
-      // Deliberate upward pull toward the Menu Bar lifts the slider tile cleanly.
-      expect(
-        shouldActivateDirectTileDrag(
-          mode: TileDirectDragMode.verticalPullOut,
-          delta: const Offset(6, -30),
-        ),
-        isTrue,
-      );
-    });
-
     test('IslandDropShelfStore persists raw dropped image bytes to cache', () {
       final tmp = Directory.systemTemp.createTempSync('denial_island_drop_');
       try {
@@ -390,18 +348,19 @@ void main() {
           const ShellDragPoint(120, 140),
         );
         await tester.pump();
-        expect(find.text('alpha.txt'), findsOneWidget);
+        // macOS entity preview shows bare icon + count pill (no verbose text caption).
         expect(find.text('2'), findsOneWidget);
+        expect(find.text('alpha.txt'), findsNothing);
 
         shellCrossSurfaceDragBus.updatePointer(const ShellDragPoint(240, 200));
         await tester.pump(const Duration(milliseconds: 16));
         shellCrossSurfaceDragBus.cancelDrag();
         await tester.pump(const Duration(milliseconds: 60));
         // Mid snap-back animation: preview stays alive while flying back.
-        expect(find.text('alpha.txt'), findsOneWidget);
+        expect(find.text('2'), findsOneWidget);
         // After snap-back completes: preview settles cleanly.
         await tester.pump(const Duration(milliseconds: 260));
-        expect(find.text('alpha.txt'), findsNothing);
+        expect(find.text('2'), findsNothing);
       },
     );
   });

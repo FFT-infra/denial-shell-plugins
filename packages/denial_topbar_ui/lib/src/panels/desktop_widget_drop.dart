@@ -1,7 +1,6 @@
 import 'package:denial_design/kit_haptics.dart';
 import 'package:denial_design/kit_layer.dart' show kitSceneRect;
 import 'package:denial_design/kit_motion.dart';
-import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/drops.dart';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_module_engine/kit_module_schema.dart'
@@ -121,7 +120,9 @@ class _DesktopWidgetDropRegionState extends State<DesktopWidgetDropRegion> {
 
   @override
   Widget build(BuildContext context) {
-    final accent = KitStyle.of(context).accent(context.shellTheme);
+    final theme = context.shellTheme;
+    final dark = theme.brightness == Brightness.dark;
+    final glow = dark ? const Color(0xffffffff) : const Color(0xff000000);
     final duration = KitMotion.duration(context, KitMotion.tap);
     return ApplicationDropTarget(
       mimeTypes: widget.mimeTypes,
@@ -131,21 +132,26 @@ class _DesktopWidgetDropRegionState extends State<DesktopWidgetDropRegion> {
       },
       builder: (context, externalHovered) {
         final active = externalHovered || _internalHovered;
-        return AnimatedContainer(
-          key: _key,
+        return AnimatedScale(
+          scale: active ? 1.015 : 1.0,
           duration: duration,
           curve: KitMotion.outCubic,
-          foregroundDecoration: active
-              ? BoxDecoration(
-                  color: accent.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(widget.radius),
-                  border: Border.all(
-                    color: accent.withValues(alpha: 0.88),
-                    width: 1.5,
-                  ),
-                )
-              : const BoxDecoration(),
-          child: widget.child,
+          child: AnimatedContainer(
+            key: _key,
+            duration: duration,
+            curve: KitMotion.outCubic,
+            foregroundDecoration: active
+                ? BoxDecoration(
+                    color: glow.withValues(alpha: dark ? 0.10 : 0.06),
+                    borderRadius: BorderRadius.circular(widget.radius),
+                    border: Border.all(
+                      color: glow.withValues(alpha: dark ? 0.34 : 0.22),
+                      width: 1.0,
+                    ),
+                  )
+                : const BoxDecoration(),
+            child: widget.child,
+          ),
         );
       },
     );

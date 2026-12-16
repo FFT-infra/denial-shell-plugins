@@ -69,5 +69,77 @@ void main() {
     'extractDroppedImagePath resolves file:// image URIs',
   );
 
+  // Velocity- and edge-gated unified external-app handoff heuristic.
+  _expect(
+    shouldArmExternalDragHandoff(
+      pointerX: 600,
+      pointerY: 420,
+      originX: 1200,
+      originY: 920,
+      screenTop: 0,
+      screenBottom: 1080,
+      speedPxPerSec: 180,
+      hasShellHover: false,
+      overExternalWindow: true,
+    ),
+    'slow aiming over external window arms seamless Wayland handoff',
+  );
+  _expect(
+    !shouldArmExternalDragHandoff(
+      pointerX: 600,
+      pointerY: 420,
+      originX: 1200,
+      originY: 920,
+      screenTop: 0,
+      screenBottom: 1080,
+      speedPxPerSec: 720,
+      hasShellHover: false,
+      overExternalWindow: true,
+    ),
+    'fast transit across maximized window toward Island does not hand off',
+  );
+  _expect(
+    !shouldArmExternalDragHandoff(
+      pointerX: 600,
+      pointerY: 36,
+      originX: 600,
+      originY: 500,
+      screenTop: 0,
+      screenBottom: 1080,
+      speedPxPerSec: 40,
+      hasShellHover: false,
+      overExternalWindow: true,
+    ),
+    'top shell safe zone blocks accidental external handoff',
+  );
+  _expect(
+    !shouldArmExternalDragHandoff(
+      pointerX: 600,
+      pointerY: 1010,
+      originX: 600,
+      originY: 500,
+      screenTop: 0,
+      screenBottom: 1080,
+      speedPxPerSec: 40,
+      hasShellHover: false,
+      overExternalWindow: true,
+    ),
+    'bottom Dock safe zone blocks accidental external handoff',
+  );
+  _expect(
+    !shouldArmExternalDragHandoff(
+      pointerX: 600,
+      pointerY: 420,
+      originX: 1200,
+      originY: 920,
+      screenTop: 0,
+      screenBottom: 1080,
+      speedPxPerSec: 40,
+      hasShellHover: true,
+      overExternalWindow: true,
+    ),
+    'active shell drop target hover blocks external handoff',
+  );
+
   stdout.writeln('All outbound drag and desktop drop helper tests passed.');
 }

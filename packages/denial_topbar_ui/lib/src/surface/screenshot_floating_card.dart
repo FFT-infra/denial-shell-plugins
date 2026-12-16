@@ -11,41 +11,38 @@ import 'package:denial_design/kit_pressable.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_design/kit_typography.dart';
 import 'package:denial_flutter_sdk/input.dart' show ShellInputRegion;
-import 'package:denial_flutter_sdk/system_services.dart'
-    show clipboardHistoryServiceProvider;
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_module_engine/kit_module_schema.dart'
     show
+        ShellDragEndOutcome,
         ShellDragPayload,
         ShellDragPayloadKind,
         ShellDragPoint,
         shellCrossSurfaceDragBus;
-import 'package:denial_services/outbound_drag.dart' show ShellOutboundDrag;
 import 'package:denial_services/screen_tools.dart';
 import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:flutter/material.dart' show Icons, Tooltip;
-import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:flutter/widgets.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// macOS Tahoe bottom-right 5-second floating screenshot preview card mounted
 /// on `aboveWindows` for the primary output.
 ///
 /// Zero-Idle (`SizedBox.shrink()`) whenever no recent screenshot capture is
 /// active; auto-dismisses after 5 seconds (paused on hover or drag), supports
-/// swipe-right dismiss, drag-out onto Dynamic Island / Dock / Workspaces /
-/// Desktop widgets, native Wayland outbound drag into external apps, click to
-/// open, Copy, Reveal Folder, and Move to Trash.
-class ScreenshotFloatingCardHost extends ConsumerStatefulWidget {
+/// swipe-right dismiss, unified single-gesture drag-out onto Dynamic Island,
+/// Dock, Workspaces, Desktop widgets, and external apps (via automatic
+/// Wayland compositor handoff), click to open, Copy, Reveal Folder, and Move
+/// to Trash.
+class ScreenshotFloatingCardHost extends StatefulWidget {
   const ScreenshotFloatingCardHost({super.key});
 
   @override
-  ConsumerState<ScreenshotFloatingCardHost> createState() =>
+  State<ScreenshotFloatingCardHost> createState() =>
       _ScreenshotFloatingCardHostState();
 }
 
 class _ScreenshotFloatingCardHostState
-    extends ConsumerState<ScreenshotFloatingCardHost> {
+    extends State<ScreenshotFloatingCardHost> {
   static const Duration _autoDismissDuration = Duration(seconds: 5);
 
   ScreenshotCaptureEvent? _active;
@@ -55,16 +52,18 @@ class _ScreenshotFloatingCardHostState
   bool _hovered = false;
   double _dragDx = 0.0;
 
-  // Unified pointer tracking supporting swipe-right dismiss vs drag-out.
+  // Unified pointer tracking supporting swipe-right dismiss vs direct drag-out.
   int? _pointerId;
   Offset _downPos = Offset.zero;
   bool _shellDragging = false;
   bool _swipingRight = false;
+  int _lastHandledEndSeq = 0;
 
   @override
   void initState() {
     super.initState();
     ScreenTools.latestCapture.addListener(_onCaptureChanged);
+    shellCrossSurfaceDragBus.addListener(_onDragBusChanged);
     final initial = ScreenTools.latestCapture.value;
     if (initial != null) _showCapture(initial);
   }
@@ -72,12 +71,25 @@ class _ScreenshotFloatingCardHostState
   @override
   void dispose() {
     _dismissTimer?.cancel();
+    shellCrossSurfaceDragBus.removeListener(_onDragBusChanged);
     if (_shellDragging) {
       shellCrossSurfaceDragBus.cancelDrag();
       _shellDragging = false;
     }
     ScreenTools.latestCapture.removeListener(_onCaptureChanged);
     super.dispose();
+  }
+
+  void _onDragBusChanged() {
+    final ended = shellCrossSurfaceDragBus.lastEnded;
+    if (ended == null || ended.sequence == _lastHandledEndSeq) return;
+    if (ended.payload.sourceSurfaceId == 'screenshotCard' &&
+        ended.outcome == ShellDragEndOutcome.dropped) {
+      _lastHandledEndSeq = ended.sequence;
+      _pointerId = null;
+      _shellDragging = false;
+      _dismiss();
+    }
   }
 
   void _onCaptureChanged() {
@@ -170,15 +182,6 @@ class _ScreenshotFloatingCardHostState
     _dismiss();
   }
 
-  Future<void> _startOutboundDrag(String path) async {
-    _dismissTimer?.cancel();
-    final service = ref.read(clipboardHistoryServiceProvider);
-    final ok = await ShellOutboundDrag.startForFiles(service, <String>[path]);
-    if (ok) {
-      KitHaptics.click();
-    }
-  }
-
   void _onThumbPointerDown(PointerDownEvent e) {
     if (e.buttons != kPrimaryButton) return;
     _pointerId = e.pointer;
@@ -199,10 +202,6 @@ class _ScreenshotFloatingCardHostState
       if (delta.distance < 16.0) return;
       if (delta.dx > 16.0 && delta.dx > delta.dy.abs() * 1.45) {
         _swipingRight = true;
-      } else if (HardwareKeyboard.instance.isShiftPressed) {
-        _pointerId = null;
-        unawaited(_startOutboundDrag(path));
-        return;
       } else {
         _shellDragging = true;
         KitHaptics.click();
@@ -229,7 +228,7 @@ class _ScreenshotFloatingCardHostState
       setState(() => _dragDx = delta.dx.clamp(0.0, 260.0));
       return;
     }
-    if (_shellDragging) {
+    if (_shellDragging && shellCrossSurfaceDragBus.isDragging) {
       shellCrossSurfaceDragBus.updatePointer(
         ShellDragPoint(e.position.dx, e.position.dy),
       );
@@ -251,10 +250,14 @@ class _ScreenshotFloatingCardHostState
     }
     if (_shellDragging) {
       _shellDragging = false;
-      final dropped = shellCrossSurfaceDragBus.endDrag(commit: true);
-      if (dropped) {
-        _dismiss();
-      } else if (mounted) {
+      if (shellCrossSurfaceDragBus.isDragging) {
+        final dropped = shellCrossSurfaceDragBus.endDrag(commit: true);
+        if (dropped) {
+          _dismiss();
+          return;
+        }
+      }
+      if (mounted) {
         setState(() {});
         _scheduleDismiss();
       }
@@ -269,7 +272,7 @@ class _ScreenshotFloatingCardHostState
     final wasDragging = _shellDragging;
     _shellDragging = false;
     _swipingRight = false;
-    if (wasDragging) {
+    if (wasDragging && shellCrossSurfaceDragBus.isDragging) {
       shellCrossSurfaceDragBus.cancelDrag();
     }
     if (mounted) {
@@ -313,7 +316,7 @@ class _ScreenshotFloatingCardHostState
               offset: Offset(_dragDx, 0),
               child: AnimatedOpacity(
                 duration: KitMotion.duration(context, KitMotion.tap),
-                opacity: _shellDragging ? 0.50 : 1.0,
+                opacity: _shellDragging ? 0.55 : 1.0,
                 child: TweenAnimationBuilder<double>(
                   key: ValueKey<String>(
                     '${active.path}:${active.capturedAtMs}',
@@ -324,7 +327,7 @@ class _ScreenshotFloatingCardHostState
                   builder: (context, scale, child) =>
                       Transform.scale(scale: scale, child: child),
                   child: SizedBox(
-                    width: 244,
+                    width: 236,
                     child: KitCard(
                       radius: style.corner(16),
                       tier: KitTier.popover,
@@ -379,28 +382,6 @@ class _ScreenshotFloatingCardHostState
                                       fontSize: 11,
                                       fontWeight: FontWeight.w600,
                                       color: ink.withValues(alpha: 0.86),
-                                    ),
-                                  ),
-                                ),
-                                Tooltip(
-                                  message: zh
-                                      ? '拖入外部应用'
-                                      : 'Drag to External App',
-                                  child: GestureDetector(
-                                    behavior: HitTestBehavior.opaque,
-                                    onPanStart: (_) => unawaited(
-                                      _startOutboundDrag(active.path),
-                                    ),
-                                    onTap: () => unawaited(
-                                      _startOutboundDrag(active.path),
-                                    ),
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(5),
-                                      child: Icon(
-                                        KitIcons.arrowUp,
-                                        size: 13.5,
-                                        color: style.accent(theme),
-                                      ),
                                     ),
                                   ),
                                 ),

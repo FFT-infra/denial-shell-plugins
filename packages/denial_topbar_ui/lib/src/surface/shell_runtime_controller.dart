@@ -65,6 +65,7 @@ import 'bar_ipc_commands.dart';
 import 'bar_runtime_bridge.dart';
 import 'cua_atspi_server.dart';
 import 'declarative_panel_host.dart';
+import 'outbound_drag_handoff.dart';
 import 'shell_action_handlers.dart';
 import 'shell_data_bus_bridge.dart';
 import 'shell_dialog_router.dart';
@@ -100,6 +101,7 @@ class _ShellRuntimeControllerState
 
   bool _dragGhostLayerOpen = false;
   Timer? _dragGhostCloseTimer;
+  ShellOutboundDragHandoffController? _outboundDragHandoff;
   ShellDataBusBridge? _dataBusBridge;
   ShellActionHandlersHost? _actionHandlers;
   BarIpcCommandDispatcher? _ipcDispatcher;
@@ -897,10 +899,19 @@ class _ShellRuntimeControllerState
     }
     kitGlassBatterySaver.addListener(_onChanged);
     shellCrossSurfaceDragBus.addListener(_onCrossSurfaceDragChanged);
+    _outboundDragHandoff = ShellOutboundDragHandoffController(
+      ref: ref,
+      services: widget.services,
+      monitorId: _monitorId,
+      outputBoundsOf: () => widget.environment.output.logicalRect,
+      isMounted: () => mounted,
+    )..start();
   }
 
   @override
   void dispose() {
+    _outboundDragHandoff?.dispose();
+    _outboundDragHandoff = null;
     shellCrossSurfaceDragBus.removeListener(_onCrossSurfaceDragChanged);
     _dragGhostCloseTimer?.cancel();
     _dragGhostCloseTimer = null;

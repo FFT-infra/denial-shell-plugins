@@ -3,7 +3,6 @@ import 'dart:math' as math;
 
 import 'package:denial_design/glass_card.dart';
 import 'package:denial_design/kit_icons.dart';
-import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_material.dart' show KitTier;
 import 'package:denial_design/kit_motion.dart';
 import 'package:denial_design/kit_style.dart';
@@ -14,15 +13,18 @@ import 'package:denial_module_engine/kit_module_runtime.dart'
     show kitCrossSurfaceDragListenable;
 import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_module_engine/kit_tiles.dart' show kitTileRegistry;
-import 'package:denial_services/outbound_drag.dart' show ShellOutboundDrag;
+import 'package:denial_services/outbound_drag_helpers.dart' show isDragImagePath;
 import 'package:flutter/widgets.dart';
 
 import '../bar_status_drag_link.dart' show ccBarDragBridge;
 
-/// Floating cursor-following macOS Liquid Glass drag preview rendered inside a
-/// full-output `Positioned.fill` in `ShellRuntimeController` while
-/// [shellCrossSurfaceDragBus] is active or playing a snap-back / evaporate
-/// release animation.
+/// Cursor-centered macOS direct-manipulation drag entity overlay rendered
+/// inside a full-output `Positioned.fill` in `ShellRuntimeController`.
+///
+/// Mirrors native macOS drag visuals: translucent real entity (photo thumbnail,
+/// bare app icon, or compact circular control disc) anchored under the cursor
+/// with minimal Apple HIG corner badges (`+`, `x`, multi-item count), velocity
+/// tilt, and smooth snap-back / evaporate release physics.
 class ShellCrossSurfaceDragGhostOverlay extends StatefulWidget {
   const ShellCrossSurfaceDragGhostOverlay({this.services, super.key});
 
@@ -83,8 +85,8 @@ class _ShellCrossSurfaceDragGhostOverlayState
         final dtMs = now.difference(_lastPointerTime!).inMilliseconds;
         if (dtMs > 0 && dtMs < 120) {
           final vx = (ptr.dx - _lastPointer!.dx) / dtMs;
-          final targetTilt = (vx * 0.085).clamp(-0.095, 0.095);
-          _tiltRad = _tiltRad * 0.62 + targetTilt * 0.38;
+          final targetTilt = (vx * 0.075).clamp(-0.088, 0.088);
+          _tiltRad = _tiltRad * 0.65 + targetTilt * 0.35;
         } else {
           _tiltRad *= 0.5;
         }
@@ -141,9 +143,7 @@ class _ShellCrossSurfaceDragGhostOverlayState
             final bool ccBarHovered = ccBarDragBridge.hover != null;
 
             if (activePayload != null && activePt != null) {
-              final isDirectCc = activePayload.extra['direct'] == true;
               if (activePayload.kind == ShellDragPayloadKind.ccTile &&
-                  !isDirectCc &&
                   shellCrossSurfaceDragBus.hover == null &&
                   !ccBarHovered) {
                 return const SizedBox.shrink();
@@ -155,7 +155,7 @@ class _ShellCrossSurfaceDragGhostOverlayState
               }
               payload = activePayload;
               scenePoint = Offset(activePt.dx, activePt.dy);
-              opacity = 1.0;
+              opacity = 0.90;
               scale = 1.0;
               tilt = KitMotion.reduced(context) ? 0.0 : _tiltRad;
               hover = shellCrossSurfaceDragBus.hover;
@@ -165,16 +165,16 @@ class _ShellCrossSurfaceDragGhostOverlayState
               final t = Curves.easeOutCubic.transform(rawT);
               if (ended.outcome == ShellDragEndOutcome.evaporate) {
                 scenePoint = Offset(ended.from.dx, ended.from.dy);
-                scale = 1.0 + 0.18 * t;
-                opacity = (1.0 - t).clamp(0.0, 1.0);
+                scale = 1.0 + 0.22 * t;
+                opacity = (0.90 * (1.0 - t)).clamp(0.0, 1.0);
                 tilt = 0.0;
               } else {
                 scenePoint = Offset(
                   ended.from.dx + (ended.origin.dx - ended.from.dx) * t,
                   ended.from.dy + (ended.origin.dy - ended.from.dy) * t,
                 );
-                scale = 1.0 - 0.14 * t;
-                opacity = (1.0 - rawT * 0.92).clamp(0.0, 1.0);
+                scale = 1.0 - 0.16 * t;
+                opacity = (0.90 * (1.0 - rawT * 0.92)).clamp(0.0, 1.0);
                 tilt = 0.0;
               }
               hover = null;
@@ -184,29 +184,30 @@ class _ShellCrossSurfaceDragGhostOverlayState
 
             final local = ro.globalToLocal(scenePoint);
             final bounds = Offset.zero & ro.size;
-            if (!bounds.inflate(48).contains(local)) {
+            if (!bounds.inflate(64).contains(local)) {
               return const SizedBox.shrink();
             }
 
-            final badge = _resolveBadgeSpec(
-              context,
+            final entitySize = _entitySizeFor(payload);
+            final badge = _resolveHigBadge(
               payload: payload,
               hover: hover,
               ccBarHovered: ccBarHovered,
             );
             final springProgress = shellCrossSurfaceDragBus.springLoadProgress;
 
-            const cardMaxWidth = 236.0;
-            final left = (local.dx + 14)
+            // Cursor-centered direct manipulation anchor with badge headroom so
+            // top-right corner badges (+ / x) never clip at the top Menu Bar.
+            final left = (local.dx - entitySize.width * 0.5)
                 .clamp(
-                  8.0,
-                  math.max(8.0, ro.size.width - cardMaxWidth - 8.0),
+                  10.0,
+                  math.max(10.0, ro.size.width - entitySize.width - 10.0),
                 )
                 .toDouble();
-            final top = (local.dy + 12)
+            final top = (local.dy - entitySize.height * 0.5)
                 .clamp(
-                  8.0,
-                  math.max(8.0, ro.size.height - 68.0),
+                  10.0,
+                  math.max(10.0, ro.size.height - entitySize.height - 10.0),
                 )
                 .toDouble();
 
@@ -220,11 +221,12 @@ class _ShellCrossSurfaceDragGhostOverlayState
                     opacity: opacity,
                     child: Transform.scale(
                       scale: scale,
-                      alignment: Alignment.topLeft,
+                      alignment: Alignment.center,
                       child: Transform.rotate(
                         angle: tilt,
-                        child: _MacDragPreviewCard(
+                        child: _MacEntityPreview(
                           payload: payload,
+                          size: entitySize,
                           services: widget.services,
                           badge: badge,
                           springProgress: springProgress,
@@ -242,205 +244,261 @@ class _ShellCrossSurfaceDragGhostOverlayState
   }
 }
 
-class _DragBadgeSpec {
-  const _DragBadgeSpec({
-    required this.icon,
-    required this.color,
-    this.caption,
-  });
+Size _entitySizeFor(ShellDragPayload payload) {
+  final thumb = payload.thumbnailPath;
+  if (thumb != null && isDragImagePath(thumb)) {
+    return const Size(78, 56);
+  }
+  if (payload.kind == ShellDragPayloadKind.launcherApp ||
+      payload.kind == ShellDragPayloadKind.dockApp) {
+    return const Size(50, 50);
+  }
+  if (payload.kind == ShellDragPayloadKind.ccTile) {
+    return const Size(38, 38);
+  }
+  if (payload.kind == ShellDragPayloadKind.barPart) {
+    return const Size(34, 34);
+  }
+  if (payload.kind == ShellDragPayloadKind.text) {
+    return const Size(148, 32);
+  }
+  if (payload.kind == ShellDragPayloadKind.window) {
+    return const Size(42, 42);
+  }
+  return const Size(48, 48);
+}
+
+class _HigCornerBadge {
+  const _HigCornerBadge({required this.icon, required this.color});
 
   final IconData icon;
   final Color color;
-  final String? caption;
 }
 
-_DragBadgeSpec? _resolveBadgeSpec(
-  BuildContext context, {
+_HigCornerBadge? _resolveHigBadge({
   required ShellDragPayload payload,
   required ShellDropHover? hover,
   required bool ccBarHovered,
 }) {
-  final zh = kitIsChinese(context);
-  final accent = KitStyle.of(context).accent(context.shellTheme);
-  final islandHint = payload.kind == ShellDragPayloadKind.islandHost
-      ? payload.extra['snapHint']?.toString()
-      : null;
-
   if (hover?.isRemoveZone == true || hover?.action == ShellDropAction.remove) {
-    return _DragBadgeSpec(
-      icon: KitIcons.xmark,
-      color: const Color(0xffff453a),
-      caption: hover?.actionLabel ?? (zh ? '移除' : 'Remove'),
-    );
+    return const _HigCornerBadge(icon: KitIcons.xmark, color: Color(0xffff453a));
   }
   if (hover?.action == ShellDropAction.trash) {
-    return _DragBadgeSpec(
-      icon: KitIcons.trash,
-      color: const Color(0xffff453a),
-      caption: hover?.actionLabel ?? (zh ? '移到废纸篓' : 'Move to Trash'),
-    );
+    return const _HigCornerBadge(icon: KitIcons.trash, color: Color(0xffff453a));
   }
-  if (hover?.mergeTargetId != null || hover?.action == ShellDropAction.merge) {
-    return _DragBadgeSpec(
-      icon: KitIcons.plus,
-      color: const Color(0xff30d158),
-      caption: hover?.actionLabel ?? (zh ? '合并分组' : 'Merge Group'),
-    );
+  if (ccBarHovered ||
+      hover?.mergeTargetId != null ||
+      hover?.action == ShellDropAction.copy ||
+      hover?.action == ShellDropAction.pin ||
+      hover?.action == ShellDropAction.stash ||
+      hover?.action == ShellDropAction.setWallpaper ||
+      hover?.action == ShellDropAction.merge) {
+    return const _HigCornerBadge(icon: KitIcons.plus, color: Color(0xff30d158));
   }
-  if (ccBarHovered) {
-    return _DragBadgeSpec(
-      icon: KitIcons.plus,
-      color: const Color(0xff30d158),
-      caption: zh ? '固定到菜单栏' : 'Pin to Menu Bar',
-    );
-  }
-  if (hover != null) {
-    final action = hover.action;
-    if (action == ShellDropAction.stash) {
-      return _DragBadgeSpec(
-        icon: KitIcons.plus,
-        color: const Color(0xff30d158),
-        caption: hover.actionLabel ?? (zh ? '暂存到灵动岛' : 'Stash in Island'),
-      );
-    }
-    if (action == ShellDropAction.copy) {
-      return _DragBadgeSpec(
-        icon: KitIcons.plus,
-        color: const Color(0xff30d158),
-        caption: hover.actionLabel ?? (zh ? '拷贝到此处' : 'Copy Here'),
-      );
-    }
-    if (action == ShellDropAction.pin) {
-      return _DragBadgeSpec(
-        icon: KitIcons.plus,
-        color: const Color(0xff30d158),
-        caption: hover.actionLabel ?? (zh ? '固定到此处' : 'Pin Here'),
-      );
-    }
-    if (action == ShellDropAction.setWallpaper) {
-      return _DragBadgeSpec(
-        icon: KitIcons.photo,
-        color: const Color(0xff30d158),
-        caption: hover.actionLabel ?? (zh ? '设为壁纸' : 'Set Wallpaper'),
-      );
-    }
-    if (action == ShellDropAction.openWith) {
-      return _DragBadgeSpec(
-        icon: KitIcons.chevronRight,
-        color: accent,
-        caption: hover.actionLabel ?? (zh ? '打开方式' : 'Open With'),
-      );
-    }
-    if (action == ShellDropAction.switchWorkspace) {
-      return _DragBadgeSpec(
-        icon: KitIcons.rectangleStack,
-        color: accent,
-        caption: hover.actionLabel ?? (zh ? '移至工作区' : 'Move to Space'),
-      );
-    }
-    if (hover.targetSurfaceId == 'dock' ||
-        hover.targetSurfaceId.startsWith('dock.')) {
-      return _DragBadgeSpec(
-        icon: KitIcons.plus,
-        color: const Color(0xff30d158),
-        caption:
-            hover.actionLabel ??
-            (payload.kind == ShellDragPayloadKind.launcherApp
-                ? (zh ? '固定到程序坞' : 'Pin to Dock')
-                : (zh ? '嵌入程序坞' : 'Add to Dock')),
-      );
-    }
-    return _DragBadgeSpec(
-      icon: KitIcons.plus,
-      color: accent,
-      caption: hover.actionLabel ?? (zh ? '放置到此处' : 'Drop Here'),
-    );
-  }
-  if (islandHint != null && islandHint.isNotEmpty) {
-    return _DragBadgeSpec(
-      icon: KitIcons.capsuleFill,
-      color: accent,
-      caption: islandHint,
-    );
+  if (hover != null &&
+      (hover.targetSurfaceId == 'dock' ||
+          hover.targetSurfaceId.startsWith('dock.')) &&
+      payload.kind == ShellDragPayloadKind.launcherApp) {
+    return const _HigCornerBadge(icon: KitIcons.plus, color: Color(0xff30d158));
   }
   return null;
 }
 
-class _MacDragPreviewCard extends StatelessWidget {
-  const _MacDragPreviewCard({
+class _MacEntityPreview extends StatelessWidget {
+  const _MacEntityPreview({
     required this.payload,
+    required this.size,
     required this.services,
     required this.badge,
     required this.springProgress,
   });
 
   final ShellDragPayload payload;
+  final Size size;
   final ShellServices? services;
-  final _DragBadgeSpec? badge;
+  final _HigCornerBadge? badge;
   final double springProgress;
 
-  String _resolveTitle(BuildContext context) {
-    if (payload.label.trim().isNotEmpty && payload.label != payload.id) {
-      return payload.label.trim();
-    }
-    if (payload.kind == ShellDragPayloadKind.ccTile) {
-      final spec = kitTileRegistry.byId(payload.id);
-      if (spec != null && spec.title.isNotEmpty) return spec.title;
-    }
-    if (payload.kind == ShellDragPayloadKind.file &&
-        payload.filePaths.isNotEmpty) {
-      final p = payload.filePaths.first;
-      final seg = p.split('/').where((s) => s.isNotEmpty).lastOrNull;
-      if (seg != null && seg.isNotEmpty) return seg;
-    }
-    return payload.label.trim().isNotEmpty ? payload.label.trim() : payload.id;
-  }
+  Widget _buildEntityBody(BuildContext context, bool dark) {
+    final theme = context.shellTheme;
+    final ink = theme.colors.textPrimary;
+    final rim = (dark ? const Color(0xffffffff) : const Color(0xff000000))
+        .withValues(alpha: dark ? 0.28 : 0.14);
 
-  Widget _buildLeadingVisual(BuildContext context, Color accent) {
+    // 1. Live image / screenshot entity: pure rounded photo thumbnail.
     final thumb = payload.thumbnailPath;
-    if (thumb != null && ShellOutboundDrag.isImagePath(thumb)) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(8),
-        child: SizedBox(
-          width: 34,
-          height: 34,
-          child: Image.file(
-            File(thumb),
-            fit: BoxFit.cover,
-            cacheWidth: 108,
-            filterQuality: FilterQuality.medium,
-            errorBuilder: (_, _, _) => _glyphPlate(KitIcons.photo, accent),
+    if (thumb != null && isDragImagePath(thumb)) {
+      return Container(
+        width: size.width,
+        height: size.height,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(10),
+          boxShadow: <BoxShadow>[
+            BoxShadow(
+              color: const Color(0xff000000).withValues(alpha: dark ? 0.42 : 0.24),
+              blurRadius: 18,
+              offset: const Offset(0, 9),
+            ),
+            BoxShadow(
+              color: const Color(0xff000000).withValues(alpha: 0.12),
+              blurRadius: 4,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: Stack(
+            fit: StackFit.expand,
+            children: <Widget>[
+              Image.file(
+                File(thumb),
+                fit: BoxFit.cover,
+                cacheWidth: 220,
+                filterQuality: FilterQuality.medium,
+                errorBuilder: (_, _, _) => _iconTile(
+                  context,
+                  icon: KitIcons.photo,
+                  radius: 10,
+                  dark: dark,
+                  ink: ink,
+                  rim: rim,
+                ),
+              ),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: const Color(0xffffffff).withValues(alpha: 0.48),
+                    width: 0.75,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       );
     }
 
+    // 2. Application / Window icon: bare floating icon with authentic drop shadow.
     final appId = payload.appId;
     if (appId != null && services != null) {
       return SizedBox(
-        width: 32,
-        height: 32,
-        child: services!.buildApplicationIcon(context, appId),
+        width: size.width,
+        height: size.height,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            boxShadow: <BoxShadow>[
+              BoxShadow(
+                color: const Color(0xff000000).withValues(alpha: dark ? 0.36 : 0.20),
+                blurRadius: 16,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          child: services!.buildApplicationIcon(context, appId),
+        ),
       );
     }
 
+    // 3. Text snippet: restrained frosted text slip (no colored border, no caption).
+    if (payload.kind == ShellDragPayloadKind.text) {
+      final previewText = (payload.textPayload ?? payload.label)
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim();
+      return Container(
+        width: size.width,
+        height: size.height,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(9),
+          boxShadow: <BoxShadow>[
+            BoxShadow(
+              color: const Color(0xff000000).withValues(alpha: dark ? 0.30 : 0.14),
+              blurRadius: 14,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        child: GlassCard(
+          radius: 9,
+          tier: KitTier.popover,
+          minOpacity: dark ? 0.74 : 0.86,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            alignment: Alignment.centerLeft,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(9),
+              border: Border.all(color: rim, width: 0.65),
+            ),
+            child: Text(
+              previewText.isEmpty ? payload.id : previewText,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: KitTypography.caption.copyWith(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w500,
+                color: ink,
+                decoration: TextDecoration.none,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    // 4. Control Center tile / Menu Bar part / File / Folder: compact frosted icon disc or sheet.
     final iconName =
         payload.iconName ??
         (payload.kind == ShellDragPayloadKind.ccTile
             ? kitTileRegistry.byId(payload.id)?.iconName
             : null);
-    return _glyphPlate(_resolveGlyph(payload.kind, iconName, payload.id), accent);
+    final isCircular =
+        payload.kind == ShellDragPayloadKind.ccTile ||
+        payload.kind == ShellDragPayloadKind.barPart;
+    return _iconTile(
+      context,
+      icon: _resolveGlyph(payload.kind, iconName, payload.id),
+      radius: isCircular ? size.width * 0.5 : 12.0,
+      dark: dark,
+      ink: ink,
+      rim: rim,
+    );
   }
 
-  Widget _glyphPlate(IconData icon, Color accent) {
+  Widget _iconTile(
+    BuildContext context, {
+    required IconData icon,
+    required double radius,
+    required bool dark,
+    required Color ink,
+    required Color rim,
+  }) {
+    final glyphSize = size.width >= 46 ? 22.0 : 17.5;
     return Container(
-      width: 30,
-      height: 30,
+      width: size.width,
+      height: size.height,
       decoration: BoxDecoration(
-        color: accent.withValues(alpha: 0.16),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(radius),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: const Color(0xff000000).withValues(alpha: dark ? 0.36 : 0.18),
+            blurRadius: 16,
+            offset: const Offset(0, 7),
+          ),
+        ],
       ),
-      child: Center(child: Icon(icon, size: 16, color: accent)),
+      child: GlassCard(
+        radius: radius,
+        tier: KitTier.popover,
+        minOpacity: dark ? 0.72 : 0.86,
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(radius),
+            border: Border.all(color: rim, width: 0.75),
+          ),
+          child: Center(child: Icon(icon, size: glyphSize, color: ink)),
+        ),
+      ),
     );
   }
 
@@ -449,133 +507,76 @@ class _MacDragPreviewCard extends StatelessWidget {
     final theme = context.shellTheme;
     final dark = theme.brightness == Brightness.dark;
     final accent = KitStyle.of(context).accent(theme);
-    final title = _resolveTitle(context);
     final count = payload.itemCount;
-    final rimColor = (dark ? const Color(0xffffffff) : const Color(0xff000000))
-        .withValues(alpha: dark ? 0.22 : 0.12);
-
-    final mainCard = Container(
-      constraints: const BoxConstraints(maxWidth: 224),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(13),
-        boxShadow: <BoxShadow>[
-          BoxShadow(
-            color: const Color(0xff000000).withValues(alpha: dark ? 0.34 : 0.18),
-            blurRadius: 20,
-            offset: const Offset(0, 10),
-          ),
-          BoxShadow(
-            color: const Color(0xff000000).withValues(alpha: dark ? 0.16 : 0.08),
-            blurRadius: 5,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: GlassCard(
-        radius: 13,
-        tier: KitTier.popover,
-        minOpacity: dark ? 0.72 : 0.84,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(13),
-            border: Border.all(color: rimColor, width: 0.75),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              _buildLeadingVisual(context, accent),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: KitTypography.caption.copyWith(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        color: theme.colors.textPrimary,
-                        decoration: TextDecoration.none,
-                      ),
-                    ),
-                    if (badge?.caption != null) ...<Widget>[
-                      const SizedBox(height: 1.5),
-                      Text(
-                        badge!.caption!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: KitTypography.caption.copyWith(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w500,
-                          color: badge!.color,
-                          decoration: TextDecoration.none,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              if (count > 1) ...<Widget>[
-                const SizedBox(width: 7),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: accent,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    '$count',
-                    style: KitTypography.caption.copyWith(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
-                      color: const Color(0xffffffff),
-                      decoration: TextDecoration.none,
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
+    final entity = _buildEntityBody(context, dark);
 
     return Stack(
       clipBehavior: Clip.none,
       children: <Widget>[
         if (count > 1)
           Positioned(
-            left: 5,
-            top: 4,
-            right: -5,
-            bottom: -4,
+            left: 4,
+            top: 3,
+            right: -4,
+            bottom: -3,
             child: Transform.rotate(
-              angle: 0.045,
-              child: Container(
+              angle: 0.065,
+              child: DecoratedBox(
                 decoration: BoxDecoration(
                   color: (dark
                           ? const Color(0xff2c2c2e)
-                          : const Color(0xfff5f5f7))
-                      .withValues(alpha: 0.72),
-                  borderRadius: BorderRadius.circular(13),
-                  border: Border.all(color: rimColor, width: 0.75),
+                          : const Color(0xfff4f4f6))
+                      .withValues(alpha: 0.78),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: (dark
+                            ? const Color(0xffffffff)
+                            : const Color(0xff000000))
+                        .withValues(alpha: 0.16),
+                    width: 0.75,
+                  ),
                 ),
               ),
             ),
           ),
-        mainCard,
+        entity,
+        if (count > 1)
+          Positioned(
+            right: -8,
+            bottom: -7,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+              decoration: BoxDecoration(
+                color: const Color(0xffff3b30),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(
+                  color: const Color(0xffffffff).withValues(alpha: 0.90),
+                  width: 1.2,
+                ),
+                boxShadow: const <BoxShadow>[
+                  BoxShadow(
+                    color: Color(0x40000000),
+                    blurRadius: 4,
+                    offset: Offset(0, 1.5),
+                  ),
+                ],
+              ),
+              child: Text(
+                '$count',
+                style: KitTypography.caption.copyWith(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
+                  color: const Color(0xffffffff),
+                  decoration: TextDecoration.none,
+                ),
+              ),
+            ),
+          ),
         if (badge != null || springProgress > 0.02)
           Positioned(
             right: -7,
             top: -7,
-            child: _DragActionBadge(
+            child: _MacCornerActionBadge(
               badge: badge,
               springProgress: springProgress,
               accent: accent,
@@ -586,21 +587,21 @@ class _MacDragPreviewCard extends StatelessWidget {
   }
 }
 
-class _DragActionBadge extends StatelessWidget {
-  const _DragActionBadge({
+class _MacCornerActionBadge extends StatelessWidget {
+  const _MacCornerActionBadge({
     required this.badge,
     required this.springProgress,
     required this.accent,
   });
 
-  final _DragBadgeSpec? badge;
+  final _HigCornerBadge? badge;
   final double springProgress;
   final Color accent;
 
   @override
   Widget build(BuildContext context) {
+    final hasBadge = badge != null;
     final bg = badge?.color ?? accent;
-    final glyph = badge?.icon ?? KitIcons.chevronRight;
     return SizedBox(
       width: 22,
       height: 22,
@@ -610,33 +611,35 @@ class _DragActionBadge extends StatelessWidget {
           if (springProgress > 0.02)
             CustomPaint(
               size: const Size(22, 22),
-              painter: _SpringRingPainter(
-                progress: springProgress,
+              painter: _SpringRingPainter(progress: springProgress, color: bg),
+            ),
+          if (hasBadge)
+            Container(
+              width: 18,
+              height: 18,
+              decoration: BoxDecoration(
                 color: bg,
-              ),
-            ),
-          Container(
-            width: 18,
-            height: 18,
-            decoration: BoxDecoration(
-              color: bg,
-              shape: BoxShape.circle,
-              boxShadow: <BoxShadow>[
-                BoxShadow(
-                  color: const Color(0xff000000).withValues(alpha: 0.28),
-                  blurRadius: 4,
-                  offset: const Offset(0, 1.5),
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: const Color(0xffffffff).withValues(alpha: 0.92),
+                  width: 1.2,
                 ),
-              ],
-            ),
-            child: Center(
-              child: Icon(
-                glyph,
-                size: 11,
-                color: const Color(0xffffffff),
+                boxShadow: const <BoxShadow>[
+                  BoxShadow(
+                    color: Color(0x48000000),
+                    blurRadius: 4,
+                    offset: Offset(0, 1.5),
+                  ),
+                ],
+              ),
+              child: Center(
+                child: Icon(
+                  badge!.icon,
+                  size: 10.5,
+                  color: const Color(0xffffffff),
+                ),
               ),
             ),
-          ),
         ],
       ),
     );
@@ -652,7 +655,7 @@ class _SpringRingPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width * 0.5, size.height * 0.5);
-    final radius = size.width * 0.5 - 0.8;
+    final radius = size.width * 0.5 - 1.0;
     final paint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.0
@@ -707,6 +710,9 @@ IconData _resolveGlyph(
   }
   if (key.contains('weather')) return KitIcons.cloudSunFill;
   if (key.contains('clip')) return KitIcons.clipboard;
+  if (key.contains('search')) return KitIcons.search;
+  if (key.contains('notif') || key.contains('bell')) return KitIcons.bellFill;
+  if (key.contains('keyboard')) return KitIcons.keyboard;
   if (key.contains('trash')) return KitIcons.trash;
 
   return switch (kind) {

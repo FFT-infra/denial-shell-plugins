@@ -118,8 +118,8 @@ void main() {
   _expect(
     macCc.config['highContrastDarkGlass'] == true &&
         macCc.config['edgeScrim'] != true &&
-        macCc.config['featheredBlur'] == true,
-    'mac.control_center must enable highContrastDarkGlass and featheredBlur without zero-blur edgeScrim curtain',
+        macCc.config['featheredBlur'] != true,
+    'mac.control_center must enable highContrastDarkGlass without heavy full-panel backdrop blur or dark edgeScrim curtain',
   );
   _expect(
     macCc.config['popSubpageOnOutsideTap'] == false &&

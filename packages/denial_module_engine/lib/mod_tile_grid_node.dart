@@ -88,10 +88,6 @@ abstract class KitModTileGridBinding {
 
   void onTileDragCancel(BuildContext context) {}
 
-  /// Controls whether non-editing tiles can be dragged directly out of the grid
-  /// (for example dragging macOS Control Center tiles straight to the Menu Bar).
-  TileDirectDragMode directDragModeFor(String id) => TileDirectDragMode.none;
-
   /// Opens the tile gallery / picker for this grid when `+ Add Tile` is clicked.
   void onAddTile(BuildContext context) {}
 
@@ -485,7 +481,6 @@ Widget buildKitModTileGrid(
             onTileDragCancel: binding == null
                 ? null
                 : () => binding.onTileDragCancel(lCtx),
-            directDragModeFor: binding?.directDragModeFor,
             onRequestEdit: editable
                 ? () {
                     if (surfaceId.isNotEmpty) {

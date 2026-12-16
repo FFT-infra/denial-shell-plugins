@@ -170,9 +170,12 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
   Timer? _clock;
   Timer? _mediaPauseGrace;
   StreamSubscription<Object?>? _outside;
+  StreamSubscription<Offset>? _externalDragCursorSub;
   ValueListenable<Object?>? _externalDrag;
   bool _externalDragActive = false;
+  bool _externalDragNear = false;
   bool _internalDropDragActive = false;
+  bool _internalDropNear = false;
   bool _internalDropHovered = false;
   final GlobalKey _islandDropKey = GlobalKey(debugLabel: 'island_drop_shelf');
 
@@ -211,6 +214,7 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
     _externalDrag = drag;
     _externalDragActive = drag.value != null;
     drag.addListener(_onExternalDragChanged);
+    if (_externalDragActive) _startExternalDragCursorWatch();
     shellCrossSurfaceDragBus.addListener(_onInternalDragChanged);
     _registerIslandDropTarget();
     islandTimer.addListener(_onTimer);
@@ -274,6 +278,8 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
     islandHomeActions.removeListener(_requestState);
     islandDropShelf.removeListener(_requestState);
     _externalDrag?.removeListener(_onExternalDragChanged);
+    _externalDragCursorSub?.cancel();
+    _externalDragCursorSub = null;
     shellCrossSurfaceDragBus.removeListener(_onInternalDragChanged);
     shellCrossSurfaceDragBus.unregisterTarget(
       'island.shelf:${widget.monitorId}',
@@ -295,14 +301,52 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
     super.dispose();
   }
 
+  bool _isPointNearTopIsland(Offset pt) {
+    final rect = kitSceneRect(_islandDropKey);
+    if (rect != null) {
+      final zone = Rect.fromLTRB(
+        rect.left - 140,
+        rect.top - 24,
+        rect.right + 140,
+        rect.bottom + 110,
+      );
+      return zone.contains(pt);
+    }
+    return pt.dy <= 130.0;
+  }
+
+  void _startExternalDragCursorWatch() {
+    _externalDragCursorSub ??= ref
+        .read(denialBridgeProvider)
+        .cursorPositions
+        .listen((pt) {
+          if (!mounted || !_externalDragActive) return;
+          final near = _isPointNearTopIsland(pt);
+          if (near != _externalDragNear) {
+            setState(() => _externalDragNear = near);
+          }
+        });
+  }
+
   void _onExternalDragChanged() {
     final active = _externalDrag?.value != null;
     if (active == _externalDragActive || !mounted) return;
-    setState(() => _externalDragActive = active);
+    if (active) {
+      _startExternalDragCursorWatch();
+      setState(() => _externalDragActive = true);
+    } else {
+      _externalDragCursorSub?.cancel();
+      _externalDragCursorSub = null;
+      setState(() {
+        _externalDragActive = false;
+        _externalDragNear = false;
+      });
+    }
   }
 
   void _onInternalDragChanged() {
     final payload = shellCrossSurfaceDragBus.activePayload;
+    final pt = shellCrossSurfaceDragBus.pointer;
     final active =
         payload != null &&
         payload.sourceSurfaceId != 'island.shelf' &&
@@ -312,13 +356,19 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
     final hovered =
         shellCrossSurfaceDragBus.hover?.targetSurfaceId == 'island.shelf' &&
         shellCrossSurfaceDragBus.hover?.monitorId == widget.monitorId;
+    final near =
+        active &&
+        (hovered ||
+            (pt != null && _isPointNearTopIsland(Offset(pt.dx, pt.dy))));
     if (active == _internalDropDragActive &&
+        near == _internalDropNear &&
         hovered == _internalDropHovered) {
       return;
     }
     if (mounted) {
       setState(() {
         _internalDropDragActive = active;
+        _internalDropNear = near;
         _internalDropHovered = hovered;
       });
     }
@@ -522,12 +572,14 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
       hud: _hud,
       now: _now,
     );
-    final anyDropDragActive = _externalDragActive || _internalDropDragActive;
+    final anyDropNear =
+        (_externalDragActive && _externalDragNear) ||
+        (_internalDropDragActive && _internalDropNear);
     final idleHidden =
         kitIslandHideWhenIdle.value &&
         kind == IslandKind.home &&
         !_engine.expanded &&
-        !anyDropDragActive &&
+        !anyDropNear &&
         !islandDropShelf.isNotEmpty &&
         _gestures.dragFrom == null &&
         widget.workspace == null;
@@ -545,8 +597,8 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
             statusDetail: _hud.statusDetail,
             compactLyric: compactLyric,
           );
-    final compact = anyDropDragActive && !_engine.expanded
-        ? math.max(baseCompact, 178.0)
+    final compact = anyDropNear && !_engine.expanded
+        ? math.max(baseCompact, 148.0)
         : baseCompact;
     final beside = _syncSideBubbles(compact, settings);
     if (idleHidden) {
@@ -674,7 +726,7 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
           onExternalDrop: _handleExternalDrop,
           dropTargetKey: _islandDropKey,
           dropHighlight: _internalDropHovered,
-          dropPromptActive: anyDropDragActive && !_engine.expanded,
+          dropPromptActive: anyDropNear && !_engine.expanded,
           onDragSpringOpen: _openHomeShelf,
           onHorizontalDragEnd: swipes || canDismissTransient
               ? (d) => _gestures.handleHorizontalDragEnd(

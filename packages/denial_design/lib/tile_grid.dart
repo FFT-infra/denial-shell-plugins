@@ -14,31 +14,6 @@ import 'tile_pack.dart';
 
 export 'tile_pack.dart';
 
-/// How a non-editing tile may be dragged straight out of a [TileGrid] (e.g.,
-/// macOS Control Center tiles dragged directly onto the Menu Bar).
-enum TileDirectDragMode {
-  /// Only draggable while the grid is in edit mode.
-  none,
-
-  /// Lifts once the pointer travels past drag slop in any direction.
-  anyDirection,
-
-  /// Lifts only on a deliberate upward pull so horizontal sliders keep working.
-  verticalPullOut,
-}
-
-/// Pure hysteresis check deciding whether [delta] from pointer-down should lift
-/// a non-editing tile for direct cross-surface dragging.
-bool shouldActivateDirectTileDrag({
-  required TileDirectDragMode mode,
-  required Offset delta,
-}) => switch (mode) {
-  TileDirectDragMode.none => false,
-  TileDirectDragMode.anyDirection => delta.distance >= 20.0,
-  TileDirectDragMode.verticalPullOut =>
-    delta.dy <= -24.0 && (-delta.dy) >= delta.dx.abs() * 1.45,
-};
-
 class Tile {
   const Tile({
     required this.id,
@@ -82,7 +57,6 @@ class TileGrid extends StatefulWidget {
     this.onTileDragUpdate,
     this.onTileDragDrop,
     this.onTileDragCancel,
-    this.directDragModeFor,
     this.showEntrance = true,
     this.itemWrapper,
     super.key,
@@ -99,7 +73,6 @@ class TileGrid extends StatefulWidget {
   final void Function(String id, Offset globalPosition)? onTileDragUpdate;
   final bool Function(String id, Offset globalPosition)? onTileDragDrop;
   final VoidCallback? onTileDragCancel;
-  final TileDirectDragMode Function(String id)? directDragModeFor;
   final bool showEntrance;
   final Widget Function(BuildContext context, int row, int col, Widget child)?
   itemWrapper;
@@ -126,12 +99,6 @@ class _TileGridState extends State<TileGrid>
   Offset _resizeDelta = Offset.zero;
   TileSize? _resizePreview;
 
-  // Direct drag-out state when not in edit mode (macOS CC -> Menu Bar).
-  String? _directDownId;
-  int? _directDownPointer;
-  Offset _directDownPos = Offset.zero;
-  bool _directDragging = false;
-
   /// A repeat keeps the period it started with, so a speed change re-arms the
   /// running wobble from its current value instead of restarting it.
   void _repace() {
@@ -155,9 +122,6 @@ class _TileGridState extends State<TileGrid>
   void _syncJiggle() {
     if (widget.editing) {
       _jiggle.repeat(reverse: true);
-      _directDownId = null;
-      _directDownPointer = null;
-      _directDragging = false;
     } else {
       _jiggle.stop();
       _jiggle.value = 0.5;
@@ -289,65 +253,6 @@ class _TileGridState extends State<TileGrid>
         (target.w != tile.size.w || target.h != tile.size.h)) {
       tile.onResizeTo?.call(target);
     }
-  }
-
-  Widget _wrapDirectDrag(
-    BuildContext context,
-    String tileId,
-    TileDirectDragMode directMode,
-    Widget child,
-  ) {
-    final isDirectLifted = _directDragging && _directDownId == tileId;
-    return Listener(
-      behavior: HitTestBehavior.translucent,
-      onPointerDown: (e) {
-        if (e.buttons != kPrimaryButton) return;
-        _directDownId = tileId;
-        _directDownPointer = e.pointer;
-        _directDownPos = e.position;
-        _directDragging = false;
-      },
-      onPointerMove: (e) {
-        if (_directDownPointer != e.pointer || _directDownId != tileId) return;
-        if (!_directDragging) {
-          if (!shouldActivateDirectTileDrag(
-            mode: directMode,
-            delta: e.position - _directDownPos,
-          )) {
-            return;
-          }
-          setState(() => _directDragging = true);
-        }
-        widget.onTileDragUpdate?.call(tileId, e.position);
-      },
-      onPointerUp: (e) {
-        if (_directDownPointer != e.pointer || _directDownId != tileId) return;
-        final wasDragging = _directDragging;
-        _directDownId = null;
-        _directDownPointer = null;
-        if (wasDragging) {
-          setState(() => _directDragging = false);
-          if (!(widget.onTileDragDrop?.call(tileId, e.position) ?? false)) {
-            widget.onTileDragCancel?.call();
-          }
-        }
-      },
-      onPointerCancel: (e) {
-        if (_directDownPointer != e.pointer || _directDownId != tileId) return;
-        final wasDragging = _directDragging;
-        _directDownId = null;
-        _directDownPointer = null;
-        if (wasDragging) {
-          setState(() => _directDragging = false);
-          widget.onTileDragCancel?.call();
-        }
-      },
-      child: AnimatedOpacity(
-        duration: KitMotion.duration(context, KitMotion.tap),
-        opacity: isDirectLifted ? 0.52 : 1.0,
-        child: child,
-      ),
-    );
   }
 
   @override
@@ -487,14 +392,6 @@ class _TileGridState extends State<TileGrid>
                 },
           child: body,
         );
-      }
-      if (!widget.editing &&
-          widget.onTileDragUpdate != null &&
-          widget.directDragModeFor != null) {
-        final directMode = widget.directDragModeFor!(tile.id);
-        if (directMode != TileDirectDragMode.none) {
-          body = _wrapDirectDrag(context, tile.id, directMode, body);
-        }
       }
       // Inside a surface that stages its entrance the tiles arrive row by
       // row; anywhere else this is the tile itself.
