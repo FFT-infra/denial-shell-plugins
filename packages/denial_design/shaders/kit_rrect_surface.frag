@@ -116,29 +116,33 @@ void main() {
           signedDist(pos + vec2(0.0, 0.75), halfSize, r, uExponent) - d);
       vec2 cn = normalize(cGrad + vec2(1e-6));
       float b = clamp(depth / bw, 0.0, 1.0);
+      float dpr = max(0.5 * (uScale.x + uScale.y), 1.0);
+      float cNorm = clamp(uConvexity, 0.0, 1.0);
 
-      // 1) Cool refractive meniscus trough inside the perimeter — gives the
-      // rounded dome lip visible 3D depth (~-6..-12 luma) before leveling out.
-      float cushion = smoothstep(0.06, 0.36, b) * pow(1.0 - b, 1.45);
-      float bottomWeight = 0.42 + 0.58 * clamp(cn.y * 0.75 + 0.35, 0.0, 1.0);
-      float darkA = clamp(0.12 * uConvexity * cushion * bottomWeight, 0.0, 0.15);
+      // 1) Subtle cool refractive meniscus trough inside the perimeter (~-4..-7 luma).
+      float cushion = smoothstep(0.10, 0.42, b) * pow(1.0 - b, 1.5);
+      float bottomWeight = 0.48 + 0.52 * clamp(cn.y * 0.75 + 0.35, 0.0, 1.0);
+      float darkA = clamp(0.055 * uConvexity * cushion * bottomWeight, 0.0, 0.08);
       vec4 darkBevel = vec4(vec3(0.02, 0.04, 0.07) * darkA, darkA);
       base = darkBevel + base * (1.0 - darkA);
 
-      // 2) Smooth curved top/left crystal rim shoulder sheen (~4-6px band).
-      float topFace = pow(clamp(-cn.y * 0.82 + 0.30, 0.0, 1.0), 1.45);
-      float domeBand = pow(1.0 - clamp(depth / (bw * 0.45), 0.0, 1.0), 2.1);
-      float domeA = clamp(0.16 * uConvexity * domeBand * topFace, 0.0, 0.20);
-      vec4 domeSheen = vec4(vec3(1.0) * domeA, domeA);
-      base = domeSheen + base * (1.0 - domeA);
+      // 2) Symmetric vertical-axis exponential inward grazing halo (~4-5pt along
+      // top & bottom edges and corner arcs, fading to 0 on vertical sides).
+      float vertAxis = pow(abs(cn.y), 2.1);
+      float haloFalloff = exp(-depth / (2.4 * dpr));
+      float haloA = clamp(0.16 * uConvexity * haloFalloff * vertAxis, 0.0, 0.18);
+      vec4 halo = vec4(vec3(1.0) * haloA, haloA);
+      base = halo + base * (1.0 - haloA);
 
-      // 3) Smooth lower caustic rim bounce (~4-5px band).
-      float causticFace = pow(clamp(cn.y * 0.88 + 0.20, 0.0, 1.0), 1.5);
-      float causticBand = pow(1.0 - clamp(depth / (bw * 0.40), 0.0, 1.0), 2.0);
-      float causticA =
-          clamp(0.18 * uConvexity * causticBand * causticFace, 0.0, 0.22);
-      vec4 caustic = vec4(vec3(1.0) * causticA, causticA);
-      base = caustic + base * (1.0 - causticA);
+      // 3) Authentic macOS 26 dark vertical side contact edge (<= 0.85 logical px),
+      // crossing over smoothly inside corner arcs where bright vertical rim takes over.
+      float sideAxis = pow(abs(cn.x), 3.0);
+      float sideBand = 1.0 - smoothstep(0.0, 0.85 * dpr, depth);
+      float sideDarkA = clamp(0.32 * cNorm * sideBand * sideAxis, 0.0, 0.36);
+      if (sideDarkA > 0.001) {
+        vec4 sideDark = vec4(vec3(0.04, 0.05, 0.08) * sideDarkA, sideDarkA);
+        base = sideDark + base * (1.0 - sideDarkA);
+      }
     }
   }
 
@@ -171,15 +175,20 @@ void main() {
           signedDist(pos + vec2(0.75, 0.0), halfSize, r, uExponent) - d,
           signedDist(pos + vec2(0.0, 0.75), halfSize, r, uExponent) - d);
       vec2 n = normalize(grad + vec2(1e-6));
-      // ~50° top-left directional specular key light + opposing bottom-right
-      // bounce, lifted cleanly across top/bottom arches when uConvexity > 0.
-      vec2 lightDir = normalize(vec2(-0.6428, -0.7660));
-      float cBoost = clamp(uConvexity, 0.0, 1.0);
-      float primary = pow(max(dot(n, lightDir), 0.0), 1.45);
-      float opposite = pow(max(dot(n, -lightDir), 0.0), 1.9) * (0.46 + 0.24 * cBoost);
-      float archGlow = pow(abs(n.y), 1.8) * 0.34 * cBoost;
-      float floorRim = 0.12 + 0.08 * cBoost;
-      ef = clamp(floorRim + (1.0 - floorRim) * max(max(primary, opposite), archGlow), 0.0, 1.0);
+      if (uConvexity > 0.001) {
+        // macOS 26 vertical-axis symmetric specular grazing blade (12 & 6 o'clock
+        // peaks, cosine power ~2.5, zero white bleed on left/right vertical sides).
+        float ny = abs(n.y);
+        float topBias = mix(0.97, 1.0, clamp(-n.y * 0.5 + 0.5, 0.0, 1.0));
+        ef = clamp(pow(ny, 2.5) * topBias, 0.0, 1.0);
+      } else {
+        // Flat non-convex popovers/cards retain calm 50-deg diagonal specular rim.
+        vec2 lightDir = normalize(vec2(-0.6428, -0.7660));
+        float primary = pow(max(dot(n, lightDir), 0.0), 1.45);
+        float opposite = pow(max(dot(n, -lightDir), 0.0), 1.9) * 0.46;
+        float floorRim = 0.12;
+        ef = clamp(floorRim + (1.0 - floorRim) * max(primary, opposite), 0.0, 1.0);
+      }
     } else {
       ef = edgeMask(pos, uSize, r, uEdgeMode);
     }

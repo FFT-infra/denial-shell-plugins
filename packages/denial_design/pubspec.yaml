@@ -35,4 +35,3 @@ flutter:
     - assets/CupertinoIcons-LICENSE.txt
   shaders:
     - shaders/kit_rrect_surface.frag
-    - shaders/kit_feathered_blur.frag

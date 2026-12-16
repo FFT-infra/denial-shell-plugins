@@ -18,7 +18,7 @@ export 'cc_tile_extras.dart' show CcPowerRow, CcTrayShelf;
 /// Shared dimensional metrics matching the 4-column floating tile grid.
 abstract final class CcTileMetrics {
   static const double row = 66.0;
-  static const double sliderRadius = 33.0;
+  static const double sliderRadius = 26.0;
 }
 
 /// Generic tile container wrapping [KitConvexGlassShell] (C1) when the host
@@ -386,7 +386,7 @@ class _CcLargeActionTileState extends State<CcLargeActionTile> {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final floating = KitModPanelScope.of(context).floatingGlass;
-    final radius = style.corner(30);
+    final radius = style.corner(28);
     return Pressable(
       onTap: widget.onTap,
       scale: floating ? 1.0 : Pressable.large,

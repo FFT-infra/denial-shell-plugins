@@ -392,6 +392,8 @@ void main() {
   _expect(
     ccGlassClear.fillOpacity < ccGlassMid.fillOpacity &&
         ccGlassMid.fillOpacity < ccGlassTinted.fillOpacity &&
+        ccGlassTinted.fillOpacity <= 0.30 &&
+        ccGlassClear.convexity <= 0.75 &&
         ccGlassClear.tintStrength < ccGlassTinted.tintStrength &&
         ccGlassClear.refraction > ccGlassTinted.refraction &&
         ccGlassClear.saturation > ccGlassTinted.saturation &&
@@ -402,7 +404,7 @@ void main() {
         ccGlassClear.rimWidth >= 2.0 &&
         ccGlassClear.rimFalloff <= 0.75 &&
         ccGlassClear.bevelDepthPx >= 12.0,
-    'Control Centre preserves 3D Liquid Glass meniscus, specular rim, and chroma while ramping frost',
+    'Control Centre preserves 3D Liquid Glass meniscus, translucent chroma, and specular rim across Clear to Tinted',
   );
   final ccBriLight0 = kitResolveControlCenterBrightness(
     frost: 0.0,

@@ -75,9 +75,8 @@ KitMaterial kitConvexGlassMaterial(
     controlCenter: true,
     systemDark: systemDark,
   );
-  final neutralRgb = systemDark ? 0x52555c : 0xb8bcc2;
   return KitMaterial(
-    fill: KitTone(neutralRgb, tuning.fillOpacity),
+    fill: KitTone(0xffffff, tuning.fillOpacity),
     saturation: tuning.saturation,
     radius: base.radius,
     continuous: base.continuous,
@@ -93,7 +92,7 @@ KitMaterial kitConvexGlassMaterial(
       tail: tuning.innerRimTail,
       reach: tuning.innerRimReach,
     ),
-    shadow: const KitShadow(KitTone(KitTone.black, 0.068), blur: 18, dy: 4),
+    shadow: const KitShadow(KitTone(KitTone.black, 0.078), blur: 20, dy: 4),
   );
 }
 

@@ -159,7 +159,6 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
   final GlobalKey _panelKey = GlobalKey();
   final GlobalKey _rootFaceKey = GlobalKey();
   final GlobalKey _subpageFaceKey = GlobalKey();
-  final ValueNotifier<double> _featheredHomeOpacity = ValueNotifier<double>(1.0);
   final PanelContextMenuLifecycle<PanelContextMenuRequest> _menuLifecycle =
       PanelContextMenuLifecycle<PanelContextMenuRequest>();
   late final PanelContextMenuHandle _menuHandle = PanelContextMenuHandle(
@@ -261,7 +260,6 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
 
   @override
   void dispose() {
-    _featheredHomeOpacity.dispose();
     _menuLifecycle.onHostClosed();
     _intercept?.call(null);
     _outsideIntercept?.call(null);
@@ -809,7 +807,6 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
                 fadeChildren: layout.material != ShellSurfaceMaterial.frameless,
                 anchorGlobalRect: anchorRect,
                 anchorRadius: anchor?.radius,
-                homeOpacityOut: _featheredHomeOpacity,
               ),
             ),
           ),
@@ -977,25 +974,15 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
         layout.anchor == ShellSurfaceAnchor.leftCenter ||
         layout.anchor == ShellSurfaceAnchor.topLeading ||
         layout.anchor == ShellSurfaceAnchor.bottomLeading;
-    final theme = context.shellTheme;
     final edgeScrimLayer = buildDeclarativeBackdropEffect(
       surface: surface,
       shown: anim,
       edgeFromLeft: edgeFromLeft,
       sceneWidth: scene.width,
-      sceneHeight: scene.height,
-      barTop: barTop,
       resolvedW: resolvedW,
-      resolvedMaxH: resolvedMaxH,
       sidePad: edgeFromLeft ? leftPad : rightPad,
       defaultScrimStrength: NcLook.layout.dim,
       defaultScrimReach: NcLook.layout.dimReach,
-      allowFeatheredBlur:
-          !editingControls &&
-          theme.backdropBlurEnabled &&
-          style.surfaceMode != KitSurfaceMode.solid,
-      dark: theme.brightness == Brightness.dark,
-      featheredOpacityFactor: _featheredHomeOpacity,
     );
 
     if (surface.placement.mode == ShellPlacementMode.relative) {

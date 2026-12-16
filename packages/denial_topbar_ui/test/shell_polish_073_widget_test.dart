@@ -1,7 +1,6 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:denial_design/kit_feathered_blur.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/drops.dart' show ApplicationDrop;
 import 'package:denial_flutter_sdk/system_services.dart' show PowerProfile;
@@ -160,27 +159,7 @@ void main() {
     });
   });
 
-  group('Control Center feathered backdrop blur math', () {
-    test('computeFeatheredBlurFractions clamps safely and preserves aspect', () {
-      final f = computeFeatheredBlurFractions(
-        width: 530,
-        height: 760,
-        horizontalFeatherPx: 176,
-        bottomFeatherPx: 124,
-      );
-      expect(f.featherLeftFrac, closeTo(176 / 530, 1e-6));
-      expect(f.featherBottomFrac, closeTo(124 / 760, 1e-6));
-
-      final clamped = computeFeatheredBlurFractions(
-        width: 0,
-        height: 0,
-        horizontalFeatherPx: 999,
-        bottomFeatherPx: 999,
-      );
-      expect(clamped.featherLeftFrac, equals(0.85));
-      expect(clamped.featherBottomFrac, equals(0.65));
-    });
-
+  group('Control Center motion and keyed surface preservation', () {
     test('wrapDeclarativeMotion keeps floating dissolve pure in-place', () {
       const marker = SizedBox(key: ValueKey<String>('cc-inner'));
       final wrapped = wrapDeclarativeMotion(
