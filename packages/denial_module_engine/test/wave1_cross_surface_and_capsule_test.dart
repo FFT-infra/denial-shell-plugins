@@ -280,5 +280,77 @@ void main() {
     'snapIslandPlacementFromNorm snaps edgeNotch/topFloating/bottomFloating/cornerHud cleanly',
   );
 
+  // 5. Global macOS drag payloads, spring-load progress, and release outcomes.
+  final filePayload = ShellDragPayload(
+    kind: ShellDragPayloadKind.file,
+    id: '/tmp/photo.png',
+    sourceSurfaceId: 'screenshotCard',
+    label: 'photo.png',
+    extra: const <String, Object?>{
+      'paths': <String>['/tmp/photo.png', '/tmp/doc.pdf'],
+      'thumbnailPath': '/tmp/photo.png',
+    },
+  );
+  _expect(
+    filePayload.itemCount == 2 &&
+        filePayload.filePaths.length == 2 &&
+        filePayload.thumbnailPath == '/tmp/photo.png',
+    'file payload reports multi-item count, paths, and thumbnail',
+  );
+
+  final winPayload = ShellDragPayload(
+    kind: ShellDragPayloadKind.window,
+    id: 'group:firefox',
+    sourceSurfaceId: 'stageManager',
+    label: 'Firefox',
+    extra: const <String, Object?>{
+      'windowIds': <int>[101, 102],
+      'appId': 'org.mozilla.firefox',
+    },
+  );
+  _expect(
+    winPayload.itemCount == 2 &&
+        winPayload.windowIds.length == 2 &&
+        winPayload.appId == 'org.mozilla.firefox',
+    'window payload reports windowIds, itemCount, and appId',
+  );
+
+  final gBus = ShellCrossSurfaceDragBus();
+  gBus.beginDrag(filePayload, const ShellDragPoint(100, 200));
+  _expect(
+    gBus.origin == const ShellDragPoint(100, 200),
+    'bus records origin on beginDrag',
+  );
+  gBus.setSpringLoadProgress('ws:2', 0.65);
+  _expect(
+    gBus.springLoadTargetKey == 'ws:2' &&
+        (gBus.springLoadProgress - 0.65).abs() < 1e-6,
+    'setSpringLoadProgress tracks hovered spring-load target',
+  );
+  gBus.updatePointer(const ShellDragPoint(180, 260));
+  gBus.cancelDrag();
+  _expect(
+    gBus.lastEnded?.outcome == ShellDragEndOutcome.snapBack &&
+        gBus.lastEnded?.from == const ShellDragPoint(180, 260) &&
+        gBus.lastEnded?.origin == const ShellDragPoint(100, 200) &&
+        gBus.springLoadProgress == 0.0,
+    'cancelled drag produces snapBack snapshot from pointer to origin',
+  );
+
+  gBus.beginDrag(filePayload, const ShellDragPoint(10, 10));
+  gBus.markRemoveZone(sourceSurfaceId: 'bar.primary');
+  gBus.endDrag(commit: true);
+  _expect(
+    gBus.lastEnded?.outcome == ShellDragEndOutcome.evaporate,
+    'remove-zone drag release produces evaporate outcome',
+  );
+
+  gBus.beginDrag(winPayload, const ShellDragPoint(50, 50));
+  gBus.endDrag(commit: false, outcomeOverride: ShellDragEndOutcome.dropped);
+  _expect(
+    gBus.lastEnded?.outcome == ShellDragEndOutcome.dropped,
+    'outcomeOverride cleanly marks external bridge drops without snapBack',
+  );
+
   stdout.writeln('All Wave 1.2 cross-surface and capsule tests passed.');
 }

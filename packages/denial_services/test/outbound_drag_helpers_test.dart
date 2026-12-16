@@ -1,0 +1,73 @@
+import 'dart:io';
+
+import 'package:denial_services/outbound_drag_helpers.dart';
+
+void _expect(bool cond, String msg) {
+  if (!cond) {
+    stderr.writeln('FAIL: $msg');
+    exit(1);
+  }
+}
+
+void main() {
+  _expect(isDragImagePath('/tmp/shot.PNG'), 'uppercase PNG recognized');
+  _expect(isDragImagePath('/tmp/photo.webp'), 'webp recognized');
+  _expect(!isDragImagePath('/tmp/notes.md'), 'markdown rejected as image');
+  _expect(
+    dragImageMimeForPath('/tmp/photo.jpeg') == 'image/jpeg',
+    'jpeg mime inferred',
+  );
+  _expect(
+    dragImageMimeForPath('/tmp/doc.pdf') == null,
+    'non-image mime returns null',
+  );
+
+  final uriList = encodeDragUriList(<String>[
+    '/tmp/a.png',
+    '/tmp/b space.txt',
+    '/tmp/a.png',
+    '   ',
+  ]);
+  _expect(
+    uriList == 'file:///tmp/a.png\r\nfile:///tmp/b%20space.txt\r\n',
+    'encodeDragUriList deduplicates and encodes RFC 2483 URI list',
+  );
+
+  _expect(
+    mergeDroppedNoteText('First', text: 'Second') == 'First\nSecond',
+    'mergeDroppedNoteText appends text on new line',
+  );
+  _expect(
+    mergeDroppedNoteText(
+          '',
+          filePaths: const <String>['/tmp/a.pdf', '/tmp/b.png'],
+        ) ==
+        '/tmp/a.pdf\n/tmp/b.png',
+    'mergeDroppedNoteText joins dropped file paths',
+  );
+
+  final todos = parseDroppedTodoTitles(
+    '- [ ] Buy milk\n* Call Alex\n1. Ship release\n\nPlain task',
+  );
+  _expect(
+    todos.join('|') == 'Buy milk|Call Alex|Ship release|Plain task',
+    'parseDroppedTodoTitles strips list bullets and blank lines',
+  );
+
+  _expect(
+    extractDroppedImagePath(
+          filePaths: const <String>['/tmp/readme.md', '/tmp/sunset.jpg'],
+        ) ==
+        '/tmp/sunset.jpg',
+    'extractDroppedImagePath skips non-images and picks first image',
+  );
+  _expect(
+    extractDroppedImagePath(
+          uris: <Uri>[Uri.file('/tmp/notes.txt'), Uri.file('/tmp/wall.png')],
+        ) ==
+        '/tmp/wall.png',
+    'extractDroppedImagePath resolves file:// image URIs',
+  );
+
+  stdout.writeln('All outbound drag and desktop drop helper tests passed.');
+}

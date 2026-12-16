@@ -71,6 +71,10 @@ class IslandCapsuleShell extends StatelessWidget {
     required this.onCollapseTap,
     required this.onHorizontalDragEnd,
     this.onExternalDrop,
+    this.dropTargetKey,
+    this.dropHighlight = false,
+    this.dropPromptActive = false,
+    this.onDragSpringOpen,
     this.customBorderRadius,
     super.key,
   });
@@ -103,6 +107,10 @@ class IslandCapsuleShell extends StatelessWidget {
   final VoidCallback onCollapseTap;
   final GestureDragEndCallback? onHorizontalDragEnd;
   final ValueChanged<ApplicationDrop>? onExternalDrop;
+  final GlobalKey? dropTargetKey;
+  final bool dropHighlight;
+  final bool dropPromptActive;
+  final VoidCallback? onDragSpringOpen;
   final BorderRadius? customBorderRadius;
 
   @override
@@ -202,11 +210,17 @@ class IslandCapsuleShell extends StatelessWidget {
     final dropHandler = onExternalDrop;
     final body = dropHandler == null
         ? rawBody
-        : IslandDropTargetWrapper(
-            radius: radius,
-            accent: skin.accent,
-            onDrop: dropHandler,
-            child: rawBody,
+        : KeyedSubtree(
+            key: dropTargetKey,
+            child: IslandDropTargetWrapper(
+              radius: radius,
+              accent: skin.accent,
+              onDrop: dropHandler,
+              externalHighlight: dropHighlight,
+              compactPrompt: dropPromptActive,
+              onDragSpringOpen: onDragSpringOpen,
+              child: rawBody,
+            ),
           );
     final drops = <IslandDrop>[
       if (hasBubble)

@@ -1,11 +1,26 @@
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:denial_design/kit_feathered_blur.dart';
 import 'package:denial_design/kit_style.dart';
+import 'package:denial_design/tile_grid.dart'
+    show TileDirectDragMode, shouldActivateDirectTileDrag;
+import 'package:denial_flutter_sdk/drops.dart' show ApplicationDrop;
 import 'package:denial_flutter_sdk/system_services.dart' show PowerProfile;
+import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_module_engine/kit_module_schema.dart'
-    show ShellSurfaceAnchor;
+    show
+        ShellDragPayload,
+        ShellDragPayloadKind,
+        ShellDragPoint,
+        ShellSurfaceAnchor,
+        shellCrossSurfaceDragBus;
+import 'package:denial_services/outbound_drag.dart' show ShellOutboundDrag;
 import 'package:denial_topbar_ui/src/bar_settings.dart' show BarCcOpenMotion;
 import 'package:denial_topbar_ui/src/island/island_drop_shelf.dart';
+import 'package:denial_topbar_ui/src/panels/desktop_widget_drop.dart';
 import 'package:denial_topbar_ui/src/shell_power_profiles.dart';
+import 'package:denial_topbar_ui/src/surface/cross_surface_drag_ghost.dart';
 import 'package:denial_topbar_ui/src/surface/declarative_panel_layout.dart';
 import 'package:denial_topbar_ui/src/surface/shell_window_frame_tiling.dart';
 import 'package:flutter/widgets.dart';
@@ -228,6 +243,165 @@ void main() {
         expect(initCount, equals(1));
         await tester.pumpWidget(buildHarness(true));
         expect(initCount, equals(1));
+      },
+    );
+  });
+
+  group('macOS global drag-and-drop interactivity', () {
+    test('ShellOutboundDrag classifies images and encodes RFC 2483 URI lists', () {
+      expect(ShellOutboundDrag.isImagePath('/tmp/shot.PNG'), isTrue);
+      expect(ShellOutboundDrag.isImagePath('/tmp/photo.webp'), isTrue);
+      expect(ShellOutboundDrag.isImagePath('/tmp/notes.md'), isFalse);
+      expect(
+        ShellOutboundDrag.imageMimeForPath('/tmp/photo.jpeg'),
+        equals('image/jpeg'),
+      );
+      expect(
+        ShellOutboundDrag.encodeUriList(<String>[
+          '/tmp/a.png',
+          '/tmp/b space.txt',
+          '/tmp/a.png',
+        ]),
+        equals('file:///tmp/a.png\r\nfile:///tmp/b%20space.txt\r\n'),
+      );
+    });
+
+    test('shouldActivateDirectTileDrag protects horizontal slider scrubbing', () {
+      expect(
+        shouldActivateDirectTileDrag(
+          mode: TileDirectDragMode.none,
+          delta: const Offset(0, -80),
+        ),
+        isFalse,
+      );
+      expect(
+        shouldActivateDirectTileDrag(
+          mode: TileDirectDragMode.anyDirection,
+          delta: const Offset(10, 6),
+        ),
+        isFalse,
+      );
+      expect(
+        shouldActivateDirectTileDrag(
+          mode: TileDirectDragMode.anyDirection,
+          delta: const Offset(16, -16),
+        ),
+        isTrue,
+      );
+      // Horizontal scrub on brightness/volume slider must never lift the tile.
+      expect(
+        shouldActivateDirectTileDrag(
+          mode: TileDirectDragMode.verticalPullOut,
+          delta: const Offset(60, -10),
+        ),
+        isFalse,
+      );
+      // Deliberate upward pull toward the Menu Bar lifts the slider tile cleanly.
+      expect(
+        shouldActivateDirectTileDrag(
+          mode: TileDirectDragMode.verticalPullOut,
+          delta: const Offset(6, -30),
+        ),
+        isTrue,
+      );
+    });
+
+    test('IslandDropShelfStore persists raw dropped image bytes to cache', () {
+      final tmp = Directory.systemTemp.createTempSync('denial_island_drop_');
+      try {
+        final store = IslandDropShelfStore();
+        final drop = ApplicationDrop(
+          'image/png',
+          Uint8List.fromList(const <int>[137, 80, 78, 71, 13, 10, 26, 10]),
+        );
+        final added = store.stashDrop(drop, cacheDir: tmp);
+        expect(added, equals(1));
+        expect(store.items.first.isFile, isTrue);
+        expect(store.items.first.isImage, isTrue);
+        expect(File(store.items.first.path!).existsSync(), isTrue);
+      } finally {
+        tmp.deleteSync(recursive: true);
+      }
+    });
+
+    test('Desktop widget drop helpers merge notes, todos, and wallpaper paths', () {
+      expect(
+        mergeDroppedTextIntoNotes(
+          'Line 1',
+          text: 'Line 2',
+        ),
+        equals('Line 1\nLine 2'),
+      );
+      expect(
+        mergeDroppedTextIntoNotes(
+          '',
+          filePaths: const <String>['/tmp/a.pdf', '/tmp/b.png'],
+        ),
+        equals('/tmp/a.pdf\n/tmp/b.png'),
+      );
+      expect(
+        extractTodoTitlesFromDroppedText(
+          '- [ ] Buy milk\n* Call Alex\n1. Ship release\n\nPlain task',
+        ),
+        equals(const <String>[
+          'Buy milk',
+          'Call Alex',
+          'Ship release',
+          'Plain task',
+        ]),
+      );
+      expect(
+        extractFirstDroppedImagePath(
+          filePaths: const <String>['/tmp/readme.md', '/tmp/sunset.jpg'],
+        ),
+        equals('/tmp/sunset.jpg'),
+      );
+    });
+
+    testWidgets(
+      'ShellCrossSurfaceDragGhostOverlay renders multi-item card and animates snap-back',
+      (tester) async {
+        addTearDown(() => shellCrossSurfaceDragBus.cancelDrag());
+        await tester.pumpWidget(
+          const ShellTheme(
+            data: ShellThemeData(),
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: SizedBox(
+                width: 800,
+                height: 600,
+                child: ShellCrossSurfaceDragGhostOverlay(),
+              ),
+            ),
+          ),
+        );
+
+        shellCrossSurfaceDragBus.beginDrag(
+          const ShellDragPayload(
+            kind: ShellDragPayloadKind.file,
+            id: '/tmp/alpha.txt',
+            sourceSurfaceId: 'island.shelf',
+            label: 'alpha.txt',
+            extra: <String, Object?>{
+              'paths': <String>['/tmp/alpha.txt', '/tmp/beta.txt'],
+              'count': 2,
+            },
+          ),
+          const ShellDragPoint(120, 140),
+        );
+        await tester.pump();
+        expect(find.text('alpha.txt'), findsOneWidget);
+        expect(find.text('2'), findsOneWidget);
+
+        shellCrossSurfaceDragBus.updatePointer(const ShellDragPoint(240, 200));
+        await tester.pump(const Duration(milliseconds: 16));
+        shellCrossSurfaceDragBus.cancelDrag();
+        await tester.pump(const Duration(milliseconds: 60));
+        // Mid snap-back animation: preview stays alive while flying back.
+        expect(find.text('alpha.txt'), findsOneWidget);
+        // After snap-back completes: preview settles cleanly.
+        await tester.pump(const Duration(milliseconds: 260));
+        expect(find.text('alpha.txt'), findsNothing);
       },
     );
   });

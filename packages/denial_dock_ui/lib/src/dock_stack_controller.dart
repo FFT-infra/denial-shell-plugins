@@ -1,6 +1,14 @@
 import 'dart:async' show unawaited;
 import 'dart:math' as math;
 
+import 'package:denial_design/kit_haptics.dart';
+import 'package:denial_module_engine/kit_module_schema.dart'
+    show
+        ShellDragPayload,
+        ShellDragPayloadKind,
+        ShellDragPoint,
+        shellCrossSurfaceDragBus;
+import 'package:denial_services/outbound_drag.dart' show ShellOutboundDrag;
 import 'package:flutter/gestures.dart'
     show PointerDeviceKind, PointerScrollEvent, PointerSignalEvent;
 import 'package:flutter/widgets.dart';
@@ -38,6 +46,7 @@ class DockStackConfig {
     required this.onOpenEntry,
     required this.onReorder,
     required this.onTrash,
+    this.toGlobal,
   });
 
   final List<DockStackEntry> entries;
@@ -59,6 +68,7 @@ class DockStackConfig {
   final ValueChanged<DockStackEntry> onOpenEntry;
   final ValueChanged<List<String>>? onReorder;
   final ValueChanged<DockStackEntry>? onTrash;
+  final Offset Function(Offset local)? toGlobal;
 }
 
 /// Manages drill-down navigation, search filtering, thumbnail slicing, scroll,
@@ -101,6 +111,7 @@ class DockStackController {
   Offset? _dragStartPoint;
   Offset? dragPoint;
   bool overTrash = false;
+  bool _crossBusDragging = false;
   Rect? searchRect;
   Offset? _touchSwipeStart;
   int? _touchSwipePointer;
@@ -127,6 +138,10 @@ class DockStackController {
   void invalidateLayout() => layout = null;
 
   void dispose() {
+    if (_crossBusDragging) {
+      _crossBusDragging = false;
+      shellCrossSurfaceDragBus.cancelDrag();
+    }
     _gridControllerInstance?.dispose();
     query.dispose();
     queryFocus.dispose();
@@ -343,12 +358,7 @@ class DockStackController {
   }
 
   void dragStart(Offset point, DockStackLayout curLayout) {
-    final cfg = getConfig();
-    final reorderable =
-        cfg.onReorder != null &&
-        query.text.trim().isEmpty &&
-        drillStack.isEmpty;
-    if (isClosing() || !reorderable && cfg.onTrash == null) return;
+    if (isClosing()) return;
     if (searchRect?.contains(point) ?? false) return;
     final index = curLayout.hitTest(point, scroll);
     if (index == null) return;
@@ -359,15 +369,55 @@ class DockStackController {
     _dragStartPoint = point;
     dragPoint = point;
     overTrash = false;
+    _crossBusDragging = false;
     onRequestState();
   }
 
   void dragUpdate(Offset point, DockStackLayout curLayout) {
-    if (dragFrom == null) return;
+    final from = dragFrom;
+    if (from == null) return;
     final cfg = getConfig();
     dragPoint = point;
-    dragTo = curLayout.hitTest(point, scroll) ?? dragTo;
+    final hitIdx = curLayout.hitTest(point, scroll);
+    dragTo = hitIdx ?? dragTo;
     overTrash = cfg.trashRect?.contains(point) ?? false;
+    final entry = from < curLayout.rows.length
+        ? curLayout.rows[from].entry
+        : null;
+    final reorderable =
+        cfg.onReorder != null &&
+        query.text.trim().isEmpty &&
+        drillStack.isEmpty;
+    final start = _dragStartPoint;
+    if (entry != null &&
+        start != null &&
+        (point - start).distance >= 16.0 &&
+        (_crossBusDragging || hitIdx == null || overTrash || !reorderable)) {
+      final global = cfg.toGlobal?.call(point) ?? point;
+      final dragPt = ShellDragPoint(global.dx, global.dy);
+      if (!_crossBusDragging) {
+        _crossBusDragging = true;
+        KitHaptics.click();
+        final isImg = ShellOutboundDrag.isImagePath(entry.path);
+        shellCrossSurfaceDragBus.beginDrag(
+          ShellDragPayload(
+            kind: ShellDragPayloadKind.file,
+            id: entry.path,
+            sourceSurfaceId: 'dock.stack',
+            label: entry.name,
+            iconName: entry.isDirectory ? 'folder' : (isImg ? 'photo' : 'doc'),
+            extra: <String, Object?>{
+              'paths': <String>[entry.path],
+              if (isImg) 'thumbnailPath': entry.path,
+              'count': 1,
+            },
+          ),
+          dragPt,
+        );
+      } else {
+        shellCrossSurfaceDragBus.updatePointer(dragPt);
+      }
+    }
     onRequestState();
   }
 
@@ -382,14 +432,31 @@ class DockStackController {
         ? curLayout.rows[from].entry
         : null;
     final trash = overTrash;
+    final wasCrossBus = _crossBusDragging;
     final names = DockStackFiles.names(visibleEntries(cfg));
     dragFrom = null;
     dragTo = null;
     _dragStartPoint = null;
     dragPoint = null;
     overTrash = false;
+    _crossBusDragging = false;
     onRequestState();
-    if (entry == null) return;
+    if (entry == null) {
+      if (wasCrossBus) shellCrossSurfaceDragBus.cancelDrag();
+      return;
+    }
+    if (wasCrossBus) {
+      final dropped = shellCrossSurfaceDragBus.endDrag(commit: true);
+      if (dropped) {
+        onDismiss();
+        return;
+      }
+      if (trash) {
+        cfg.onTrash?.call(entry);
+        return;
+      }
+      return;
+    }
     if (trash) {
       cfg.onTrash?.call(entry);
       return;
@@ -417,7 +484,11 @@ class DockStackController {
   }
 
   void dragCancel() {
-    if (dragFrom == null) return;
+    if (dragFrom == null && !_crossBusDragging) return;
+    if (_crossBusDragging) {
+      _crossBusDragging = false;
+      shellCrossSurfaceDragBus.cancelDrag();
+    }
     dragFrom = null;
     dragTo = null;
     _dragStartPoint = null;

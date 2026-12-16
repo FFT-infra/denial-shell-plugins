@@ -1,9 +1,18 @@
 import 'dart:async';
 
+import 'package:denial_design/kit_haptics.dart';
+import 'package:denial_design/kit_layer.dart' show kitSceneRect;
 import 'package:denial_design/kit_motion.dart';
 import 'package:denial_flutter_sdk/drops.dart';
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/state.dart' show denialBridgeProvider;
+import 'package:denial_module_engine/kit_module_schema.dart'
+    show
+        ShellCrossSurfaceDropTarget,
+        ShellDragPayloadKind,
+        ShellDropAction,
+        ShellDropHover,
+        shellCrossSurfaceDragBus;
 import 'package:denial_services/shell_action_envelope.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart' show HardwareKeyboard;
@@ -96,26 +105,94 @@ class DockAppDropTarget extends ConsumerStatefulWidget {
 }
 
 class _DockAppDropTargetState extends ConsumerState<DockAppDropTarget> {
+  final GlobalKey _busKey = GlobalKey(debugLabel: 'dock_app_bus_drop');
   late final Listenable _dragListenable;
   Timer? _springTimer;
   Timer? _visualTimer;
   bool _wasHovered = false;
   bool _deferredVisual = false;
   bool _springFired = false;
+  bool _busHovered = false;
 
   String get _effectiveAppId => widget.launchId ?? widget.appId;
+  String get _busTargetKey => 'dock.app:$_effectiveAppId:${identityHashCode(this)}';
 
   @override
   void initState() {
     super.initState();
     _dragListenable = ref.read(denialBridgeProvider).shellDrops.drag;
+    shellCrossSurfaceDragBus.addListener(_onBusChanged);
+    _registerBusTarget();
+  }
+
+  @override
+  void didUpdateWidget(covariant DockAppDropTarget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if ((oldWidget.launchId ?? oldWidget.appId) != _effectiveAppId) {
+      shellCrossSurfaceDragBus.unregisterTarget(
+        'dock.app:${oldWidget.launchId ?? oldWidget.appId}:${identityHashCode(this)}',
+      );
+      _registerBusTarget();
+    }
   }
 
   @override
   void dispose() {
+    shellCrossSurfaceDragBus.removeListener(_onBusChanged);
+    shellCrossSurfaceDragBus.unregisterTarget(_busTargetKey);
     _cancelSpringTimer();
     _cancelVisualTimer();
     super.dispose();
+  }
+
+  void _registerBusTarget() {
+    shellCrossSurfaceDragBus.registerTarget(
+      _busTargetKey,
+      ShellCrossSurfaceDropTarget(
+        surfaceId: 'dock.app',
+        zone: _effectiveAppId,
+        priority: 25,
+        accepts: (payload) {
+          if (payload.kind != ShellDragPayloadKind.file &&
+              payload.kind != ShellDragPayloadKind.dockFile) {
+            return false;
+          }
+          final paths = payload.filePaths;
+          if (paths.isEmpty) return false;
+          return DockMimeDrop.filterAcceptedTargetsSync(
+            _effectiveAppId,
+            paths,
+          ).isNotEmpty;
+        },
+        hitTest: (pos, payload) {
+          final rect = kitSceneRect(_busKey);
+          if (rect == null || !rect.inflate(4).contains(Offset(pos.dx, pos.dy))) {
+            return null;
+          }
+          return ShellDropHover(
+            targetSurfaceId: 'dock.app',
+            targetZone: _effectiveAppId,
+            action: ShellDropAction.openWith,
+            actionLabel: widget.zh
+                ? '用 ${widget.appName} 打开'
+                : 'Open with ${widget.appName}',
+          );
+        },
+        onDrop: (payload, _) => unawaited(_openTargets(payload.filePaths)),
+      ),
+    );
+  }
+
+  void _onBusChanged() {
+    final hover = shellCrossSurfaceDragBus.hover;
+    final next =
+        hover != null &&
+        hover.targetSurfaceId == 'dock.app' &&
+        hover.targetZone == _effectiveAppId;
+    if (next == _busHovered) return;
+    _busHovered = next;
+    _syncSpringHover(next, immediateVisual: true);
+    if (mounted) setState(() {});
   }
 
   void _cancelSpringTimer() {
@@ -180,15 +257,7 @@ class _DockAppDropTargetState extends ConsumerState<DockAppDropTarget> {
     });
   }
 
-  Future<void> _handleDrop(ApplicationDrop drop) async {
-    _cancelSpringTimer();
-    _cancelVisualTimer();
-    _wasHovered = false;
-    _deferredVisual = false;
-    _springFired = false;
-    final allTargets = DockDropUriParser.extractOpenableTargets(
-      urisFromApplicationDrop(drop),
-    );
+  Future<void> _openTargets(List<String> allTargets) async {
     final targets = DockMimeDrop.filterAcceptedTargetsSync(
       _effectiveAppId,
       allTargets,
@@ -199,6 +268,7 @@ class _DockAppDropTargetState extends ConsumerState<DockAppDropTarget> {
       targets: targets,
     );
     if (!launched) return;
+    KitHaptics.click();
     emitDockDropToast(
       title: DockDropCopy.openedWithApp(
         appName: widget.appName,
@@ -208,6 +278,18 @@ class _DockAppDropTargetState extends ConsumerState<DockAppDropTarget> {
       icon: 'file',
       tone: 'accent',
     );
+  }
+
+  Future<void> _handleDrop(ApplicationDrop drop) async {
+    _cancelSpringTimer();
+    _cancelVisualTimer();
+    _wasHovered = false;
+    _deferredVisual = false;
+    _springFired = false;
+    final allTargets = DockDropUriParser.extractOpenableTargets(
+      urisFromApplicationDrop(drop),
+    );
+    await _openTargets(allTargets);
   }
 
   @override
@@ -225,15 +307,20 @@ class _DockAppDropTargetState extends ConsumerState<DockAppDropTarget> {
           mimeTypes: canHover ? dockUriDropMimeTypes : const <String>[],
           onDrop: (drop) => unawaited(_handleDrop(drop)),
           builder: (context, rawHovered) {
-            final hovered = canHover && rawHovered;
-            _syncSpringHover(hovered, immediateVisual: immediateVisual);
+            final hovered = (canHover && rawHovered) || _busHovered;
+            _syncSpringHover(
+              hovered,
+              immediateVisual: immediateVisual || _busHovered,
+            );
             final showVeil = widget.internalFileHovered ||
+                _busHovered ||
                 (hovered && (immediateVisual || _deferredVisual));
             // Authentic macOS Dock app drop target feedback: zero blue neon
             // border, zero artificial scale pop, only a restrained in-place
             // darkening veil on compatible apps while Wave magnification
             // handles natural icon sizing.
             return AnimatedContainer(
+              key: _busKey,
               duration: duration,
               curve: KitMotion.outCubic,
               foregroundDecoration: showVeil
@@ -255,7 +342,7 @@ class _DockAppDropTargetState extends ConsumerState<DockAppDropTarget> {
 ///
 /// Moves all dropped local files into XDG Trash via [DockExtras.trashPath],
 /// refreshes the Trash watcher immediately, and emits a Toast confirmation.
-class DockTrashDropTarget extends StatelessWidget {
+class DockTrashDropTarget extends StatefulWidget {
   const DockTrashDropTarget({
     required this.zh,
     required this.child,
@@ -267,22 +354,81 @@ class DockTrashDropTarget extends StatelessWidget {
   final Future<void> Function()? onTrashed;
   final Widget child;
 
-  Future<void> _handleDrop(ApplicationDrop drop) async {
-    final paths = DockDropUriParser.extractLocalFilePaths(
-      urisFromApplicationDrop(drop),
+  @override
+  State<DockTrashDropTarget> createState() => _DockTrashDropTargetState();
+}
+
+class _DockTrashDropTargetState extends State<DockTrashDropTarget> {
+  final GlobalKey _busKey = GlobalKey(debugLabel: 'dock_trash_bus_drop');
+  bool _busHovered = false;
+
+  String get _busTargetKey => 'dock.trash:${identityHashCode(this)}';
+
+  @override
+  void initState() {
+    super.initState();
+    shellCrossSurfaceDragBus.addListener(_onBusChanged);
+    shellCrossSurfaceDragBus.registerTarget(
+      _busTargetKey,
+      ShellCrossSurfaceDropTarget(
+        surfaceId: 'dock.trash',
+        zone: 'trash',
+        priority: 30,
+        accepts: (payload) =>
+            (payload.kind == ShellDragPayloadKind.file ||
+                payload.kind == ShellDragPayloadKind.dockFile) &&
+            payload.filePaths.isNotEmpty,
+        hitTest: (pos, payload) {
+          final rect = kitSceneRect(_busKey);
+          if (rect == null || !rect.inflate(6).contains(Offset(pos.dx, pos.dy))) {
+            return null;
+          }
+          return const ShellDropHover(
+            targetSurfaceId: 'dock.trash',
+            targetZone: 'trash',
+            action: ShellDropAction.trash,
+          );
+        },
+        onDrop: (payload, _) => unawaited(_trashPaths(payload.filePaths)),
+      ),
     );
+  }
+
+  @override
+  void dispose() {
+    shellCrossSurfaceDragBus.removeListener(_onBusChanged);
+    shellCrossSurfaceDragBus.unregisterTarget(_busTargetKey);
+    super.dispose();
+  }
+
+  void _onBusChanged() {
+    final next = shellCrossSurfaceDragBus.hover?.targetSurfaceId == 'dock.trash';
+    if (next == _busHovered) return;
+    _busHovered = next;
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _trashPaths(List<String> paths) async {
     if (paths.isEmpty) return;
     var moved = 0;
     for (final path in paths) {
       if (await DockExtras.trashPath(path)) moved++;
     }
     if (moved <= 0) return;
-    await onTrashed?.call();
+    KitHaptics.click();
+    await widget.onTrashed?.call();
     emitDockDropToast(
-      title: DockDropCopy.movedToTrash(count: moved, zh: zh),
+      title: DockDropCopy.movedToTrash(count: moved, zh: widget.zh),
       icon: 'trash',
       tone: 'neutral',
     );
+  }
+
+  Future<void> _handleDrop(ApplicationDrop drop) async {
+    final paths = DockDropUriParser.extractLocalFilePaths(
+      urisFromApplicationDrop(drop),
+    );
+    await _trashPaths(paths);
   }
 
   @override
@@ -292,16 +438,18 @@ class DockTrashDropTarget extends StatelessWidget {
       mimeTypes: dockUriDropMimeTypes,
       onDrop: (drop) => unawaited(_handleDrop(drop)),
       builder: (context, hovered) {
+        final active = hovered || _busHovered;
         return AnimatedContainer(
+          key: _busKey,
           duration: duration,
           curve: KitMotion.outCubic,
-          foregroundDecoration: hovered
+          foregroundDecoration: active
               ? BoxDecoration(
                   borderRadius: BorderRadius.circular(14),
                   color: const Color(0x3D000000),
                 )
               : const BoxDecoration(),
-          child: child,
+          child: widget.child,
         );
       },
     );
@@ -351,15 +499,86 @@ class DockFolderDropTarget extends StatefulWidget {
 }
 
 class _DockFolderDropTargetState extends State<DockFolderDropTarget> {
+  final GlobalKey _busKey = GlobalKey(debugLabel: 'dock_folder_bus_drop');
   Timer? _springTimer;
   bool _wasHovered = false;
   bool _visualHovered = false;
   bool _springFired = false;
+  bool _busHovered = false;
+
+  String get _busTargetKey =>
+      'dock.folder:${widget.folder.path}:${identityHashCode(this)}';
+
+  @override
+  void initState() {
+    super.initState();
+    shellCrossSurfaceDragBus.addListener(_onBusChanged);
+    _registerBusTarget();
+  }
+
+  @override
+  void didUpdateWidget(covariant DockFolderDropTarget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.folder.path != widget.folder.path) {
+      shellCrossSurfaceDragBus.unregisterTarget(
+        'dock.folder:${oldWidget.folder.path}:${identityHashCode(this)}',
+      );
+      _registerBusTarget();
+    }
+  }
 
   @override
   void dispose() {
+    shellCrossSurfaceDragBus.removeListener(_onBusChanged);
+    shellCrossSurfaceDragBus.unregisterTarget(_busTargetKey);
     _cancelSpringTimer();
     super.dispose();
+  }
+
+  void _registerBusTarget() {
+    shellCrossSurfaceDragBus.registerTarget(
+      _busTargetKey,
+      ShellCrossSurfaceDropTarget(
+        surfaceId: 'dock.folder',
+        zone: widget.folder.path,
+        priority: 28,
+        accepts: (payload) {
+          if (payload.kind != ShellDragPayloadKind.file &&
+              payload.kind != ShellDragPayloadKind.dockFile) {
+            return false;
+          }
+          final paths = payload.filePaths;
+          return paths.isNotEmpty && !paths.contains(widget.folder.path);
+        },
+        hitTest: (pos, payload) {
+          final rect = kitSceneRect(_busKey);
+          if (rect == null || !rect.inflate(4).contains(Offset(pos.dx, pos.dy))) {
+            return null;
+          }
+          return ShellDropHover(
+            targetSurfaceId: 'dock.folder',
+            targetZone: widget.folder.path,
+            action: ShellDropAction.copy,
+            actionLabel: widget.zh
+                ? '拷贝到 ${widget.folder.label}'
+                : 'Copy to ${widget.folder.label}',
+          );
+        },
+        onDrop: (payload, _) => unawaited(_transferPaths(payload.filePaths)),
+      ),
+    );
+  }
+
+  void _onBusChanged() {
+    final hover = shellCrossSurfaceDragBus.hover;
+    final next =
+        hover != null &&
+        hover.targetSurfaceId == 'dock.folder' &&
+        hover.targetZone == widget.folder.path;
+    if (next == _busHovered) return;
+    _busHovered = next;
+    _syncHover(next);
+    if (mounted) setState(() {});
   }
 
   void _cancelSpringTimer() {
@@ -397,17 +616,7 @@ class _DockFolderDropTargetState extends State<DockFolderDropTarget> {
     });
   }
 
-  Future<void> _handleDrop(ApplicationDrop drop) async {
-    _cancelSpringTimer();
-    _wasHovered = false;
-    _springFired = false;
-    if (mounted) {
-      setState(() => _visualHovered = false);
-      widget.onExternalHoverChanged?.call(false);
-    }
-    final paths = DockDropUriParser.extractLocalFilePaths(
-      urisFromApplicationDrop(drop),
-    );
+  Future<void> _transferPaths(List<String> paths) async {
     if (paths.isEmpty) return;
     final move = HardwareKeyboard.instance.isShiftPressed;
     final count = await DockFolderTransfer.transferIntoFolder(
@@ -416,6 +625,7 @@ class _DockFolderDropTargetState extends State<DockFolderDropTarget> {
       move: move,
     );
     if (count <= 0) return;
+    KitHaptics.click();
     await widget.onFilesTransferred?.call();
     emitDockDropToast(
       title: DockDropCopy.copiedToFolder(
@@ -429,11 +639,27 @@ class _DockFolderDropTargetState extends State<DockFolderDropTarget> {
     );
   }
 
+  Future<void> _handleDrop(ApplicationDrop drop) async {
+    _cancelSpringTimer();
+    _wasHovered = false;
+    _springFired = false;
+    if (mounted) {
+      setState(() => _visualHovered = false);
+      widget.onExternalHoverChanged?.call(false);
+    }
+    final paths = DockDropUriParser.extractLocalFilePaths(
+      urisFromApplicationDrop(drop),
+    );
+    await _transferPaths(paths);
+  }
+
   @override
   Widget build(BuildContext context) {
     final duration = KitMotion.duration(context, KitMotion.tap);
-    final showVeil = widget.externalHoveredOverride ?? _visualHovered;
+    final showVeil =
+        _busHovered || (widget.externalHoveredOverride ?? _visualHovered);
     final body = AnimatedContainer(
+      key: _busKey,
       duration: duration,
       curve: KitMotion.outCubic,
       foregroundDecoration: showVeil

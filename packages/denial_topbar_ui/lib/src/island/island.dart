@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:denial_design/kit_haptics.dart';
 import 'package:denial_design/kit_layer.dart'
-    show kitOpenPanel, kitPressTargets;
+    show kitOpenPanel, kitPressTargets, kitSceneRect;
 import 'package:denial_design/kit_store.dart';
 import 'package:denial_flutter_sdk/drops.dart' show ApplicationDrop;
 import 'package:denial_flutter_sdk/models.dart';
@@ -170,6 +172,9 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
   StreamSubscription<Object?>? _outside;
   ValueListenable<Object?>? _externalDrag;
   bool _externalDragActive = false;
+  bool _internalDropDragActive = false;
+  bool _internalDropHovered = false;
+  final GlobalKey _islandDropKey = GlobalKey(debugLabel: 'island_drop_shelf');
 
   IslandKind _bubble = IslandKind.media;
   IslandKind _bubbleLeft = IslandKind.media;
@@ -206,6 +211,8 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
     _externalDrag = drag;
     _externalDragActive = drag.value != null;
     drag.addListener(_onExternalDragChanged);
+    shellCrossSurfaceDragBus.addListener(_onInternalDragChanged);
+    _registerIslandDropTarget();
     islandTimer.addListener(_onTimer);
     micWatch.addListener(_onMic);
     _lyrics.line.addListener(_onCompactLyric);
@@ -267,6 +274,10 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
     islandHomeActions.removeListener(_requestState);
     islandDropShelf.removeListener(_requestState);
     _externalDrag?.removeListener(_onExternalDragChanged);
+    shellCrossSurfaceDragBus.removeListener(_onInternalDragChanged);
+    shellCrossSurfaceDragBus.unregisterTarget(
+      'island.shelf:${widget.monitorId}',
+    );
     NightLight.enabled.removeListener(_requestState);
     islandTimer.removeListener(_onTimer);
     micWatch.removeListener(_onMic);
@@ -290,15 +301,88 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
     setState(() => _externalDragActive = active);
   }
 
-  void _handleExternalDrop(ApplicationDrop drop) {
-    final added = islandDropShelf.stashDrop(drop);
+  void _onInternalDragChanged() {
+    final payload = shellCrossSurfaceDragBus.activePayload;
+    final active =
+        payload != null &&
+        payload.sourceSurfaceId != 'island.shelf' &&
+        (payload.kind == ShellDragPayloadKind.file ||
+            payload.kind == ShellDragPayloadKind.dockFile ||
+            payload.kind == ShellDragPayloadKind.text);
+    final hovered =
+        shellCrossSurfaceDragBus.hover?.targetSurfaceId == 'island.shelf' &&
+        shellCrossSurfaceDragBus.hover?.monitorId == widget.monitorId;
+    if (active == _internalDropDragActive &&
+        hovered == _internalDropHovered) {
+      return;
+    }
+    if (mounted) {
+      setState(() {
+        _internalDropDragActive = active;
+        _internalDropHovered = hovered;
+      });
+    }
+  }
+
+  void _registerIslandDropTarget() {
+    shellCrossSurfaceDragBus.registerTarget(
+      'island.shelf:${widget.monitorId}',
+      ShellCrossSurfaceDropTarget(
+        surfaceId: 'island.shelf',
+        zone: 'drop_shelf',
+        monitorId: widget.monitorId,
+        priority: 40,
+        accepts: (payload) =>
+            payload.sourceSurfaceId != 'island.shelf' &&
+            (payload.kind == ShellDragPayloadKind.file ||
+                payload.kind == ShellDragPayloadKind.dockFile ||
+                payload.kind == ShellDragPayloadKind.text),
+        hitTest: (pos, payload) {
+          final rect = kitSceneRect(_islandDropKey);
+          if (rect == null || !rect.inflate(18).contains(Offset(pos.dx, pos.dy))) {
+            return null;
+          }
+          return ShellDropHover(
+            targetSurfaceId: 'island.shelf',
+            targetZone: 'drop_shelf',
+            monitorId: widget.monitorId,
+            action: ShellDropAction.stash,
+          );
+        },
+        onDrop: (payload, hover) => _handleInternalDrop(payload),
+      ),
+    );
+  }
+
+  void _handleInternalDrop(ShellDragPayload payload) {
+    final int added;
+    final paths = payload.filePaths;
+    if (paths.isNotEmpty) {
+      added = islandDropShelf.stashPaths(paths);
+    } else if (payload.textPayload != null) {
+      added = islandDropShelf.stashText(payload.textPayload!);
+    } else {
+      added = 0;
+    }
     if (added <= 0 || !mounted) return;
+    KitHaptics.click();
+    _openHomeShelf();
+  }
+
+  void _openHomeShelf() {
     _engine.homeCard = true;
     if (!_engine.expanded) {
       _setOpen(true);
     }
     _engine.showPage(IslandKind.home);
     _sync();
+  }
+
+  void _handleExternalDrop(ApplicationDrop drop) {
+    final added = islandDropShelf.stashDrop(drop);
+    if (added <= 0 || !mounted) return;
+    KitHaptics.click();
+    _openHomeShelf();
   }
 
   void _onPanel() {
@@ -438,15 +522,16 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
       hud: _hud,
       now: _now,
     );
+    final anyDropDragActive = _externalDragActive || _internalDropDragActive;
     final idleHidden =
         kitIslandHideWhenIdle.value &&
         kind == IslandKind.home &&
         !_engine.expanded &&
-        !_externalDragActive &&
+        !anyDropDragActive &&
         !islandDropShelf.isNotEmpty &&
         _gestures.dragFrom == null &&
         widget.workspace == null;
-    final compact = idleHidden
+    final baseCompact = idleHidden
         ? 0.0
         : computeIslandCompactWidth(
             context,
@@ -460,6 +545,9 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
             statusDetail: _hud.statusDetail,
             compactLyric: compactLyric,
           );
+    final compact = anyDropDragActive && !_engine.expanded
+        ? math.max(baseCompact, 178.0)
+        : baseCompact;
     final beside = _syncSideBubbles(compact, settings);
     if (idleHidden) {
       return const SizedBox.shrink();
@@ -584,6 +672,10 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
           },
           onCollapseTap: () => _setOpen(false),
           onExternalDrop: _handleExternalDrop,
+          dropTargetKey: _islandDropKey,
+          dropHighlight: _internalDropHovered,
+          dropPromptActive: anyDropDragActive && !_engine.expanded,
+          onDragSpringOpen: _openHomeShelf,
           onHorizontalDragEnd: swipes || canDismissTransient
               ? (d) => _gestures.handleHorizontalDragEnd(
                   d,
