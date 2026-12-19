@@ -408,8 +408,10 @@ class _DockItemWidgetState extends State<DockItemWidget>
   late final AnimationController _hoverAnim;
   bool _itemHovered = false;
 
-  /// The desktop file's actions, read when the menu first opens.
+  /// The desktop file's actions, read when the menu first opens (and reloaded
+  /// if the active UI locale changes).
   List<DesktopAction>? _desktopActions;
+  String? _desktopActionsLocale;
 
   /// Resolved `.desktop` file path for "Show in Files" & "Open at Login".
   String? _desktopFilePath;
@@ -549,6 +551,7 @@ class _DockItemWidgetState extends State<DockItemWidget>
     if (widget.launchId != oldWidget.launchId ||
         widget.appId != oldWidget.appId) {
       _desktopActions = null;
+      _desktopActionsLocale = null;
       _recentDocs = const <DockRecentDocument>[];
     }
     if (widget.windows.isEmpty &&

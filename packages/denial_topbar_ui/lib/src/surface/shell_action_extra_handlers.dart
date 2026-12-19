@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:denial_design/kit_l10n.dart' show kitLocaleOverride;
+import 'package:denial_design/kit_l10n.dart' show kitIsChineseNoContext;
 import 'package:denial_design/kit_store.dart' show kitStore;
 import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/system_services.dart';
@@ -205,8 +205,7 @@ void registerShellExtraActionHandlers({
     final layouts = cfg?.layouts ?? const [];
     final nextIdx = layouts.isEmpty ? 0 : ((cfg!.activeLayout + 1) % layouts.length);
     final cur = layouts.isNotEmpty ? layouts[nextIdx] : null;
-    final zh = kitLocaleOverride.value.startsWith('zh') ||
-        kitLocaleOverride.value.isEmpty;
+    final zh = kitIsChineseNoContext();
     final data = <String, Object?>{
       'imActive': false,
       'layout': cur?.layout ?? 'us',
@@ -228,8 +227,7 @@ void registerShellExtraActionHandlers({
       notifyShellKeyboardImeChanged();
       if (kitStore.read()['keyboardLedOsd'] != false) {
         final ime = await probeKeyboardIme();
-        final zh = kitLocaleOverride.value.startsWith('zh') ||
-        kitLocaleOverride.value.isEmpty;
+        final zh = kitIsChineseNoContext();
         final data = <String, Object?>{
           'imActive': ime.imActive,
           'imName': ime.imName,

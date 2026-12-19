@@ -70,6 +70,14 @@ void main() {
       );
     }
   }
+  _expect(normalizeKitLocaleCode(null) == '', 'null normalizes to empty');
+  _expect(normalizeKitLocaleCode('') == '', 'empty normalizes to empty');
+  _expect(normalizeKitLocaleCode('system') == '', 'system normalizes to empty');
+  _expect(normalizeKitLocaleCode('Auto') == '', 'Auto normalizes to empty');
+  _expect(normalizeKitLocaleCode('zh_CN') == 'zh', 'zh_CN normalizes to zh');
+  _expect(normalizeKitLocaleCode('zh-Hans') == 'zh', 'zh-Hans normalizes to zh');
+  _expect(normalizeKitLocaleCode('EN-US') == 'en', 'EN-US normalizes to en');
+  _expect(normalizeKitLocaleCode(' ja ') == 'ja', 'ja trims cleanly');
   stdout.writeln(
     'kit_l10n_test passed (${baselineKeys.length} keys x ${tables.length} locales)',
   );

@@ -61,6 +61,7 @@ class KitSettingEntry {
     this.step,
     this.unit = '',
     this.valueFormatter,
+    this.zhValueFormatter,
     this.choices = const <KitSettingChoice>[],
     this.profileKey,
     this.actionLabel,
@@ -90,6 +91,16 @@ class KitSettingEntry {
   final double? step;
   final String unit;
   final String Function(double value)? valueFormatter;
+  final String Function(double value)? zhValueFormatter;
+
+  /// Formats a numeric slider [value] in the active UI language.
+  String formatSliderValue(double value, {required bool chinese}) {
+    final fn = chinese && zhValueFormatter != null
+        ? zhValueFormatter
+        : valueFormatter;
+    if (fn != null) return fn(value);
+    return '${defaultValue is int ? value.round() : value.toStringAsFixed(1)}$unit';
+  }
 
   /// Choice options when [kind] == [KitSettingKind.choice].
   final List<KitSettingChoice> choices;

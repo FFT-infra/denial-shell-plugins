@@ -122,7 +122,7 @@ class _ClockWidgetState extends State<ClockWidget> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Text(
-                      localizedWeekday(context.l10n, now.weekday).toUpperCase(),
+                      localizedWeekday(context.kitL10n, now.weekday).toUpperCase(),
                       maxLines: 1,
                       style: BarType.section.copyWith(
                         fontSize: 12,
@@ -191,7 +191,7 @@ class _ClockWidgetState extends State<ClockWidget> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '${localizedWeekday(context.l10n, now.weekday)} ${localizedMonth(context.l10n, now.month)} ${now.day}, ${now.timeZoneName}',
+                  '${localizedWeekday(context.kitL10n, now.weekday)} ${localizedMonth(context.kitL10n, now.month)} ${now.day}, ${now.timeZoneName}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: BarType.caption.copyWith(
@@ -218,7 +218,7 @@ class _ClockWidgetState extends State<ClockWidget> {
                   children: <Widget>[
                     WidgetFit(
                       child: Text(
-                        localizedWeekday(context.l10n, now.weekday)
+                        localizedWeekday(context.kitL10n, now.weekday)
                             .toUpperCase(),
                         maxLines: 1,
                         style: BarType.section.copyWith(
@@ -244,7 +244,7 @@ class _ClockWidgetState extends State<ClockWidget> {
                       ),
                     ),
                     Text(
-                      '${localizedMonth(context.l10n, now.month)} ${now.day}, ${now.timeZoneName}',
+                      '${localizedMonth(context.kitL10n, now.month)} ${now.day}, ${now.timeZoneName}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: BarType.caption.copyWith(

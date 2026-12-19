@@ -342,6 +342,7 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
     super.initState();
     _activeSettingsWindow = this;
     kitSettingsRoute.addListener(_turn);
+    kitLocaleOverride.addListener(_changed);
     kitSettingsPages.addListener(_changed);
     kitSettingsGroups.addListener(_changed);
     kitSettingsBlueprint.addListener(_changed);
@@ -360,6 +361,7 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
       _activeSettingsWindow = null;
     }
     kitSettingsRoute.removeListener(_turn);
+    kitLocaleOverride.removeListener(_changed);
     kitSettingsPages.removeListener(_changed);
     kitSettingsGroups.removeListener(_changed);
     kitSettingsBlueprint.removeListener(_changed);

@@ -593,7 +593,9 @@ extension _DockItemInteractions on _DockItemWidgetState {
     if (!_portal.isShowing) _portal.show();
     _focus.requestFocus();
     widget.onOverlayChanged(true);
-    if (widget.showDesktopActions && _desktopActions == null) {
+    if (widget.showDesktopActions &&
+        (_desktopActions == null ||
+            _desktopActionsLocale != _effectiveDesktopActionsLocale())) {
       unawaited(_loadDesktopActions());
     }
     if (!_desktopFileProbed) {
@@ -640,23 +642,30 @@ extension _DockItemInteractions on _DockItemWidgetState {
     }
   }
 
-  Future<void> _loadDesktopActions() async {
+  String _effectiveDesktopActionsLocale() {
     final override = kitLocaleOverride.value.trim();
     final locale = Localizations.maybeLocaleOf(context);
     final country = locale?.countryCode;
-    final effectiveLocale = override.isNotEmpty
+    return override.isNotEmpty
         ? (override == 'zh' ? 'zh_CN' : override)
         : (locale == null
               ? 'en'
               : (country == null || country.isEmpty
                     ? locale.languageCode
                     : '${locale.languageCode}_$country'));
+  }
+
+  Future<void> _loadDesktopActions() async {
+    final effectiveLocale = _effectiveDesktopActionsLocale();
     final actions = await DesktopActions.load(
       [?widget.launchId, widget.appId],
       locale: effectiveLocale,
     );
     if (!mounted) return;
-    _refreshItemState(() => _desktopActions = actions);
+    _refreshItemState(() {
+      _desktopActions = actions;
+      _desktopActionsLocale = effectiveLocale;
+    });
   }
 
 

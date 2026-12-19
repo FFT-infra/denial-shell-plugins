@@ -40,6 +40,7 @@ class _KitSchemaSectionViewState extends State<KitSchemaSectionView> {
   void initState() {
     super.initState();
     _reg.addListener(_onChanged);
+    kitLocaleOverride.addListener(_onChanged);
     kitSettingsContext.addListener(_onChanged);
     kitSettingsBlueprint.addListener(_onChanged);
   }
@@ -56,6 +57,7 @@ class _KitSchemaSectionViewState extends State<KitSchemaSectionView> {
   @override
   void dispose() {
     _reg.removeListener(_onChanged);
+    kitLocaleOverride.removeListener(_onChanged);
     kitSettingsContext.removeListener(_onChanged);
     kitSettingsBlueprint.removeListener(_onChanged);
     super.dispose();
@@ -226,9 +228,7 @@ class KitSchemaEntryRow extends StatelessWidget {
         final raw = entry.getValue();
         final current = (raw is num ? raw.toDouble() : min).clamp(min, max);
         final normalized = ((current - min) / span).clamp(0.0, 1.0);
-        final formatted = entry.valueFormatter != null
-            ? entry.valueFormatter!(current)
-            : '${entry.defaultValue is int ? current.round() : current.toStringAsFixed(1)}${entry.unit}';
+        final formatted = entry.formatSliderValue(current, chinese: zh);
         row = KitSettingsRow(
           label: label,
           note: subtitle.isEmpty ? null : subtitle,

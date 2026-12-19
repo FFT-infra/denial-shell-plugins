@@ -3,6 +3,7 @@ import 'package:denial_services/clock_label.dart';
 import 'package:flutter/widgets.dart';
 
 import '../bar_settings.dart';
+import '../l10n.dart';
 import '../workspaces.dart';
 
 /// Derives effective [BarSettings] for [BarWorkspaces] from per-part options.
@@ -61,14 +62,17 @@ String barDateLabelFor(
   BarSettings settings,
   DateTime now, {
   bool? showWeekday,
-}) => clockDateLabel(
-  weekday: (showWeekday ?? settings.clockShowWeekday)
-      ? localizedWeekday(context.l10n, now.weekday)
-      : '',
-  month: localizedMonth(context.l10n, now.month),
-  day: now.day,
-  monthNumber: now.month,
-).trim();
+}) {
+  final l10n = context.kitL10n;
+  return clockDateLabel(
+    weekday: (showWeekday ?? settings.clockShowWeekday)
+        ? localizedWeekday(l10n, now.weekday)
+        : '',
+    month: localizedMonth(l10n, now.month),
+    day: now.day,
+    monthNumber: now.month,
+  ).trim();
+}
 
 /// Resolves formatted clock text & flags from part options layered over [BarSettings].
 ({String time, String date, bool showDate, bool needsSeconds}) barClockPartsFor(
@@ -148,7 +152,7 @@ String _formatCustomClock(
   DateTime now,
   String pattern,
 ) {
-  final l10n = context.l10n;
+  final l10n = context.kitL10n;
   final fullWeekday = localizedWeekday(l10n, now.weekday);
   final shortWeekday = abbreviateWeekday(fullWeekday);
   final fullMonth = localizedMonth(l10n, now.month);
