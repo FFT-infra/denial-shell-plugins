@@ -219,7 +219,7 @@ class KitSchemaEntryRow extends StatelessWidget {
           note: subtitle.isEmpty ? null : subtitle,
           leading: titlePrefix,
           onReset: onReset,
-          trailing: KitSwitch(value: current, onChanged: _apply),
+          trailing: KitSwitch(value: current, compact: true, onChanged: _apply),
         );
       case KitSettingKind.slider:
         final min = entry.min ?? 0;

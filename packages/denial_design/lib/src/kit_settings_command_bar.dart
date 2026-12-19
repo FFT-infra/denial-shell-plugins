@@ -131,6 +131,7 @@ class KitSettingsCommandResults extends StatelessWidget {
                   const SizedBox(width: 8),
                   KitSwitch(
                     value: toggle.read(),
+                    compact: true,
                     semanticLabel: zh ? toggle.zhLabel : toggle.label,
                     onChanged: toggle.write,
                   ),
