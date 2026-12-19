@@ -23,6 +23,7 @@ import '../active_window.dart' show BarAutoHideRect, BarAutoHideWindow;
 import '../bar_audio_spectrum.dart';
 import '../bar_hud.dart';
 import '../bar_menu.dart';
+import 'display_brightness_helper.dart';
 import '../bar_parts.dart';
 import '../bar_preferences.dart';
 import '../bar_settings.dart';
@@ -268,12 +269,13 @@ void runEmptyBarScrollAction(
     case BarEmptyScrollAction.brightness:
       final settings =
           ref.read(barSettingsProvider).value ?? BarSettings.defaults;
-      final state = ref.read(displayBrightnessProvider);
-      final current = state.levels[output.monitorId];
+      final eff = readEffectiveDisplayBrightness(ref, output);
+      final current = eff.level;
       if (current == null) return;
       final step = settings.statusScrollBrightnessStep;
       final next = (current + (dy < 0 ? step : -step)).clamp(0.05, 1.0).toDouble();
-      ref.read(displayBrightnessProvider.notifier).setLevel(output, next);
+      eff.setLevel(next);
+      eff.commitLevel(next);
   }
 }
 

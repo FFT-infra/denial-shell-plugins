@@ -10,6 +10,7 @@ import 'package:denial_flutter_sdk/system_services.dart'
         AudioLevelState,
         BluetoothDeviceInfo,
         BluetoothPairingRequest,
+        NetworkConnectivityStatus,
         WifiNetwork,
         audioServiceProvider;
 import 'package:denial_flutter_sdk/theme.dart';
@@ -30,7 +31,9 @@ import 'package:denial_design/kit_typography.dart';
 import '../l10n.dart';
 import '../shell_power_profiles.dart';
 import 'package:denial_services/signal.dart';
+import 'package:denial_services/system_launchers.dart' show launchExternalUri;
 import 'package:denial_services/wifi_hotspot_probe.dart';
+import '../surface/display_brightness_helper.dart';
 import 'caffeine_popover.dart';
 import 'dialogs.dart';
 import 'extra_popovers.dart';
@@ -203,6 +206,11 @@ class _WifiPopoverState extends ConsumerState<WifiPopover> {
       });
     }
     final on = state.snapshot.wirelessEnabled;
+    final signInUri =
+        state.snapshot.status == NetworkConnectivityStatus.captivePortal
+        ? state.snapshot.signInUri?.trim()
+        : null;
+    final hasCaptivePortal = signInUri != null && signInUri.isNotEmpty;
     final networks = state.snapshot.networks
         .where((network) => network.ssid.isNotEmpty)
         .toList();
@@ -323,6 +331,25 @@ class _WifiPopoverState extends ConsumerState<WifiPopover> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 const MacDivider(),
+                if (hasCaptivePortal) ...<Widget>[
+                  MacRow(
+                    leading: MacDisc(
+                      icon: BarIcons.globe,
+                      on: true,
+                      colour: theme.kitAccent,
+                      onGlassCard: KitModPanelScope.of(context).floatingGlass,
+                    ),
+                    title: context.tr('Sign In to Network'),
+                    detail: context.tr('Captive portal requires sign-in'),
+                    trailing: BarGlyph(
+                      BarIcons.chevronRight,
+                      size: 12,
+                      color: theme.colors.textSecondary,
+                    ),
+                    onTap: () => unawaited(launchExternalUri(signInUri)),
+                  ),
+                  const MacDivider(),
+                ],
                 if (hotspots.isNotEmpty) ...<Widget>[
                   MacSection(
                     context.tr('Personal Hotspot'),
@@ -1135,11 +1162,11 @@ class _DisplayPopoverState extends ConsumerState<DisplayPopover> {
   @override
   Widget build(BuildContext context) {
     final theme = context.shellTheme;
-    final brightnessState = ref.watch(displayBrightnessProvider);
-    final brightness = ref.read(displayBrightnessProvider.notifier);
     final layout = ref.watch(displayLayoutProvider);
     final outputs = layout?.outputs ?? <DisplayOutput>[widget.output];
-    final mainLevel = brightnessState.levels[widget.output.monitorId];
+    final mainBrightness = watchEffectiveDisplayBrightness(ref, widget.output);
+    final mainLevel = mainBrightness.level;
+    final hasLightSensor = ref.watch(lightSensorPresentProvider).value ?? false;
     final children = <Widget>[
       if (widget.showBrightness) ...<Widget>[
         MacHeader(
@@ -1149,7 +1176,9 @@ class _DisplayPopoverState extends ConsumerState<DisplayPopover> {
               ? Padding(
                   padding: const EdgeInsets.only(right: 4),
                   child: Text(
-                    '${(mainLevel * 100).round()}%',
+                    mainBrightness.isSoftwareDimming
+                        ? '${(mainLevel * 100).round()}% (${context.tr('Software')})'
+                        : '${(mainLevel * 100).round()}%',
                     style: BarType.caption.copyWith(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
@@ -1170,60 +1199,101 @@ class _DisplayPopoverState extends ConsumerState<DisplayPopover> {
               enabled: mainLevel != null,
               leading: BarIcons.sunMax,
               trailing: BarIcons.sunMaxFill,
-              onChanged: (value) => brightness.setLevel(widget.output, value),
-              onChangeEnd: (value) =>
-                  brightness.commitLevel(widget.output, value),
+              onChanged: mainBrightness.setLevel,
+              onChangeEnd: mainBrightness.commitLevel,
             ),
           )
         else ...<Widget>[
           MacSection(context.tr('Displays')),
           for (final item in outputs)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(6, 2, 4, 4),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Row(
+            Builder(
+              builder: (context) {
+                final itemBrightness = watchEffectiveDisplayBrightness(
+                  ref,
+                  item,
+                );
+                final itemLevel = itemBrightness.level;
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(6, 2, 4, 4),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      Expanded(
-                        child: Text(
-                          item.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: BarType.caption.copyWith(
-                            color: theme.colors.textPrimary,
+                      Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Text(
+                              itemBrightness.isSoftwareDimming
+                                  ? '${item.name} (${context.tr('Software')})'
+                                  : item.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: BarType.caption.copyWith(
+                                color: theme.colors.textPrimary,
+                              ),
+                            ),
                           ),
-                        ),
+                          if (itemLevel != null)
+                            Text(
+                              '${(itemLevel * 100).round()}%',
+                              style: BarType.caption.copyWith(
+                                fontSize: 11,
+                                color: theme.colors.textSecondary,
+                                fontFeatures: const <FontFeature>[
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                        ],
                       ),
-                      if (brightnessState.levels[item.monitorId] != null)
-                        Text(
-                          '${(brightnessState.levels[item.monitorId]! * 100).round()}%',
-                          style: BarType.caption.copyWith(
-                            fontSize: 11,
-                            color: theme.colors.textSecondary,
-                            fontFeatures: const <FontFeature>[
-                              FontFeature.tabularFigures(),
-                            ],
-                          ),
-                        ),
+                      MacSlider(
+                        height: 15,
+                        value: itemLevel ?? 0,
+                        enabled: itemLevel != null,
+                        leading: BarIcons.sunMax,
+                        trailing: BarIcons.sunMaxFill,
+                        onChanged: itemBrightness.setLevel,
+                        onChangeEnd: itemBrightness.commitLevel,
+                      ),
                     ],
                   ),
-                  MacSlider(
-                    height: 15,
-                    value: brightnessState.levels[item.monitorId] ?? 0,
-                    enabled: brightnessState.levels[item.monitorId] != null,
-                    leading: BarIcons.sunMax,
-                    trailing: BarIcons.sunMaxFill,
-                    onChanged: (value) => brightness.setLevel(item, value),
-                    onChangeEnd: (value) => brightness.commitLevel(item, value),
-                  ),
-                ],
-              ),
+                );
+              },
             ),
         ],
       ],
       if (widget.showControls) ...<Widget>[
         const MacDivider(),
+        if (hasLightSensor)
+          Builder(
+            builder: (context) {
+              final autoBright = ref.watch(
+                shellSettingsProvider.select(
+                  (s) => s.display.automaticBrightness,
+                ),
+              );
+              return MacRow(
+                leading: MacDisc(
+                  icon: BarIcons.sunMaxFill,
+                  on: autoBright,
+                  colour: theme.kitAccent,
+                  onGlassCard: KitModPanelScope.of(context).floatingGlass,
+                ),
+                title: context.tr('Auto-Brightness'),
+                detail: context.tr(autoBright ? 'On' : 'Off'),
+                trailing: ExcludeFocus(
+                  child: MacSwitch(
+                    value: autoBright,
+                    onChanged: (next) => ref
+                        .read(shellSettingsProvider.notifier)
+                        .setAutomaticBrightness(next),
+                  ),
+                ),
+                onTap: () => ref
+                    .read(shellSettingsProvider.notifier)
+                    .setAutomaticBrightness(!autoBright),
+              );
+            },
+          ),
         Builder(
           builder: (context) {
             final dark = ref.watch(
@@ -1437,7 +1507,7 @@ void showCaffeinePopover({
   required GlobalKey anchor,
   PanelEdge side = PanelEdge.top,
   double barHeight = BarTokens.height,
-  BarPanelAnchor placement = BarPanelAnchor.centred,
+  BarPanelAnchor placement = BarPanelAnchor.statusFlip,
   VoidCallback? onBack,
 }) {
   showBarPanel(
@@ -1459,7 +1529,7 @@ void showSystemVitalsPopover({
   required ShellServices services,
   PanelEdge side = PanelEdge.top,
   double barHeight = BarTokens.height,
-  BarPanelAnchor placement = BarPanelAnchor.centred,
+  BarPanelAnchor placement = BarPanelAnchor.statusFlip,
   VoidCallback? onOpenSettings,
   VoidCallback? onBack,
 }) {
@@ -1490,7 +1560,7 @@ void showPowerModePopover({
   required GlobalKey anchor,
   PanelEdge side = PanelEdge.top,
   double barHeight = BarTokens.height,
-  BarPanelAnchor placement = BarPanelAnchor.centred,
+  BarPanelAnchor placement = BarPanelAnchor.statusFlip,
   VoidCallback? onBack,
 }) {
   showBarPanel(
@@ -1511,7 +1581,7 @@ void showShortcutsPopover({
   required GlobalKey anchor,
   PanelEdge side = PanelEdge.top,
   double barHeight = BarTokens.height,
-  BarPanelAnchor placement = BarPanelAnchor.centred,
+  BarPanelAnchor placement = BarPanelAnchor.statusFlip,
   VoidCallback? onBack,
 }) {
   showBarPanel(
@@ -1532,7 +1602,7 @@ void showClipboardPopover({
   required GlobalKey anchor,
   PanelEdge side = PanelEdge.top,
   double barHeight = BarTokens.height,
-  BarPanelAnchor placement = BarPanelAnchor.centred,
+  BarPanelAnchor placement = BarPanelAnchor.statusFlip,
   int? maxItems,
   VoidCallback? onBack,
 }) {

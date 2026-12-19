@@ -19,8 +19,13 @@ import 'package:denial_design/kit_typography.dart';
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/system_services.dart'
-    show BluetoothDeviceInfo, PowerProfile, WifiNetwork;
+    show
+        BluetoothDeviceInfo,
+        NetworkConnectivityStatus,
+        PowerProfile,
+        WifiNetwork;
 import 'package:denial_flutter_sdk/theme.dart';
+import 'package:denial_services/system_launchers.dart' show launchExternalUri;
 import 'package:flutter/material.dart'
     show InputBorder, InputDecoration, Material, MaterialType, TextField;
 import 'package:flutter/widgets.dart';
@@ -103,6 +108,11 @@ class _FluentWifiSubpageAtomState extends ConsumerState<FluentWifiSubpageAtom> {
     final state = ref.watch(networkConnectivityProvider);
     final controller = ref.read(networkConnectivityProvider.notifier);
     final enabled = state.snapshot.wirelessEnabled;
+    final signInUri =
+        state.snapshot.status == NetworkConnectivityStatus.captivePortal
+        ? state.snapshot.signInUri?.trim()
+        : null;
+    final hasCaptivePortal = signInUri != null && signInUri.isNotEmpty;
     final networks = state.snapshot.networks
         .where((n) => n.ssid.trim().isNotEmpty && (n.connected || n.available))
         .toList()
@@ -157,6 +167,52 @@ class _FluentWifiSubpageAtomState extends ConsumerState<FluentWifiSubpageAtom> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
+          if (hasCaptivePortal)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Pressable(
+                onTap: () => unawaited(launchExternalUri(signInUri)),
+                scale: Pressable.small,
+                wash: true,
+                shape: BorderRadius.circular(8),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: theme.kitAccent.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: theme.kitAccent.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      Icon(KitIcons.globe, size: 15, color: theme.kitAccent),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          zh
+                              ? '需要网页认证登录网络'
+                              : 'Sign in required to connect',
+                          style: KitTypography.menuRow.copyWith(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: theme.colors.textPrimary,
+                          ),
+                        ),
+                      ),
+                      Icon(
+                        KitIcons.chevronRight,
+                        size: 13,
+                        color: theme.colors.textSecondary,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           if (state.error != null && state.error!.trim().isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),

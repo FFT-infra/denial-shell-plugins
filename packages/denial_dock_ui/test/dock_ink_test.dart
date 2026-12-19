@@ -90,6 +90,37 @@ void main() {
     'past the band the plate decides',
   );
 
+  // Busyness adaptive floor boost stays zero on uncluttered wallpapers and
+  // gently lifts opacity on high-contrast content without going opaque.
+  _expect(
+    DockInk.busynessAlphaBoost(0.0, isLiquidGlass: true, isDark: false) == 0 &&
+        DockInk.busynessAlphaBoost(0.14, isLiquidGlass: true, isDark: true) == 0,
+    'clean backdrops receive zero boost',
+  );
+  final midLight = DockInk.busynessAlphaBoost(
+    0.36,
+    isLiquidGlass: true,
+    isDark: false,
+  );
+  final maxLight = DockInk.busynessAlphaBoost(
+    0.9,
+    isLiquidGlass: true,
+    isDark: false,
+  );
+  final maxDark = DockInk.busynessAlphaBoost(
+    0.9,
+    isLiquidGlass: true,
+    isDark: true,
+  );
+  _expect(
+    midLight > 0.02 && midLight < 0.04,
+    'mid busyness scales smoothly ($midLight)',
+  );
+  _expect(
+    (maxLight - 0.06).abs() < 1e-9 && (maxDark - 0.05).abs() < 1e-9,
+    'max busyness boost stays subtle (light=$maxLight, dark=$maxDark)',
+  );
+
   // Opacity out of range, or not a number, is clamped or read as solid.
   _expect(
     DockInk.shown(fill: 0.2, opacity: 7, backdrop: 0.9) == 0.2 &&

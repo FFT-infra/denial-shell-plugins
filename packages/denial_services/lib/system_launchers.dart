@@ -260,3 +260,31 @@ Future<bool> launchSystemFileManager() async {
   if (fm == null) return false;
   return spawnDetachedFireAndForget(fm, <String>[home]);
 }
+
+/// Opens an external `http://` or `https://` URI (such as a Wi-Fi captive
+/// portal sign-in page) in the user's default browser.
+Future<bool> launchExternalUri(String rawUri) async {
+  final trimmed = rawUri.trim();
+  final parsed = Uri.tryParse(trimmed);
+  if (parsed == null ||
+      (parsed.scheme != 'http' && parsed.scheme != 'https') ||
+      parsed.host.isEmpty) {
+    return false;
+  }
+  final env = WaylandDisplay.openerEnvironment();
+  final xdg = await _findFirstExecutable(const <String>['xdg-open', 'gio']);
+  if (xdg == null) return false;
+  final base = xdg.split('/').last;
+  if (base == 'gio') {
+    return spawnDetachedFireAndForget(
+      xdg,
+      <String>['open', trimmed],
+      environment: env,
+    );
+  }
+  return spawnDetachedFireAndForget(
+    xdg,
+    <String>[trimmed],
+    environment: env,
+  );
+}

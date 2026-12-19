@@ -223,6 +223,18 @@ class _BarControlCentreSlotState extends ConsumerState<BarControlCentreSlot> {
           }
         },
       );
+      ref.listen<double?>(
+        displaySoftwareDimmingProvider.select((s) => s.levels[monId]),
+        (prev, next) {
+          if (ref.read(displayBrightnessProvider).levels[monId] != null) return;
+          if (prev != null &&
+              next != null &&
+              (next - prev).abs() > 0.005 &&
+              widget.morphBrightness) {
+            _triggerPulse(_CcMorphMode.brightness);
+          }
+        },
+      );
     }
 
     return ValueListenableBuilder<BarHudKind?>(
@@ -292,9 +304,9 @@ class _BarControlCentreSlotState extends ConsumerState<BarControlCentreSlot> {
             // morphed until dissolution finishes — matching macOS 26 Tahoe.
             final lit =
                 widget.controlCenterOpen ||
-                widget.volumeOpen ||
                 (widget.morphVolume &&
-                    (_morph == _CcMorphMode.volume ||
+                    (widget.volumeOpen ||
+                        _morph == _CcMorphMode.volume ||
                         litHud == BarHudKind.volume)) ||
                 (widget.morphBrightness &&
                     (_morph == _CcMorphMode.brightness ||
@@ -308,6 +320,11 @@ class _BarControlCentreSlotState extends ConsumerState<BarControlCentreSlot> {
                       : (monId != null
                             ? (ref.watch(
                                     displayBrightnessProvider.select(
+                                      (s) => s.levels[monId],
+                                    ),
+                                  ) ??
+                                  ref.watch(
+                                    displaySoftwareDimmingProvider.select(
                                       (s) => s.levels[monId],
                                     ),
                                   ) ??

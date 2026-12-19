@@ -91,6 +91,9 @@ class ShellDataBusSystemPublisher {
     }
     bus.publish('network', <String, Object?>{
       'airplaneMode': airplane.enabled,
+      'captivePortal':
+          snap.status == NetworkConnectivityStatus.captivePortal,
+      'signInUri': snap.signInUri,
       'wifi': <String, Object?>{
         'available': snap.wifiDeviceAvailable,
         'enabled': snap.wirelessEnabled,
