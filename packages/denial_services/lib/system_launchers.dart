@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'detached_run.dart';
 import 'kit_requests.dart';
+import 'wayland_display.dart' show WaylandDisplay;
 
 Future<String?> _findFirstExecutable(List<String> candidates) async {
   final pathEnv = Platform.environment['PATH'] ?? '/usr/local/bin:/usr/bin:/bin';
@@ -149,11 +150,92 @@ List<String> _terminalExecArgs(String termPath, String command) {
   };
 }
 
+List<String> _terminalExecArgv(String termPath, List<String> argv) {
+  final base = termPath.split('/').last.toLowerCase();
+  return switch (base) {
+    'gnome-terminal' => <String>['--', ...argv],
+    'wezterm' => <String>['start', '--', ...argv],
+    'foot' => <String>[...argv],
+    _ => <String>['-e', ...argv],
+  };
+}
+
+/// Launches [argv] inside the user's detected terminal emulator (optionally
+/// setting [workingDirectory]).
+Future<bool> launchCommandInTerminal(
+  List<String> argv, {
+  String? workingDirectory,
+}) async {
+  if (argv.isEmpty) return false;
+  final term = await _resolveSystemTerminal();
+  if (term == null) return false;
+  final env = WaylandDisplay.openerEnvironment();
+  final cleanDir = workingDirectory?.trim() ?? '';
+  final cwdArgs = cleanDir.startsWith('/')
+      ? terminalWorkingDirArgs(term.executable, cleanDir)
+      : const <String>[];
+  return spawnDetachedFireAndForget(
+    term.executable,
+    <String>[
+      ...term.prefixArgs,
+      ...cwdArgs,
+      ..._terminalExecArgv(term.executable, argv),
+    ],
+    environment: env,
+  );
+}
+
 /// Launches the user's default terminal emulator.
 Future<bool> launchSystemTerminal() async {
   final term = await _resolveSystemTerminal();
   if (term == null) return false;
   return spawnDetachedFireAndForget(term.executable, term.prefixArgs);
+}
+
+/// Builds working-directory flags for a detected terminal binary.
+List<String> terminalWorkingDirArgs(String termPath, String dirPath) {
+  final base = termPath.split('/').last.toLowerCase();
+  return switch (base) {
+    'ghostty' ||
+    'foot' ||
+    'alacritty' ||
+    'gnome-terminal' ||
+    'xfce4-terminal' ||
+    'tilix' => <String>['--working-directory=$dirPath'],
+    'kitty' => <String>['--directory=$dirPath'],
+    'wezterm' => <String>['start', '--cwd', dirPath],
+    'konsole' => <String>['--workdir', dirPath],
+    _ => const <String>[],
+  };
+}
+
+/// Launches the user's default terminal emulator opened at [dirPath].
+Future<bool> launchSystemTerminalInDirectory(String dirPath) async {
+  final clean = dirPath.trim();
+  if (clean.isEmpty || !clean.startsWith('/')) return launchSystemTerminal();
+  final term = await _resolveSystemTerminal();
+  if (term == null) return false;
+  final env = WaylandDisplay.openerEnvironment();
+  final cwdArgs = terminalWorkingDirArgs(term.executable, clean);
+  if (cwdArgs.isNotEmpty) {
+    return spawnDetachedFireAndForget(
+      term.executable,
+      <String>[...term.prefixArgs, ...cwdArgs],
+      environment: env,
+    );
+  }
+  return spawnDetachedFireAndForget(
+    'sh',
+    <String>[
+      '-c',
+      r'cd "$1" && shift && exec "$@"',
+      '_',
+      clean,
+      term.executable,
+      ...term.prefixArgs,
+    ],
+    environment: env,
+  );
 }
 
 /// Opens the user's home directory in the default file manager.
