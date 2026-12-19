@@ -98,55 +98,50 @@ class KitSettingsSidebarPane extends StatelessWidget {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-            child: Pressable(
-              onTap: onOpenCommandPalette,
-              wash: true,
-              shape: BorderRadius.circular(p.controlRadius),
-              child: Container(
-                height: 32,
-                padding: const EdgeInsets.symmetric(horizontal: 9),
-                decoration: BoxDecoration(
-                  color: p.cardBg,
-                  borderRadius: BorderRadius.circular(p.controlRadius),
-                  border: Border.all(color: p.hairline, width: 0.85),
-                ),
-                child: Row(
-                  children: <Widget>[
-                    Icon(Icons.search_rounded, size: 14, color: p.textTertiary),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        zh ? '搜索或输入意图…' : 'Search or intent...',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: kitSettingsChromeType(
-                          context,
-                          12,
-                          FontWeight.w400,
-                          p.textTertiary,
-                        ),
-                      ),
-                    ),
-                    const KitKeycap('Ctrl+K'),
-                  ],
-                ),
+            child: KitSettingsSearchBar(
+              controller: searchController,
+              focusNode: searchFocusNode,
+              hint: zh ? '搜索设置...' : 'Search settings...',
+              textStyle: kitSettingsChromeType(
+                context,
+                12.5,
+                FontWeight.w400,
+                p.textPrimary,
               ),
+              hintStyle: kitSettingsChromeType(
+                context,
+                12.5,
+                FontWeight.w400,
+                p.textTertiary,
+              ),
+              onClear: searchController.clear,
+              onSubmitted: (_) {
+                if (searchMatches.isNotEmpty) {
+                  final first = searchMatches.first;
+                  onSelectPage(
+                    first.pageId,
+                    tabId: first.item.tabId,
+                    focusId: first.item.focusId,
+                    closeDrawer: asDrawer,
+                  );
+                } else if (filtered.isNotEmpty) {
+                  onSelectPage(filtered.first.id, closeDrawer: asDrawer);
+                }
+              },
             ),
           ),
           Expanded(
-            child: filtered.isEmpty &&
-                    searchMatches.isEmpty &&
-                    commandPaletteOverlay == null
+            child: filtered.isEmpty && searchMatches.isEmpty
                 ? Padding(
                     padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
                     child: KitSettingsEmptyState(
                       icon: Icons.search_off_rounded,
-                      title: kitTr(context, 'No matching settings'),
+                      title: zh ? '未找到相关设置' : 'No matching settings',
                       subtitle: zh
-                          ? '按 Ctrl+K 试试自然意图搜索'
-                          : 'Press Ctrl+K for intent search',
-                      primaryLabel: zh ? '打开意图搜索' : 'Open Search',
-                      onPrimaryTap: onOpenCommandPalette,
+                          ? '换个关键词试试'
+                          : 'Try a different search term',
+                      primaryLabel: zh ? '清除搜索' : 'Clear Search',
+                      onPrimaryTap: searchController.clear,
                     ),
                   )
                 : SingleChildScrollView(
@@ -154,7 +149,47 @@ class KitSettingsSidebarPane extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: <Widget>[
-                        ?commandPaletteOverlay,
+                        if (hasQuery && searchMatches.isNotEmpty) ...<Widget>[
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 2, 12, 5),
+                            child: Text(
+                              zh ? '匹配设置项' : 'Settings',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: kitSettingsChromeType(
+                                context,
+                                11,
+                                FontWeight.w600,
+                                p.textTertiary,
+                                letterSpacing: 0.2,
+                              ),
+                            ),
+                          ),
+                          for (final hit in searchMatches)
+                            if (pageById[hit.pageId] case final target?)
+                              KitSettingsSearchHitTile(
+                                label: hit.item.displayLabel(chinese: zh),
+                                breadcrumb:
+                                    hit.item
+                                        .displaySection(chinese: zh)
+                                        .isNotEmpty
+                                    ? '${titleOf(context, target)} / ${hit.item.displaySection(chinese: zh)}'
+                                    : titleOf(context, target),
+                                icon: target.icon,
+                                colour: target.colour,
+                                onTap: () => onSelectPage(
+                                  hit.pageId,
+                                  tabId: hit.item.tabId,
+                                  focusId: hit.item.focusId,
+                                  closeDrawer: asDrawer,
+                                ),
+                              ),
+                          if (filtered.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
+                              child: Container(height: 0.85, color: p.hairline),
+                            ),
+                        ],
                         for (final (at, entry) in filtered.indexed) ...<Widget>[
                           if (at > 0 &&
                               groupOf(context, entry) !=
@@ -205,8 +240,6 @@ class KitSettingsSidebarPane extends StatelessWidget {
                               final foundLabel = bestHit?.displayLabel(
                                 chinese: zh,
                               );
-                              final modCount = kitSettingSchema
-                                  .modifiedCountForSection(entry.id);
                               final children = hasQuery
                                   ? const <KitSettingsSidebarChild>[]
                                   : (entry.sidebarChildrenBuilder?.call(
@@ -250,34 +283,6 @@ class KitSettingsSidebarPane extends StatelessWidget {
                                           ),
                                         ),
                                       ),
-                                      if (!hasQuery && modCount > 0)
-                                        Padding(
-                                          padding: const EdgeInsets.only(
-                                            right: 8,
-                                          ),
-                                          child: Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 6,
-                                              vertical: 1.5,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: p.accent.withValues(
-                                                alpha: 0.16,
-                                              ),
-                                              borderRadius:
-                                                  BorderRadius.circular(999),
-                                            ),
-                                            child: Text(
-                                              '$modCount',
-                                              style: kitSettingsChromeType(
-                                                context,
-                                                10.5,
-                                                FontWeight.w600,
-                                                p.accent,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
                                       if (!hasQuery &&
                                           entry.onAddSidebarChild != null)
                                         Padding(
@@ -311,42 +316,6 @@ class KitSettingsSidebarPane extends StatelessWidget {
                               );
                             },
                           ),
-                        ],
-                        if (hasQuery && searchMatches.isNotEmpty) ...<Widget>[
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 14, 12, 5),
-                            child: Text(
-                              kitTr(context, 'Matching Items'),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: kitSettingsChromeType(
-                                context,
-                                11,
-                                FontWeight.w700,
-                                p.textSecondary,
-                                letterSpacing: 0.3,
-                              ),
-                            ),
-                          ),
-                          for (final hit in searchMatches)
-                            if (pageById[hit.pageId] case final target?)
-                              KitSettingsSearchHitTile(
-                                label: hit.item.displayLabel(chinese: zh),
-                                breadcrumb:
-                                    hit.item
-                                        .displaySection(chinese: zh)
-                                        .isNotEmpty
-                                    ? '${titleOf(context, target)} / ${hit.item.displaySection(chinese: zh)}'
-                                    : titleOf(context, target),
-                                icon: target.icon,
-                                colour: target.colour,
-                                onTap: () => onSelectPage(
-                                  hit.pageId,
-                                  tabId: hit.item.tabId,
-                                  focusId: hit.item.focusId,
-                                  closeDrawer: asDrawer,
-                                ),
-                              ),
                         ],
                       ],
                     ),

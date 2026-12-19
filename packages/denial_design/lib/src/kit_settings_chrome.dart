@@ -1,12 +1,15 @@
+import 'package:denial_flutter_sdk/input.dart' show KeyboardOnTap;
 import 'package:denial_flutter_sdk/theme.dart';
-import 'package:flutter/material.dart'
-    show Icons, InputBorder, InputDecoration, Material, MaterialType, TextField;
+import 'package:flutter/gestures.dart' show TapDragUpDetails;
+import 'package:flutter/material.dart' show Icons;
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../kit_icons.dart';
 import '../kit_l10n.dart';
 import '../kit_motion.dart';
 import '../kit_pressable.dart';
+import '../kit_settings_theme.dart';
 import '../kit_style.dart';
 
 /// Shared typography helper for Settings window chrome.
@@ -34,8 +37,12 @@ TextStyle kitSettingsChromeType(
   );
 }
 
-/// Compact search input in the settings sidebar.
-class KitSettingsSearchBar extends StatelessWidget {
+/// Native inline search input at the top of the settings sidebar.
+///
+/// Uses bare [EditableText] wrapped in [DefaultTextEditingShortcuts] and
+/// [KeyboardOnTap] so it never depends on `MaterialLocalizations` and works
+/// seamlessly under Denial's `WidgetsApp` with CJK IMEs.
+class KitSettingsSearchBar extends StatefulWidget {
   const KitSettingsSearchBar({
     required this.controller,
     required this.hint,
@@ -43,6 +50,7 @@ class KitSettingsSearchBar extends StatelessWidget {
     required this.hintStyle,
     required this.onClear,
     this.focusNode,
+    this.onSubmitted,
     super.key,
   });
 
@@ -52,62 +60,173 @@ class KitSettingsSearchBar extends StatelessWidget {
   final TextStyle textStyle;
   final TextStyle hintStyle;
   final VoidCallback onClear;
+  final ValueChanged<String>? onSubmitted;
+
+  @override
+  State<KitSettingsSearchBar> createState() => _KitSettingsSearchBarState();
+}
+
+class _KitSettingsSearchBarState extends State<KitSettingsSearchBar>
+    implements TextSelectionGestureDetectorBuilderDelegate {
+  FocusNode? _ownedFocus;
+  FocusNode get _focus => widget.focusNode ?? (_ownedFocus ??= FocusNode());
+
+  @override
+  final GlobalKey<EditableTextState> editableTextKey =
+      GlobalKey<EditableTextState>();
+  @override
+  bool get forcePressEnabled => false;
+  @override
+  bool get selectionEnabled => true;
+
+  late final _SearchBarGestures _gestures = _SearchBarGestures(delegate: this);
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(_changed);
+    widget.controller.addListener(_changed);
+  }
+
+  @override
+  void didUpdateWidget(covariant KitSettingsSearchBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.focusNode != widget.focusNode) {
+      (oldWidget.focusNode ?? _ownedFocus)?.removeListener(_changed);
+      _focus.addListener(_changed);
+    }
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_changed);
+      widget.controller.addListener(_changed);
+    }
+  }
+
+  @override
+  void dispose() {
+    _focus.removeListener(_changed);
+    widget.controller.removeListener(_changed);
+    _ownedFocus?.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    final look = KitStyle.of(context);
-    final colors = theme.colors;
-    final dark = theme.brightness == Brightness.dark;
-    return Container(
-      height: 32,
-      padding: const EdgeInsets.symmetric(horizontal: 9),
-      decoration: BoxDecoration(
-        color: colors.textPrimary.withValues(alpha: dark ? 0.07 : 0.06),
-        borderRadius: BorderRadius.circular(look.corner(8)),
-        border: Border.all(
-          color: colors.textPrimary.withValues(alpha: dark ? 0.09 : 0.10),
+    final p = KitSettingsThemePalette.of(context);
+    final focused = _focus.hasFocus;
+    final radius = p.visualStyle == KitSettingsVisualStyle.omarchy
+        ? 0.0
+        : (p.visualStyle == KitSettingsVisualStyle.fluent
+              ? p.controlRadius
+              : 999.0);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        _focus.requestFocus();
+        editableTextKey.currentState?.requestKeyboard();
+      },
+      child: AnimatedContainer(
+        duration: KitMotion.duration(context, KitMotion.fade),
+        height: 33,
+        padding: const EdgeInsets.symmetric(horizontal: 11),
+        decoration: BoxDecoration(
+          color: focused
+              ? p.cardBg
+              : p.textPrimary.withValues(alpha: p.isDark ? 0.075 : 0.055),
+          borderRadius: BorderRadius.circular(radius),
+          border: Border.all(
+            color: focused
+                ? p.accent.withValues(alpha: 0.65)
+                : const Color(0x00000000),
+            width: 1.1,
+          ),
+        ),
+        child: Row(
+          children: <Widget>[
+            Icon(
+              KitIcons.search,
+              size: 14,
+              color: focused ? p.accent : p.textTertiary,
+            ),
+            const SizedBox(width: 7),
+            Expanded(
+              child: DefaultTextEditingShortcuts(
+                child: MouseRegion(
+                  cursor: SystemMouseCursors.text,
+                  child: KeyboardOnTap(
+                    focusNode: _focus,
+                    child: _gestures.buildGestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      child: Stack(
+                        alignment: Alignment.centerLeft,
+                        children: <Widget>[
+                          if (widget.controller.text.isEmpty)
+                            IgnorePointer(
+                              child: Text(
+                                widget.hint,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: widget.hintStyle,
+                              ),
+                            ),
+                          EditableText(
+                            key: editableTextKey,
+                            controller: widget.controller,
+                            focusNode: _focus,
+                            maxLines: 1,
+                            keyboardType: TextInputType.text,
+                            textInputAction: TextInputAction.search,
+                            autocorrect: false,
+                            enableSuggestions: false,
+                            rendererIgnoresPointer: true,
+                            onEditingComplete: () {},
+                            onSubmitted: widget.onSubmitted,
+                            onTapOutside: (_) {},
+                            style: widget.textStyle,
+                            cursorColor: p.accent,
+                            backgroundCursorColor: p.textTertiary,
+                            selectionColor: p.accent.withValues(alpha: 0.28),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            if (widget.controller.text.isNotEmpty)
+              Pressable(
+                onTap: () {
+                  widget.onClear();
+                  _focus.requestFocus();
+                },
+                scale: Pressable.small,
+                child: Padding(
+                  padding: const EdgeInsets.all(2),
+                  child: Icon(
+                    KitIcons.xmark,
+                    size: 13,
+                    color: p.textTertiary,
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
-      child: Row(
-        children: <Widget>[
-          Icon(Icons.search_rounded, size: 15, color: colors.textTertiary),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Material(
-              type: MaterialType.transparency,
-              child: TextField(
-                controller: controller,
-                focusNode: focusNode,
-                maxLines: 1,
-                style: textStyle,
-                cursorColor: look.accent(theme),
-                decoration: InputDecoration(
-                  isDense: true,
-                  isCollapsed: true,
-                  border: InputBorder.none,
-                  hintText: hint,
-                  hintStyle: hintStyle,
-                ),
-              ),
-            ),
-          ),
-          if (controller.text.isNotEmpty)
-            Pressable(
-              onTap: onClear,
-              scale: Pressable.small,
-              child: Padding(
-                padding: const EdgeInsets.all(2),
-                child: Icon(
-                  Icons.close_rounded,
-                  size: 14,
-                  color: colors.textTertiary,
-                ),
-              ),
-            ),
-        ],
-      ),
     );
+  }
+}
+
+class _SearchBarGestures extends TextSelectionGestureDetectorBuilder {
+  _SearchBarGestures({required super.delegate});
+
+  @override
+  void onSingleTapUp(TapDragUpDetails details) {
+    super.onSingleTapUp(details);
+    editableText.requestKeyboard();
   }
 }
 
@@ -136,35 +255,76 @@ class KitSettingsSidebarItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    final look = KitStyle.of(context);
-    final shape = BorderRadius.circular(look.corner(8));
-    final ink = theme.colors.textPrimary;
-    final accent = look.accent(theme);
+    final p = KitSettingsThemePalette.of(context);
+    final vs = p.visualStyle;
+    final radius = switch (vs) {
+      KitSettingsVisualStyle.omarchy => 0.0,
+      KitSettingsVisualStyle.dux => 999.0,
+      KitSettingsVisualStyle.fluent => p.controlRadius,
+      KitSettingsVisualStyle.macos => p.controlRadius + 1,
+    };
+    final shape = BorderRadius.circular(radius);
+    final itemH = found == null
+        ? (p.density == KitSettingsDensity.compact ? 31.0 : 35.0)
+        : 46.0;
+    final selectedBg = switch (vs) {
+      KitSettingsVisualStyle.dux => p.accent.withValues(alpha: 0.14),
+      KitSettingsVisualStyle.fluent => p.textPrimary.withValues(
+        alpha: p.isDark ? 0.09 : 0.065,
+      ),
+      KitSettingsVisualStyle.omarchy => p.accent.withValues(alpha: 0.14),
+      KitSettingsVisualStyle.macos => p.textPrimary.withValues(
+        alpha: p.isDark ? 0.11 : 0.075,
+      ),
+    };
+    final activeIconColor = vs == KitSettingsVisualStyle.macos
+        ? p.accent
+        : (vs == KitSettingsVisualStyle.fluent ? p.accent : p.accent);
+    final activeTextColor = vs == KitSettingsVisualStyle.dux
+        ? p.accent
+        : p.textPrimary;
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 1.5),
       child: Pressable(
         onTap: onTap,
-        scale: 0.98,
+        scale: 0.985,
         shape: shape,
         builder: (context, hovered, _) => AnimatedContainer(
           duration: KitMotion.duration(context, KitMotion.fade),
-          height: found == null ? 34 : 46,
-          padding: const EdgeInsets.symmetric(horizontal: 9),
+          height: itemH,
+          padding: EdgeInsets.only(
+            left: vs == KitSettingsVisualStyle.fluent ? 0 : 10,
+            right: 10,
+          ),
           decoration: BoxDecoration(
             color: selected
-                ? accent.withValues(alpha: 0.14)
+                ? selectedBg
                 : hovered
-                ? ink.withValues(alpha: 0.06)
+                ? p.textPrimary.withValues(alpha: p.isDark ? 0.06 : 0.04)
                 : const Color(0x00000000),
             borderRadius: shape,
+            border: vs == KitSettingsVisualStyle.omarchy && selected
+                ? Border.all(color: p.accent.withValues(alpha: 0.7), width: 1.0)
+                : null,
           ),
           child: Row(
             children: <Widget>[
+              if (vs == KitSettingsVisualStyle.fluent) ...<Widget>[
+                Container(
+                  width: 3,
+                  height: selected ? 16 : 0,
+                  margin: const EdgeInsets.only(right: 9),
+                  decoration: BoxDecoration(
+                    color: p.accent,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ],
               Icon(
                 icon,
                 size: 16,
-                color: selected ? accent : ink.withValues(alpha: 0.62),
+                color: selected ? activeIconColor : p.textSecondary,
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -178,10 +338,10 @@ class KitSettingsSidebarItem extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: selected
                           ? style.copyWith(
-                              color: accent,
+                              color: activeTextColor,
                               fontWeight: FontWeight.w600,
                             )
-                          : style,
+                          : style.copyWith(color: p.textPrimary),
                     ),
                     if (found != null)
                       Text(
@@ -197,6 +357,114 @@ class KitSettingsSidebarItem extends StatelessWidget {
           ),
         ),
         child: const SizedBox.shrink(),
+      ),
+    );
+  }
+}
+
+/// Clean top tab bar for multi-section Settings pages (replaces collapsed
+/// accordion walls with instant scannable tabs).
+class KitSettingsPageTab {
+  const KitSettingsPageTab({
+    required this.id,
+    required this.label,
+    this.icon,
+  });
+
+  final String id;
+  final String label;
+  final IconData? icon;
+}
+
+class KitSettingsPageTabs extends StatelessWidget {
+  const KitSettingsPageTabs({
+    required this.tabs,
+    required this.activeId,
+    required this.onSelected,
+    super.key,
+  });
+
+  final List<KitSettingsPageTab> tabs;
+  final String activeId;
+  final ValueChanged<String> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    if (tabs.length <= 1) return const SizedBox.shrink();
+    final p = KitSettingsThemePalette.of(context);
+    final vs = p.visualStyle;
+    final outerR = vs == KitSettingsVisualStyle.omarchy
+        ? 0.0
+        : (vs == KitSettingsVisualStyle.dux ? 999.0 : p.controlRadius + 2);
+    final itemR = vs == KitSettingsVisualStyle.omarchy
+        ? 0.0
+        : (vs == KitSettingsVisualStyle.dux ? 999.0 : p.controlRadius);
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: p.sectionGap),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Container(
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            color: p.textPrimary.withValues(alpha: p.isDark ? 0.06 : 0.048),
+            borderRadius: BorderRadius.circular(outerR),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              for (final tab in tabs) ...<Widget>[
+                Pressable(
+                  onTap: () => onSelected(tab.id),
+                  scale: 0.985,
+                  shape: BorderRadius.circular(itemR),
+                  child: AnimatedContainer(
+                    duration: KitMotion.duration(context, KitMotion.fade),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 6.5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: tab.id == activeId
+                          ? (vs == KitSettingsVisualStyle.dux
+                                ? p.accent.withValues(alpha: 0.16)
+                                : p.cardBg)
+                          : const Color(0x00000000),
+                      borderRadius: BorderRadius.circular(itemR),
+                      boxShadow: tab.id == activeId &&
+                              !p.isDark &&
+                              vs != KitSettingsVisualStyle.dux &&
+                              vs != KitSettingsVisualStyle.omarchy
+                          ? const <BoxShadow>[
+                              BoxShadow(
+                                color: Color(0x12000000),
+                                blurRadius: 4,
+                                offset: Offset(0, 1),
+                              ),
+                            ]
+                          : null,
+                    ),
+                    child: Text(
+                      tab.label,
+                      style: kitSettingsChromeType(
+                        context,
+                        13,
+                        tab.id == activeId
+                            ? FontWeight.w600
+                            : FontWeight.w500,
+                        tab.id == activeId
+                            ? (vs == KitSettingsVisualStyle.dux
+                                  ? p.accent
+                                  : p.textPrimary)
+                            : p.textSecondary,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }

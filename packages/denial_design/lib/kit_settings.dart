@@ -17,11 +17,9 @@ import 'kit_settings_theme.dart';
 import 'kit_settings_undo.dart';
 import 'kit_store.dart';
 import 'kit_style.dart';
-import 'src/kit_settings_adaptive_widgets.dart' show KitSettingsIconButton;
 import 'src/kit_settings_blueprint_controller.dart';
 import 'src/kit_settings_canvas.dart';
 import 'src/kit_settings_chrome.dart';
-import 'src/kit_settings_command_bar.dart';
 import 'src/kit_settings_sidebar.dart';
 import 'src/kit_settings_ux_widgets.dart';
 
@@ -283,7 +281,6 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
   final FocusNode _searchFocus = FocusNode();
   final FocusNode _windowFocus = FocusNode(debugLabel: 'kit-settings-window');
   String _query = '';
-  bool _commandPaletteActive = false;
   bool _closing = false;
   bool _drawerOpen = false;
   KitLayer? _kitLayer;
@@ -348,6 +345,7 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
     _activeSettingsWindow = this;
     kitSettingsRoute.addListener(_turn);
     kitLocaleOverride.addListener(_changed);
+    kitSettingsDensity.addListener(_changed);
     kitSettingsPages.addListener(_changed);
     kitSettingsGroups.addListener(_changed);
     kitSettingsBlueprint.addListener(_changed);
@@ -378,16 +376,16 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
   }
 
   bool _interceptBack() {
-    if (_commandPaletteActive) {
-      _closeCommandPalette();
-      return true;
-    }
     if (_drawerOpen) {
       setState(() => _drawerOpen = false);
       return true;
     }
     if (_query.isNotEmpty) {
       _search.clear();
+      _searchFocus.unfocus();
+      return true;
+    }
+    if (_searchFocus.hasFocus) {
       _searchFocus.unfocus();
       return true;
     }
@@ -411,6 +409,7 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
     }
     kitSettingsRoute.removeListener(_turn);
     kitLocaleOverride.removeListener(_changed);
+    kitSettingsDensity.removeListener(_changed);
     kitSettingsPages.removeListener(_changed);
     kitSettingsGroups.removeListener(_changed);
     kitSettingsBlueprint.removeListener(_changed);
@@ -429,24 +428,23 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
     super.dispose();
   }
 
-  void _onSearchFocusChanged() {
-    // Centered command palette is toggled explicitly via Ctrl+K or button.
-  }
+  void _onSearchFocusChanged() {}
 
-  void _openCommandPalette() {
+  void _focusSidebarSearch() {
     if (!mounted) return;
     context.findAncestorStateOfType<KitWindowState>()?.activateKeyboard();
-    setState(() {
-      _commandPaletteActive = true;
-      _drawerOpen = false;
-    });
-  }
-
-  void _closeCommandPalette() {
-    if (!mounted || !_commandPaletteActive) return;
-    setState(() => _commandPaletteActive = false);
+    if (_winWidth < _drawerCollapseWidth && !_drawerOpen) {
+      setState(() => _drawerOpen = true);
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && !_closing) _windowFocus.requestFocus();
+      if (!mounted) return;
+      _searchFocus.requestFocus();
+      if (_search.text.isNotEmpty) {
+        _search.selection = TextSelection(
+          baseOffset: 0,
+          extentOffset: _search.text.length,
+        );
+      }
     });
   }
 
@@ -458,12 +456,9 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
     final ctrlOrMeta =
         HardwareKeyboard.instance.isControlPressed ||
         HardwareKeyboard.instance.isMetaPressed;
-    if (ctrlOrMeta && key == LogicalKeyboardKey.keyK) {
-      if (_commandPaletteActive) {
-        _closeCommandPalette();
-      } else {
-        _openCommandPalette();
-      }
+    if (ctrlOrMeta &&
+        (key == LogicalKeyboardKey.keyK || key == LogicalKeyboardKey.keyF)) {
+      _focusSidebarSearch();
       return true;
     }
     return false;
@@ -477,20 +472,10 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
         HardwareKeyboard.instance.isMetaPressed;
     final shift = HardwareKeyboard.instance.isShiftPressed;
     final alt = HardwareKeyboard.instance.isAltPressed;
-    if (ctrlOrMeta && key == LogicalKeyboardKey.keyK) {
-      if (_commandPaletteActive) {
-        _closeCommandPalette();
-      } else {
-        _openCommandPalette();
-      }
+    if (ctrlOrMeta &&
+        (key == LogicalKeyboardKey.keyK || key == LogicalKeyboardKey.keyF)) {
+      _focusSidebarSearch();
       return KeyEventResult.handled;
-    }
-    if (_commandPaletteActive) {
-      if (key == LogicalKeyboardKey.escape) {
-        _closeCommandPalette();
-        return KeyEventResult.handled;
-      }
-      return KeyEventResult.ignored;
     }
     final editingText = _isEditableFocused();
     if (ctrlOrMeta && !editingText && key == LogicalKeyboardKey.keyZ) {
@@ -514,7 +499,7 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
         !_searchFocus.hasFocus &&
         !editingText &&
         key == LogicalKeyboardKey.slash) {
-      _openCommandPalette();
+      _focusSidebarSearch();
       return KeyEventResult.handled;
     }
     if ((alt && key == LogicalKeyboardKey.arrowLeft) ||
@@ -525,16 +510,7 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
       if (_goBack()) return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.escape) {
-      if (_commandPaletteActive) {
-        _closeCommandPalette();
-        return KeyEventResult.handled;
-      }
-      if (_query.isNotEmpty) {
-        _search.clear();
-        _searchFocus.unfocus();
-        return KeyEventResult.handled;
-      }
-      if (_goBack()) return KeyEventResult.handled;
+      if (_interceptBack()) return KeyEventResult.handled;
       _closeWindow();
       return KeyEventResult.handled;
     }
@@ -700,7 +676,6 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
         allPages[kitPageIndex(ids, _page, groupOf: (id) => groupById[id])];
     final index = filtered.indexOf(chosen);
     final page = index >= 0 || filtered.isEmpty ? chosen : filtered.first;
-    final subtitle = _subtitleOf(context, page);
 
     final layerScale = KitLayerSpace.maybeOf(context)?.scale ?? 1.0;
     return Focus(
@@ -719,7 +694,6 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
               searchMatches: searchMatches,
               pageById: pageById,
               page: page,
-              subtitle: subtitle,
               collapsed: collapsed,
               zh: zh,
             ),
@@ -757,19 +731,6 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
     groupOf: _groupOf,
     onSelectPage: _selectPage,
     onEnteredEdit: _closeWindow,
-    commandPaletteOverlay: _query.trim().isNotEmpty
-        ? KitSettingsCommandResults(
-            query: _query,
-            commandPaletteActive: false,
-            onExecuted: () {
-              _search.clear();
-              setState(() {
-                if (asDrawer) _drawerOpen = false;
-              });
-            },
-          )
-        : null,
-    onOpenCommandPalette: _openCommandPalette,
   );
 
   Widget _window(
@@ -778,7 +739,6 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
     required List<KitSettingsSearchMatch> searchMatches,
     required Map<String, KitSettingsPage> pageById,
     required KitSettingsPage page,
-    required String? subtitle,
     required bool collapsed,
     required bool zh,
   }) {
@@ -799,7 +759,7 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
             children: <Widget>[
               KitWindowHandle(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(22, 14, 16, 12),
+                  padding: const EdgeInsets.fromLTRB(26, 15, 16, 13),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: <Widget>[
@@ -815,82 +775,26 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
                         KitSettingsDrawerToggle(
                           open: false,
                           iconOverride: Icons.arrow_back_rounded,
-                          tooltip: zh
-                              ? '返回 (Alt+左 / Backspace)'
-                              : 'Back (Alt+Left / Backspace)',
+                          tooltip: zh ? '返回' : 'Back',
                           onTap: _goBack,
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 10),
                       ],
-                      Container(
-                        width: 28,
-                        height: 28,
-                        decoration: BoxDecoration(
-                          color: p.textPrimary.withValues(alpha: dark ? 0.07 : 0.05),
-                          borderRadius: BorderRadius.circular(p.controlRadius),
-                        ),
-                        child: Icon(
-                          page.icon,
-                          size: 15,
-                          color: p.textSecondary,
-                        ),
-                      ),
-                      const SizedBox(width: 11),
                       Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            Text(
-                              _titleOf(context, page),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: kitSettingsChromeType(
-                                context,
-                                16,
-                                FontWeight.w700,
-                                p.textPrimary,
-                                letterSpacing: -0.2,
-                              ),
-                            ),
-                            if (subtitle != null) ...<Widget>[
-                              const SizedBox(height: 2),
-                              Text(
-                                subtitle,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: kitSettingsChromeType(
-                                  context,
-                                  12,
-                                  FontWeight.w400,
-                                  p.textSecondary,
-                                ),
-                              ),
-                            ],
-                          ],
+                        child: Text(
+                          _titleOf(context, page),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: kitSettingsChromeType(
+                            context,
+                            17,
+                            FontWeight.w700,
+                            p.textPrimary,
+                            letterSpacing: -0.25,
+                          ),
                         ),
                       ),
                       const SizedBox(width: 10),
-                      if (kitSettingsUndo.canUndo) ...<Widget>[
-                        KitSettingsIconButton(
-                          icon: Icons.undo_rounded,
-                          tooltip: zh ? '撤销 (Ctrl+Z)' : 'Undo (Ctrl+Z)',
-                          onTap: kitSettingsUndo.undo,
-                        ),
-                        const SizedBox(width: 2),
-                      ],
-                      if (kitSettingSchema.modifiedCountForSection(page.id) > 0) ...<Widget>[
-                        KitSettingsIconButton(
-                          icon: Icons.filter_alt_outlined,
-                          tooltip: zh ? '仅看已修改' : 'Modified only',
-                          highlighted: kitSettingsBlueprint.modifiedOnly,
-                          onTap: () => kitSettingsBlueprint.setModifiedOnly(
-                            !kitSettingsBlueprint.modifiedOnly,
-                          ),
-                        ),
-                        const SizedBox(width: 2),
-                      ],
-                      const SizedBox(width: 6),
                       KitSettingsCloseButton(onTap: _closeWindow),
                     ],
                   ),
@@ -998,20 +902,6 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
                 ),
               ),
             ],
-            if (_commandPaletteActive)
-              Positioned.fill(
-                child: KitSettingsCommandPaletteModal(
-                  pages: kitSettingsPages.pages,
-                  titleOf: _titleOf,
-                  onSelectPage: (id, {tabId, focusId}) => _selectPage(
-                    id,
-                    tabId: tabId,
-                    focusId: focusId,
-                    closeDrawer: true,
-                  ),
-                  onDismiss: _closeCommandPalette,
-                ),
-              ),
           ],
         ),
       ),

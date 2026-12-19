@@ -20,6 +20,8 @@ export 'kit_settings_undo.dart';
 export 'src/kit_settings_adaptive_widgets.dart';
 export 'src/kit_settings_ux_widgets.dart';
 export 'src/kit_settings_canvas.dart';
+export 'src/kit_settings_chrome.dart'
+    show KitSettingsPageTab, KitSettingsPageTabs;
 export 'src/kit_settings_focus_anchor.dart';
 export 'src/kit_settings_inputs.dart';
 export 'src/kit_settings_rows.dart';
@@ -568,14 +570,23 @@ class KitSettingsSection extends StatelessWidget {
                 ],
               ),
             ),
-          ClipRRect(
-            borderRadius: radius,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: p.cardBg,
-                borderRadius: radius,
-                border: Border.all(color: p.hairline, width: 0.9),
-              ),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: p.cardBg,
+              borderRadius: radius,
+              border: Border.all(color: p.hairline, width: 0.75),
+              boxShadow: !p.isDark && p.visualStyle != KitSettingsVisualStyle.omarchy
+                  ? const <BoxShadow>[
+                      BoxShadow(
+                        color: Color(0x07000000),
+                        blurRadius: 10,
+                        offset: Offset(0, 1),
+                      ),
+                    ]
+                  : null,
+            ),
+            child: ClipRRect(
+              borderRadius: radius,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
@@ -584,7 +595,7 @@ class KitSettingsSection extends StatelessWidget {
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 14),
                         child: SizedBox(
-                          height: 1,
+                          height: 0.75,
                           child: ColoredBox(color: p.hairline),
                         ),
                       ),

@@ -88,15 +88,6 @@ class _KitSchemaSectionViewState extends State<KitSchemaSectionView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        if (widget.showModifiedResetHeader && modifiedCount > 0)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: _KitSchemaModifiedStrip(
-              modifiedCount: modifiedCount,
-              zh: zh,
-              onResetSection: () => _reg.resetSection(widget.sectionId),
-            ),
-          ),
         for (final g in groups) ...<Widget>[
           () {
             final entries = <KitSettingEntry>[
@@ -106,7 +97,6 @@ class _KitSchemaSectionViewState extends State<KitSchemaSectionView> {
             if (entries.isEmpty) return const SizedBox.shrink();
             return KitSettingsSection(
               title: zh && g.zhGroup.isNotEmpty ? g.zhGroup : g.group,
-              modified: entries.any((e) => e.isModified),
               children: <Widget>[
                 for (final entry in entries)
                   KitSchemaEntryRow(
@@ -117,58 +107,18 @@ class _KitSchemaSectionViewState extends State<KitSchemaSectionView> {
             );
           }(),
         ],
-      ],
-    );
-  }
-}
-
-class _KitSchemaModifiedStrip extends StatelessWidget {
-  const _KitSchemaModifiedStrip({
-    required this.modifiedCount,
-    required this.zh,
-    required this.onResetSection,
-  });
-
-  final int modifiedCount;
-  final bool zh;
-  final VoidCallback onResetSection;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = KitSettingsThemePalette.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: p.accent.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(p.cardRadius),
-        border: Border.all(color: p.accent.withValues(alpha: 0.24), width: 0.8),
-      ),
-      child: Row(
-        children: <Widget>[
-          Container(
-            width: 7,
-            height: 7,
-            decoration: BoxDecoration(color: p.accent, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              zh
-                  ? '本页有 $modifiedCount 项已自定义（重置可随时 Ctrl+Z 撤销）'
-                  : '$modifiedCount customized setting${modifiedCount == 1 ? '' : 's'} (resets are undoable via Ctrl+Z)',
-              style: KitSettingsType.caption(
-                context,
-                color: p.textPrimary,
+        if (widget.showModifiedResetHeader && modifiedCount > 0)
+          Align(
+            alignment: Alignment.centerRight,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: KitSettingsButton(
+                label: zh ? '重置本页默认' : 'Reset Section Defaults',
+                onTap: () => _reg.resetSection(widget.sectionId),
               ),
             ),
           ),
-          KitSettingsButton(
-            label: zh ? '恢复本页默认' : 'Reset Section',
-            icon: Icons.restart_alt_rounded,
-            onTap: onResetSection,
-          ),
-        ],
-      ),
+      ],
     );
   }
 }
