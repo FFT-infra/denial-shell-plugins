@@ -166,6 +166,8 @@ class _DesktopEditOverlayState extends ConsumerState<DesktopEditOverlay> {
     bind(kitGlassRim, _onAnyLayoutMutation);
     bind(kitGlassBlur, _onAnyLayoutMutation);
     bind(kitGlassConvexity, _onAnyLayoutMutation);
+    bind(kitGlassDispersion, _onAnyLayoutMutation);
+    bind(kitGlassSaturation, _onAnyLayoutMutation);
     bind(kitGlassFollowSystem, _onAnyLayoutMutation);
     bind(kitGlassSurfaces, _onAnyLayoutMutation);
     bind(userDesktopWidgets, _onAnyLayoutMutation);

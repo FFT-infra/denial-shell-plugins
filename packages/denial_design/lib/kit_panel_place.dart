@@ -16,6 +16,13 @@ enum KitPanelAlign {
   /// offset: a menu under its title.
   anchorStart,
 
+  /// macOS status-item placement: aligns the panel's leading side to the
+  /// anchor's leading side (shifted by [alignOffset]) when it fits on screen;
+  /// when it would overflow the trailing edge, flips to align the panel's
+  /// trailing side with the anchor's trailing side (keeping icons further to
+  /// the trailing edge uncovered) before falling back to clamping.
+  anchorStartFlip,
+
   /// Centred on the anchor: a popover under its status item.
   anchorCenter,
 
@@ -100,6 +107,15 @@ KitPanelPlace kitPanelPlace({
     final double x = switch (align) {
       KitPanelAlign.anchorStart =>
         ((anchorLeft ?? 0) + alignOffset).clamp(margin, maxLeft).toDouble(),
+      KitPanelAlign.anchorStartFlip => _placeAnchorStartFlip(
+        anchorLeft: anchorLeft,
+        anchorRight: anchorRight,
+        alignOffset: alignOffset,
+        width: width,
+        sceneWidth: sceneWidth,
+        margin: margin,
+        maxLeft: maxLeft,
+      ),
       KitPanelAlign.anchorCenter =>
         ((centre ?? sceneWidth / 2) - width / 2)
             .clamp(margin, maxLeft)
@@ -236,4 +252,27 @@ KitMenuPlace kitMenuPlace({
   );
   y = y.clamp(margin, math.max(margin, sceneHeight - height - margin));
   return KitMenuPlace(clampedX.toDouble(), y.toDouble());
+}
+
+double _placeAnchorStartFlip({
+  required double? anchorLeft,
+  required double? anchorRight,
+  required double alignOffset,
+  required double width,
+  required double sceneWidth,
+  required double margin,
+  required double maxLeft,
+}) {
+  if (anchorLeft == null || anchorRight == null) {
+    return ((sceneWidth - width) / 2).clamp(margin, maxLeft).toDouble();
+  }
+  final startX = anchorLeft + alignOffset;
+  if (startX >= margin && startX + width <= sceneWidth - margin) {
+    return startX;
+  }
+  final endX = anchorRight - alignOffset - width;
+  if (endX >= margin && endX + width <= sceneWidth - margin) {
+    return endX;
+  }
+  return startX.clamp(margin, maxLeft).toDouble();
 }

@@ -464,9 +464,23 @@ Widget wrapDeclarativeMotion({
       };
       Widget out = Transform.translate(offset: Offset(dx, dy), child: inner);
       if ((sx - 1.0).abs() > 0.001 || (sy - 1.0).abs() > 0.001) {
+        final pivot = switch (anchor) {
+          ShellSurfaceAnchor.topLeading => Alignment.topLeft,
+          ShellSurfaceAnchor.topTrailing => Alignment.topRight,
+          ShellSurfaceAnchor.bottomLeading => Alignment.bottomLeft,
+          ShellSurfaceAnchor.bottomCenter => Alignment.bottomCenter,
+          ShellSurfaceAnchor.bottomTrailing => Alignment.bottomRight,
+          ShellSurfaceAnchor.leftCenter ||
+          ShellSurfaceAnchor.leftFullHeight => Alignment.centerLeft,
+          ShellSurfaceAnchor.rightCenter ||
+          ShellSurfaceAnchor.rightFullHeight => Alignment.centerRight,
+          ShellSurfaceAnchor.center ||
+          ShellSurfaceAnchor.fullScreen => Alignment.center,
+          ShellSurfaceAnchor.topCenter => Alignment.topCenter,
+        };
         out = Transform(
           transform: Matrix4.diagonal3Values(sx, sy, 1.0),
-          alignment: Alignment.topCenter,
+          alignment: pivot,
           child: out,
         );
       }

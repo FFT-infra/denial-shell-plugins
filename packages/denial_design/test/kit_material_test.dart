@@ -466,6 +466,8 @@ void main() {
     'rim': 0.8,
     'blur': 0.2,
     'convexity': 2.5,
+    'dispersion': 1.8,
+    'saturation': 0.2,
   });
   _expect(
     parsedOv.hasOverrides &&
@@ -473,7 +475,9 @@ void main() {
         parsedOv.refraction == 0.0 &&
         _near(parsedOv.rim!, 0.8) &&
         parsedOv.blur == 0.5 &&
-        parsedOv.convexity == 1.5,
+        parsedOv.convexity == 1.5 &&
+        parsedOv.dispersion == 1.0 &&
+        _near(parsedOv.saturation!, 0.6),
     'surface override clamps out-of-range JSON values',
   );
   final roundTripOv = KitGlassSurfaceOverride.fromJson(parsedOv.toJson());
@@ -484,8 +488,59 @@ void main() {
     rim: () => null,
     blur: () => null,
     convexity: () => null,
+    dispersion: () => null,
+    saturation: () => null,
   );
   _expect(clearedOv.isEmpty, 'clearing all fields yields empty override');
+
+  // Dispersion, saturation scaling, and dark-mode smoked glass brightness.
+  final dockPrism = kitResolveMacLiquidGlass(
+    frost: 0.0,
+    tier: KitTier.dock,
+    dark: false,
+    dispersion: 0.35,
+    saturationScale: 1.5,
+  );
+  final dockBase = kitResolveMacLiquidGlass(
+    frost: 0.0,
+    tier: KitTier.dock,
+    dark: false,
+  );
+  _expect(
+    _near(dockPrism.dispersion, 0.35) &&
+        dockBase.dispersion == 0.0 &&
+        dockPrism.saturation > dockBase.saturation &&
+        dockPrism.saturation <= 2.0,
+    'dispersion and saturationScale propagate cleanly within bounds',
+  );
+  final darkPopBri0 = kitResolveLiquidGlassBrightness(
+    frost: 0.0,
+    tier: KitTier.popover,
+    dark: true,
+  );
+  final darkPopBri1 = kitResolveLiquidGlassBrightness(
+    frost: 1.0,
+    tier: KitTier.popover,
+    dark: true,
+  );
+  final lightPopBri0 = kitResolveLiquidGlassBrightness(
+    frost: 0.0,
+    tier: KitTier.popover,
+    dark: false,
+  );
+  final darkDockBri0 = kitResolveLiquidGlassBrightness(
+    frost: 0.0,
+    tier: KitTier.dock,
+    dark: true,
+  );
+  _expect(
+    lightPopBri0 > 0.0 &&
+        darkPopBri0 < -0.10 &&
+        darkPopBri1 < darkPopBri0 &&
+        darkDockBri0 < 0.0 &&
+        darkDockBri0 > darkPopBri0,
+    'dark liquid glass clamps bright backdrops while light glass keeps subtle lift',
+  );
 
   // Non-CC tiers default convexity to 0.0 (sleek sheet glass without pillow bulge);
   // floating Control Centre modules opt in via `kitResolveControlCenterConvexity`.

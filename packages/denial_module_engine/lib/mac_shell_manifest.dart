@@ -43,7 +43,7 @@ ShellSurfaceSpec _buildFloatingControlCenter({
     anchor: ShellSurfaceAnchor.topTrailing,
     width: 320,
     maxHeight: 800,
-    insets: ShellSurfaceInsets(top: 8, right: 12, bottom: 16, left: 16),
+    insets: ShellSurfaceInsets(top: 4, right: 6, bottom: 16, left: 16),
   ),
   lifecycle: const ShellSurfaceLifecycleSpec(dismissOnOutsideTap: true),
   chrome: const ShellSurfaceChromeSpec(
@@ -65,7 +65,7 @@ ShellSurfaceSpec _buildFloatingControlCenter({
   root: KitModNode(
     id: '${prefix}_cc_root',
     kind: KitModNodeKind.column,
-    gap: 12,
+    gap: 0,
     align: 'stretch',
     children: <KitModNode>[
       KitModNode(
@@ -159,6 +159,7 @@ ShellSurfaceSpec _buildFloatingControlCenter({
         id: '${prefix}_cc_footer',
         kind: KitModNodeKind.atom,
         atomId: 'cc.edit_footer',
+        atomOptions: const <String, Object?>{'topGap': 12.0},
       ),
     ],
   ),

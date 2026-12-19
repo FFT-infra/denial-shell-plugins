@@ -28,7 +28,9 @@ import 'cc_layout_store.dart';
 /// pill resting state and expanded editing state (`Done`, `+ Add Controls`,
 /// `Restore Default`, and reversible `Undo Restore`).
 class ShellCcEditFooterAtom extends ConsumerWidget {
-  const ShellCcEditFooterAtom({super.key});
+  const ShellCcEditFooterAtom({this.topGap = 0.0, super.key});
+
+  final double topGap;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -88,22 +90,29 @@ class ShellCcEditFooterAtom extends ConsumerWidget {
       );
     }
 
+    Widget wrapGap(Widget child) => topGap > 0
+        ? Padding(padding: EdgeInsets.only(top: topGap), child: child)
+        : child;
+
     if (!editing) {
-      return Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: <Widget>[
-          pill(
-            context.tr('Edit Controls'),
-            () {
-              if (sid.isEmpty) return;
-              shellSurfaceRuntime.setEditing(out, sid, true);
-            },
-          ),
-        ],
+      return wrapGap(
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[
+            pill(
+              context.tr('Edit Controls'),
+              () {
+                if (sid.isEmpty) return;
+                shellSurfaceRuntime.setEditing(out, sid, true);
+              },
+            ),
+          ],
+        ),
       );
     }
 
-    return ValueListenableBuilder<int>(
+    return wrapGap(
+      ValueListenableBuilder<int>(
       valueListenable: ccResetUndoRevision,
       builder: (ctx, _, _) {
         final cfg = resolveActiveCcLayoutConfig();
@@ -170,6 +179,7 @@ class ShellCcEditFooterAtom extends ConsumerWidget {
           ],
         );
       },
+      ),
     );
   }
 }
