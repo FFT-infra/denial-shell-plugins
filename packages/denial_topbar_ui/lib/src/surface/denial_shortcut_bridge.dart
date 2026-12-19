@@ -7,10 +7,22 @@ import 'package:denial_flutter_sdk/models.dart'
         DenialShortcutBinding,
         DenialShortcutConfiguration,
         DenialShortcutPluginActionTarget,
-        DenialShortcutTarget;
+        DenialShortcutTarget,
+        DenialShortcutValidation,
+        DenialShortcutValidationKind;
 import 'package:denial_flutter_sdk/state.dart'
     show shortcutConfigurationProvider;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'denial_shortcut_format.dart';
+
+/// Result of attempting to validate or bind a plugin action shortcut.
+typedef PluginShortcutBindResult = ({
+  bool ok,
+  String? canonical,
+  DenialShortcutBinding? conflict,
+  String? error,
+});
 
 /// Live bridge helpers that read and mutate Denial compositor shortcuts via
 /// [shortcutConfigurationProvider] so `deniald` updates its in-memory bindings
@@ -78,6 +90,143 @@ abstract final class DenialShortcutBridge {
     final existing = findByKey(cfg, shortcut);
     if (existing == null) return true;
     return notifier.removeShortcut(existing.shortcut);
+  }
+
+  /// Validates [shortcut] for [actionId] against `deniald`, returning canonical
+  /// text and any conflicting binding without mutating live configuration.
+  static Future<DenialShortcutValidation?> validatePluginAction(
+    WidgetRef ref, {
+    required String actionId,
+    required String shortcut,
+    String? existingShortcut,
+  }) async {
+    final notifier = ref.read(shortcutConfigurationProvider.notifier);
+    final cfg = await _ensureConfig(ref);
+    if (cfg == null) return null;
+    return notifier.validateShortcut(
+      shortcut: DenialShortcutBinding(
+        shortcut: shortcut,
+        target: DenialShortcutPluginActionTarget(actionId),
+      ),
+      existingShortcut: existingShortcut,
+    );
+  }
+
+  /// Binds [shortcut] to plugin [actionId].
+  ///
+  /// When [overwriteConflict] is `false`, returns a conflict result instead of
+  /// replacing an unrelated binding on [shortcut]. When [overwriteConflict] is
+  /// `true`, replaces the conflicting binding on [shortcut] and removes
+  /// [replaceExistingActionShortcut] if the action previously held a different
+  /// key.
+  static Future<PluginShortcutBindResult> bindPluginAction(
+    WidgetRef ref, {
+    required String actionId,
+    required String shortcut,
+    String? replaceExistingActionShortcut,
+    bool overwriteConflict = false,
+  }) async {
+    final notifier = ref.read(shortcutConfigurationProvider.notifier);
+    final cfg = await _ensureConfig(ref);
+    if (cfg == null) {
+      final err = ref.read(shortcutConfigurationProvider).error;
+      return (
+        ok: false,
+        canonical: null,
+        conflict: null,
+        error: err ?? 'shortcut configuration unavailable',
+      );
+    }
+
+    final target = DenialShortcutPluginActionTarget(actionId);
+    final validation = await notifier.validateShortcut(
+      shortcut: DenialShortcutBinding(shortcut: shortcut, target: target),
+      existingShortcut: replaceExistingActionShortcut,
+    );
+
+    if (validation.kind == DenialShortcutValidationKind.invalid) {
+      return (
+        ok: false,
+        canonical: validation.canonical,
+        conflict: null,
+        error: validation.error ?? 'invalid shortcut',
+      );
+    }
+
+    final canonical = validation.canonical ?? shortcut;
+    final conflict =
+        validation.conflict ??
+        findShortcutConflict<DenialShortcutBinding>(
+          cfg.shortcuts,
+          shortcutOf: (b) => b.shortcut,
+          candidate: canonical,
+          ignoreShortcut: replaceExistingActionShortcut,
+        );
+
+    if (conflict != null && !overwriteConflict) {
+      return (
+        ok: false,
+        canonical: canonical,
+        conflict: conflict,
+        error: null,
+      );
+    }
+
+    final newBinding = DenialShortcutBinding(shortcut: canonical, target: target);
+    bool saved;
+    if (conflict != null) {
+      // Replace the conflicting binding in place, then clean up the action's
+      // old key if it was different.
+      saved = await notifier.updateShortcut(
+        existingShortcut: conflict.shortcut,
+        shortcut: newBinding,
+      );
+      if (saved &&
+          replaceExistingActionShortcut != null &&
+          normalizeShortcutCombo(replaceExistingActionShortcut) !=
+              normalizeShortcutCombo(conflict.shortcut)) {
+        await notifier.removeShortcut(replaceExistingActionShortcut);
+      }
+    } else if (replaceExistingActionShortcut != null) {
+      saved = await notifier.updateShortcut(
+        existingShortcut: replaceExistingActionShortcut,
+        shortcut: newBinding,
+      );
+    } else {
+      saved = await notifier.addShortcut(newBinding);
+    }
+
+    if (!saved) {
+      final err = ref.read(shortcutConfigurationProvider).error;
+      return (
+        ok: false,
+        canonical: canonical,
+        conflict: null,
+        error: err ?? 'failed to save shortcut',
+      );
+    }
+    return (ok: true, canonical: canonical, conflict: null, error: null);
+  }
+
+  /// Removes every binding currently pointing to plugin [actionId].
+  static Future<bool> unbindPluginAction(
+    WidgetRef ref,
+    String actionId,
+  ) async {
+    final notifier = ref.read(shortcutConfigurationProvider.notifier);
+    final cfg = await _ensureConfig(ref);
+    if (cfg == null) return false;
+    final matches = cfg.shortcuts
+        .where((b) {
+          final t = b.target;
+          return t is DenialShortcutPluginActionTarget && t.id == actionId;
+        })
+        .toList(growable: false);
+    for (final b in matches) {
+      final ok = await notifier.removeShortcut(b.shortcut);
+      if (!ok) return false;
+    }
+    return true;
   }
 
   /// Applies macOS-aligned live Spotlight shortcuts directly in `deniald`:
