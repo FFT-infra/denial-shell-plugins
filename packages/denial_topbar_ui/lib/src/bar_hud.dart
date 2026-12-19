@@ -39,6 +39,7 @@ import 'island/island_engine.dart' show IslandLevelGate;
 import 'package:denial_design/mac_kit.dart' show macGreen, macOrange;
 import 'panels/popovers.dart'
     show audioLevelStateProvider, outputDeviceIcon, outputDeviceLabel;
+import 'surface/display_brightness_helper.dart';
 
 const String _barHudKeyName = 'denial_topbar.hud';
 
@@ -553,33 +554,26 @@ class _BarHudWatcherState extends ConsumerState<BarHudWatcher> {
             : (next) {
                 final clamped = next.clamp(0.05, 1.0).toDouble();
                 BarHudHost.updateLevel(clamped);
-                ref
-                    .read(displayBrightnessProvider.notifier)
-                    .setLevel(output, clamped);
+                readEffectiveDisplayBrightness(ref, output).setLevel(clamped);
               },
         onChangeEnd: output == null
             ? null
             : (next) {
                 final clamped = next.clamp(0.05, 1.0).toDouble();
                 BarHudHost.updateLevel(clamped);
-                ref
-                    .read(displayBrightnessProvider.notifier)
-                    .commitLevel(output, clamped);
+                readEffectiveDisplayBrightness(ref, output)
+                    .commitLevel(clamped);
                 BarHudHost.setDragging(false);
               },
         onStepDelta: output == null
             ? null
             : (delta) {
-                final cur =
-                    ref
-                        .read(displayBrightnessProvider)
-                        .levels[output.monitorId] ??
-                    level;
+                final eff = readEffectiveDisplayBrightness(ref, output);
+                final cur = eff.level ?? level;
                 final next = (cur + delta).clamp(0.05, 1.0).toDouble();
                 BarHudHost.updateLevel(next);
-                final ctrl = ref.read(displayBrightnessProvider.notifier);
-                ctrl.setLevel(output, next);
-                ctrl.commitLevel(output, next);
+                eff.setLevel(next);
+                eff.commitLevel(next);
               },
       ),
       side: widget.side,
@@ -694,6 +688,18 @@ class _BarHudWatcherState extends ConsumerState<BarHudWatcher> {
         );
         final level = next.level;
         if (changed && level != null) _showBrightnessHud(level);
+      },
+    );
+    ref.listen<double?>(
+      displaySoftwareDimmingProvider.select((s) => s.levels[widget.monitorId]),
+      (previous, next) {
+        if (ref.read(displayBrightnessProvider).levels[widget.monitorId] !=
+            null) {
+          return;
+        }
+        if (previous != null && next != null && (next - previous).abs() > 0.005) {
+          _showBrightnessHud(next);
+        }
       },
     );
 

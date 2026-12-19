@@ -76,6 +76,7 @@ Widget buildBarStripScene({
   List<BarCapsuleGroupSpec> capsuleGroups = const <BarCapsuleGroupSpec>[],
   GlobalKey? stripKey,
   GlobalKey Function(int zoneIndex, int itemIndex, String partId)? slotKeyFor,
+  Widget? backdropProbe,
 }) {
   final horizontal = side.isHorizontal;
   final zones = settings.zones;
@@ -594,6 +595,7 @@ Widget buildBarStripScene({
 
   final sceneBody = Stack(
     children: <Widget>[
+      if (backdropProbe != null) backdropProbe,
       if (hidden)
         Positioned(
           left: horizontal ? 0 : (side == PanelEdge.left ? 0 : null),

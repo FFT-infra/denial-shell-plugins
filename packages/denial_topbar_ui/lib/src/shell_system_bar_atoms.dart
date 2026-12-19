@@ -16,6 +16,7 @@ import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'surface/display_brightness_helper.dart';
 import 'surface/shell_cc_tile_atom.dart' show pushShellSubpageFromTile;
 
 void _dispatchAction(ShellActionEnvelope env) =>
@@ -419,11 +420,8 @@ class ShellDisplaySliderAtom extends ConsumerWidget {
     final theme = context.shellTheme;
     final detail = _detailOpener(context, 'display');
     final output = ref.watch(displayLayoutProvider)?.mainOutput;
-    final level = output == null
-        ? null
-        : ref.watch(
-            displayBrightnessProvider.select((s) => s.levels[output.monitorId]),
-          );
+    final effBrightness = watchEffectiveDisplayBrightness(ref, output);
+    final level = effBrightness.level;
     final val = (level ?? 1.0).clamp(0.0, 1.0);
     final pct = '${(val * 100).round()}%';
 
@@ -444,7 +442,6 @@ class ShellDisplaySliderAtom extends ConsumerWidget {
       );
     }
 
-    final brightness = ref.read(displayBrightnessProvider.notifier);
     return Row(
       children: <Widget>[
         Padding(
@@ -461,12 +458,8 @@ class ShellDisplaySliderAtom extends ConsumerWidget {
             value: val,
             enabled: output != null && level != null,
             inList: true,
-            onChanged: (v) {
-              if (output != null) brightness.setLevel(output, v);
-            },
-            onChangeEnd: (v) {
-              if (output != null) brightness.commitLevel(output, v);
-            },
+            onChanged: effBrightness.setLevel,
+            onChangeEnd: effBrightness.commitLevel,
           ),
         ),
         const SizedBox(width: 8),

@@ -17,7 +17,8 @@ import 'package:denial_design/kit_style.dart'
         kitMonitorSyncEnabled,
         kitShellScale,
         resolveKitScale;
-import 'package:denial_flutter_sdk/input.dart' show ShellInputRegion;
+import 'package:denial_flutter_sdk/input.dart'
+    show ShellInputBelowWindows, ShellInputRegion;
 import 'package:denial_flutter_sdk/models.dart' show DisplayOutput, PanelEdge;
 import 'package:denial_flutter_sdk/services.dart' show ShellServices;
 import 'package:denial_flutter_sdk/state.dart'
@@ -754,35 +755,6 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
         !env.wallpaperSelectorVisible &&
         effectiveDesktopIconsEnabled(kitPreset.value) &&
         (!kitDesktopIconsPrimaryOutputOnly.value || env.isMainOutput);
-    final needDesktopWindowRects =
-        isDesktopSurfaceLayer && matching.isNotEmpty && !editing;
-    final activeDesktopWorkspace = needDesktopWindowRects
-        ? ref.watch(widget.services.workspace(env.output.monitorId)).active
-        : 0;
-    final visibleWindowRects = needDesktopWindowRects
-        ? ref
-              .watch(
-                shellControllerProvider.select((s) {
-                  final rects = <Rect>[];
-                  for (final w in s.windows) {
-                    if (w.monitorId != env.output.monitorId || w.minimized) {
-                      continue;
-                    }
-                    if (w.workspaceId > 0 &&
-                        activeDesktopWorkspace > 0 &&
-                        w.workspaceId != activeDesktopWorkspace) {
-                      continue;
-                    }
-                    final g = w.geometry;
-                    if (g != null && g.width > 1 && g.height > 1) {
-                      rects.add(g);
-                    }
-                  }
-                  return _RectListSnapshot(rects);
-                }),
-              )
-              .rects
-        : const <Rect>[];
     final lowBatteryDowngrade =
         kitGlassBatterySaver.value && kitLowBatteryActive.value;
     final outputWidgetBounds = isDesktopSurfaceLayer
@@ -867,7 +839,6 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
             outputWidgetBounds: outputWidgetBounds,
             allOutputs: allOutputs,
             onEditChanged: _onChanged,
-            visibleWindowRects: visibleWindowRects,
             manifestDataSources: manifest.dataSources,
           ),
       if (widget.layer == ShellSurfaceLayerSpec.desktopControls &&
@@ -926,12 +897,16 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
     ];
 
     if (children.isEmpty) return const SizedBox.shrink();
+    Widget layerStack = Stack(fit: StackFit.expand, children: children);
+    if (isDesktopSurfaceLayer) {
+      layerStack = ShellInputBelowWindows(child: layerStack);
+    }
     return KitActionShortcutsScope(
       outputName: env.output.name,
       monitorId: env.output.monitorId,
       child: KitThemed(
         key: ValueKey<String>('${env.output.monitorId}:${widget.layer.name}'),
-        child: Stack(fit: StackFit.expand, children: children),
+        child: layerStack,
       ),
     );
   }
@@ -1072,28 +1047,4 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
       ...aboveLaunchpad,
     ];
   }
-}
-
-/// Immutable wrapper giving Riverpod `.select` structural equality over
-/// `List<Rect>` so unrelated `shellControllerProvider` emissions never trigger
-/// spurious desktop-layer rebuilds.
-class _RectListSnapshot {
-  const _RectListSnapshot(this.rects);
-
-  final List<Rect> rects;
-
-  @override
-  bool operator ==(Object other) {
-    if (identical(this, other)) return true;
-    if (other is! _RectListSnapshot || other.rects.length != rects.length) {
-      return false;
-    }
-    for (var i = 0; i < rects.length; i++) {
-      if (other.rects[i] != rects[i]) return false;
-    }
-    return true;
-  }
-
-  @override
-  int get hashCode => Object.hashAll(rects);
 }

@@ -352,7 +352,7 @@ Color computeDockPartInk({
       !style.usesSystemGlass;
   final own = base.fill.fixed
       ? (macDockLiquid && theme.brightness == Brightness.light
-            ? const Color(0xFF3E4046)
+            ? const Color(0xFF787E88).withValues(alpha: base.fill.alpha ?? 0.16)
             : kitToneColor(base.fill, theme, style))
       : null;
   final surface = useBarBlur
@@ -396,6 +396,7 @@ Widget buildDockCapsuleSurface({
   BorderRadius? customCorners,
   String? surfaceId,
   ShellSurfaceMaterial? surfaceMaterial,
+  double backdropBusyness = 0.0,
 }) {
   final style = KitStyle.of(context);
   final corner = customCorners != null
@@ -414,7 +415,7 @@ Widget buildDockCapsuleSurface({
       !style.usesSystemGlass;
   final own = base.fill.fixed
       ? (macDockLiquid && theme.brightness == Brightness.light
-            ? const Color(0xFF3E4046)
+            ? const Color(0xFF787E88).withValues(alpha: base.fill.alpha ?? 0.16)
             : kitToneColor(base.fill, theme, style))
       : null;
   final surface = useBarBlur
@@ -475,10 +476,36 @@ Widget buildDockCapsuleSurface({
           ),
   );
   final fade = ShellSurfacePresentation.opacityOf(context);
+  final bool allowBusyBoost =
+      !chosen.containsKey(DockLook.opacityKey) &&
+      surfaceMaterial != ShellSurfaceMaterial.solid &&
+      surfaceMaterial != ShellSurfaceMaterial.frameless;
+  final double busyBoost = allowBusyBoost
+      ? DockInk.busynessAlphaBoost(
+          backdropBusyness,
+          isLiquidGlass: macDockLiquid,
+          isDark: theme.brightness == Brightness.dark,
+        )
+      : 0.0;
+  final double plateAlpha = macDockLiquid
+      ? effectiveAlpha
+      : (effectiveAlpha + busyBoost).clamp(0.0, 0.92);
+  final double liquidMinOpacity = macDockLiquid && busyBoost > 0
+      ? (KitGlass.liquidGlassOpacity(
+              theme,
+              tier: KitTier.dock,
+              surfaceId: surfaceId,
+              systemDark: theme.brightness == Brightness.dark,
+              useSystemGlass: style.usesSystemGlass,
+            ) +
+            busyBoost)
+            .clamp(0.0, 0.92)
+      : 0.0;
   final Widget glassPlate = KitGlass(
     material: material,
     radius: corner,
-    fill: fill.withValues(alpha: effectiveAlpha),
+    fill: fill.withValues(alpha: plateAlpha),
+    minOpacity: liquidMinOpacity,
     blurScale: macDockLiquid
         ? (chosen.containsKey(DockLook.blurKey)
               ? (look.blur / DockLook.mac.blur).clamp(0.0, 2.0)

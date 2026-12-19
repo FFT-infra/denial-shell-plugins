@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'bar_button.dart';
 import 'bar_settings.dart';
 import 'bar_tokens.dart';
+import 'surface/display_brightness_helper.dart';
 
 /// One status item.
 ///
@@ -429,13 +430,12 @@ void stepPrimaryDisplayBrightness(
     }
   }
   if (output == null) return;
-  final state = ref.read(displayBrightnessProvider);
-  final current = state.levels[output.monitorId];
+  final eff = readEffectiveDisplayBrightness(ref, output);
+  final current = eff.level;
   if (current == null) return;
   final next = (current + delta).clamp(0.05, 1.0).toDouble();
-  final controller = ref.read(displayBrightnessProvider.notifier);
-  controller.setLevel(output, next);
-  controller.commitLevel(output, next);
+  eff.setLevel(next);
+  eff.commitLevel(next);
 }
 
 /// Wraps one status cell in [barPartPillBox] when per-part pills are active.

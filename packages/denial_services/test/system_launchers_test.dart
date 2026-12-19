@@ -6,7 +6,7 @@ void _expect(bool ok, String message) {
   if (!ok) throw StateError('system_launchers_test failed: $message');
 }
 
-void main() {
+Future<void> main() async {
   _expect(parseCommandLine('') == null, 'empty string returns null');
   _expect(parseCommandLine('   ') == null, 'blank string returns null');
 
@@ -34,6 +34,24 @@ void main() {
         singleQuoted.args.length == 2 &&
         singleQuoted.args[1] == 'dev box',
     'single-quoted args parse cleanly',
+  );
+
+  // Captive portal URI safety guard: reject non-http(s) schemes and empty hosts.
+  _expect(
+    !(await launchExternalUri('')),
+    'rejects empty captive portal URI',
+  );
+  _expect(
+    !(await launchExternalUri('file:///etc/passwd')),
+    'rejects file:// URI',
+  );
+  _expect(
+    !(await launchExternalUri('javascript:alert(1)')),
+    'rejects javascript: URI',
+  );
+  _expect(
+    !(await launchExternalUri('https:///missing-host')),
+    'rejects URI without host',
   );
 
   stdout.writeln('system_launchers_test passed');

@@ -26,6 +26,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shell_power_profiles.dart';
+import '../surface/display_brightness_helper.dart';
 import '../surface/shell_bar_status_atoms.dart' show ShellBusTopicView;
 import '../surface/shell_cc_tile_atom.dart' show pushShellSubpageFromTile;
 
@@ -367,15 +368,11 @@ class FluentQuickSettingsSlidersAtom extends ConsumerWidget {
     final showVolume = options['showVolume'] != false;
 
     final output = ref.watch(displayLayoutProvider)?.mainOutput;
-    final bLevel = output == null
-        ? null
-        : ref.watch(
-            displayBrightnessProvider.select((s) => s.levels[output.monitorId]),
-          );
+    final effBrightness = watchEffectiveDisplayBrightness(ref, output);
+    final bLevel = effBrightness.level;
     final hasBrightnessControl =
         showBrightness && output != null && bLevel != null;
     final bVal = (bLevel ?? 1.0).clamp(0.0, 1.0);
-    final brightnessNotifier = ref.read(displayBrightnessProvider.notifier);
 
     final volume = ref.watch(services.volume).clamp(0.0, 1.0);
     final volAvail = ref.watch(services.volumeAvailable);
@@ -409,12 +406,8 @@ class FluentQuickSettingsSlidersAtom extends ConsumerWidget {
                 child: _FluentTrackSlider(
                   value: bVal,
                   enabled: true,
-                  onChanged: (v) {
-                    brightnessNotifier.setLevel(output, v);
-                  },
-                  onChangeEnd: (v) {
-                    brightnessNotifier.commitLevel(output, v);
-                  },
+                  onChanged: effBrightness.setLevel,
+                  onChangeEnd: effBrightness.commitLevel,
                 ),
               ),
               const SizedBox(width: 34),

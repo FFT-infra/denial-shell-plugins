@@ -18,6 +18,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../bar_settings.dart';
 import '../l10n.dart';
 import '../panels/popovers.dart' show audioLevelStateProvider;
+import '../surface/display_brightness_helper.dart';
 import 'island_skin.dart';
 import 'island_timer.dart';
 
@@ -297,7 +298,7 @@ class IslandHudController {
           .firstOrNull;
       if (output == null) return;
       final next = fraction.clamp(0.05, 1.0);
-      ref.read(displayBrightnessProvider.notifier).setLevel(output, next);
+      readEffectiveDisplayBrightness(ref, output).setLevel(next);
       showHud(BarIcons.sunMaxFill, next, settings);
     } else {
       if (!ref.read(services.volumeAvailable)) return;
@@ -326,9 +327,8 @@ class IslandHudController {
           .where((o) => o.monitorId == monitorId)
           .firstOrNull;
       if (output != null) {
-        ref
-            .read(displayBrightnessProvider.notifier)
-            .commitLevel(output, hudLevel.clamp(0.05, 1.0));
+        readEffectiveDisplayBrightness(ref, output)
+            .commitLevel(hudLevel.clamp(0.05, 1.0));
       }
     } else if (ref.read(services.volumeAvailable)) {
       services.commitVolume(hudLevel);
@@ -392,13 +392,12 @@ class IslandHudController {
           .where((o) => o.monitorId == monitorId)
           .firstOrNull;
       if (output == null) return;
-      final cur =
-          ref.read(displayBrightnessProvider).levels[monitorId];
+      final eff = readEffectiveDisplayBrightness(ref, output);
+      final cur = eff.level;
       if (cur == null) return;
       final next = (cur + step).clamp(0.05, 1.0);
-      final notifier = ref.read(displayBrightnessProvider.notifier);
-      notifier.setLevel(output, next);
-      notifier.commitLevel(output, next);
+      eff.setLevel(next);
+      eff.commitLevel(next);
       if (settings.activityHud) showHud(BarIcons.sunMaxFill, next, settings);
     } else {
       if (!ref.read(services.volumeAvailable)) return;
@@ -681,6 +680,20 @@ class IslandHudController {
         final level = next.level;
         if (!changed || level == null || !settings.activityHud) return;
         showHud(BarIcons.sunMaxFill, level, settings);
+      },
+    );
+    ref.listen<double?>(
+      displaySoftwareDimmingProvider.select((s) => s.levels[monitorId]),
+      (previous, next) {
+        if (ref.read(displayBrightnessProvider).levels[monitorId] != null) {
+          return;
+        }
+        if (previous != null &&
+            next != null &&
+            (next - previous).abs() > 0.005 &&
+            settings.activityHud) {
+          showHud(BarIcons.sunMaxFill, next, settings);
+        }
       },
     );
   }

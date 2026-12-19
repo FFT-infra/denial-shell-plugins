@@ -15,7 +15,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../bar_ground.dart';
 import '../bar_preferences.dart';
 import '../bar_settings.dart';
+import '../bar_tokens.dart';
 import '../bar_wallpaper_strip.dart';
+import 'bar_backdrop_live_sampler.dart';
 import 'declarative_panel_layout.dart';
 
 /// Shared adaptive ink scope propagated by [BarChromeShell] to child atoms.
@@ -91,7 +93,7 @@ class BarChromeShell extends ConsumerWidget {
       );
       final scene = MediaQuery.sizeOf(context);
       final aspect = scene.height > 0 ? scene.width / scene.height : 1.5;
-      final sample = BarWallpaperStripCache.sampleFor(
+      final wallSample = BarWallpaperStripCache.sampleFor(
         resource: wallAssign.forOutput(outputName),
         alignment: wallAssign.alignmentForOutput(outputName),
         darkness: wallAssign.outputDarknessOverrides[outputName] ??
@@ -101,46 +103,62 @@ class BarChromeShell extends ConsumerWidget {
         aspectRatio: aspect,
         outputName: outputName,
       );
-      final ink = BarGroundLayer.inkFor(
-        wallpaper,
-        settings,
-        theme,
-        archetype: style.archetype,
-        stripSample: sample,
-        style: style,
-      );
-      final ground = BarGroundLayer(
-        settings: settings,
-        borderRadius: radius,
-        backdrop: wallpaper,
-        stripSample: sample,
-        side: edge,
-        surfaceId: surface.id,
-        surfaceMaterial: mat,
-        outlineSpec: outlineSpec,
-        child: BarChromeInkScope(
-          ink: ink,
-          child: Padding(
-            padding: EdgeInsets.all(surface.padding),
-            child: child,
-          ),
-        ),
-      );
-      final useFeather = settings.ground == BarGround.none;
-      return Stack(
-        fit: StackFit.passthrough,
-        children: <Widget>[
-          if (useFeather)
-            Positioned.fill(
-              child: BarFeather(
-                tint: BarGroundLayer.plateFor(wallpaper),
-                height: thickness,
-                visible: true,
-                side: edge,
+      return LiveBarBackdropSampler(
+        enabled: settings.inkMode == BarInkMode.auto,
+        horizontal: edge.isHorizontal,
+        cells: 4,
+        builder: (context, liveSample, previousInk, rememberInk) {
+          final sample = liveBackdropToBarSample(liveSample) ?? wallSample;
+          final liveInk = settings.ground == BarGround.none
+              ? resolveLiveBackdropInk(liveSample, previousInk: previousInk)
+              : null;
+          final ink =
+              liveInk ??
+              BarGroundLayer.inkFor(
+                wallpaper,
+                settings,
+                theme,
+                archetype: style.archetype,
+                stripSample: sample,
+                style: style,
+              );
+          rememberInk(ink);
+          final ground = BarGroundLayer(
+            settings: settings,
+            borderRadius: radius,
+            backdrop: wallpaper,
+            stripSample: sample,
+            side: edge,
+            surfaceId: surface.id,
+            surfaceMaterial: mat,
+            outlineSpec: outlineSpec,
+            child: BarChromeInkScope(
+              ink: ink,
+              child: Padding(
+                padding: EdgeInsets.all(surface.padding),
+                child: child,
               ),
             ),
-          ground,
-        ],
+          );
+          final useFeather = settings.ground == BarGround.none;
+          return Stack(
+            fit: StackFit.passthrough,
+            children: <Widget>[
+              if (useFeather)
+                Positioned.fill(
+                  child: BarFeather(
+                    tint: ink == const Color(0xffffffff)
+                        ? const Color(BarTokens.plateDark)
+                        : const Color(BarTokens.plateLight),
+                    height: thickness,
+                    visible: true,
+                    side: edge,
+                  ),
+                ),
+              ground,
+            ],
+          );
+        },
       );
     }
 

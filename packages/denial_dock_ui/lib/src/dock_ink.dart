@@ -50,4 +50,21 @@ abstract final class DockInk {
     if (luminance <= darkLimit) return true;
     return luminance - darkLimit <= band && themeDark;
   }
+
+  /// Gentle opacity floor lift for translucent dock plates sitting over busy
+  /// content (e.g. dense code or web text).
+  ///
+  /// Returns `0.0` for clean/low-contrast backdrops (`busyness <= 0.14`) so
+  /// calibrated Liquid Glass stays crystal clear over wallpapers, and smoothly
+  /// ramps up to a small legibility stabilizer over high-contrast clutter.
+  static double busynessAlphaBoost(
+    double busyness, {
+    required bool isLiquidGlass,
+    required bool isDark,
+  }) {
+    if (!busyness.isFinite || busyness <= 0.14) return 0.0;
+    final t = ((busyness - 0.14) / 0.44).clamp(0.0, 1.0);
+    final maxBoost = isLiquidGlass ? (isDark ? 0.05 : 0.06) : 0.05;
+    return maxBoost * t;
+  }
 }

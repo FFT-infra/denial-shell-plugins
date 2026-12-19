@@ -28,6 +28,8 @@ import 'package:denial_services/screen_tools.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'display_brightness_helper.dart';
+
 import '../bar_preferences.dart';
 import '../bar_settings.dart'
     show BarCcSliderReading, BarSettings, BarSettingsOps;
@@ -402,10 +404,8 @@ class ShellCcTileAtom extends ConsumerWidget {
     bool onlyWhileDragging,
     Map<String, Object?> opts,
   ) {
-    final level = output == null
-        ? null
-        : ref.watch(displayBrightnessProvider.select((s) => s.levels[output.monitorId]));
-    final brightness = ref.read(displayBrightnessProvider.notifier);
+    final brightness = watchEffectiveDisplayBrightness(ref, output);
+    final level = brightness.level;
     final showPct = opts['showPercentage'] != false;
     final reading = !showPct || level == null ? null : '${(level * 100).round()}%';
     return CcSliderTile(
@@ -420,12 +420,8 @@ class ShellCcTileAtom extends ConsumerWidget {
       onOpen: opts['nightlightQuickToggle'] == true
           ? NightLight.toggle
           : () => pushShellSubpageFromTile(context, 'display', cornerRadius: CcTileMetrics.sliderRadius),
-      onChanged: (v) {
-        if (output != null) brightness.setLevel(output, v);
-      },
-      onChangeEnd: (v) {
-        if (output != null) brightness.commitLevel(output, v);
-      },
+      onChanged: brightness.setLevel,
+      onChangeEnd: brightness.commitLevel,
     );
   }
 

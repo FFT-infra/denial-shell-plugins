@@ -533,6 +533,10 @@ class ShellDataBusBridge {
       active,
       () => <ProviderSubscription<Object?>>[
         ref.listenManual(displayBrightnessProvider, (_, _) => _publishDisplay()),
+        ref.listenManual(
+          displaySoftwareDimmingProvider,
+          (_, _) => _publishDisplay(),
+        ),
         ref.listenManual(shellSettingsProvider, (_, _) => _publishDisplay()),
       ],
       _publishDisplay,
@@ -573,8 +577,9 @@ class ShellDataBusBridge {
   void _publishDisplay() {
     if (_disposed || !isMounted()) return;
     NightLight.ensureHydrated();
-    final levels = ref.read(displayBrightnessProvider).levels;
-    final level = levels[_monitorId];
+    final hwLevels = ref.read(displayBrightnessProvider).levels;
+    final swLevels = ref.read(displaySoftwareDimmingProvider).levels;
+    final level = hwLevels[_monitorId] ?? swLevels[_monitorId];
     final dark = kitSystemIsDark(ref.read(shellSettingsProvider));
     final layoutOutputs =
         ref.read(displayLayoutProvider)?.outputs ?? const <DisplayOutput>[];

@@ -16,6 +16,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../bar_preferences.dart';
 import '../bar_settings.dart';
 import '../shell_power_profiles.dart';
+import 'display_brightness_helper.dart';
 
 /// Registration callback used by [registerShellMediaAudioActionHandlers].
 typedef ShellActionBinder =
@@ -517,21 +518,20 @@ void registerShellMediaAudioActionHandlers({
     final out = resolveTargetOutput(env);
     final raw = env.doubleParam('level', fallbackToArg: true) ?? 70.0;
     final next = (raw > 1.0 ? raw / 100.0 : raw).clamp(0.05, 1.0).toDouble();
-    final ctrl = ref.read(displayBrightnessProvider.notifier);
-    ctrl.setLevel(out, next);
-    ctrl.commitLevel(out, next);
+    final eff = readEffectiveDisplayBrightness(ref, out);
+    eff.setLevel(next);
+    eff.commitLevel(next);
     return ShellActionResult.okResult;
   });
   bind('display.adjust_brightness', (env) {
     if (!isMounted()) return ShellActionResult.error('unmounted');
     final out = resolveTargetOutput(env);
-    final cur =
-        ref.read(displayBrightnessProvider).levels[out.monitorId] ?? 1.0;
+    final eff = readEffectiveDisplayBrightness(ref, out);
+    final cur = eff.level ?? 1.0;
     final delta = env.doubleParam('delta', fallbackToArg: true) ?? 5.0;
     final next = (cur + delta / 100.0).clamp(0.05, 1.0).toDouble();
-    final ctrl = ref.read(displayBrightnessProvider.notifier);
-    ctrl.setLevel(out, next);
-    ctrl.commitLevel(out, next);
+    eff.setLevel(next);
+    eff.commitLevel(next);
     return ShellActionResult.okResult;
   });
   bind('display.toggle_night_light', (env) async {
