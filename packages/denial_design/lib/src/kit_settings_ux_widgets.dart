@@ -7,8 +7,8 @@
 library;
 
 import 'package:denial_flutter_sdk/input.dart' show KeyboardOnTap;
-import 'package:flutter/material.dart'
-    show Icons, InputBorder, InputDecoration, Material, MaterialType, TextField;
+import 'package:flutter/gestures.dart' show TapDragUpDetails;
+import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -635,9 +635,20 @@ class KitSettingsCommandPaletteModal extends StatefulWidget {
 }
 
 class _KitSettingsCommandPaletteModalState
-    extends State<KitSettingsCommandPaletteModal> {
+    extends State<KitSettingsCommandPaletteModal>
+    implements TextSelectionGestureDetectorBuilderDelegate {
   final TextEditingController _ctrl = TextEditingController();
   final ScrollController _scrollCtrl = ScrollController();
+  @override
+  final GlobalKey<EditableTextState> editableTextKey =
+      GlobalKey<EditableTextState>();
+  @override
+  bool get forcePressEnabled => false;
+  @override
+  bool get selectionEnabled => true;
+  late final _PaletteFieldGestures _fieldGestures = _PaletteFieldGestures(
+    delegate: this,
+  );
   late final FocusNode _inputFocus = FocusNode(
     debugLabel: 'settings-command-palette-input',
     onKeyEvent: (_, event) => _handleKey(event, _latestRows),
@@ -939,36 +950,60 @@ class _KitSettingsCommandPaletteModalState
                         Icon(Icons.search_rounded, size: 18, color: p.accent),
                         const SizedBox(width: 10),
                         Expanded(
-                          child: KeyboardOnTap(
-                            focusNode: _inputFocus,
-                            child: Material(
-                              type: MaterialType.transparency,
-                              child: TextField(
-                                controller: _ctrl,
+                          child: DefaultTextEditingShortcuts(
+                            child: MouseRegion(
+                              cursor: SystemMouseCursors.text,
+                              child: KeyboardOnTap(
                                 focusNode: _inputFocus,
-                                autofocus: true,
-                                maxLines: 1,
-                                textInputAction: TextInputAction.go,
-                                onSubmitted: (_) => _activateSelected(rows),
-                                style: kitSettingsChromeType(
-                                  context,
-                                  14,
-                                  FontWeight.w400,
-                                  p.textPrimary,
-                                ),
-                                cursorColor: p.accent,
-                                decoration: InputDecoration(
-                                  isDense: true,
-                                  isCollapsed: true,
-                                  border: InputBorder.none,
-                                  hintText: zh
-                                      ? '输入意图或设置名，例如「太亮了」「省电」「废纸篓」「语言」…'
-                                      : 'Type an intent or setting, e.g. "too bright", "battery", "trash", "language"...',
-                                  hintStyle: kitSettingsChromeType(
-                                    context,
-                                    13.5,
-                                    FontWeight.w400,
-                                    p.textTertiary,
+                                child: _fieldGestures.buildGestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  child: Stack(
+                                    alignment: Alignment.centerLeft,
+                                    children: <Widget>[
+                                      if (_ctrl.text.isEmpty)
+                                        IgnorePointer(
+                                          child: Text(
+                                            zh
+                                                ? '输入意图或设置名，例如「太亮了」「省电」「废纸篓」「语言」...'
+                                                : 'Type an intent or setting, e.g. "too bright", "battery", "trash", "language"...',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: kitSettingsChromeType(
+                                              context,
+                                              13.5,
+                                              FontWeight.w400,
+                                              p.textTertiary,
+                                            ),
+                                          ),
+                                        ),
+                                      EditableText(
+                                        key: editableTextKey,
+                                        controller: _ctrl,
+                                        focusNode: _inputFocus,
+                                        autofocus: true,
+                                        maxLines: 1,
+                                        keyboardType: TextInputType.text,
+                                        textInputAction: TextInputAction.go,
+                                        autocorrect: false,
+                                        enableSuggestions: false,
+                                        rendererIgnoresPointer: true,
+                                        onEditingComplete: () {},
+                                        onSubmitted: (_) =>
+                                            _activateSelected(rows),
+                                        onTapOutside: (_) {},
+                                        style: kitSettingsChromeType(
+                                          context,
+                                          14,
+                                          FontWeight.w400,
+                                          p.textPrimary,
+                                        ),
+                                        cursorColor: p.accent,
+                                        backgroundCursorColor: p.textTertiary,
+                                        selectionColor: p.accent.withValues(
+                                          alpha: 0.28,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ),
@@ -1206,5 +1241,15 @@ class _KitSettingsCommandPaletteModalState
         ),
       ),
     );
+  }
+}
+
+class _PaletteFieldGestures extends TextSelectionGestureDetectorBuilder {
+  _PaletteFieldGestures({required super.delegate});
+
+  @override
+  void onSingleTapUp(TapDragUpDetails details) {
+    super.onSingleTapUp(details);
+    editableText.requestKeyboard();
   }
 }

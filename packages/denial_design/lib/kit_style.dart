@@ -1,5 +1,8 @@
 import 'package:denial_flutter_sdk/settings.dart';
 import 'package:denial_flutter_sdk/theme.dart';
+import 'package:flutter/foundation.dart' show SynchronousFuture;
+import 'package:flutter/material.dart'
+    show DefaultMaterialLocalizations, MaterialLocalizations;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -668,8 +671,28 @@ void setKitSystemDarkMode(WidgetRef ref, bool dark) {
 /// `ShellThemeData.brightness` from `glass.appearance` in glass mode and from
 /// `colorSchemePreference` otherwise, so following `context.shellTheme` stays
 /// in lockstep without writing compositor settings from `build()`.
+class _FallbackMaterialLocalizationsDelegate
+    extends LocalizationsDelegate<MaterialLocalizations> {
+  const _FallbackMaterialLocalizationsDelegate();
+
+  @override
+  bool isSupported(Locale locale) => true;
+
+  @override
+  Future<MaterialLocalizations> load(Locale locale) =>
+      SynchronousFuture<MaterialLocalizations>(
+        const DefaultMaterialLocalizations(),
+      );
+
+  @override
+  bool shouldReload(_FallbackMaterialLocalizationsDelegate old) => false;
+}
+
 class KitThemed extends StatelessWidget {
   const KitThemed({required this.child, super.key});
+
+  static const LocalizationsDelegate<MaterialLocalizations>
+  _fallbackMaterialLocalizations = _FallbackMaterialLocalizationsDelegate();
 
   final Widget child;
 
@@ -679,7 +702,7 @@ class KitThemed extends StatelessWidget {
     final themed = KitStyle.of(context).themed(theme);
     // The same widgets whatever the look, so going from a look with a
     // palette to one without keeps the state of everything below.
-    return ShellTheme(
+    Widget body = ShellTheme(
       data: themed,
       child: DefaultTextStyle.merge(
         style: TextStyle(
@@ -688,6 +711,24 @@ class KitThemed extends StatelessWidget {
         child: child,
       ),
     );
+    // Denial runs a WidgetsApp without MaterialLocalizations, so any TextField
+    // inside Settings or popovers would otherwise throw on
+    // MaterialLocalizations.of(context) when locale is English or Chinese.
+    if (Localizations.maybeLocaleOf(context) != null &&
+        Localizations.of<MaterialLocalizations>(
+              context,
+              MaterialLocalizations,
+            ) ==
+            null) {
+      body = Localizations.override(
+        context: context,
+        delegates: const <LocalizationsDelegate<dynamic>>[
+          _fallbackMaterialLocalizations,
+        ],
+        child: body,
+      );
+    }
+    return body;
   }
 }
 
