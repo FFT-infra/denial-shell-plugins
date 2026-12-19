@@ -363,6 +363,13 @@ class KitActionRegistry {
         iconName: 'macwindow',
       ),
       KitActionSpec(
+        id: 'desktop_icons.toggle',
+        category: KitActionCategory.workspace,
+        labelEn: 'Toggle Desktop File Icons',
+        labelZh: '显示/隐藏桌面文件图标',
+        iconName: 'square.grid.2x2',
+      ),
+      KitActionSpec(
         id: 'workspace.overview',
         category: KitActionCategory.workspace,
         labelEn: 'Workspace Overview',
