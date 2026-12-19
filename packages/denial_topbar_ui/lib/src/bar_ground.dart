@@ -221,36 +221,10 @@ class BarGroundLayer extends StatelessWidget {
     }
     final ground = settings.ground;
     if (ground == BarGround.none) {
-      final rawStrip = stripSample;
-      final sample = (rawStrip != null && rawStrip.valid)
-          ? rawStrip
-          : KitBarBackdrop.sampleColor(
-              red: backdrop.r * 255,
-              green: backdrop.g * 255,
-              blue: backdrop.b * 255,
-            );
-      final backdropStyle = KitBarBackdrop.macStyleForSample(sample);
-      if (!backdropStyle.gradientVisible) return child;
-      final useLight = switch (settings.inkMode) {
-        BarInkMode.light => true,
-        BarInkMode.dark => false,
-        BarInkMode.auto => backdropStyle.useLightForeground,
-      };
-      final topColor = Color(useLight ? 0x3d000000 : 0x4dffffff);
-      return DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: side == PanelEdge.bottom
-                ? Alignment.bottomCenter
-                : Alignment.topCenter,
-            end: side == PanelEdge.bottom
-                ? Alignment.topCenter
-                : Alignment.bottomCenter,
-            colors: <Color>[topColor, topColor.withValues(alpha: 0)],
-          ),
-        ),
-        child: child,
-      );
+      // BarGround.none draws no inner plate gradient; the single edge-pinned
+      // BarFeather behind the bar strip provides calm protective legibility
+      // without double-stacking gradients or reacting to dragged windows.
+      return child;
     }
     final theme = context.shellTheme;
     final style = KitStyle.of(context);

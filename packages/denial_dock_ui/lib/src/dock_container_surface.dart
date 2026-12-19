@@ -217,12 +217,16 @@ extension _DockContainerSurface on _DockContainerState {
         theme: theme,
         look: _look,
         chosen: _chosenLook,
-        backdrop: _liveBackdrop ?? _backdrop,
+        backdrop: _backdrop,
         lightInk: DockInk.lightInk,
       );
 
   Widget _capsuleSurface(BuildContext context, ShellThemeData theme) {
-    final surface = buildDockCapsuleSurface(
+    // Keep Dock ink and glass opacity anchored to the wallpaper + system
+    // brightness rather than live-sampling passing windows, so dragging a
+    // window behind the Dock lets compositor glass refract it smoothly without
+    // abrupt tint or opacity jumps.
+    return buildDockCapsuleSurface(
       context: context,
       theme: theme,
       look: _look,
@@ -231,27 +235,11 @@ extension _DockContainerSurface on _DockContainerState {
       customCorners: _customCorners,
       surfaceId: widget.surfaceId,
       surfaceMaterial: _resolvedMaterial,
-      backdropBusyness: _liveBackdropBusyness,
       shadowPainter: (corner) => _CapsuleShadowPainter(
         radius: corner,
         color: theme.colors.shadow,
         strength: _look.shadow * _reveal.clamp(0.0, 1.0),
       ),
-    );
-    final shouldSample =
-        _reveal > 0.05 &&
-        _resolvedMaterial != ShellSurfaceMaterial.solid &&
-        _resolvedMaterial != ShellSurfaceMaterial.frameless;
-    if (!shouldSample) return surface;
-    return BackdropSampler(
-      columns: _vertical ? 1 : 4,
-      rows: _vertical ? 4 : 1,
-      interval: const Duration(milliseconds: 150),
-      child: surface,
-      builder: (_, sample, child) {
-        _onDockBackdropSample(sample);
-        return child!;
-      },
     );
   }
 

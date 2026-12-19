@@ -24,7 +24,6 @@ import '../bar_wallpaper_strip.dart';
 import '../island/island_skin.dart';
 import '../tray_fold_bar.dart' show canonicalTrayItemKey;
 import '../workspaces.dart';
-import 'bar_backdrop_live_sampler.dart';
 import 'bar_hosted_parts.dart';
 import 'bar_popover_launcher.dart';
 import 'bar_runtime_bridge.dart';
@@ -80,13 +79,6 @@ class _BarStripSurfaceState extends ConsumerState<BarStripSurface>
   Timer? _hideTimer;
   Timer? _revealTimer;
   BarRuntimeHooks? _runtimeHooks;
-  LiveBarBackdropUpdate? _liveBackdrop;
-
-  void _onLiveBackdropChanged(LiveBarBackdropUpdate? update) {
-    if (!mounted) return;
-    if (_liveBackdrop?.signature == update?.signature) return;
-    setState(() => _liveBackdrop = update);
-  }
 
   bool get _isPrimaryBar =>
       widget.surface == null || widget.surface!.slot == 'primaryBar';
@@ -531,21 +523,16 @@ class _BarStripSurfaceState extends ConsumerState<BarStripSurface>
       aspectRatio: sceneSize.height > 0 ? sceneSize.width / sceneSize.height : 1.5,
       outputName: outName,
     );
-    final liveUpdate = settings.inkMode == BarInkMode.auto
-        ? _liveBackdrop
-        : null;
-    final stripSample = liveUpdate?.stripSample ?? wallpaperStripSample;
+    final stripSample = wallpaperStripSample;
     final style = KitStyle.of(context);
-    final ink = (liveUpdate?.liveInk != null && settings.ground == BarGround.none)
-        ? liveUpdate!.liveInk!
-        : BarGroundLayer.inkFor(
-            wallpaper,
-            settings,
-            theme,
-            archetype: style.archetype,
-            stripSample: stripSample,
-            style: style,
-          );
+    final ink = BarGroundLayer.inkFor(
+      wallpaper,
+      settings,
+      theme,
+      archetype: style.archetype,
+      stripSample: stripSample,
+      style: style,
+    );
     final zones = settings.zones;
     final mode = _isPrimaryBar
         ? shellSurfaceRuntime.effectiveBarMode(dockEnabled: kitDockEnabled.value)
@@ -765,13 +752,6 @@ class _BarStripSurfaceState extends ConsumerState<BarStripSurface>
       stripKey: _barStripKey,
       slotKeyFor: (z, i, id) =>
           _slotKeyPool.putIfAbsent((z, i, id), GlobalKey.new),
-      backdropProbe: LiveEdgeBackdropProbe.positioned(
-        enabled:
-            settings.inkMode == BarInkMode.auto && !(autoHideActive && _hidden),
-        side: side,
-        thickness: thickness,
-        onChanged: _onLiveBackdropChanged,
-      ),
     );
   }
 }
