@@ -174,31 +174,41 @@ class _KitSwitchState extends State<KitSwitch>
       KitSwitchVariant.material3 => compact ? 22.0 : 24.0,
       KitSwitchVariant.capsule => compact ? 22.0 : 26.0,
     };
-    final double pad = switch (variant) {
+    final double idlePad = switch (variant) {
       KitSwitchVariant.omarchy => 2.0,
       KitSwitchVariant.fluent || KitSwitchVariant.cosmic => compact ? 2.0 : 3.0,
-      KitSwitchVariant.material3 => on ? 3.0 : 5.0,
+      KitSwitchVariant.material3 => 5.0,
       KitSwitchVariant.capsule => _capsulePad,
     };
-    final double knobW = switch (variant) {
+    final double activePad = switch (variant) {
+      KitSwitchVariant.material3 => 3.0,
+      _ => idlePad,
+    };
+    final double idleKnobW = switch (variant) {
       KitSwitchVariant.omarchy => compact ? 10.0 : 12.0,
-      KitSwitchVariant.fluent ||
-      KitSwitchVariant.cosmic => 12.0,
-      KitSwitchVariant.material3 => on ? (compact ? 16.0 : 18.0) : 12.0,
+      KitSwitchVariant.fluent || KitSwitchVariant.cosmic => 12.0,
+      KitSwitchVariant.material3 => 12.0,
       KitSwitchVariant.capsule =>
         compact ? (inked ? 18.0 : 22.0) : (inked ? 22.0 : 28.0),
     };
-    final double knobH = switch (variant) {
+    final double activeKnobW = switch (variant) {
+      KitSwitchVariant.material3 => compact ? 16.0 : 18.0,
+      _ => idleKnobW,
+    };
+    final double idleKnobH = switch (variant) {
       KitSwitchVariant.omarchy => compact ? 10.0 : 12.0,
-      KitSwitchVariant.fluent ||
-      KitSwitchVariant.cosmic => 12.0,
-      KitSwitchVariant.material3 => on ? (compact ? 16.0 : 18.0) : 12.0,
+      KitSwitchVariant.fluent || KitSwitchVariant.cosmic => 12.0,
+      KitSwitchVariant.material3 => 12.0,
       KitSwitchVariant.capsule => compact ? 18.0 : 22.0,
+    };
+    final double activeKnobH = switch (variant) {
+      KitSwitchVariant.material3 => compact ? 16.0 : 18.0,
+      _ => idleKnobH,
     };
     final double trackRadius = variant == KitSwitchVariant.omarchy
         ? 0.0
         : style.pill(trackH);
-    final travel = math.max(1.0, trackW - pad * 2 - knobW);
+    final travel = math.max(1.0, trackW - activePad * 2 - activeKnobW);
 
     final Color activeTrack = variant == KitSwitchVariant.omarchy
         ? theme.colors.textPrimary.withValues(alpha: 0.18)
@@ -216,44 +226,57 @@ class _KitSwitchState extends State<KitSwitch>
         alpha: 0.18,
       ),
     };
-    final Border? trackBorder = switch (variant) {
-      KitSwitchVariant.omarchy => Border.all(
-        color: theme.colors.textPrimary.withValues(alpha: on ? 0.65 : 0.40),
-        width: 1,
-      ),
-      KitSwitchVariant.fluent => Border.all(
-        color: on
-            ? style.accent(theme)
-            : theme.colors.textSecondary.withValues(alpha: 0.72),
-        width: 1.2,
-      ),
-      KitSwitchVariant.cosmic => Border.all(
-        color: on ? style.accent(theme) : theme.colors.hairline,
-        width: 1,
-      ),
-      KitSwitchVariant.material3 => Border.all(
-        color: on ? style.accent(theme) : theme.colors.hairline,
-        width: 1.5,
-      ),
-      KitSwitchVariant.capsule => style.controlLine(theme),
+    final double borderWidth = switch (variant) {
+      KitSwitchVariant.omarchy => 1.0,
+      KitSwitchVariant.fluent => 1.2,
+      KitSwitchVariant.cosmic => 1.0,
+      KitSwitchVariant.material3 => 1.5,
+      KitSwitchVariant.capsule => style.controlLine(theme)?.top.width ?? 0.0,
     };
-    final Color knobColor = switch (variant) {
+    final Color? idleBorderColor = switch (variant) {
       KitSwitchVariant.omarchy => theme.colors.textPrimary.withValues(
-        alpha: on ? 1.0 : 0.65,
+        alpha: 0.40,
+      ),
+      KitSwitchVariant.fluent => theme.colors.textSecondary.withValues(
+        alpha: 0.72,
+      ),
+      KitSwitchVariant.cosmic || KitSwitchVariant.material3 =>
+        theme.colors.hairline,
+      KitSwitchVariant.capsule => style.controlLine(theme)?.top.color,
+    };
+    final Color? activeBorderColor = switch (variant) {
+      KitSwitchVariant.omarchy => theme.colors.textPrimary.withValues(
+        alpha: 0.65,
       ),
       KitSwitchVariant.fluent ||
       KitSwitchVariant.cosmic ||
-      KitSwitchVariant.material3 =>
-        on ? style.onAccent(theme) : theme.colors.textSecondary,
+      KitSwitchVariant.material3 => style.accent(theme),
+      KitSwitchVariant.capsule => style.controlLine(theme)?.top.color,
+    };
+    final Color idleKnobColor = switch (variant) {
+      KitSwitchVariant.omarchy => theme.colors.textPrimary.withValues(
+        alpha: 0.65,
+      ),
+      KitSwitchVariant.fluent ||
+      KitSwitchVariant.cosmic ||
+      KitSwitchVariant.material3 => theme.colors.textSecondary,
       KitSwitchVariant.capsule =>
         !inked
             ? const Color(0xffffffff)
-            : on
-            ? style.onAccent(theme)
             : theme.colors.textPrimary.withValues(alpha: 0.82),
     };
-    final bool castShadow =
-        variant == KitSwitchVariant.capsule && !inked;
+    final Color activeKnobColor = switch (variant) {
+      KitSwitchVariant.omarchy => theme.colors.textPrimary,
+      KitSwitchVariant.fluent ||
+      KitSwitchVariant.cosmic ||
+      KitSwitchVariant.material3 => style.onAccent(theme),
+      KitSwitchVariant.capsule =>
+        !inked ? const Color(0xffffffff) : style.onAccent(theme),
+    };
+    final bool castShadow = variant == KitSwitchVariant.capsule && !inked;
+    final double shadowAlpha = castShadow
+        ? (0.20 * style.shadow).clamp(0.0, 1.0)
+        : 0.0;
 
     return Semantics(
       toggled: widget.value,
@@ -325,145 +348,67 @@ class _KitSwitchState extends State<KitSwitch>
               radius: BorderRadius.circular(trackRadius),
               outset: on ? 0.9 : 0.0,
               contrastRim: on,
-              child: SizedBox(
-                width: trackW,
-                height: trackH,
-                child: AnimatedBuilder(
-                  animation: _springs,
-                  builder: (context, _) {
-                    final settled =
-                        !_springs.moving &&
-                        drag == null &&
-                        _held.value < 0.001 &&
-                        _travelGlass.value < 0.001 &&
-                        (_at.value - (_target ? 1.0 : -1.0)).abs() < 0.002;
-                    if (settled) {
-                      return KitSwitchSettledVisual(
-                        on: on,
-                        trackWidth: trackW,
-                        trackHeight: trackH,
-                        pad: pad,
-                        knobWidth: knobW,
-                        knobHeight: knobH,
-                        trackRadius: trackRadius,
-                        knobRadius: variant == KitSwitchVariant.omarchy
-                            ? 0.0
-                            : style.pill(knobH),
-                        trackColor: on ? activeTrack : idleTrack,
-                        borderColor: trackBorder?.top.color,
-                        borderWidth: trackBorder?.top.width ?? 0.0,
-                        knobColor: knobColor,
-                        shadowAlpha: castShadow
-                            ? (0.20 * style.shadow).clamp(0.0, 1.0)
-                            : 0.0,
-                      );
-                    }
-                    return _buildMovingSwitch(
-                      style: style,
-                      variant: variant,
-                      inked: inked,
-                      drag: drag,
-                      trackH: trackH,
-                      pad: pad,
-                      knobW: knobW,
-                      knobH: knobH,
-                      trackRadius: trackRadius,
-                      activeTrack: activeTrack,
-                      idleTrack: idleTrack,
-                      trackBorder: trackBorder,
-                      knobColor: knobColor,
-                      castShadow: castShadow,
-                    );
-                  },
-                ),
+              child: AnimatedBuilder(
+                animation: _springs,
+                builder: (context, _) {
+                  final atVal = _at.value.clamp(-1.0, 1.0);
+                  final settled =
+                      !_springs.moving &&
+                      drag == null &&
+                      _held.value < 0.001 &&
+                      _travelGlass.value < 0.001 &&
+                      (atVal - (_target ? 1.0 : -1.0)).abs() < 0.002;
+                  final travelArc = (1.0 - atVal.abs()).clamp(0.0, 1.0);
+                  final double travelGlass =
+                      variant == KitSwitchVariant.capsule && !inked
+                      ? _travelGlass.value.clamp(0.0, 1.0)
+                      : 0.0;
+                  final double stretch = settled
+                      ? 0.0
+                      : math.max(
+                          _held.value.clamp(0.0, 1.0),
+                          math.max(travelArc * 0.85, travelGlass * 0.75),
+                        );
+                  final double glass =
+                      !settled && variant == KitSwitchVariant.capsule && !inked
+                      ? kitSwitchBlendedGlass(
+                          held: _held.value,
+                          travelGlass: travelGlass,
+                        )
+                      : 0.0;
+                  return KitSwitchVisual(
+                    settled: settled,
+                    atValue: settled ? (on ? 1.0 : -1.0) : atVal,
+                    stretch: stretch,
+                    glass: glass,
+                    trackWidth: trackW,
+                    trackHeight: trackH,
+                    idlePad: idlePad,
+                    activePad: activePad,
+                    idleKnobWidth: idleKnobW,
+                    activeKnobWidth: activeKnobW,
+                    idleKnobHeight: idleKnobH,
+                    activeKnobHeight: activeKnobH,
+                    trackRadius: trackRadius,
+                    squareKnob: variant == KitSwitchVariant.omarchy,
+                    idleTrack: idleTrack,
+                    activeTrack: activeTrack,
+                    idleBorderColor: idleBorderColor,
+                    activeBorderColor: activeBorderColor,
+                    borderWidth: borderWidth,
+                    idleKnobColor: idleKnobColor,
+                    activeKnobColor: activeKnobColor,
+                    shadowAlpha: shadowAlpha,
+                    maxStretchPx: variant == KitSwitchVariant.omarchy
+                        ? 0.0
+                        : _swell,
+                  );
+                },
               ),
             ),
           ),
         ),
       ),
-      ),
-    );
-  }
-
-  Widget _buildMovingSwitch({
-    required KitStyle style,
-    required KitSwitchVariant variant,
-    required bool inked,
-    required double? drag,
-    required double trackH,
-    required double pad,
-    required double knobW,
-    required double knobH,
-    required double trackRadius,
-    required Color activeTrack,
-    required Color idleTrack,
-    required Border? trackBorder,
-    required Color knobColor,
-    required bool castShadow,
-  }) {
-    final double travelGlass = variant == KitSwitchVariant.capsule && !inked
-        ? _travelGlass.value.clamp(0.0, 1.0)
-        : 0.0;
-    final double holdSwell = math.max(
-      0,
-      math.max(_held.value, travelGlass * 0.92),
-    );
-    final double glass = variant == KitSwitchVariant.capsule && !inked
-        ? kitSwitchBlendedGlass(held: _held.value, travelGlass: travelGlass)
-        : 0.0;
-    final double currentW =
-        knobW +
-        (variant == KitSwitchVariant.omarchy ? 0 : _swell * 0.95) * holdSwell;
-    final double currentH =
-        knobH + (variant == KitSwitchVariant.capsule ? 2.6 : 0) * holdSwell;
-    final currentRadius = variant == KitSwitchVariant.omarchy
-        ? 0.0
-        : style.pill(currentH);
-    final Widget knob = KitSwitchGlassKnob(
-      width: currentW,
-      height: currentH,
-      radius: currentRadius,
-      knobColor: knobColor,
-      glass: glass,
-      atValue: _at.value,
-      activeTrack: activeTrack,
-      idleTrack: idleTrack,
-      trackHeight: trackH,
-      castShadow: castShadow,
-      shadows: castShadow
-          ? style.cast(<BoxShadow>[
-              BoxShadow(
-                color: Color.fromRGBO(0, 0, 0, 0.20 + 0.10 * glass),
-                blurRadius: 4 + 3.5 * glass,
-                offset: Offset(0, 1 + 0.9 * glass),
-              ),
-            ])
-          : null,
-    );
-    return LiquidFill(
-      level: drag != null ? (drag + 1) / 2 : (_target ? 1 : 0),
-      sideways: true,
-      color: activeTrack,
-      base: idleTrack,
-      radius: BorderRadius.circular(trackRadius),
-      child: Container(
-        foregroundDecoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(trackRadius),
-          border: trackBorder,
-        ),
-        padding: EdgeInsets.all(pad),
-        child: Align(
-          alignment: Alignment(_at.value, 0),
-          child: SizedBox(
-            width: knobW,
-            height: knobH,
-            child: OverflowBox(
-              maxWidth: knobW + 14,
-              maxHeight: knobH + 14,
-              child: knob,
-            ),
-          ),
-        ),
       ),
     );
   }

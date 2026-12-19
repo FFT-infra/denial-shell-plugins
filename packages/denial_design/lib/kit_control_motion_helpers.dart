@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 
@@ -33,134 +34,345 @@ class KitCheckmarkPainter extends CustomPainter {
   bool shouldRepaint(KitCheckmarkPainter old) => old.color != color;
 }
 
-/// 2x supersampled 4x MSAA settled switch visual backed by [KitCachedVector].
+/// Unified 2x supersampled 4x MSAA visual for [KitSwitch] across BOTH resting
+/// and live open/close/drag animation frames.
 ///
 /// Denial's root Vulkan output target is single-sample (no MSAA), so directly
 /// rasterizing small `18-26px` rounded pills via `ClipRRect` / `BoxDecoration`
-/// produces visible stair-step aliasing along the capsule curves. Rendering the
-/// resting switch into a shared 2x oversampled offscreen texture eliminates
-/// jagged edges while sharing just two cached GPU textures (ON / OFF) across
-/// every switch in Settings and panels.
-class KitSwitchSettledVisual extends StatelessWidget {
-  const KitSwitchSettledVisual({
-    required this.on,
+/// causes jagged stair-step aliasing during rest and open/close motion.
+///
+/// - When [settled] is `true`, renders through [KitCachedVector] (LRU cached,
+///   sharing just two GPU textures for ON and OFF across the entire UI).
+/// - When [settled] is `false` (press, drag, or open/close spring), renders the
+///   exact same [_KitSwitchPainter] through a 2x supersampled offscreen
+///   4x MSAA image whose prior frame texture is safely disposed post-frame,
+///   guaranteeing zero aliasing and zero visual snap between motion and rest.
+class KitSwitchVisual extends StatelessWidget {
+  const KitSwitchVisual({
+    required this.settled,
+    required this.atValue,
+    required this.stretch,
+    required this.glass,
     required this.trackWidth,
     required this.trackHeight,
-    required this.pad,
-    required this.knobWidth,
-    required this.knobHeight,
+    required this.idlePad,
+    required this.activePad,
+    required this.idleKnobWidth,
+    required this.activeKnobWidth,
+    required this.idleKnobHeight,
+    required this.activeKnobHeight,
     required this.trackRadius,
-    required this.knobRadius,
-    required this.trackColor,
-    required this.knobColor,
-    this.borderColor,
+    required this.squareKnob,
+    required this.idleTrack,
+    required this.activeTrack,
+    required this.idleKnobColor,
+    required this.activeKnobColor,
+    this.idleBorderColor,
+    this.activeBorderColor,
     this.borderWidth = 0.0,
     this.shadowAlpha = 0.0,
+    this.maxStretchPx = 4.0,
     super.key,
   });
 
   static const double _bleed = 6.0;
 
-  final bool on;
+  final bool settled;
+  final double atValue;
+  final double stretch;
+  final double glass;
   final double trackWidth;
   final double trackHeight;
-  final double pad;
-  final double knobWidth;
-  final double knobHeight;
+  final double idlePad;
+  final double activePad;
+  final double idleKnobWidth;
+  final double activeKnobWidth;
+  final double idleKnobHeight;
+  final double activeKnobHeight;
   final double trackRadius;
-  final double knobRadius;
-  final Color trackColor;
-  final Color knobColor;
-  final Color? borderColor;
+  final bool squareKnob;
+  final Color idleTrack;
+  final Color activeTrack;
+  final Color idleKnobColor;
+  final Color activeKnobColor;
+  final Color? idleBorderColor;
+  final Color? activeBorderColor;
   final double borderWidth;
   final double shadowAlpha;
+  final double maxStretchPx;
 
   @override
   Widget build(BuildContext context) {
     final fullW = trackWidth + _bleed * 2;
     final fullH = trackHeight + _bleed * 2;
+    final painter = _KitSwitchPainter(
+      bleed: _bleed,
+      atValue: atValue,
+      stretch: stretch,
+      glass: glass,
+      trackWidth: trackWidth,
+      trackHeight: trackHeight,
+      idlePad: idlePad,
+      activePad: activePad,
+      idleKnobWidth: idleKnobWidth,
+      activeKnobWidth: activeKnobWidth,
+      idleKnobHeight: idleKnobHeight,
+      activeKnobHeight: activeKnobHeight,
+      trackRadius: trackRadius,
+      squareKnob: squareKnob,
+      idleTrack: idleTrack,
+      activeTrack: activeTrack,
+      idleKnobColor: idleKnobColor,
+      activeKnobColor: activeKnobColor,
+      idleBorderColor: idleBorderColor,
+      activeBorderColor: activeBorderColor,
+      borderWidth: borderWidth,
+      shadowAlpha: shadowAlpha,
+      maxStretchPx: maxStretchPx,
+    );
+    final Widget surface;
+    if (settled) {
+      final on = atValue >= 0.0;
+      surface = KitCachedVector(
+        cacheKey: (
+          'kit_switch_v2',
+          on,
+          (trackWidth * 10).round(),
+          (trackHeight * 10).round(),
+          (idlePad * 10).round(),
+          (activePad * 10).round(),
+          (idleKnobWidth * 10).round(),
+          (activeKnobWidth * 10).round(),
+          (idleKnobHeight * 10).round(),
+          (activeKnobHeight * 10).round(),
+          (trackRadius * 10).round(),
+          squareKnob,
+          (on ? activeTrack : idleTrack).toARGB32(),
+          (on ? activeBorderColor : idleBorderColor)?.toARGB32() ?? 0,
+          (borderWidth * 100).round(),
+          (on ? activeKnobColor : idleKnobColor).toARGB32(),
+          (shadowAlpha * 1000).round(),
+        ),
+        width: fullW,
+        height: fullH,
+        painter: painter,
+      );
+    } else {
+      surface = _KitSwitchLiveSupersampled(
+        width: fullW,
+        height: fullH,
+        painter: painter,
+      );
+    }
     return SizedBox(
       width: trackWidth,
       height: trackHeight,
       child: OverflowBox(
         maxWidth: fullW,
         maxHeight: fullH,
-        child: KitCachedVector(
-          cacheKey: (
-            'kit_switch_v1',
-            on,
-            (trackWidth * 10).round(),
-            (trackHeight * 10).round(),
-            (pad * 10).round(),
-            (knobWidth * 10).round(),
-            (knobHeight * 10).round(),
-            (trackRadius * 10).round(),
-            (knobRadius * 10).round(),
-            trackColor.toARGB32(),
-            borderColor?.toARGB32() ?? 0,
-            (borderWidth * 100).round(),
-            knobColor.toARGB32(),
-            (shadowAlpha * 1000).round(),
-          ),
-          width: fullW,
-          height: fullH,
-          painter: _KitSwitchSettledPainter(
-            bleed: _bleed,
-            on: on,
-            trackWidth: trackWidth,
-            trackHeight: trackHeight,
-            pad: pad,
-            knobWidth: knobWidth,
-            knobHeight: knobHeight,
-            trackRadius: trackRadius,
-            knobRadius: knobRadius,
-            trackColor: trackColor,
-            borderColor: borderColor,
-            borderWidth: borderWidth,
-            knobColor: knobColor,
-            shadowAlpha: shadowAlpha,
-          ),
+        child: surface,
+      ),
+    );
+  }
+}
+
+class _KitSwitchLiveSupersampled extends StatefulWidget {
+  const _KitSwitchLiveSupersampled({
+    required this.width,
+    required this.height,
+    required this.painter,
+  });
+
+  final double width;
+  final double height;
+  final _KitSwitchPainter painter;
+
+  @override
+  State<_KitSwitchLiveSupersampled> createState() =>
+      _KitSwitchLiveSupersampledState();
+}
+
+class _KitSwitchLiveSupersampledState
+    extends State<_KitSwitchLiveSupersampled> {
+  ui.Image? _lastImage;
+  final List<ui.Image> _stale = <ui.Image>[];
+  bool _cleanupScheduled = false;
+
+  void _retire(ui.Image image) {
+    _stale.add(image);
+    if (_cleanupScheduled) return;
+    _cleanupScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _cleanupScheduled = false;
+      for (final old in List<ui.Image>.of(_stale)) {
+        old.dispose();
+      }
+      _stale.clear();
+    });
+  }
+
+  ui.Image? _rasterize(Size size, double dpr) {
+    final pxW = (((size.width * dpr * 2.0).ceil() + 15) ~/ 16 * 16).clamp(
+      48,
+      256,
+    );
+    final pxH = (((size.height * dpr * 2.0).ceil() + 15) ~/ 16 * 16).clamp(
+      48,
+      256,
+    );
+    try {
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder);
+      canvas.scale(pxW / size.width, pxH / size.height);
+      widget.painter.paint(canvas, size);
+      final picture = recorder.endRecording();
+      try {
+        final next = picture.toImageSync(pxW, pxH);
+        final prev = _lastImage;
+        _lastImage = next;
+        if (prev != null) _retire(prev);
+        return next;
+      } finally {
+        picture.dispose();
+      }
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  void dispose() {
+    final prev = _lastImage;
+    _lastImage = null;
+    final toDispose = <ui.Image>[?prev, ..._stale];
+    _stale.clear();
+    if (toDispose.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        for (final img in toDispose) {
+          img.dispose();
+        }
+      });
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    return SizedBox(
+      width: widget.width,
+      height: widget.height,
+      child: CustomPaint(
+        painter: _LiveSupersampledBridgePainter(
+          delegate: widget.painter,
+          dpr: dpr,
+          rasterize: _rasterize,
         ),
       ),
     );
   }
 }
 
-class _KitSwitchSettledPainter extends CustomPainter {
-  const _KitSwitchSettledPainter({
-    required this.bleed,
-    required this.on,
-    required this.trackWidth,
-    required this.trackHeight,
-    required this.pad,
-    required this.knobWidth,
-    required this.knobHeight,
-    required this.trackRadius,
-    required this.knobRadius,
-    required this.trackColor,
-    required this.borderColor,
-    required this.borderWidth,
-    required this.knobColor,
-    required this.shadowAlpha,
+class _LiveSupersampledBridgePainter extends CustomPainter {
+  const _LiveSupersampledBridgePainter({
+    required this.delegate,
+    required this.dpr,
+    required this.rasterize,
   });
 
-  final double bleed;
-  final bool on;
-  final double trackWidth;
-  final double trackHeight;
-  final double pad;
-  final double knobWidth;
-  final double knobHeight;
-  final double trackRadius;
-  final double knobRadius;
-  final Color trackColor;
-  final Color? borderColor;
-  final double borderWidth;
-  final Color knobColor;
-  final double shadowAlpha;
+  final _KitSwitchPainter delegate;
+  final double dpr;
+  final ui.Image? Function(Size size, double dpr) rasterize;
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final image = rasterize(size, dpr);
+    if (image == null) {
+      delegate.paint(canvas, size);
+      return;
+    }
+    canvas.drawImageRect(
+      image,
+      Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+      Offset.zero & size,
+      Paint()..filterQuality = FilterQuality.medium,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_LiveSupersampledBridgePainter old) =>
+      old.dpr != dpr || delegate.shouldRepaint(old.delegate);
+}
+
+class _KitSwitchPainter extends CustomPainter {
+  const _KitSwitchPainter({
+    required this.bleed,
+    required this.atValue,
+    required this.stretch,
+    required this.glass,
+    required this.trackWidth,
+    required this.trackHeight,
+    required this.idlePad,
+    required this.activePad,
+    required this.idleKnobWidth,
+    required this.activeKnobWidth,
+    required this.idleKnobHeight,
+    required this.activeKnobHeight,
+    required this.trackRadius,
+    required this.squareKnob,
+    required this.idleTrack,
+    required this.activeTrack,
+    required this.idleKnobColor,
+    required this.activeKnobColor,
+    required this.idleBorderColor,
+    required this.activeBorderColor,
+    required this.borderWidth,
+    required this.shadowAlpha,
+    required this.maxStretchPx,
+  });
+
+  final double bleed;
+  final double atValue;
+  final double stretch;
+  final double glass;
+  final double trackWidth;
+  final double trackHeight;
+  final double idlePad;
+  final double activePad;
+  final double idleKnobWidth;
+  final double activeKnobWidth;
+  final double idleKnobHeight;
+  final double activeKnobHeight;
+  final double trackRadius;
+  final bool squareKnob;
+  final Color idleTrack;
+  final Color activeTrack;
+  final Color idleKnobColor;
+  final Color activeKnobColor;
+  final Color? idleBorderColor;
+  final Color? activeBorderColor;
+  final double borderWidth;
+  final double shadowAlpha;
+  final double maxStretchPx;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final progress = ((atValue + 1.0) * 0.5).clamp(0.0, 1.0);
+    final trackColor = Color.lerp(idleTrack, activeTrack, progress) ?? activeTrack;
+    final knobColor =
+        Color.lerp(idleKnobColor, activeKnobColor, progress) ?? activeKnobColor;
+    final Color? borderColor;
+    if (idleBorderColor == null && activeBorderColor == null) {
+      borderColor = null;
+    } else {
+      borderColor = Color.lerp(
+        idleBorderColor ?? activeBorderColor!.withValues(alpha: 0),
+        activeBorderColor ?? idleBorderColor!.withValues(alpha: 0),
+        progress,
+      );
+    }
+
     final trackRect = Rect.fromLTWH(bleed, bleed, trackWidth, trackHeight);
     final trackRRect = RRect.fromRectAndRadius(
       trackRect,
@@ -174,35 +386,50 @@ class _KitSwitchSettledPainter extends CustomPainter {
           ..isAntiAlias = true,
       );
     }
-    final bColor = borderColor;
-    if (bColor != null && bColor.a > 0 && borderWidth > 0) {
+    if (borderColor != null && borderColor.a > 0 && borderWidth > 0) {
       final inset = borderWidth * 0.5;
       final borderRect = trackRect.deflate(inset);
       final borderR = math.max(0.0, trackRadius - inset);
       canvas.drawRRect(
         RRect.fromRectAndRadius(borderRect, Radius.circular(borderR)),
         Paint()
-          ..color = bColor
+          ..color = borderColor
           ..style = PaintingStyle.stroke
           ..strokeWidth = borderWidth
           ..isAntiAlias = true,
       );
     }
 
-    final knobLeft = on ? (bleed + trackWidth - pad - knobWidth) : (bleed + pad);
-    final knobTop = bleed + (trackHeight - knobHeight) * 0.5;
-    final knobRect = Rect.fromLTWH(knobLeft, knobTop, knobWidth, knobHeight);
+    final pad = ui.lerpDouble(idlePad, activePad, progress) ?? activePad;
+    final baseW =
+        ui.lerpDouble(idleKnobWidth, activeKnobWidth, progress) ??
+        activeKnobWidth;
+    final baseH =
+        ui.lerpDouble(idleKnobHeight, activeKnobHeight, progress) ??
+        activeKnobHeight;
+    final maxAllowedW = math.max(baseW, trackWidth - pad * 2);
+    final currentW = (baseW + maxStretchPx * stretch.clamp(0.0, 1.0)).clamp(
+      baseW,
+      maxAllowedW,
+    );
+    final currentH = baseH;
+    final knobRadius = squareKnob ? 0.0 : currentH * 0.5;
+    final travelSpan = math.max(0.0, trackWidth - pad * 2 - currentW);
+    final knobLeft = bleed + pad + travelSpan * progress;
+    final knobTop = bleed + (trackHeight - currentH) * 0.5;
+    final knobRect = Rect.fromLTWH(knobLeft, knobTop, currentW, currentH);
     final knobRRect = RRect.fromRectAndRadius(
       knobRect,
       Radius.circular(knobRadius),
     );
 
+    final g = glass.clamp(0.0, 1.0);
     if (shadowAlpha > 0.001) {
       canvas.drawRRect(
-        knobRRect.shift(const Offset(0, 1.0)),
+        knobRRect.shift(Offset(0, 1.0 + 0.5 * g)),
         Paint()
-          ..color = Color.fromRGBO(0, 0, 0, shadowAlpha)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.2)
+          ..color = Color.fromRGBO(0, 0, 0, (shadowAlpha + 0.04 * g).clamp(0, 1))
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, 2.2 + 0.8 * g)
           ..isAntiAlias = true,
       );
       canvas.drawRRect(
@@ -214,29 +441,63 @@ class _KitSwitchSettledPainter extends CustomPainter {
       );
     }
 
+    // During capsule motion, softly lift the knob into a luminous specular
+    // glass pill without darkening or introducing harsh 1px rings.
+    final resolvedKnob = g > 0.01
+        ? (Color.lerp(
+                knobColor,
+                knobColor.withValues(alpha: (knobColor.a * 0.86).clamp(0, 1)),
+                g,
+              ) ??
+              knobColor)
+        : knobColor;
     canvas.drawRRect(
       knobRRect,
       Paint()
-        ..color = knobColor
+        ..color = resolvedKnob
         ..isAntiAlias = true,
     );
+    if (g > 0.01) {
+      final sheenPaint = Paint()
+        ..shader = ui.Gradient.linear(
+          knobRect.topCenter,
+          knobRect.bottomCenter,
+          <Color>[
+            Color.fromRGBO(255, 255, 255, 0.42 * g),
+            Color.fromRGBO(255, 255, 255, 0.0),
+            Color.fromRGBO(255, 255, 255, 0.22 * g),
+          ],
+          const <double>[0.0, 0.55, 1.0],
+        )
+        ..isAntiAlias = true;
+      canvas.drawRRect(knobRRect, sheenPaint);
+    }
   }
 
   @override
-  bool shouldRepaint(_KitSwitchSettledPainter old) =>
-      old.on != on ||
+  bool shouldRepaint(_KitSwitchPainter old) =>
+      old.atValue != atValue ||
+      old.stretch != stretch ||
+      old.glass != glass ||
       old.trackWidth != trackWidth ||
       old.trackHeight != trackHeight ||
-      old.pad != pad ||
-      old.knobWidth != knobWidth ||
-      old.knobHeight != knobHeight ||
+      old.idlePad != idlePad ||
+      old.activePad != activePad ||
+      old.idleKnobWidth != idleKnobWidth ||
+      old.activeKnobWidth != activeKnobWidth ||
+      old.idleKnobHeight != idleKnobHeight ||
+      old.activeKnobHeight != activeKnobHeight ||
       old.trackRadius != trackRadius ||
-      old.knobRadius != knobRadius ||
-      old.trackColor != trackColor ||
-      old.borderColor != borderColor ||
+      old.squareKnob != squareKnob ||
+      old.idleTrack != idleTrack ||
+      old.activeTrack != activeTrack ||
+      old.idleKnobColor != idleKnobColor ||
+      old.activeKnobColor != activeKnobColor ||
+      old.idleBorderColor != idleBorderColor ||
+      old.activeBorderColor != activeBorderColor ||
       old.borderWidth != borderWidth ||
-      old.knobColor != knobColor ||
-      old.shadowAlpha != shadowAlpha;
+      old.shadowAlpha != shadowAlpha ||
+      old.maxStretchPx != maxStretchPx;
 }
 
 /// Translucent glass travelling-lens knob rendered by [KitSwitch].
