@@ -6,6 +6,7 @@
 /// - [KitSettingsCommandPaletteModal]: Centered floating `Ctrl+K` Intent & Search Palette
 library;
 
+import 'package:denial_flutter_sdk/input.dart' show KeyboardOnTap;
 import 'package:flutter/material.dart'
     show Icons, InputBorder, InputDecoration, Material, MaterialType, TextField;
 import 'package:flutter/services.dart';
@@ -668,6 +669,14 @@ class _KitSettingsCommandPaletteModalState
     if (mounted) setState(() => _selectedIndex = 0);
   }
 
+  void _setQuery(String next) {
+    _ctrl.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: next.length),
+    );
+    _inputFocus.requestFocus();
+  }
+
   void _scrollSelectedIntoView() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -766,6 +775,7 @@ class _KitSettingsCommandPaletteModalState
               t.write(!cur);
               kitSettingSchema.notifyValuesChanged();
               setState(() {});
+              _inputFocus.requestFocus();
             },
           ),
         );
@@ -848,6 +858,11 @@ class _KitSettingsCommandPaletteModalState
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
       return KeyEventResult.ignored;
     }
+    // Never steal Enter/Arrows/Esc from an active IME composing session.
+    final composing = _ctrl.value.composing;
+    if (composing.isValid && !composing.isCollapsed) {
+      return KeyEventResult.ignored;
+    }
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.escape) {
       widget.onDismiss();
@@ -895,8 +910,15 @@ class _KitSettingsCommandPaletteModalState
           ),
           Align(
             alignment: const Alignment(0, -0.35),
-            child: Container(
-              width: 540,
+            child: Focus(
+              canRequestFocus: false,
+              skipTraversal: true,
+              onKeyEvent: (_, event) => _handleKey(event, _latestRows),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _inputFocus.requestFocus(),
+                child: Container(
+                width: 540,
               constraints: const BoxConstraints(maxHeight: 420),
               margin: const EdgeInsets.symmetric(horizontal: 24),
               decoration: BoxDecoration(
@@ -917,33 +939,37 @@ class _KitSettingsCommandPaletteModalState
                         Icon(Icons.search_rounded, size: 18, color: p.accent),
                         const SizedBox(width: 10),
                         Expanded(
-                          child: Material(
-                            type: MaterialType.transparency,
-                            child: TextField(
-                              controller: _ctrl,
-                              focusNode: _inputFocus,
-                              maxLines: 1,
-                              textInputAction: TextInputAction.go,
-                              onSubmitted: (_) => _activateSelected(rows),
-                              style: kitSettingsChromeType(
-                                context,
-                                14,
-                                FontWeight.w400,
-                                p.textPrimary,
-                              ),
-                              cursorColor: p.accent,
-                              decoration: InputDecoration(
-                                isDense: true,
-                                isCollapsed: true,
-                                border: InputBorder.none,
-                                hintText: zh
-                                    ? '输入意图或设置名，例如「太亮了」「省电」「Linear」「时钟」…'
-                                    : 'Type an intent or setting, e.g. "too bright", "battery", "linear", "clock"...',
-                                hintStyle: kitSettingsChromeType(
+                          child: KeyboardOnTap(
+                            focusNode: _inputFocus,
+                            child: Material(
+                              type: MaterialType.transparency,
+                              child: TextField(
+                                controller: _ctrl,
+                                focusNode: _inputFocus,
+                                autofocus: true,
+                                maxLines: 1,
+                                textInputAction: TextInputAction.go,
+                                onSubmitted: (_) => _activateSelected(rows),
+                                style: kitSettingsChromeType(
                                   context,
-                                  13.5,
+                                  14,
                                   FontWeight.w400,
-                                  p.textTertiary,
+                                  p.textPrimary,
+                                ),
+                                cursorColor: p.accent,
+                                decoration: InputDecoration(
+                                  isDense: true,
+                                  isCollapsed: true,
+                                  border: InputBorder.none,
+                                  hintText: zh
+                                      ? '输入意图或设置名，例如「太亮了」「省电」「废纸篓」「语言」…'
+                                      : 'Type an intent or setting, e.g. "too bright", "battery", "trash", "language"...',
+                                  hintStyle: kitSettingsChromeType(
+                                    context,
+                                    13.5,
+                                    FontWeight.w400,
+                                    p.textTertiary,
+                                  ),
                                 ),
                               ),
                             ),
@@ -985,15 +1011,15 @@ class _KitSettingsCommandPaletteModalState
                         suggestions: <({String label, VoidCallback onTap})>[
                           (
                             label: zh ? '太亮了 / 护眼' : 'Too bright',
-                            onTap: () => _ctrl.text = zh ? '护眼' : 'bright',
+                            onTap: () => _setQuery(zh ? '护眼' : 'bright'),
                           ),
                           (
                             label: zh ? '省电优化' : 'Battery saver',
-                            onTap: () => _ctrl.text = zh ? '省电' : 'battery',
+                            onTap: () => _setQuery(zh ? '省电' : 'battery'),
                           ),
                           (
                             label: zh ? 'Linear 风格' : 'Linear style',
-                            onTap: () => _ctrl.text = 'Linear',
+                            onTap: () => _setQuery('Linear'),
                           ),
                         ],
                       ),
@@ -1076,6 +1102,8 @@ class _KitSettingsCommandPaletteModalState
                   ),
                 ],
               ),
+            ),
+            ),
             ),
           ),
         ],

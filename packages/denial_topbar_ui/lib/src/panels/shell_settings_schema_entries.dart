@@ -1008,7 +1008,7 @@ void registerShellSettingSchemaEntries() {
       subtitle: 'Toggle desktop files, folders, and stacks visibility',
       zhSubtitle: '一键开关桌面文件与文件夹图标（可 Ctrl+Z 撤销）',
       iconName: 'folder.fill',
-      sectionId: 'displays_windows',
+      sectionId: 'desktop',
       phrases: const <String>[
         '桌面图标',
         '桌面文件',
@@ -1040,7 +1040,7 @@ void registerShellSettingSchemaEntries() {
       subtitle: 'Toggle the frosted glass Trash icon on the desktop',
       zhSubtitle: '一键开关桌面上的废纸篓 / 回收站图标',
       iconName: 'trash.fill',
-      sectionId: 'displays_windows',
+      sectionId: 'desktop',
       phrases: const <String>[
         '废纸篓',
         '回收站',
@@ -1094,7 +1094,7 @@ void registerShellSettingSchemaEntries() {
       subtitle: 'Jump to live compositor shortcut bindings and conflict checker',
       zhSubtitle: '前往高级设置录制与管理 Denial 全局快捷键',
       iconName: 'keyboard',
-      sectionId: 'profiles',
+      sectionId: 'advanced',
       phrases: const <String>[
         '快捷键',
         '热键',
@@ -1105,7 +1105,7 @@ void registerShellSettingSchemaEntries() {
         'keybind',
         'hotkey',
       ],
-      onExecute: () => openKitSettingsPage('profiles', tab: 'advanced'),
+      onExecute: () => openKitSettingsPage('advanced'),
     ),
   ]);
 }

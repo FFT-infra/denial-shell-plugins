@@ -1496,6 +1496,11 @@ class KitWindowState extends State<KitWindow> {
     }
   }
 
+  bool get isKeyboardCaptured =>
+      !widget.passthrough ||
+      !widget.captureKeyboardWhenActive ||
+      _keyboardCaptured;
+
   void _releaseKeyboard() {
     if (!mounted || !_keyboardCaptured) return;
     setState(() => _keyboardCaptured = false);
@@ -1508,7 +1513,13 @@ class KitWindowState extends State<KitWindow> {
         !_keyboardCaptured) {
       setState(() => _keyboardCaptured = true);
     }
-    FocusScope.of(context).requestFocus();
+    // Only request scope focus when focus is currently outside this window;
+    // unconditionally calling requestFocus() on every PointerDown steals
+    // primaryFocus away from descendant TextFields and key handlers!
+    final scope = FocusScope.of(context);
+    if (!scope.hasFocus) {
+      scope.requestFocus();
+    }
   }
 
   bool _onKey(KeyEvent event) {

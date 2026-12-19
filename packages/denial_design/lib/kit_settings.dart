@@ -286,6 +286,7 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
   bool _commandPaletteActive = false;
   bool _closing = false;
   bool _drawerOpen = false;
+  KitLayer? _kitLayer;
 
   late double _winWidth = _readDim(
     'settingsWidth',
@@ -357,6 +358,7 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
     kitSettingsUndo.addListener(_changed);
     _searchFocus.addListener(_onSearchFocusChanged);
     _search.addListener(_searched);
+    HardwareKeyboard.instance.addHandler(_onHardwareKey);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && !_closing) {
         _windowFocus.requestFocus();
@@ -365,7 +367,45 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final layer = context.dependOnInheritedWidgetOfExactType<KitLayer>();
+    if (!identical(layer, _kitLayer)) {
+      _kitLayer?.interceptBack?.call(null);
+      _kitLayer = layer;
+      _kitLayer?.interceptBack?.call(_interceptBack);
+    }
+  }
+
+  bool _interceptBack() {
+    if (_commandPaletteActive) {
+      _closeCommandPalette();
+      return true;
+    }
+    if (_drawerOpen) {
+      setState(() => _drawerOpen = false);
+      return true;
+    }
+    if (_query.isNotEmpty) {
+      _search.clear();
+      _searchFocus.unfocus();
+      return true;
+    }
+    return _goBack();
+  }
+
+  static bool _isEditableFocused() {
+    final ctx = FocusManager.instance.primaryFocus?.context;
+    if (ctx == null) return false;
+    return ctx.widget is EditableText ||
+        ctx.findAncestorWidgetOfExactType<EditableText>() != null;
+  }
+
+  @override
   void dispose() {
+    _kitLayer?.interceptBack?.call(null);
+    _kitLayer = null;
+    HardwareKeyboard.instance.removeHandler(_onHardwareKey);
     if (identical(_activeSettingsWindow, this)) {
       _activeSettingsWindow = null;
     }
@@ -395,6 +435,7 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
 
   void _openCommandPalette() {
     if (!mounted) return;
+    context.findAncestorStateOfType<KitWindowState>()?.activateKeyboard();
     setState(() {
       _commandPaletteActive = true;
       _drawerOpen = false;
@@ -407,6 +448,25 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && !_closing) _windowFocus.requestFocus();
     });
+  }
+
+  bool _onHardwareKey(KeyEvent event) {
+    if (!mounted || _closing || event is! KeyDownEvent) return false;
+    final win = context.findAncestorStateOfType<KitWindowState>();
+    if (win != null && !win.isKeyboardCaptured) return false;
+    final key = event.logicalKey;
+    final ctrlOrMeta =
+        HardwareKeyboard.instance.isControlPressed ||
+        HardwareKeyboard.instance.isMetaPressed;
+    if (ctrlOrMeta && key == LogicalKeyboardKey.keyK) {
+      if (_commandPaletteActive) {
+        _closeCommandPalette();
+      } else {
+        _openCommandPalette();
+      }
+      return true;
+    }
+    return false;
   }
 
   KeyEventResult _handleKeyEvent(FocusNode _, KeyEvent event) {
@@ -425,14 +485,22 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
       }
       return KeyEventResult.handled;
     }
-    if (ctrlOrMeta && key == LogicalKeyboardKey.keyZ) {
+    if (_commandPaletteActive) {
+      if (key == LogicalKeyboardKey.escape) {
+        _closeCommandPalette();
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    }
+    final editingText = _isEditableFocused();
+    if (ctrlOrMeta && !editingText && key == LogicalKeyboardKey.keyZ) {
       if (shift) {
         if (kitSettingsUndo.redo()) return KeyEventResult.handled;
       } else {
         if (kitSettingsUndo.undo()) return KeyEventResult.handled;
       }
     }
-    if (ctrlOrMeta && !shift && !alt) {
+    if (ctrlOrMeta && !shift && !alt && !editingText) {
       final digitIndex = _digitShortcutIndex(key);
       if (digitIndex != null) {
         final pages = kitSettingsPages.pages;
@@ -444,14 +512,14 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
     }
     if (!ctrlOrMeta &&
         !_searchFocus.hasFocus &&
-        !_commandPaletteActive &&
+        !editingText &&
         key == LogicalKeyboardKey.slash) {
       _openCommandPalette();
       return KeyEventResult.handled;
     }
     if ((alt && key == LogicalKeyboardKey.arrowLeft) ||
         (!_searchFocus.hasFocus &&
-            !_commandPaletteActive &&
+            !editingText &&
             !ctrlOrMeta &&
             key == LogicalKeyboardKey.backspace)) {
       if (_goBack()) return KeyEventResult.handled;
