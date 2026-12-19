@@ -246,15 +246,31 @@ class _DockEmbeddedWidgetChipState
         behavior: HitTestBehavior.opaque,
         onTap: _openConfig,
         onSecondaryTap: _openConfig,
-        onPanStart: (d) => shellCrossSurfaceDragBus.beginDrag(
-          ShellDragPayload(
-            kind: ShellDragPayloadKind.dockWidget,
-            id: widget.widgetId,
-            sourceSurfaceId: widget.surfaceId,
-            label: dockWidgetLabel(widget.widgetId, chinese: zh),
-          ),
-          ShellDragPoint(d.globalPosition.dx, d.globalPosition.dy),
-        ),
+        onPanStart: (d) {
+          final box = _anchorKey.currentContext?.findRenderObject();
+          Offset? grab;
+          Size? srcSize;
+          if (box is RenderBox && box.hasSize) {
+            final tl = box.localToGlobal(Offset.zero);
+            srcSize = box.size;
+            grab = d.globalPosition - tl;
+          }
+          shellCrossSurfaceDragBus.beginDrag(
+            ShellDragPayload(
+              kind: ShellDragPayloadKind.dockWidget,
+              id: widget.widgetId,
+              sourceSurfaceId: widget.surfaceId,
+              label: dockWidgetLabel(widget.widgetId, chinese: zh),
+              extra: <String, Object?>{
+                if (grab != null) 'grabOffsetDx': grab.dx,
+                if (grab != null) 'grabOffsetDy': grab.dy,
+                if (srcSize != null) 'sourceWidth': srcSize.width,
+                if (srcSize != null) 'sourceHeight': srcSize.height,
+              },
+            ),
+            ShellDragPoint(d.globalPosition.dx, d.globalPosition.dy),
+          );
+        },
         onPanUpdate: (d) => shellCrossSurfaceDragBus.updatePointer(
           ShellDragPoint(d.globalPosition.dx, d.globalPosition.dy),
         ),

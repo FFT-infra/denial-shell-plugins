@@ -204,6 +204,18 @@ class _ShellRuntimeControllerState
     }
   }
 
+  void _closeDragGhostLayerNow() {
+    _dragGhostCloseTimer?.cancel();
+    _dragGhostCloseTimer = null;
+    if (!_dragGhostLayerOpen) return;
+    final key = '$_dragGhostLayerKey:$_monitorId';
+    _dragGhostLayerOpen = false;
+    closeKitDialog(key);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_dragGhostLayerOpen) closeKitDialog(key);
+    });
+  }
+
   void _onCrossSurfaceDragChanged() {
     if (!mounted) return;
     final key = '$_dragGhostLayerKey:$_monitorId';
@@ -217,6 +229,7 @@ class _ShellRuntimeControllerState
         ref: ref,
         keyName: key,
         monitorId: _monitorId,
+        near: widget.environment.output.logicalRect.center,
         debugLabel: 'Cross Surface Drag Ghost',
         dismissOnOutsideTap: false,
         passthrough: true,
@@ -225,36 +238,31 @@ class _ShellRuntimeControllerState
         open: Duration.zero,
         close: Duration.zero,
         builder: (_, _) => SizedBox.expand(
-          child: ShellCrossSurfaceDragGhostOverlay(services: widget.services),
+          child: ShellCrossSurfaceDragGhostOverlay(
+            services: widget.services,
+            outputOrigin: widget.environment.output.logicalRect.topLeft,
+            onReleaseFinished: _closeDragGhostLayerNow,
+          ),
         ),
       );
       return;
     }
     if (!_dragGhostLayerOpen) return;
-    void closeGhostNow() {
-      _dragGhostLayerOpen = false;
-      closeKitDialog(key);
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!_dragGhostLayerOpen) closeKitDialog(key);
-      });
-    }
-
     final outcome = shellCrossSurfaceDragBus.lastEnded?.outcome;
     if (outcome == ShellDragEndOutcome.snapBack ||
-        outcome == ShellDragEndOutcome.evaporate) {
+        outcome == ShellDragEndOutcome.evaporate ||
+        outcome == ShellDragEndOutcome.absorb) {
       _dragGhostCloseTimer?.cancel();
-      _dragGhostCloseTimer = Timer(const Duration(milliseconds: 245), () {
+      // Safety fallback in case the overlay unmounts or stalls; normally
+      // `onReleaseFinished` closes the layer the exact frame the animation ends.
+      _dragGhostCloseTimer = Timer(const Duration(milliseconds: 420), () {
         _dragGhostCloseTimer = null;
         if (!mounted || shellCrossSurfaceDragBus.isDragging) return;
-        if (_dragGhostLayerOpen) {
-          closeGhostNow();
-        }
+        _closeDragGhostLayerNow();
       });
       return;
     }
-    _dragGhostCloseTimer?.cancel();
-    _dragGhostCloseTimer = null;
-    closeGhostNow();
+    _closeDragGhostLayerNow();
   }
 
   void _onPaletteExportChanged() {

@@ -40,7 +40,7 @@ enum ShellDropAction {
 
 /// Final outcome of a completed or cancelled drag session, driving authentic
 /// macOS snap-back (invalid/cancelled drop) or evaporate (drag-off removal).
-enum ShellDragEndOutcome { dropped, snapBack, evaporate }
+enum ShellDragEndOutcome { dropped, snapBack, evaporate, absorb }
 
 /// Snapshot captured at drag end so overlays can animate snap-back or
 /// evaporate smoothly from [from] back to [origin].
@@ -78,6 +78,47 @@ class ShellDragPoint {
 
   @override
   String toString() => 'ShellDragPoint($dx, $dy)';
+}
+
+/// Pure-Dart axis-aligned rectangle in logical scene coordinates.
+class ShellDragRect {
+  const ShellDragRect({
+    required this.left,
+    required this.top,
+    required this.width,
+    required this.height,
+  });
+
+  final double left;
+  final double top;
+  final double width;
+  final double height;
+
+  double get right => left + width;
+  double get bottom => top + height;
+  ShellDragPoint get center =>
+      ShellDragPoint(left + width * 0.5, top + height * 0.5);
+
+  bool contains(ShellDragPoint pt) =>
+      pt.dx >= left && pt.dx <= right && pt.dy >= top && pt.dy <= bottom;
+
+  ShellDragRect inflate(double delta) => ShellDragRect(
+    left: left - delta,
+    top: top - delta,
+    width: width + delta * 2,
+    height: height + delta * 2,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is ShellDragRect &&
+      other.left == left &&
+      other.top == top &&
+      other.width == width &&
+      other.height == height;
+
+  @override
+  int get hashCode => Object.hash(left, top, width, height);
 }
 
 /// Immutable payload describing the item currently being dragged across shell
@@ -159,6 +200,22 @@ class ShellDragPayload {
     final raw = extra['text'];
     if (raw is String && raw.isNotEmpty) return raw;
     if (kind == ShellDragPayloadKind.text && id.isNotEmpty) return id;
+    return null;
+  }
+
+  /// Existing clipboard history entry ID for direct zero-copy native handoff.
+  int? get clipboardEntryId {
+    final raw = extra['clipboardEntryId'];
+    return raw is int ? raw : null;
+  }
+
+  /// Optional desktop widget footprint span in grid cells `(cols, rows)`.
+  ({int cols, int rows})? get widgetGridSpan {
+    final c = extra['widgetCols'];
+    final r = extra['widgetRows'];
+    if (c is int && r is int && c > 0 && r > 0) {
+      return (cols: c, rows: r);
+    }
     return null;
   }
 
@@ -353,22 +410,46 @@ class ShellCrossSurfaceDragBus {
   ShellDragPayload? _activePayload;
   ShellDragPoint? _origin;
   ShellDragPoint? _pointer;
+  ShellDragRect? _sourceBounds;
+  double _sourceYieldMargin = 14.0;
+  bool _sourceYielded = false;
+  bool _copyModifierActive = false;
   ShellDropHover? _hover;
   String? _matchedTargetKey;
   String? _springLoadTargetKey;
   double _springLoadProgress = 0.0;
+  bool _nativeHandoffPending = false;
+  bool _nativeMirrorActive = false;
+  bool _nativeOverExternalWindow = false;
+  String? _nativeCursorShape;
   ShellDragEndSnapshot? _lastEnded;
   int _endSequence = 0;
 
   ShellDragPayload? get activePayload => _activePayload;
   ShellDragPoint? get origin => _origin;
   ShellDragPoint? get pointer => _pointer;
+  ShellDragRect? get sourceBounds => _sourceBounds;
+  bool get isSourceYieldedAny => _activePayload != null && _sourceYielded;
+  bool get isCopyModifierActive => _copyModifierActive;
   ShellDropHover? get hover => _hover;
   String? get springLoadTargetKey => _springLoadTargetKey;
   double get springLoadProgress => _springLoadProgress;
+  bool get isNativeHandoffPending => _nativeHandoffPending;
+  bool get isNativeMirrorActive => _nativeMirrorActive;
+  bool get isNativeOverExternalWindow => _nativeOverExternalWindow;
+  bool get isNativeHandoffActive =>
+      _nativeHandoffPending || _nativeMirrorActive;
+  String? get nativeCursorShape => _nativeCursorShape;
   ShellDragEndSnapshot? get lastEnded => _lastEnded;
   bool get isDragging => _activePayload != null;
   int get targetCount => _targets.length;
+
+  /// Returns whether transient source surface [surfaceId] should yield
+  /// (fade out and pass pointer through) so drop targets beneath are visible.
+  bool isSourceYielded(String surfaceId) =>
+      _activePayload != null &&
+      _sourceYielded &&
+      _activePayload!.sourceSurfaceId == surfaceId;
 
   void addListener(void Function() listener) {
     if (!_listeners.contains(listener)) _listeners.add(listener);
@@ -396,13 +477,83 @@ class ShellCrossSurfaceDragBus {
     }
   }
 
-  void beginDrag(ShellDragPayload payload, ShellDragPoint pointer) {
+  void beginDrag(
+    ShellDragPayload payload,
+    ShellDragPoint pointer, {
+    ShellDragPoint? origin,
+    ShellDragRect? sourceBounds,
+    double yieldMargin = 14.0,
+    bool copyModifierActive = false,
+  }) {
     _activePayload = payload;
-    _origin = pointer;
+    _origin = origin ?? pointer;
     _pointer = pointer;
+    _sourceBounds = sourceBounds;
+    _sourceYieldMargin = yieldMargin < 0.0 ? 0.0 : yieldMargin;
+    _sourceYielded =
+        sourceBounds != null &&
+        !sourceBounds.inflate(_sourceYieldMargin).contains(pointer);
+    _copyModifierActive = copyModifierActive;
     _springLoadTargetKey = null;
     _springLoadProgress = 0.0;
+    _nativeHandoffPending = false;
+    _nativeMirrorActive = false;
+    _nativeOverExternalWindow = false;
+    _nativeCursorShape = null;
     _resolveHover(pointer);
+    notifyListeners();
+  }
+
+  /// Updates live keyboard copy-modifier intent (Option/Alt or Ctrl) during an
+  /// active drag so badges and drop targets reflect Move vs Copy consistently.
+  void setCopyModifierActive(bool active) {
+    if (_activePayload == null || _copyModifierActive == active) return;
+    _copyModifierActive = active;
+    final pt = _pointer;
+    if (pt != null) _resolveHover(pt);
+    notifyListeners();
+  }
+
+  /// Marks that a compositor-owned Wayland drag handoff is in flight so
+  /// originating Flutter gesture cancellations do not prematurely kill the
+  /// shared drag ghost.
+  void setNativeHandoffPending(bool pending) {
+    if (_nativeHandoffPending == pending) return;
+    _nativeHandoffPending = pending;
+    notifyListeners();
+  }
+
+  /// Promotes the active drag into compositor-mirrored mode where live cursor
+  /// coordinates come from the Wayland compositor while the Flutter ghost stays
+  /// visible over external application windows until release.
+  void setNativeMirrorActive(bool active, {bool overExternalWindow = true}) {
+    if (_nativeMirrorActive == active &&
+        _nativeOverExternalWindow == (active && overExternalWindow) &&
+        !_nativeHandoffPending) {
+      return;
+    }
+    _nativeHandoffPending = false;
+    _nativeMirrorActive = active;
+    _nativeOverExternalWindow = active && overExternalWindow;
+    if (!active) _nativeCursorShape = null;
+    notifyListeners();
+  }
+
+  /// Updates whether the mirrored native Wayland drag cursor is currently over
+  /// an external application window so badges reflect real drop eligibility.
+  void setNativeOverExternalWindow(bool overExternalWindow) {
+    if (_nativeOverExternalWindow == overExternalWindow) return;
+    _nativeOverExternalWindow = overExternalWindow;
+    notifyListeners();
+  }
+
+  /// Updates the active Wayland DnD cursor shape reported by the compositor
+  /// (e.g. `dnd-copy`, `dnd-move`, `no-drop`) during native mirror mode.
+  void setNativeCursorShape(String? shape) {
+    final normalized = shape?.trim().toLowerCase();
+    final next = (normalized == null || normalized.isEmpty) ? null : normalized;
+    if (_nativeCursorShape == next) return;
+    _nativeCursorShape = next;
     notifyListeners();
   }
 
@@ -425,13 +576,21 @@ class ShellCrossSurfaceDragBus {
     if (_activePayload == null) return;
     final pointerChanged = _pointer != pointer;
     _pointer = pointer;
+    var yieldChanged = false;
+    if (_sourceBounds != null &&
+        !_sourceYielded &&
+        !_sourceBounds!.inflate(_sourceYieldMargin).contains(pointer)) {
+      _sourceYielded = true;
+      yieldChanged = true;
+    }
     final hoverChanged = _resolveHover(pointer);
-    if (hoverChanged && _springLoadTargetKey != null &&
+    if (hoverChanged &&
+        _springLoadTargetKey != null &&
         _springLoadTargetKey != _matchedTargetKey) {
       _springLoadTargetKey = null;
       _springLoadProgress = 0.0;
     }
-    if (pointerChanged || hoverChanged) {
+    if (pointerChanged || hoverChanged || yieldChanged) {
       notifyListeners();
     }
   }
@@ -499,10 +658,18 @@ class ShellCrossSurfaceDragBus {
     _activePayload = null;
     _origin = null;
     _pointer = null;
+    _sourceBounds = null;
+    _sourceYieldMargin = 14.0;
+    _sourceYielded = false;
+    _copyModifierActive = false;
     _hover = null;
     _matchedTargetKey = null;
     _springLoadTargetKey = null;
     _springLoadProgress = 0.0;
+    _nativeHandoffPending = false;
+    _nativeMirrorActive = false;
+    _nativeOverExternalWindow = false;
+    _nativeCursorShape = null;
 
     if (hadState) {
       notifyListeners();

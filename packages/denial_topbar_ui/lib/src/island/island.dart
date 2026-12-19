@@ -20,6 +20,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../bar_settings.dart';
 import '../debug_remote.dart';
+import '../surface/shell_drag_handle.dart' show ShellDragYieldScope;
 import 'island_body.dart';
 import 'island_chrome.dart';
 import 'island_drop_shelf.dart';
@@ -676,7 +677,11 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
       builder: (context, _) {
         final tc = islandOpenShare(_rig.h.value, widget.height, cardSize.height);
         final coverKind = tc > 0 ? _gestures.card : kind;
-        return IslandCapsuleShell(
+        return ShellDragYieldScope(
+          surfaceId: 'island.shelf',
+          yieldOpacity: 0.16,
+          onDropDismiss: () => _setOpen(false),
+          child: IslandCapsuleShell(
           barHeight: widget.height,
           compactWidth: compact,
           cardSize: cardSize,
@@ -736,6 +741,7 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
                   note: note,
                 )
               : null,
+        ),
         );
       },
     );

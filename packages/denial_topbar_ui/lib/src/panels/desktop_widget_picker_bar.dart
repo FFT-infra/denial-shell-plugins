@@ -9,11 +9,7 @@ import 'package:denial_design/kit_settings_ui.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_module_engine/kit_module_schema.dart'
-    show
-        ShellDragPayload,
-        ShellDragPayloadKind,
-        ShellDragPoint,
-        shellCrossSurfaceDragBus;
+    show ShellDragPayload, ShellDragPayloadKind;
 import 'package:denial_module_engine/kit_widgets.dart';
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
@@ -22,6 +18,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../l10n.dart';
 import '../panels/widgets.dart' show widgetIconFor;
 import '../surface/shell_desktop_widgets_store.dart';
+import '../surface/shell_drag_handle.dart' show ShellDragHandle;
 
 /// Contextual drawer panel inside [DesktopEditOverlay] letting users add
 /// quick widgets or ANY widget from [KitWidgetRegistry] (28+ built-in &
@@ -151,6 +148,7 @@ class _DesktopWidgetPickerSectionState
                     payload: ShellDragPayload(
                       kind: ShellDragPayloadKind.desktopWidget,
                       id: kind.id,
+                      sourceSurfaceId: 'desktop.edit_drawer',
                       label: zh ? kind.zhLabel : kind.label,
                       iconName: kind.iconName,
                       extra: <String, Object?>{'kind': kind.id},
@@ -251,16 +249,8 @@ class _DraggableDesktopWidgetChip extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => GestureDetector(
-    onPanStart: (d) => shellCrossSurfaceDragBus.beginDrag(
-      payload,
-      ShellDragPoint(d.globalPosition.dx, d.globalPosition.dy),
-    ),
-    onPanUpdate: (d) => shellCrossSurfaceDragBus.updatePointer(
-      ShellDragPoint(d.globalPosition.dx, d.globalPosition.dy),
-    ),
-    onPanEnd: (_) => shellCrossSurfaceDragBus.endDrag(commit: true),
-    onPanCancel: () => shellCrossSurfaceDragBus.cancelDrag(),
+  Widget build(BuildContext context) => ShellDragHandle(
+    payloadBuilder: () => payload,
     child: KitSettingsButton(label: label, icon: icon, onTap: onTap),
   );
 }
@@ -284,21 +274,18 @@ class _CatalogWidgetRow extends StatelessWidget {
     final payload = ShellDragPayload(
       kind: ShellDragPayloadKind.desktopWidget,
       id: spec.id,
+      sourceSurfaceId: 'desktop.edit_drawer',
       label: context.tr(spec.title),
       iconName: spec.iconName,
+      extra: <String, Object?>{
+        'widgetCols': spec.defaultSize.w,
+        'widgetRows': spec.defaultSize.h,
+      },
     );
     return Padding(
       padding: const EdgeInsets.only(bottom: 5),
-      child: GestureDetector(
-        onPanStart: (d) => shellCrossSurfaceDragBus.beginDrag(
-          payload,
-          ShellDragPoint(d.globalPosition.dx, d.globalPosition.dy),
-        ),
-        onPanUpdate: (d) => shellCrossSurfaceDragBus.updatePointer(
-          ShellDragPoint(d.globalPosition.dx, d.globalPosition.dy),
-        ),
-        onPanEnd: (_) => shellCrossSurfaceDragBus.endDrag(commit: true),
-        onPanCancel: () => shellCrossSurfaceDragBus.cancelDrag(),
+      child: ShellDragHandle(
+        payloadBuilder: () => payload,
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
           decoration: BoxDecoration(

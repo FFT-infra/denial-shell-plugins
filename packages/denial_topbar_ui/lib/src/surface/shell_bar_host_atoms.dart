@@ -458,16 +458,7 @@ class _StandaloneIslandHostAtomState
             _dragOffset = nextOff;
             _previewSnapMode = snapped.mode;
           });
-          shellCrossSurfaceDragBus.beginDrag(
-            ShellDragPayload(
-              kind: ShellDragPayloadKind.islandHost,
-              id: sid,
-              sourceSurfaceId: sid,
-              label: zh ? '灵动岛' : 'Dynamic Island',
-              extra: <String, Object?>{
-                'snapHint': islandPlacementModeLabel(snapped.mode, chinese: zh),
-              },
-            ),
+          shellCrossSurfaceDragBus.updatePointer(
             ShellDragPoint(d.globalPosition.dx, d.globalPosition.dy),
           );
         },

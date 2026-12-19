@@ -9,10 +9,13 @@ import 'package:denial_flutter_sdk/state.dart' show denialBridgeProvider;
 import 'package:denial_module_engine/kit_module_schema.dart'
     show
         ShellCrossSurfaceDropTarget,
+        ShellDragPayload,
         ShellDragPayloadKind,
         ShellDropAction,
         ShellDropHover,
         shellCrossSurfaceDragBus;
+import 'package:denial_services/desktop_files_service.dart'
+    show shellDesktopFilesService;
 import 'package:denial_services/shell_action_envelope.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart' show HardwareKeyboard;
@@ -108,6 +111,8 @@ class _DockAppDropTargetState extends ConsumerState<DockAppDropTarget> {
   final GlobalKey _busKey = GlobalKey(debugLabel: 'dock_app_bus_drop');
   late final Listenable _dragListenable;
   Timer? _springTimer;
+  Timer? _springTickTimer;
+  DateTime? _springStartedAt;
   Timer? _visualTimer;
   bool _wasHovered = false;
   bool _deferredVisual = false;
@@ -145,6 +150,20 @@ class _DockAppDropTargetState extends ConsumerState<DockAppDropTarget> {
     super.dispose();
   }
 
+  List<String> _targetsForPayload(ShellDragPayload payload) {
+    if (payload.kind == ShellDragPayloadKind.file ||
+        payload.kind == ShellDragPayloadKind.dockFile) {
+      return payload.filePaths;
+    }
+    if (payload.kind == ShellDragPayloadKind.text) {
+      final raw = payload.textPayload?.trim() ?? '';
+      if (raw.startsWith('http://') || raw.startsWith('https://')) {
+        return <String>[raw];
+      }
+    }
+    return const <String>[];
+  }
+
   void _registerBusTarget() {
     shellCrossSurfaceDragBus.registerTarget(
       _busTargetKey,
@@ -153,11 +172,7 @@ class _DockAppDropTargetState extends ConsumerState<DockAppDropTarget> {
         zone: _effectiveAppId,
         priority: 25,
         accepts: (payload) {
-          if (payload.kind != ShellDragPayloadKind.file &&
-              payload.kind != ShellDragPayloadKind.dockFile) {
-            return false;
-          }
-          final paths = payload.filePaths;
+          final paths = _targetsForPayload(payload);
           if (paths.isEmpty) return false;
           return DockMimeDrop.filterAcceptedTargetsSync(
             _effectiveAppId,
@@ -178,7 +193,8 @@ class _DockAppDropTargetState extends ConsumerState<DockAppDropTarget> {
                 : 'Open with ${widget.appName}',
           );
         },
-        onDrop: (payload, _) => unawaited(_openTargets(payload.filePaths)),
+        onDrop: (payload, _) =>
+            unawaited(_openTargets(_targetsForPayload(payload))),
       ),
     );
   }
@@ -198,6 +214,12 @@ class _DockAppDropTargetState extends ConsumerState<DockAppDropTarget> {
   void _cancelSpringTimer() {
     _springTimer?.cancel();
     _springTimer = null;
+    _springTickTimer?.cancel();
+    _springTickTimer = null;
+    _springStartedAt = null;
+    if (shellCrossSurfaceDragBus.springLoadTargetKey == _busTargetKey) {
+      shellCrossSurfaceDragBus.setSpringLoadProgress(_busTargetKey, 0.0);
+    }
   }
 
   void _cancelVisualTimer() {
@@ -242,8 +264,27 @@ class _DockAppDropTargetState extends ConsumerState<DockAppDropTarget> {
     }
     if (_springFired || widget.windows.isEmpty) return;
     _cancelSpringTimer();
+    _springStartedAt = DateTime.now();
+    final totalMs = _springLoadHoverDelay.inMilliseconds;
+    if (_busHovered && totalMs > 0) {
+      _springTickTimer = Timer.periodic(
+        const Duration(milliseconds: 40),
+        (_) {
+          final started = _springStartedAt;
+          if (!mounted || !_wasHovered || !_busHovered || started == null) {
+            _cancelSpringTimer();
+            return;
+          }
+          final elapsed = DateTime.now().difference(started).inMilliseconds;
+          shellCrossSurfaceDragBus.setSpringLoadProgress(
+            _busTargetKey,
+            (elapsed / totalMs).clamp(0.0, 1.0),
+          );
+        },
+      );
+    }
     _springTimer = Timer(_springLoadHoverDelay, () {
-      _springTimer = null;
+      _cancelSpringTimer();
       if (!mounted || !_wasHovered) return;
       final target = _pickRaiseTarget();
       if (target == null) return;
@@ -417,6 +458,7 @@ class _DockTrashDropTargetState extends State<DockTrashDropTarget> {
     if (moved <= 0) return;
     KitHaptics.click();
     await widget.onTrashed?.call();
+    unawaited(shellDesktopFilesService.refresh());
     emitDockDropToast(
       title: DockDropCopy.movedToTrash(count: moved, zh: widget.zh),
       icon: 'trash',
@@ -627,6 +669,7 @@ class _DockFolderDropTargetState extends State<DockFolderDropTarget> {
     if (count <= 0) return;
     KitHaptics.click();
     await widget.onFilesTransferred?.call();
+    if (move) unawaited(shellDesktopFilesService.refresh());
     emitDockDropToast(
       title: DockDropCopy.copiedToFolder(
         count: count,

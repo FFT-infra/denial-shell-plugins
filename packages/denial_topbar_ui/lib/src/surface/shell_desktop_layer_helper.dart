@@ -31,6 +31,58 @@ PanelEdge desktopSurfacePanelEdge(ShellSurfaceEdge edge) => switch (edge) {
   ShellSurfaceEdge.right => PanelEdge.right,
 };
 
+/// Resolves the output-local bounding rect of one desktop-layer widget surface
+/// so sibling layers (such as Desktop File Icons) avoid overlapping live
+/// widgets even when desktop edit mode has never been entered.
+DesktopRect resolveDesktopLayerSurfaceBounds({
+  required ShellSurfaceSpec surface,
+  required ShellSurfaceEnvironment env,
+  required ShellRect workArea,
+}) {
+  final outRect = env.output.logicalRect;
+  final outShell = ShellRect(
+    left: 0,
+    top: 0,
+    width: math.max(1.0, outRect.width),
+    height: math.max(1.0, outRect.height),
+  );
+  final base = surface.placement.coordSpace == ShellCoordSpace.workArea
+      ? ShellRect(
+          left: workArea.left - outRect.left,
+          top: workArea.top - outRect.top,
+          width: workArea.width,
+          height: workArea.height,
+        )
+      : outShell;
+  final geo = readDesktopSurfaceGeo(env.output.name, surface.id);
+  final cw = geo?.width ?? surface.placement.width ?? 280.0;
+  final explicitHeight = geo?.height ?? surface.placement.height;
+  final estimateHeight = explicitHeight ?? 140.0;
+  final effectivePlacement = geo == null
+      ? surface.placement
+      : ShellSurfacePlacementSpec.relative(
+          xNorm: geo.xNorm ?? surface.placement.xNorm,
+          yNorm: geo.yNorm ?? surface.placement.yNorm,
+          pivotX: surface.placement.pivotX,
+          pivotY: surface.placement.pivotY,
+          width: cw,
+          height: explicitHeight,
+          coordSpace: surface.placement.coordSpace,
+          insets: surface.placement.insets,
+        );
+  final rect = effectivePlacement.resolveRelativeRect(
+    base: base,
+    contentWidth: cw,
+    contentHeight: estimateHeight,
+  );
+  return DesktopRect(
+    left: rect.left,
+    top: rect.top,
+    width: rect.width,
+    height: explicitHeight ?? estimateHeight,
+  );
+}
+
 /// Builds one `desktopLayer` widget with multi-display geo, rotation, Z-order,
 /// edit-mode chrome, and 120/144Hz [DesktopVisibilityGate].
 Widget buildDesktopLayerSurface({
@@ -267,20 +319,46 @@ class _ShellDesktopDropZoneState extends State<ShellDesktopDropZone> {
     );
   }
 
+  Size _footprintSizeFor(ShellDragPayload payload) {
+    final span = payload.widgetGridSpan;
+    if (span != null) {
+      if (span.cols >= 2 && span.rows >= 2) return const Size(316, 268);
+      if (span.cols > span.rows) return const Size(316, 148);
+      if (span.rows > span.cols) return const Size(164, 268);
+      return const Size(156, 148);
+    }
+    return const Size(260, 140);
+  }
+
+  Rect _resolvedFootprintRect(ShellDragPayload payload, ShellDragPoint pt) {
+    final size = _footprintSizeFor(payload);
+    final outW = math.max(1.0, widget.outputRect.width);
+    final outH = math.max(1.0, widget.outputRect.height);
+    final rawLeft = pt.dx - widget.outputRect.left - size.width * 0.5;
+    final rawTop = pt.dy - widget.outputRect.top - size.height * 0.5;
+    // Snap softly to a 16px layout grid matching desktop widget placement.
+    final snappedLeft = (rawLeft / 16.0).round() * 16.0;
+    final snappedTop = (rawTop / 16.0).round() * 16.0;
+    final left = snappedLeft
+        .clamp(16.0, math.max(16.0, outW - size.width - 16.0))
+        .toDouble();
+    final top = snappedTop
+        .clamp(40.0, math.max(40.0, outH - size.height - 24.0))
+        .toDouble();
+    return Rect.fromLTWH(left, top, size.width, size.height);
+  }
+
   void _handleDrop(ShellDragPayload payload, ShellDropHover hover) {
     final pt = _lastGlobalPoint;
     _lastGlobalPoint = null;
     final outW = math.max(1.0, widget.outputRect.width);
     final outH = math.max(1.0, widget.outputRect.height);
-    final xNorm = pt != null
-        ? ((pt.dx - widget.outputRect.left - 130.0) / outW)
-              .clamp(0.02, 0.84)
-              .toDouble()
+    final rect = pt != null ? _resolvedFootprintRect(payload, pt) : null;
+    final xNorm = rect != null
+        ? (rect.left / outW).clamp(0.01, 0.88).toDouble()
         : null;
-    final yNorm = pt != null
-        ? ((pt.dy - widget.outputRect.top - 70.0) / outH)
-              .clamp(0.04, 0.84)
-              .toDouble()
+    final yNorm = rect != null
+        ? (rect.top / outH).clamp(0.02, 0.88).toDouble()
         : null;
     final rawKind = payload.extra['kind']?.toString();
     final kind = rawKind != null ? KitDesktopWidgetKind.tryParse(rawKind) : null;
@@ -323,48 +401,63 @@ class _ShellDesktopDropZoneState extends State<ShellDesktopDropZone> {
   Widget build(BuildContext context) {
     final payload = shellCrossSurfaceDragBus.activePayload;
     final hover = shellCrossSurfaceDragBus.hover;
+    final pt = shellCrossSurfaceDragBus.pointer ?? _lastGlobalPoint;
     final active =
-        payload?.kind == ShellDragPayloadKind.desktopWidget &&
-        hover?.targetSurfaceId == _targetSurfaceId;
+        payload != null &&
+        payload.kind == ShellDragPayloadKind.desktopWidget &&
+        hover?.targetSurfaceId == _targetSurfaceId &&
+        pt != null;
     if (!active) return const SizedBox.shrink();
 
     final theme = context.shellTheme;
+    final dark = theme.brightness == Brightness.dark;
     final style = KitStyle.of(context);
-    final accent = style.accent(theme);
+    final footprint = _resolvedFootprintRect(payload, pt);
     final zh = kitIsChinese(context);
+    final title = payload.label.trim().isNotEmpty
+        ? payload.label.trim()
+        : payload.id;
 
+    // Refined macOS-style live widget footprint preview at the exact snapped
+    // placement slot (no full-screen blue border).
     return IgnorePointer(
-      child: Container(
-        margin: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: accent.withValues(alpha: 0.72), width: 2.0),
-          color: accent.withValues(alpha: 0.06),
-        ),
-        alignment: Alignment.topCenter,
-        padding: const EdgeInsets.only(top: 12),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-          decoration: BoxDecoration(
-            color: theme.colors.panelBackground.withValues(alpha: 0.9),
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: accent.withValues(alpha: 0.6),
-              width: 0.9,
+      child: Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          AnimatedPositioned(
+            duration: const Duration(milliseconds: 95),
+            curve: Curves.easeOutCubic,
+            left: footprint.left,
+            top: footprint.top,
+            width: footprint.width,
+            height: footprint.height,
+            child: Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(style.corner(22)),
+                color: (dark ? const Color(0xFFFFFFFF) : const Color(0xFF000000))
+                    .withValues(alpha: dark ? 0.10 : 0.07),
+                border: Border.all(
+                  color:
+                      (dark ? const Color(0xFFFFFFFF) : const Color(0xFF000000))
+                          .withValues(alpha: dark ? 0.34 : 0.24),
+                  width: 1.1,
+                ),
+              ),
+              alignment: Alignment.center,
+              child: Text(
+                zh ? '放置 $title' : 'Place $title',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: theme.colors.textPrimary.withValues(alpha: 0.78),
+                  decoration: TextDecoration.none,
+                ),
+              ),
             ),
           ),
-          child: Text(
-            zh
-                ? '释放添加到显示器 ${widget.outputName}'
-                : 'Drop to add on ${widget.outputName}',
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: accent,
-              decoration: TextDecoration.none,
-            ),
-          ),
-        ),
+        ],
       ),
     );
   }

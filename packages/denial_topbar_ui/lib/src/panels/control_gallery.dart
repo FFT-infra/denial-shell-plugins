@@ -1016,7 +1016,7 @@ class _TileVisualPreview extends StatelessWidget {
 
 /// Wraps a [ControlGallery] tile card so mouse/trackpad drag (or touch
 /// long-press drag) places the control directly into a Control Centre slot.
-class _ControlGalleryDragSource extends StatelessWidget {
+class _ControlGalleryDragSource extends StatefulWidget {
   const _ControlGalleryDragSource({
     required this.spec,
     required this.label,
@@ -1029,24 +1029,83 @@ class _ControlGalleryDragSource extends StatelessWidget {
   final KitTileSize size;
   final Widget child;
 
-  void _begin(Offset globalPosition) {
+  @override
+  State<_ControlGalleryDragSource> createState() =>
+      _ControlGalleryDragSourceState();
+}
+
+class _ControlGalleryDragSourceState extends State<_ControlGalleryDragSource> {
+  Offset? _downGlobal;
+  Offset? _grabOffset;
+  Size? _tileSize;
+  bool _started = false;
+
+  void _captureDown(Offset globalPosition) {
+    _downGlobal = globalPosition;
+    _started = false;
+    final ro = context.findRenderObject();
+    if (ro is RenderBox && ro.hasSize) {
+      final tl = ro.localToGlobal(Offset.zero);
+      _tileSize = ro.size;
+      _grabOffset = globalPosition - tl;
+    } else {
+      _tileSize = null;
+      _grabOffset = null;
+    }
+  }
+
+  void _begin(Offset globalPosition, {Offset? origin}) {
+    _started = true;
+    final o = origin ?? _downGlobal ?? globalPosition;
     shellCrossSurfaceDragBus.beginDrag(
       ShellDragPayload(
         kind: ShellDragPayloadKind.ccTile,
-        id: spec.id,
+        id: widget.spec.id,
         sourceSurfaceId: 'control_gallery',
-        label: label,
-        iconName: spec.iconName,
-        extra: <String, Object?>{'w': size.w, 'h': size.h},
+        label: widget.label,
+        iconName: widget.spec.iconName,
+        extra: <String, Object?>{
+          'w': widget.size.w,
+          'h': widget.size.h,
+          if (_grabOffset != null) 'grabOffsetDx': _grabOffset!.dx,
+          if (_grabOffset != null) 'grabOffsetDy': _grabOffset!.dy,
+          if (_tileSize != null) 'sourceWidth': _tileSize!.width,
+          if (_tileSize != null) 'sourceHeight': _tileSize!.height,
+        },
       ),
+      ShellDragPoint(globalPosition.dx, globalPosition.dy),
+      origin: ShellDragPoint(o.dx, o.dy),
+    );
+  }
+
+  void _updatePan(Offset globalPosition) {
+    final down = _downGlobal ?? globalPosition;
+    if (!_started) {
+      if ((globalPosition - down).distance < 5.0) return;
+      _begin(globalPosition, origin: down);
+      return;
+    }
+    shellCrossSurfaceDragBus.updatePointer(
       ShellDragPoint(globalPosition.dx, globalPosition.dy),
     );
   }
 
-  void _update(Offset globalPosition) {
-    shellCrossSurfaceDragBus.updatePointer(
-      ShellDragPoint(globalPosition.dx, globalPosition.dy),
-    );
+  void _endPan() {
+    final wasStarted = _started;
+    _downGlobal = null;
+    _started = false;
+    if (wasStarted) {
+      shellCrossSurfaceDragBus.endDrag(commit: true);
+    }
+  }
+
+  void _cancelPan() {
+    final wasStarted = _started;
+    _downGlobal = null;
+    _started = false;
+    if (wasStarted) {
+      shellCrossSurfaceDragBus.cancelDrag();
+    }
   }
 
   @override
@@ -1065,10 +1124,10 @@ class _ControlGalleryDragSource extends StatelessWidget {
               ),
               (instance) {
                 instance
-                  ..onStart = ((d) => _begin(d.globalPosition))
-                  ..onUpdate = ((d) => _update(d.globalPosition))
-                  ..onEnd = ((_) => shellCrossSurfaceDragBus.endDrag(commit: true))
-                  ..onCancel = shellCrossSurfaceDragBus.cancelDrag;
+                  ..onDown = ((d) => _captureDown(d.globalPosition))
+                  ..onUpdate = ((d) => _updatePan(d.globalPosition))
+                  ..onEnd = ((_) => _endPan())
+                  ..onCancel = _cancelPan;
               },
             ),
         LongPressGestureRecognizer:
@@ -1076,15 +1135,17 @@ class _ControlGalleryDragSource extends StatelessWidget {
               LongPressGestureRecognizer.new,
               (instance) {
                 instance
-                  ..onLongPressStart = ((d) => _begin(d.globalPosition))
-                  ..onLongPressMoveUpdate = ((d) => _update(d.globalPosition))
-                  ..onLongPressEnd =
-                      ((_) => shellCrossSurfaceDragBus.endDrag(commit: true))
-                  ..onLongPressCancel = shellCrossSurfaceDragBus.cancelDrag;
+                  ..onLongPressStart = ((d) {
+                    _captureDown(d.globalPosition);
+                    _begin(d.globalPosition);
+                  })
+                  ..onLongPressMoveUpdate = ((d) => _updatePan(d.globalPosition))
+                  ..onLongPressEnd = ((_) => _endPan())
+                  ..onLongPressCancel = _cancelPan;
               },
             ),
       },
-      child: child,
+      child: widget.child,
     );
   }
 }

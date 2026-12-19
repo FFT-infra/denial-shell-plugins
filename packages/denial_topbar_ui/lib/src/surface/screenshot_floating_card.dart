@@ -22,6 +22,7 @@ import 'package:denial_module_engine/kit_module_schema.dart'
 import 'package:denial_services/screen_tools.dart';
 import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:flutter/material.dart' show Icons, Tooltip;
+import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:flutter/widgets.dart';
 
 /// macOS Tahoe bottom-right 5-second floating screenshot preview card mounted
@@ -84,7 +85,8 @@ class _ScreenshotFloatingCardHostState
     final ended = shellCrossSurfaceDragBus.lastEnded;
     if (ended == null || ended.sequence == _lastHandledEndSeq) return;
     if (ended.payload.sourceSurfaceId == 'screenshotCard' &&
-        ended.outcome == ShellDragEndOutcome.dropped) {
+        (ended.outcome == ShellDragEndOutcome.dropped ||
+            ended.outcome == ShellDragEndOutcome.absorb)) {
       _lastHandledEndSeq = ended.sequence;
       _pointerId = null;
       _shellDragging = false;
@@ -198,13 +200,24 @@ class _ScreenshotFloatingCardHostState
   ) {
     if (_pointerId != e.pointer) return;
     final delta = e.position - _downPos;
+    final kb = HardwareKeyboard.instance;
+    final copyMod = kb.isAltPressed || kb.isControlPressed;
     if (!_shellDragging && !_swipingRight) {
-      if (delta.distance < 16.0) return;
-      if (delta.dx > 16.0 && delta.dx > delta.dy.abs() * 1.45) {
+      if (delta.distance < 10.0) return;
+      if (delta.dx > 12.0 && delta.dx > delta.dy.abs() * 1.45) {
         _swipingRight = true;
       } else {
         _shellDragging = true;
+        _dismissTimer?.cancel();
         KitHaptics.click();
+        final ro = context.findRenderObject();
+        Offset? grab;
+        Size? srcSize;
+        if (ro is RenderBox && ro.hasSize) {
+          final tl = ro.localToGlobal(Offset.zero);
+          srcSize = ro.size;
+          grab = _downPos - tl;
+        }
         shellCrossSurfaceDragBus.beginDrag(
           ShellDragPayload(
             kind: ShellDragPayloadKind.file,
@@ -213,12 +226,18 @@ class _ScreenshotFloatingCardHostState
             label: fileName,
             iconName: 'photo',
             extra: <String, Object?>{
+              if (grab != null) 'grabOffsetDx': grab.dx,
+              if (grab != null) 'grabOffsetDy': grab.dy,
+              if (srcSize != null) 'sourceWidth': srcSize.width,
+              if (srcSize != null) 'sourceHeight': srcSize.height,
               'paths': <String>[path],
               'thumbnailPath': path,
               'count': 1,
             },
           ),
           ShellDragPoint(e.position.dx, e.position.dy),
+          origin: ShellDragPoint(_downPos.dx, _downPos.dy),
+          copyModifierActive: copyMod,
         );
         if (mounted) setState(() {});
         return;
@@ -229,6 +248,7 @@ class _ScreenshotFloatingCardHostState
       return;
     }
     if (_shellDragging && shellCrossSurfaceDragBus.isDragging) {
+      shellCrossSurfaceDragBus.setCopyModifierActive(copyMod);
       shellCrossSurfaceDragBus.updatePointer(
         ShellDragPoint(e.position.dx, e.position.dy),
       );
@@ -272,7 +292,9 @@ class _ScreenshotFloatingCardHostState
     final wasDragging = _shellDragging;
     _shellDragging = false;
     _swipingRight = false;
-    if (wasDragging && shellCrossSurfaceDragBus.isDragging) {
+    if (wasDragging &&
+        shellCrossSurfaceDragBus.isDragging &&
+        !shellCrossSurfaceDragBus.isNativeHandoffActive) {
       shellCrossSurfaceDragBus.cancelDrag();
     }
     if (mounted) {

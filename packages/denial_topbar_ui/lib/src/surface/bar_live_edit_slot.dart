@@ -447,6 +447,8 @@ class _BarLiveEditSlotState extends ConsumerState<BarLiveEditSlot> {
     _dragOriginRect =
         (widget.barStripKey != null ? kitSceneRect(widget.barStripKey!) : null) ??
         kitSceneRect(widget.slotKey);
+    final slotRect = kitSceneRect(widget.slotKey);
+    final grab = slotRect != null ? (globalPosition - slotRect.topLeft) : null;
     shellCrossSurfaceDragBus.beginDrag(
       ShellDragPayload(
         kind: ShellDragPayloadKind.barPart,
@@ -455,6 +457,12 @@ class _BarLiveEditSlotState extends ConsumerState<BarLiveEditSlot> {
         sourceZone: barZoneNameFromIndex(widget.zoneIndex),
         sourceIndex: widget.itemIndex,
         label: barPartDisplayLabel(widget.partId, chinese: zh),
+        extra: <String, Object?>{
+          if (grab != null) 'grabOffsetDx': grab.dx,
+          if (grab != null) 'grabOffsetDy': grab.dy,
+          if (slotRect != null) 'sourceWidth': slotRect.width,
+          if (slotRect != null) 'sourceHeight': slotRect.height,
+        },
       ),
       ShellDragPoint(globalPosition.dx, globalPosition.dy),
     );

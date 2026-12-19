@@ -279,7 +279,10 @@ extension _LaunchpadViewInteractions on _LaunchpadViewState {
             id: entry.appId!,
             sourceSurfaceId: 'omni.launchpad',
             label: app?.name ?? entry.appId!,
-            extra: <String, Object?>{'appId': app?.appId ?? entry.appId!},
+            extra: <String, Object?>{
+              'appId': app?.appId ?? entry.appId!,
+              'sourceIconSize': 70.0,
+            },
           ),
           ShellDragPoint(globalPos.dx, globalPos.dy),
         );

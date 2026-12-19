@@ -5,6 +5,10 @@ import 'package:denial_design/kit_l10n.dart' show kitTr;
 import 'package:denial_design/kit_motion.dart';
 import 'package:denial_design/kit_springs.dart';
 import 'package:denial_design/kit_style.dart' show KitSpringTuning;
+import 'package:denial_module_engine/kit_module_runtime.dart'
+    show kitCrossSurfaceDragListenable;
+import 'package:denial_module_engine/kit_module_schema.dart'
+    show ShellDragEndOutcome, shellCrossSurfaceDragBus;
 import 'package:denial_services/default_file_manager.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -164,6 +168,8 @@ class DockStackViewState extends State<DockStackView>
   bool _closing = false;
   bool _awaitingThumbs = false;
   bool _thumbsDirty = false;
+  bool _dragYielded = false;
+  int _lastSeenDragEndSeq = 0;
   ({DockStackEntry entry, Offset anchor})? _entryMenu;
   DockStackEntry? _quickLookEntry;
 
@@ -218,6 +224,8 @@ class DockStackViewState extends State<DockStackView>
     super.initState();
     _springs.onRest = _onSpringRest;
     _springs.addListener(_emitProgress);
+    _lastSeenDragEndSeq = shellCrossSurfaceDragBus.lastEnded?.sequence ?? 0;
+    kitCrossSurfaceDragListenable.addListener(_onCrossSurfaceDragChanged);
     dockThumbsRevision.addListener(_onThumbsReady);
     DefaultFileManager.addListener(_onFileManagerChanged);
     unawaited(DefaultFileManager.resolve());
@@ -255,12 +263,30 @@ class DockStackViewState extends State<DockStackView>
   @override
   void dispose() {
     DockStackThumbs.cancelPending();
+    kitCrossSurfaceDragListenable.removeListener(_onCrossSurfaceDragChanged);
     dockThumbsRevision.removeListener(_onThumbsReady);
     DefaultFileManager.removeListener(_onFileManagerChanged);
     _springs.removeListener(_emitProgress);
     _controller.dispose();
     _springs.dispose();
     super.dispose();
+  }
+
+  void _onCrossSurfaceDragChanged() {
+    if (!mounted || _closing) return;
+    final nextYielded = shellCrossSurfaceDragBus.isSourceYielded('dock.stack');
+    if (nextYielded != _dragYielded) {
+      setState(() => _dragYielded = nextYielded);
+    }
+    final ended = shellCrossSurfaceDragBus.lastEnded;
+    if (ended != null && ended.sequence != _lastSeenDragEndSeq) {
+      _lastSeenDragEndSeq = ended.sequence;
+      if (ended.payload.sourceSurfaceId == 'dock.stack' &&
+          (ended.outcome == ShellDragEndOutcome.dropped ||
+              ended.outcome == ShellDragEndOutcome.absorb)) {
+        _dismiss();
+      }
+    }
   }
 
   void _onFileManagerChanged() {
@@ -726,68 +752,86 @@ class DockStackViewState extends State<DockStackView>
           onDragEnd: () => _controller.dragEnd(layout),
           onDragCancel: _controller.dragCancel,
         ),
-        if (layout.isFan)
-          for (var i = layout.rows.length - 1; i >= 0; i--)
-            DockStackFanRow(
-              key: ValueKey<String>('stack-row-$i'),
-              layout: layout,
-              index: i,
-              icon: icon,
-              rowProgress: _rowProgress(i, layout.rows.length),
-              closing: _closing,
-              stacked: widget.stacked,
-              lit: _controller.hovered == i || _controller.selected == i,
-              lifting: _controller.dragFrom == i,
-              dropTarget:
-                  _controller.dragging &&
-                  _controller.dragTo == i &&
-                  _controller.dragFrom != i,
-            )
-        else if (layout.isList)
-          DockStackCalloutPanel(
-            layout: layout,
-            anchor: widget.anchor,
-            position: widget.position,
-            hasSideEdge: hasSideEdge,
-            headerOffset: 0,
-            tailSpan: 10.0,
-            baseRadius: 14,
-            panelProgress: _easedProgress,
-            content: panelChild!,
-          )
-        else
-          DockStackCalloutPanel(
-            layout: layout,
-            anchor: widget.anchor,
-            position: widget.position,
-            hasSideEdge: hasSideEdge,
-            headerOffset: hasGridHeader
-                ? DockStackLayoutSolver.gridHeaderHeight
-                : 0.0,
-            footerOffset: DockStackLayoutSolver.gridFooterHeight,
-            tailSpan: 11.0,
-            baseRadius: 22,
-            panelProgress: _easedProgress,
-            content: panelChild!,
+        Positioned.fill(
+          child: IgnorePointer(
+            ignoring: _dragYielded,
+            child: AnimatedOpacity(
+              duration: const Duration(milliseconds: 130),
+              curve: Curves.easeOutCubic,
+              opacity: _dragYielded ? 0.0 : 1.0,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: <Widget>[
+                  if (layout.isFan)
+                    for (var i = layout.rows.length - 1; i >= 0; i--)
+                      DockStackFanRow(
+                        key: ValueKey<String>('stack-row-$i'),
+                        layout: layout,
+                        index: i,
+                        icon: icon,
+                        rowProgress: _rowProgress(i, layout.rows.length),
+                        closing: _closing,
+                        stacked: widget.stacked,
+                        lit:
+                            _controller.hovered == i ||
+                            _controller.selected == i,
+                        lifting: _controller.dragFrom == i,
+                        dropTarget:
+                            _controller.dragging &&
+                            _controller.dragTo == i &&
+                            _controller.dragFrom != i,
+                      )
+                  else if (layout.isList)
+                    DockStackCalloutPanel(
+                      layout: layout,
+                      anchor: widget.anchor,
+                      position: widget.position,
+                      hasSideEdge: hasSideEdge,
+                      headerOffset: 0,
+                      tailSpan: 10.0,
+                      baseRadius: 14,
+                      panelProgress: _easedProgress,
+                      content: panelChild!,
+                    )
+                  else
+                    DockStackCalloutPanel(
+                      layout: layout,
+                      anchor: widget.anchor,
+                      position: widget.position,
+                      hasSideEdge: hasSideEdge,
+                      headerOffset: hasGridHeader
+                          ? DockStackLayoutSolver.gridHeaderHeight
+                          : 0.0,
+                      footerOffset: DockStackLayoutSolver.gridFooterHeight,
+                      tailSpan: 11.0,
+                      baseRadius: 22,
+                      panelProgress: _easedProgress,
+                      content: panelChild!,
+                    ),
+                  if (searchRect != null)
+                    DockStackSearchOverlay(
+                      rect: searchRect,
+                      panelProgress: _easedProgress,
+                      controller: _controller.query,
+                      focusNode: _controller.queryFocus,
+                      zh: widget.zh,
+                      onQueryChanged: (_) => setState(() {
+                        _controller.invalidateLayout();
+                        _controller.selected = -1;
+                      }),
+                    ),
+                  if (_controller.dragging && widget.trashRect != null)
+                    DockStackTrashTarget(
+                      trashRect: widget.trashRect!,
+                      overTrash: _controller.overTrash,
+                    ),
+                ],
+              ),
+            ),
           ),
-        if (searchRect != null)
-          DockStackSearchOverlay(
-            rect: searchRect,
-            panelProgress: _easedProgress,
-            controller: _controller.query,
-            focusNode: _controller.queryFocus,
-            zh: widget.zh,
-            onQueryChanged: (_) => setState(() {
-              _controller.invalidateLayout();
-              _controller.selected = -1;
-            }),
-          ),
-        if (_controller.dragging && widget.trashRect != null)
-          DockStackTrashTarget(
-            trashRect: widget.trashRect!,
-            overTrash: _controller.overTrash,
-          ),
+        ),
         if (_controller.dragging &&
+            !_controller.crossBusDragging &&
             _controller.dragPoint != null &&
             _controller.dragFrom != null &&
             _controller.dragFrom! < layout.rows.length)

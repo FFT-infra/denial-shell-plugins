@@ -16,6 +16,8 @@ import 'package:flutter/widgets.dart';
 
 import '../surface/shell_desktop_widgets_store.dart'
     show removeUserDesktopWidget;
+import '../surface/shell_drag_handle.dart'
+    show ShellDragHandle, ShellDragYieldScope;
 
 /// Registers the [WidgetGallery] pane as a drop target accepting desktop
 /// widgets (`Desktop -> Widget Gallery`) to remove them cleanly from the canvas.
@@ -73,9 +75,12 @@ class _WidgetGalleryDropZoneState extends State<WidgetGalleryDropZone> {
   @override
   Widget build(BuildContext context) {
     final accent = KitStyle.of(context).accent(context.shellTheme);
-    return KeyedSubtree(
-      key: _galleryKey,
-      child: ListenableBuilder(
+    return ShellDragYieldScope(
+      surfaceId: 'widget_gallery',
+      yieldOpacity: 0.08,
+      child: KeyedSubtree(
+        key: _galleryKey,
+        child: ListenableBuilder(
         listenable: kitCrossSurfaceDragListenable,
         builder: (context, child) {
           final hover = shellCrossSurfaceDragBus.hover;
@@ -94,6 +99,7 @@ class _WidgetGalleryDropZoneState extends State<WidgetGalleryDropZone> {
           );
         },
         child: widget.child,
+      ),
       ),
     );
   }
@@ -114,25 +120,18 @@ class WidgetGalleryDragSource extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.translucent,
-      onPanStart: (details) => shellCrossSurfaceDragBus.beginDrag(
-        ShellDragPayload(
-          kind: ShellDragPayloadKind.desktopWidget,
-          id: spec.id,
-          sourceSurfaceId: 'widget_gallery',
-          label: label,
-          iconName: spec.iconName,
-        ),
-        ShellDragPoint(details.globalPosition.dx, details.globalPosition.dy),
-      ),
-      onPanUpdate: (details) => shellCrossSurfaceDragBus.updatePointer(
-        ShellDragPoint(details.globalPosition.dx, details.globalPosition.dy),
-      ),
-      onPanEnd: (_) => shellCrossSurfaceDragBus.endDrag(commit: true),
-      onPanCancel: () => shellCrossSurfaceDragBus.cancelDrag(),
-      child: child,
-    );
-  }
+  Widget build(BuildContext context) => ShellDragHandle(
+    payloadBuilder: () => ShellDragPayload(
+      kind: ShellDragPayloadKind.desktopWidget,
+      id: spec.id,
+      sourceSurfaceId: 'widget_gallery',
+      label: label,
+      iconName: spec.iconName,
+      extra: <String, Object?>{
+        'widgetCols': spec.defaultSize.w,
+        'widgetRows': spec.defaultSize.h,
+      },
+    ),
+    child: child,
+  );
 }

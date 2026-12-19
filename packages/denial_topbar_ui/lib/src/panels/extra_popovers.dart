@@ -13,11 +13,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:denial_design/kit_icons.dart';
 import 'package:denial_design/kit_typography.dart';
+import 'package:denial_module_engine/kit_module_schema.dart'
+    show ShellDragPayload, ShellDragPayloadKind;
 import 'package:denial_services/calculator_eval.dart';
 import 'package:denial_services/clipboard_history.dart';
 import 'package:denial_services/clipboard_watch.dart';
 import '../l10n.dart';
 import '../shell_power_profiles.dart';
+import '../surface/shell_drag_handle.dart'
+    show ShellDragHandle, ShellDragYieldScope;
 import 'package:denial_design/mac_kit.dart';
 
 export 'package:denial_services/calculator_eval.dart';
@@ -226,8 +230,6 @@ class _ClipboardRichPopoverState extends ConsumerState<ClipboardRichPopover> {
                     onTogglePinned: () =>
                         unawaited(controller.togglePinned(entry)),
                     onDelete: () => unawaited(controller.delete(entry.id)),
-                    onStartDrag: () =>
-                        unawaited(controller.startDrag(entry.id)),
                   );
                 },
               ),
@@ -247,12 +249,16 @@ class _ClipboardRichPopoverState extends ConsumerState<ClipboardRichPopover> {
           ],
       ],
     );
-    if (widget.embedded) {
-      return Padding(padding: const EdgeInsets.only(bottom: 2), child: body);
-    }
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
-      child: body,
+    final padded = widget.embedded
+        ? Padding(padding: const EdgeInsets.only(bottom: 2), child: body)
+        : Padding(
+            padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
+            child: body,
+          );
+    return ShellDragYieldScope(
+      surfaceId: 'clipboard.popover',
+      onDropDismiss: widget.onClose,
+      child: padded,
     );
   }
 }
@@ -264,7 +270,6 @@ class _ClipboardEntryTile extends ConsumerWidget {
     required this.onActivate,
     required this.onTogglePinned,
     required this.onDelete,
-    required this.onStartDrag,
   });
 
   final ClipboardHistoryEntry entry;
@@ -272,7 +277,6 @@ class _ClipboardEntryTile extends ConsumerWidget {
   final VoidCallback onActivate;
   final VoidCallback onTogglePinned;
   final VoidCallback onDelete;
-  final VoidCallback onStartDrag;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -303,8 +307,23 @@ class _ClipboardEntryTile extends ConsumerWidget {
       clipboardByteSizeLabel(entry.byteLength),
     ];
 
-    return GestureDetector(
-      onPanStart: (_) => onStartDrag(),
+    return ShellDragHandle(
+      payloadBuilder: () => ShellDragPayload(
+        kind: entry.isImage
+            ? ShellDragPayloadKind.file
+            : ShellDragPayloadKind.text,
+        id: 'clipboard:${entry.id}',
+        sourceSurfaceId: 'clipboard.popover',
+        label: entry.isImage
+            ? (entry.preview.isNotEmpty ? entry.preview : 'Image')
+            : clipboardPreview(entry.preview, length: 64),
+        iconName: entry.isImage ? 'photo' : 'clipboard',
+        extra: <String, Object?>{
+          'clipboardEntryId': entry.id,
+          if (!entry.isImage && entry.preview.isNotEmpty) 'text': entry.preview,
+          if (imageBytes != null) 'imageBytes': imageBytes,
+        },
+      ),
       child: Pressable(
         onTap: busy ? null : onActivate,
         scale: Pressable.large,

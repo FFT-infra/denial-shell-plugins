@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:denial_design/kit_motion.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/theme.dart';
+import 'package:denial_module_engine/kit_module_schema.dart' show ShellDragRect;
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
@@ -216,7 +217,11 @@ class DockStackListContent extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: <Widget>[
                         for (var i = 0; i < layout.rows.length; i++)
-                          _buildListRow(layout.rows[i], i == selectedIndex),
+                          _buildListRow(
+                            context,
+                            layout.rows[i],
+                            i == selectedIndex,
+                          ),
                       ],
                     ),
                   ),
@@ -233,7 +238,23 @@ class DockStackListContent extends StatelessWidget {
     );
   }
 
-  Widget _buildListRow(DockStackRow row, bool highlighted) {
+  ShellDragRect? _listPanelBounds(BuildContext context) {
+    final ro = context.findRenderObject();
+    if (ro is! RenderBox || !ro.hasSize) return null;
+    final tl = ro.localToGlobal(Offset.zero);
+    return ShellDragRect(
+      left: tl.dx,
+      top: tl.dy,
+      width: ro.size.width,
+      height: ro.size.height,
+    );
+  }
+
+  Widget _buildListRow(
+    BuildContext context,
+    DockStackRow row,
+    bool highlighted,
+  ) {
     final entry = row.entry;
     if (entry == null) {
       return DockMenuRow(
@@ -243,41 +264,49 @@ class DockStackListContent extends StatelessWidget {
       );
     }
     if (entry.isDirectory) {
-      return DockMenuSubmenuRow(
-        icon: Icons.folder_rounded,
-        label: entry.name,
-        highlighted: highlighted,
-        onTap: () => onOpenPath(entry.path),
-        onSecondaryTapUp: (pos) => onSecondaryTapEntry(entry, pos),
-        submenu: (_) => DockStackAsyncDirectoryMenu(
-          path: entry.path,
-          depth: 0,
-          showHiddenFiles: showHiddenFiles,
-          zh: zh,
-          onOpenEntry: (e) {
-            onOpenEntry(e);
-            onDismiss();
-          },
-          onOpenFolder: onOpenPath,
+      return DockStackEntryDragWrapper(
+        entry: entry,
+        panelBoundsOf: () => _listPanelBounds(context),
+        child: DockMenuSubmenuRow(
+          icon: Icons.folder_rounded,
+          label: entry.name,
+          highlighted: highlighted,
+          onTap: () => onOpenPath(entry.path),
+          onSecondaryTapUp: (pos) => onSecondaryTapEntry(entry, pos),
+          submenu: (_) => DockStackAsyncDirectoryMenu(
+            path: entry.path,
+            depth: 0,
+            showHiddenFiles: showHiddenFiles,
+            zh: zh,
+            onOpenEntry: (e) {
+              onOpenEntry(e);
+              onDismiss();
+            },
+            onOpenFolder: onOpenPath,
+          ),
         ),
       );
     }
-    return DockMenuRow(
-      leading: SizedBox.square(
-        dimension: 20,
-        child: Center(
-          child: DockStackItemIcon(
-            entry: entry,
-            thumbnail: row.thumbnail,
-            size: 19,
-            preserveAspect: true,
+    return DockStackEntryDragWrapper(
+      entry: entry,
+      panelBoundsOf: () => _listPanelBounds(context),
+      child: DockMenuRow(
+        leading: SizedBox.square(
+          dimension: 20,
+          child: Center(
+            child: DockStackItemIcon(
+              entry: entry,
+              thumbnail: row.thumbnail,
+              size: 19,
+              preserveAspect: true,
+            ),
           ),
         ),
+        label: entry.name,
+        highlighted: highlighted,
+        onTap: () => onActivateRow(row),
+        onSecondaryTapUp: (pos) => onSecondaryTapEntry(entry, pos),
       ),
-      label: entry.name,
-      highlighted: highlighted,
-      onTap: () => onActivateRow(row),
-      onSecondaryTapUp: (pos) => onSecondaryTapEntry(entry, pos),
     );
   }
 }

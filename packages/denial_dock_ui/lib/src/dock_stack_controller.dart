@@ -1,16 +1,17 @@
 import 'dart:async' show unawaited;
 import 'dart:math' as math;
 
-import 'package:denial_design/kit_haptics.dart';
 import 'package:denial_module_engine/kit_module_schema.dart'
     show
         ShellDragPayload,
         ShellDragPayloadKind,
         ShellDragPoint,
+        ShellDragRect,
         shellCrossSurfaceDragBus;
 import 'package:denial_services/outbound_drag.dart' show ShellOutboundDrag;
 import 'package:flutter/gestures.dart'
     show PointerDeviceKind, PointerScrollEvent, PointerSignalEvent;
+import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:flutter/widgets.dart';
 
 import 'dock_drag.dart';
@@ -118,6 +119,7 @@ class DockStackController {
   ScrollController? _gridControllerInstance;
 
   bool get dragging => dragFrom != null;
+  bool get crossBusDragging => _crossBusDragging;
 
   List<DockStackEntry> activeEntries(List<DockStackEntry> rootEntries) =>
       drillStack.isEmpty ? rootEntries : drillStack.last.entries;
@@ -140,7 +142,9 @@ class DockStackController {
   void dispose() {
     if (_crossBusDragging) {
       _crossBusDragging = false;
-      shellCrossSurfaceDragBus.cancelDrag();
+      if (!shellCrossSurfaceDragBus.isNativeHandoffActive) {
+        shellCrossSurfaceDragBus.cancelDrag();
+      }
     }
     _gridControllerInstance?.dispose();
     query.dispose();
@@ -373,6 +377,48 @@ class DockStackController {
     onRequestState();
   }
 
+  ShellDragRect _globalPanelBounds(
+    DockStackLayout curLayout,
+    DockStackConfig cfg,
+  ) {
+    final Rect localRect;
+    if (curLayout.isFan && curLayout.fan.isNotEmpty) {
+      var minX = double.infinity;
+      var minY = double.infinity;
+      var maxX = double.negativeInfinity;
+      var maxY = double.negativeInfinity;
+      for (final f in curLayout.fan) {
+        minX = math.min(minX, f.centerX - f.width * 0.5);
+        maxX = math.max(maxX, f.centerX + f.width * 0.5);
+        minY = math.min(minY, f.centerY - f.height * 0.5);
+        maxY = math.max(maxY, f.centerY + f.height * 0.5);
+      }
+      localRect = Rect.fromLTRB(minX, minY, maxX, maxY);
+    } else {
+      final header = curLayout.isList
+          ? 0.0
+          : DockStackLayoutSolver.gridHeaderHeight;
+      final footer = curLayout.isList
+          ? 0.0
+          : DockStackLayoutSolver.gridFooterHeight;
+      localRect = Rect.fromLTWH(
+        curLayout.origin.dx,
+        curLayout.origin.dy - header,
+        curLayout.width,
+        curLayout.height + header + footer,
+      );
+    }
+    final tl = cfg.toGlobal?.call(localRect.topLeft) ?? localRect.topLeft;
+    final br =
+        cfg.toGlobal?.call(localRect.bottomRight) ?? localRect.bottomRight;
+    return ShellDragRect(
+      left: tl.dx,
+      top: tl.dy,
+      width: (br.dx - tl.dx).abs(),
+      height: (br.dy - tl.dy).abs(),
+    );
+  }
+
   void dragUpdate(Offset point, DockStackLayout curLayout) {
     final from = dragFrom;
     if (from == null) return;
@@ -389,15 +435,22 @@ class DockStackController {
         query.text.trim().isEmpty &&
         drillStack.isEmpty;
     final start = _dragStartPoint;
+    final kb = HardwareKeyboard.instance;
+    final copyMod = kb.isAltPressed || kb.isControlPressed;
+    final outsidePanel = !_insidePanel(point, curLayout);
     if (entry != null &&
         start != null &&
-        (point - start).distance >= 16.0 &&
-        (_crossBusDragging || hitIdx == null || overTrash || !reorderable)) {
+        (point - start).distance >= 6.0 &&
+        (_crossBusDragging ||
+            outsidePanel ||
+            hitIdx == null ||
+            overTrash ||
+            !reorderable)) {
       final global = cfg.toGlobal?.call(point) ?? point;
       final dragPt = ShellDragPoint(global.dx, global.dy);
       if (!_crossBusDragging) {
         _crossBusDragging = true;
-        KitHaptics.click();
+        final startGlobal = cfg.toGlobal?.call(start) ?? start;
         final isImg = ShellOutboundDrag.isImagePath(entry.path);
         shellCrossSurfaceDragBus.beginDrag(
           ShellDragPayload(
@@ -408,13 +461,19 @@ class DockStackController {
             iconName: entry.isDirectory ? 'folder' : (isImg ? 'photo' : 'doc'),
             extra: <String, Object?>{
               'paths': <String>[entry.path],
+              'isDirectory': entry.isDirectory,
               if (isImg) 'thumbnailPath': entry.path,
               'count': 1,
             },
           ),
           dragPt,
+          origin: ShellDragPoint(startGlobal.dx, startGlobal.dy),
+          sourceBounds: _globalPanelBounds(curLayout, cfg),
+          yieldMargin: 10.0,
+          copyModifierActive: copyMod,
         );
       } else {
+        shellCrossSurfaceDragBus.setCopyModifierActive(copyMod);
         shellCrossSurfaceDragBus.updatePointer(dragPt);
       }
     }
@@ -487,7 +546,9 @@ class DockStackController {
     if (dragFrom == null && !_crossBusDragging) return;
     if (_crossBusDragging) {
       _crossBusDragging = false;
-      shellCrossSurfaceDragBus.cancelDrag();
+      if (!shellCrossSurfaceDragBus.isNativeHandoffActive) {
+        shellCrossSurfaceDragBus.cancelDrag();
+      }
     }
     dragFrom = null;
     dragTo = null;
