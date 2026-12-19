@@ -60,8 +60,8 @@ import '../launcher/omni_launcher_models.dart'
         resolveOmniLauncherSkin,
         shellOmniFrecency;
 import '../surface/cc_layout_store.dart';
-import '../surface/denial_shortcut_bridge.dart';
 import 'launchpad_settings_section.dart';
+import 'shell_plugin_shortcuts_section.dart';
 import 'spotlight_settings_section.dart';
 
 void _launchSystemSettings({String? page}) {
@@ -400,54 +400,20 @@ class _ShellLauncherShortcutsPageState
         ),
         if (builtin) const SpotlightSettingsSection(),
         const LaunchpadSettingsSection(),
+        const ShellPluginShortcutsSection(
+          describeTarget: _describeShortcutTarget,
+        ),
         KitSettingsSection(
-          title: zh ? '全局快捷键' : 'Global Shortcuts',
+          title: zh ? '系统快捷键速览' : 'System Shortcuts Overview',
           note: zh
-              ? '合成器级快捷键由 Denial 系统设置统一管理；下方为当前已生效的绑定速览。'
-              : 'Compositor keybindings live in Denial System Settings; below is the live binding overview.',
+              ? '窗口与工作区等合成器级快捷键由 Denial 系统设置统一管理；下方为当前已生效的绑定速览。'
+              : 'Compositor window and workspace bindings live in Denial System Settings; below is the live overview.',
           trailing: KitSettingsButton(
             label: zh ? '管理' : 'Manage',
             icon: Icons.open_in_new_rounded,
             onTap: () => _launchSystemSettings(),
           ),
           children: <Widget>[
-            () {
-              final spotBinding = bindings.where((b) {
-                final t = b.target;
-                return t is DenialShortcutPluginActionTarget &&
-                    t.id == DenialShortcutBridge.spotlightActionId;
-              }).firstOrNull;
-              final boundOnSuperSpace =
-                  spotBinding?.shortcut.toLowerCase() == 'super+space';
-              return KitSettingsRow(
-                label: zh ? 'Spotlight 全局快捷键' : 'Spotlight Global Shortcut',
-                note: spotBinding != null
-                    ? (zh
-                          ? '当前已生效：${spotBinding.shortcut}（实时同步至合成器）。'
-                          : 'Active live binding: ${spotBinding.shortcut}.')
-                    : (zh
-                          ? '尚未绑定；点击右侧一键绑定 Super+Space（同时把输入法切换移至 Ctrl+Space）。'
-                          : 'Not bound yet; click to bind Super+Space live (moves keyboard layout to Ctrl+Space).'),
-                trailing: KitSettingsButton(
-                  label: boundOnSuperSpace
-                      ? (zh ? '已绑定 Super+Space' : 'Super+Space Active')
-                      : (zh ? '绑定 Super+Space' : 'Bind Super+Space'),
-                  icon: boundOnSuperSpace
-                      ? Icons.check_circle_rounded
-                      : Icons.keyboard_rounded,
-                  primary: !boundOnSuperSpace,
-                  onTap: boundOnSuperSpace
-                      ? null
-                      : () {
-                          unawaited(
-                            DenialShortcutBridge.applyMacOsSpotlightDefaults(
-                              ref,
-                            ),
-                          );
-                        },
-                ),
-              );
-            }(),
             if (bindings.isEmpty)
               KitSettingsRow(
                 label: zh ? '尚未配置快捷键' : 'No shortcuts configured',
