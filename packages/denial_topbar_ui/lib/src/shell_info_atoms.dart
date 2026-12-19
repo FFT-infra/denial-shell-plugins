@@ -662,12 +662,10 @@ class ShellNotificationsFeedAtomState
                 ),
               ),
               const SizedBox(width: 6),
-              Transform.scale(
-                scale: 0.78,
-                child: KitSwitch(
-                  value: state.doNotDisturb,
-                  onChanged: (_) => notifier.toggleDoNotDisturb(),
-                ),
+              KitSwitch(
+                value: state.doNotDisturb,
+                compact: true,
+                onChanged: (_) => notifier.toggleDoNotDisturb(),
               ),
               const SizedBox(width: 6),
             ],

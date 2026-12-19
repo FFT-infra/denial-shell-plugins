@@ -476,12 +476,10 @@ class _CalendarSubscriptionsPaneState extends State<CalendarSubscriptionsPane> {
             ),
           ),
           const SizedBox(width: 6),
-          Transform.scale(
-            scale: 0.72,
-            child: KitSwitch(
-              value: sub.enabled,
-              onChanged: (v) => _toggleEnabled(sub, v),
-            ),
+          KitSwitch(
+            value: sub.enabled,
+            compact: true,
+            onChanged: (v) => _toggleEnabled(sub, v),
           ),
           Pressable(
             onTap: () => _openEditForm(sub),

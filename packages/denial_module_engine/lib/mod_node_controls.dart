@@ -331,27 +331,25 @@ Widget buildKitModToggle(
         ),
         SizedBox(width: node.gap),
       ],
-      Transform.scale(
-        scale: isBar ? 0.72 : 0.88,
-        child: KitSwitch(
-          value: val,
-          onChanged: onSelectNode != null
-              ? (_) => onSelectNode(node.id)
-              : interactive
-              ? (next) => unawaited(
-                  runKitModAction(
-                    context,
-                    spec,
-                    action,
-                    evalContext: ctx,
-                    newValue: next,
-                    surfaceId: surfaceId.isNotEmpty ? surfaceId : null,
-                    outputName: outputName.isNotEmpty ? outputName : null,
-                    monitorId: monitorId,
-                  ),
-                )
-              : null,
-        ),
+      KitSwitch(
+        value: val,
+        compact: true,
+        onChanged: onSelectNode != null
+            ? (_) => onSelectNode(node.id)
+            : interactive
+            ? (next) => unawaited(
+                runKitModAction(
+                  context,
+                  spec,
+                  action,
+                  evalContext: ctx,
+                  newValue: next,
+                  surfaceId: surfaceId.isNotEmpty ? surfaceId : null,
+                  outputName: outputName.isNotEmpty ? outputName : null,
+                  monitorId: monitorId,
+                ),
+              )
+            : null,
       ),
     ],
   );

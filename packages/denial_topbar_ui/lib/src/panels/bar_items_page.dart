@@ -561,17 +561,14 @@ extension _BarItemsSettingsPage on _BarSettingsPanelState {
                   onChanged: (mode) => save((s) => s.withMediaVisibility(mode)),
                 ),
                 const SizedBox(width: 6),
-                Transform.scale(
-                  scale: 0.88,
-                  alignment: Alignment.centerRight,
-                  child: KitSwitch(
-                    value: s.mediaVisibility != BarStatusVisibility.never,
-                    onChanged: (on) => save(
-                      (s) => s.withMediaVisibility(
-                        on
-                            ? BarStatusVisibility.always
-                            : BarStatusVisibility.never,
-                      ),
+                KitSwitch(
+                  value: s.mediaVisibility != BarStatusVisibility.never,
+                  compact: true,
+                  onChanged: (on) => save(
+                    (s) => s.withMediaVisibility(
+                      on
+                          ? BarStatusVisibility.always
+                          : BarStatusVisibility.never,
                     ),
                   ),
                 ),

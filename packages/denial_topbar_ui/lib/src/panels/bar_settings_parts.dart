@@ -276,10 +276,10 @@ class _OrderListState extends State<_OrderList> {
                 ),
                 const SizedBox(width: 6),
               ],
-              Transform.scale(
-                scale: 0.88,
-                alignment: Alignment.centerRight,
-                child: KitSwitch(value: data.value, onChanged: data.onChanged),
+              KitSwitch(
+                value: data.value,
+                compact: true,
+                onChanged: data.onChanged,
               ),
               MouseRegion(
                 cursor: SystemMouseCursors.grab,

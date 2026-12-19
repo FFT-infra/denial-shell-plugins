@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
+import 'kit_cached_vector.dart';
 import 'kit_control_math.dart';
 import 'kit_motion.dart';
 import 'kit_pressable.dart';
@@ -30,6 +31,212 @@ class KitCheckmarkPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(KitCheckmarkPainter old) => old.color != color;
+}
+
+/// 2x supersampled 4x MSAA settled switch visual backed by [KitCachedVector].
+///
+/// Denial's root Vulkan output target is single-sample (no MSAA), so directly
+/// rasterizing small `18-26px` rounded pills via `ClipRRect` / `BoxDecoration`
+/// produces visible stair-step aliasing along the capsule curves. Rendering the
+/// resting switch into a shared 2x oversampled offscreen texture eliminates
+/// jagged edges while sharing just two cached GPU textures (ON / OFF) across
+/// every switch in Settings and panels.
+class KitSwitchSettledVisual extends StatelessWidget {
+  const KitSwitchSettledVisual({
+    required this.on,
+    required this.trackWidth,
+    required this.trackHeight,
+    required this.pad,
+    required this.knobWidth,
+    required this.knobHeight,
+    required this.trackRadius,
+    required this.knobRadius,
+    required this.trackColor,
+    required this.knobColor,
+    this.borderColor,
+    this.borderWidth = 0.0,
+    this.shadowAlpha = 0.0,
+    super.key,
+  });
+
+  static const double _bleed = 6.0;
+
+  final bool on;
+  final double trackWidth;
+  final double trackHeight;
+  final double pad;
+  final double knobWidth;
+  final double knobHeight;
+  final double trackRadius;
+  final double knobRadius;
+  final Color trackColor;
+  final Color knobColor;
+  final Color? borderColor;
+  final double borderWidth;
+  final double shadowAlpha;
+
+  @override
+  Widget build(BuildContext context) {
+    final fullW = trackWidth + _bleed * 2;
+    final fullH = trackHeight + _bleed * 2;
+    return SizedBox(
+      width: trackWidth,
+      height: trackHeight,
+      child: OverflowBox(
+        maxWidth: fullW,
+        maxHeight: fullH,
+        child: KitCachedVector(
+          cacheKey: (
+            'kit_switch_v1',
+            on,
+            (trackWidth * 10).round(),
+            (trackHeight * 10).round(),
+            (pad * 10).round(),
+            (knobWidth * 10).round(),
+            (knobHeight * 10).round(),
+            (trackRadius * 10).round(),
+            (knobRadius * 10).round(),
+            trackColor.toARGB32(),
+            borderColor?.toARGB32() ?? 0,
+            (borderWidth * 100).round(),
+            knobColor.toARGB32(),
+            (shadowAlpha * 1000).round(),
+          ),
+          width: fullW,
+          height: fullH,
+          painter: _KitSwitchSettledPainter(
+            bleed: _bleed,
+            on: on,
+            trackWidth: trackWidth,
+            trackHeight: trackHeight,
+            pad: pad,
+            knobWidth: knobWidth,
+            knobHeight: knobHeight,
+            trackRadius: trackRadius,
+            knobRadius: knobRadius,
+            trackColor: trackColor,
+            borderColor: borderColor,
+            borderWidth: borderWidth,
+            knobColor: knobColor,
+            shadowAlpha: shadowAlpha,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _KitSwitchSettledPainter extends CustomPainter {
+  const _KitSwitchSettledPainter({
+    required this.bleed,
+    required this.on,
+    required this.trackWidth,
+    required this.trackHeight,
+    required this.pad,
+    required this.knobWidth,
+    required this.knobHeight,
+    required this.trackRadius,
+    required this.knobRadius,
+    required this.trackColor,
+    required this.borderColor,
+    required this.borderWidth,
+    required this.knobColor,
+    required this.shadowAlpha,
+  });
+
+  final double bleed;
+  final bool on;
+  final double trackWidth;
+  final double trackHeight;
+  final double pad;
+  final double knobWidth;
+  final double knobHeight;
+  final double trackRadius;
+  final double knobRadius;
+  final Color trackColor;
+  final Color? borderColor;
+  final double borderWidth;
+  final Color knobColor;
+  final double shadowAlpha;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final trackRect = Rect.fromLTWH(bleed, bleed, trackWidth, trackHeight);
+    final trackRRect = RRect.fromRectAndRadius(
+      trackRect,
+      Radius.circular(trackRadius),
+    );
+    if (trackColor.a > 0) {
+      canvas.drawRRect(
+        trackRRect,
+        Paint()
+          ..color = trackColor
+          ..isAntiAlias = true,
+      );
+    }
+    final bColor = borderColor;
+    if (bColor != null && bColor.a > 0 && borderWidth > 0) {
+      final inset = borderWidth * 0.5;
+      final borderRect = trackRect.deflate(inset);
+      final borderR = math.max(0.0, trackRadius - inset);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(borderRect, Radius.circular(borderR)),
+        Paint()
+          ..color = bColor
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = borderWidth
+          ..isAntiAlias = true,
+      );
+    }
+
+    final knobLeft = on ? (bleed + trackWidth - pad - knobWidth) : (bleed + pad);
+    final knobTop = bleed + (trackHeight - knobHeight) * 0.5;
+    final knobRect = Rect.fromLTWH(knobLeft, knobTop, knobWidth, knobHeight);
+    final knobRRect = RRect.fromRectAndRadius(
+      knobRect,
+      Radius.circular(knobRadius),
+    );
+
+    if (shadowAlpha > 0.001) {
+      canvas.drawRRect(
+        knobRRect.shift(const Offset(0, 1.0)),
+        Paint()
+          ..color = Color.fromRGBO(0, 0, 0, shadowAlpha)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.2)
+          ..isAntiAlias = true,
+      );
+      canvas.drawRRect(
+        knobRRect.shift(const Offset(0, 0.35)),
+        Paint()
+          ..color = Color.fromRGBO(0, 0, 0, shadowAlpha * 0.45)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 0.7)
+          ..isAntiAlias = true,
+      );
+    }
+
+    canvas.drawRRect(
+      knobRRect,
+      Paint()
+        ..color = knobColor
+        ..isAntiAlias = true,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_KitSwitchSettledPainter old) =>
+      old.on != on ||
+      old.trackWidth != trackWidth ||
+      old.trackHeight != trackHeight ||
+      old.pad != pad ||
+      old.knobWidth != knobWidth ||
+      old.knobHeight != knobHeight ||
+      old.trackRadius != trackRadius ||
+      old.knobRadius != knobRadius ||
+      old.trackColor != trackColor ||
+      old.borderColor != borderColor ||
+      old.borderWidth != borderWidth ||
+      old.knobColor != knobColor ||
+      old.shadowAlpha != shadowAlpha;
 }
 
 /// Translucent glass travelling-lens knob rendered by [KitSwitch].
