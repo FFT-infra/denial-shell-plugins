@@ -39,6 +39,7 @@ export 'kit_settings_ui.dart';
 export 'kit_springs.dart';
 export 'kit_store.dart';
 export 'kit_style.dart';
+export 'kit_trash_icon.dart';
 export 'kit_typography.dart';
 export 'mac_kit.dart';
 export 'tile_grid.dart';

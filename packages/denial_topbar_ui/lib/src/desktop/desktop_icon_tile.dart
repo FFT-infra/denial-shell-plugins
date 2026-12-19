@@ -22,6 +22,7 @@ import 'dart:ui' as ui;
 
 import 'package:denial_design/kit_l10n.dart' show kitIsChinese;
 import 'package:denial_design/kit_style.dart';
+import 'package:denial_design/kit_trash_icon.dart' show KitTrashCanIcon;
 import 'package:denial_flutter_sdk/rendering.dart' show AppIconImage;
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_module_engine/desktop_icons_spec.dart';
@@ -1146,6 +1147,10 @@ class _DesktopGlyph extends StatelessWidget {
       return item.thumbnailPath;
     }
     if (item.kind == DesktopItemKind.virtualTrash) {
+      if (style == DesktopIconsVisualStyle.macSplit ||
+          style == DesktopIconsVisualStyle.capsulePill) {
+        return null;
+      }
       final key = item.trashCount > 0 ? 'user-trash-full' : 'user-trash';
       return MimeIconResolver.iconAssetByNameCached(key);
     }
@@ -1376,26 +1381,9 @@ class _VectorFallbackGlyph extends StatelessWidget {
     }
 
     if (item.kind == DesktopItemKind.virtualTrash) {
-      final full = item.trashCount > 0;
-      return Container(
-        width: iconSize,
-        height: iconSize,
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: full
-                ? const <Color>[Color(0xFFD5DCE6), Color(0xFF8B95A5)]
-                : const <Color>[Color(0xFFE5EAF2), Color(0xFFA7B0BE)],
-          ),
-          borderRadius: BorderRadius.circular(radius),
-          boxShadow: softShadow,
-        ),
-        child: Icon(
-          full ? Icons.delete_rounded : Icons.delete_outline_rounded,
-          size: iconSize * 0.58,
-          color: const Color(0xFF28303D),
-        ),
+      return KitTrashCanIcon(
+        size: iconSize,
+        full: item.trashCount > 0,
       );
     }
 

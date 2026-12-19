@@ -6,6 +6,7 @@ import 'package:denial_design/kit_glass.dart';
 import 'package:denial_design/kit_material.dart' show KitEdges, KitTier;
 import 'package:denial_design/kit_sdf.dart';
 import 'package:denial_design/kit_style.dart';
+import 'package:denial_design/kit_trash_icon.dart' show KitTrashCanPainter;
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:flutter/material.dart';
 
@@ -635,120 +636,11 @@ class DockTrashIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DockCachedVectorIcon(
-      cacheKey: ('trash', pressed, full),
+      cacheKey: ('trash_v2', pressed, full),
       size: size,
-      painter: _TrashPainter(pressed, full),
+      painter: KitTrashCanPainter(full: full, pressed: pressed),
     );
   }
-}
-
-class _TrashPainter extends CustomPainter {
-  const _TrashPainter(this.pressed, this.full);
-
-  final bool pressed;
-  final bool full;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = size.height;
-    // An open can of frosted glass, a little narrower at its foot, with a
-    // bright rim. The plate shows through it, as it does through the real
-    // one.
-    final body = Path()
-      ..moveTo(w * 0.17, h * 0.17)
-      ..lineTo(w * 0.83, h * 0.17)
-      ..lineTo(w * 0.775, h * 0.85)
-      ..quadraticBezierTo(w * 0.765, h * 0.93, w * 0.68, h * 0.93)
-      ..lineTo(w * 0.32, h * 0.93)
-      ..quadraticBezierTo(w * 0.235, h * 0.93, w * 0.225, h * 0.85)
-      ..close();
-    final area = Rect.fromLTWH(0, h * 0.13, w, h * 0.80);
-
-    if (full) {
-      // What was thrown away stands out of the can's mouth; the part
-      // inside shows dimly through the glass drawn over it.
-      void scrap(List<double> points, Color colour) {
-        final path = Path()..moveTo(w * points[0], h * points[1]);
-        for (var k = 2; k < points.length; k += 2) {
-          path.lineTo(w * points[k], h * points[k + 1]);
-        }
-        canvas.drawPath(path..close(), Paint()..color = colour);
-      }
-
-      scrap(const [0.24, 0.30, 0.30, 0.07, 0.46, 0.12, 0.44, 0.34],
-          const Color(0xFFB9BCC4));
-      scrap(const [0.40, 0.34, 0.50, 0.05, 0.66, 0.16, 0.60, 0.36],
-          const Color(0xFFF2B63C));
-      scrap(const [0.56, 0.34, 0.70, 0.09, 0.80, 0.20, 0.72, 0.36],
-          const Color(0xFF4AA8E8));
-    }
-
-    canvas.drawPath(
-      body,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.centerLeft,
-          end: Alignment.centerRight,
-          colors: [
-            Color(0xD9F4F5F7),
-            Color(0xB3DCDEE3),
-            Color(0xC7EEF0F3),
-            Color(0xD9FAFAFB),
-          ],
-          stops: [0, 0.38, 0.72, 1],
-        ).createShader(area),
-    );
-    // Shade toward the foot, where the glass is thickest.
-    canvas.drawPath(
-      body,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0x00000000), Color(0x1F3C4048)],
-        ).createShader(area),
-    );
-    canvas.drawPath(
-      body,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = math.max(1, w * 0.016)
-        ..strokeJoin = StrokeJoin.round
-        ..color = const Color(0x40585C66),
-    );
-    final rim = RRect.fromLTRBR(
-      w * 0.145,
-      h * 0.135,
-      w * 0.855,
-      h * 0.205,
-      Radius.circular(h * 0.035),
-    );
-    canvas.drawRRect(rim, Paint()..color = const Color(0xF2FDFDFE));
-    canvas.drawRRect(
-      rim,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = math.max(1, w * 0.014)
-        ..color = const Color(0x4D585C66),
-    );
-    if (pressed) {
-      canvas.drawRRect(
-        RRect.fromLTRBR(
-          w * 0.10,
-          h * 0.12,
-          w * 0.90,
-          h * 0.90,
-          Radius.circular(w * 0.2),
-        ),
-        Paint()..color = const Color(0x1F000000),
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_TrashPainter old) =>
-      old.pressed != pressed || old.full != full;
 }
 
 /// The launcher as macOS draws it now: a search field over six tinted
