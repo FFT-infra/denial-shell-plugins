@@ -275,10 +275,10 @@ class _BarInteractivePreviewEditorState
     final zones = settings.zones;
 
     return KitSettingsSection(
-      title: zh ? '交互式顶栏预览（点选即调）' : 'Interactive Top Bar (Click Any Module)',
+      title: zh ? '顶栏布局' : 'Top Bar Layout',
       note: zh
-          ? '点击任意胶囊立即在下方调整该模块专属设置，可左右移动或点 + 添加内置模块（均支持 Ctrl+Z 撤销）。'
-          : 'Click any capsule to edit its options right below, reorder inline, or tap + to add modules (Ctrl+Z undoable).',
+          ? '点击模块在下方调整设置，可左右移动或点 + 添加。'
+          : 'Select a module to configure it below, reorder inline, or add more.',
       children: <Widget>[
         Padding(
           padding: EdgeInsets.all(p.cardPadding),

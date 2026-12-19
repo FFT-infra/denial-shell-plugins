@@ -256,9 +256,9 @@ void registerBarSettingsPages(ShellServices services) {
       id: 'appearance',
       groupId: 'main',
       order: 10,
-      icon: Icons.palette_rounded,
+      icon: KitIcons.paintbrushFill,
       colour: macPurple,
-      title: (context) => kitIsChinese(context) ? '外观与壁纸' : 'Appearance & Wallpaper',
+      title: (context) => kitIsChinese(context) ? '外观与预设' : 'Appearance & Presets',
       group: (_) => '',
       subtitle: (context) => kitIsChinese(context)
           ? '调整壁纸动态取色、液态玻璃材质与圆角、动效缩放以及外部应用换肤。'
@@ -357,7 +357,7 @@ void registerBarSettingsPages(ShellServices services) {
       id: 'bar',
       groupId: 'main',
       order: 20,
-      icon: BarIcons.rectangle3,
+      icon: KitIcons.macwindow,
       colour: const Color(0xff30a46c),
       title: (context) => kitIsChinese(context) ? '顶栏与灵动岛' : 'Top Bar & Island',
       group: (_) => '',
@@ -390,21 +390,6 @@ void registerBarSettingsPages(ShellServices services) {
               ),
             ),
         ];
-      },
-      onAddSidebarChild: () {
-        final id = shellSurfaceInstances.freshId(ShellSurfaceInstanceKind.bar);
-        shellSurfaceInstances.upsert(
-          ShellSurfaceInstanceConfig(
-            surfaceId: id,
-            kind: ShellSurfaceInstanceKind.bar,
-            name: 'Bar $id',
-          ),
-        );
-        openKitSettingsPage(
-          'bar',
-          tab: 'surfaces',
-          focusId: 'instance.$id',
-        );
       },
       keywords: const <String>[
         'bar',
@@ -495,7 +480,7 @@ void registerBarSettingsPages(ShellServices services) {
       id: 'control_center',
       groupId: 'main',
       order: 40,
-      icon: Icons.notifications_active_rounded,
+      icon: KitIcons.sliderHorizontal3,
       colour: const Color(0xffff375f),
       title: (context) =>
           kitIsChinese(context) ? '控制中心与通知' : 'Control Center & Notifications',
@@ -575,7 +560,7 @@ void registerBarSettingsPages(ShellServices services) {
       id: 'desktop',
       groupId: 'main',
       order: 50,
-      icon: Icons.monitor_rounded,
+      icon: KitIcons.desktopcomputer,
       colour: const Color(0xff0a84ff),
       title: (context) => kitIsChinese(context) ? '桌面与窗口' : 'Desktop & Windows',
       group: (_) => '',
@@ -663,7 +648,7 @@ void registerBarSettingsPages(ShellServices services) {
       id: 'launcher',
       groupId: 'main',
       order: 60,
-      icon: Icons.keyboard_command_key_rounded,
+      icon: KitIcons.squareGrid,
       colour: const Color(0xff5e5ce6),
       title: (context) =>
           kitIsChinese(context) ? '启动器与快捷键' : 'Launcher & Shortcuts',
@@ -746,7 +731,7 @@ void registerBarSettingsPages(ShellServices services) {
       id: 'system',
       groupId: 'main',
       order: 70,
-      icon: KitIcons.boltFill,
+      icon: KitIcons.sunMax,
       colour: const Color(0xffff9f0a),
       title: (context) => kitIsChinese(context) ? '显示与系统' : 'Display & System',
       group: (_) => '',
@@ -838,7 +823,7 @@ void registerBarSettingsPages(ShellServices services) {
       id: 'profiles',
       groupId: 'main',
       order: 80,
-      icon: Icons.auto_awesome_mosaic_rounded,
+      icon: KitIcons.folder,
       colour: macBlue,
       title: (context) => kitIsChinese(context) ? '配置与备份' : 'Profiles & Backup',
       group: (_) => '',
@@ -920,7 +905,7 @@ void registerBarSettingsPages(ShellServices services) {
       id: 'advanced',
       groupId: 'advanced',
       order: 900,
-      icon: Icons.tune_rounded,
+      icon: KitIcons.gear,
       colour: const Color(0xff8e8e93),
       title: (context) => kitIsChinese(context) ? '高级' : 'Advanced',
       group: (_) => '',

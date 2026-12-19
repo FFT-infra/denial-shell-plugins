@@ -305,10 +305,10 @@ class ShellPaletteQuickPickerCard extends StatelessWidget {
       valueListenable: kitPaletteOverride,
       builder: (context, overrideId, _) {
         return KitSettingsSection(
-          title: zh ? '官方配色主题快选' : 'Official Color Theme Quick-Pick',
+          title: zh ? '配色方案' : 'Color Palettes',
           note: zh
-              ? '一键热切 Omarchy 与社区经典配色方案，实时同步顶栏、面板、OSD 与窗口边框；选「跟随预设」恢复当前风格默认配色。'
-              : 'Hot-switch curated Omarchy and community color themes across bar, panels, OSD, and window frames; choose Preset Default to follow the active look.',
+              ? '覆盖当前预设配色；选择「跟随预设」恢复默认。'
+              : 'Override the active color palette, or choose Preset Default.',
           children: <Widget>[
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),

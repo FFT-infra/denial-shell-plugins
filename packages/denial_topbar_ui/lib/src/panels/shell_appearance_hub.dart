@@ -40,6 +40,7 @@ class ShellAppearanceHubPage extends ConsumerStatefulWidget {
 class _ShellAppearanceHubPageState
     extends ConsumerState<ShellAppearanceHubPage> {
   static const List<String> _validTabs = <String>[
+    'presets',
     'wallpaper',
     'material',
     'motion',
@@ -56,7 +57,8 @@ class _ShellAppearanceHubPageState
 
   static String _initialTab() {
     final active = kitSettingsActiveTab('appearance');
-    return active != null && _validTabs.contains(active) ? active : '';
+    if (active == 'templates') return 'motion';
+    return active != null && _validTabs.contains(active) ? active : 'presets';
   }
 
   void _changed() {
@@ -84,7 +86,11 @@ class _ShellAppearanceHubPageState
     if (mounted) {
       setState(() {
         if (route.tabId != null && _validTabs.contains(route.tabId)) {
-          _tab = route.tabId!;
+          _tab = route.tabId == 'templates' ? 'motion' : route.tabId!;
+        } else if (revealOptics ||
+            (route.focusId != null &&
+                route.focusId!.startsWith('appearance.glass'))) {
+          _tab = 'material';
         }
         if (revealOptics) _glassTuningExpanded = true;
       });
@@ -114,6 +120,7 @@ class _ShellAppearanceHubPageState
     kitSpeed.addListener(_changed);
     kitPanelStyle.addListener(_changed);
     kitWidgetStyle.addListener(_changed);
+    kitSettingsDensity.addListener(_changed);
     shellManifestRegistry.addListener(_changed);
   }
 
@@ -139,6 +146,7 @@ class _ShellAppearanceHubPageState
     kitSpeed.removeListener(_changed);
     kitPanelStyle.removeListener(_changed);
     kitWidgetStyle.removeListener(_changed);
+    kitSettingsDensity.removeListener(_changed);
     shellManifestRegistry.removeListener(_changed);
     super.dispose();
   }
@@ -151,81 +159,81 @@ class _ShellAppearanceHubPageState
       return _buildMaterialTab(context);
     }
 
+    final activeTab = _tab == 'templates' ? 'motion' : _tab;
     return KitSettingsScrollView(
       children: <Widget>[
-        const ShellPersonaSwitcherCard(),
-        const ShellPaletteQuickPickerCard(),
-        const KitSchemaSectionView(sectionId: 'appearance'),
-        KitProgressiveDrawer(
-          title: zh ? '壁纸选择与 HCT 动态取色' : 'Wallpaper & HCT Dynamic Color',
-          subtitle: zh
-              ? '挑选桌面壁纸并查看实时提取的 CAM16 / HCT 配色方案'
-              : 'Pick desktop wallpapers and inspect live extracted HCT palettes',
-          icon: Icons.wallpaper_rounded,
-          initiallyExpanded: _tab == 'wallpaper',
-          revealAnchorIds: const <String>[
-            'appearance.wallpaper',
-            'appearance.dynamic_wallpaper',
-          ],
-          routePageId: 'appearance',
-          routeTabId: 'wallpaper',
-          children: const <Widget>[ShellAppearanceWallpaperTab()],
-        ),
-        KitProgressiveDrawer(
-          title: zh ? '桌面主题预设与玻璃光学微调' : 'Look Presets & Fine Optical Tuning',
-          subtitle: zh
-              ? '切换底层视觉主题、独立调节单表面玻璃参数或打开高级外观编辑器'
-              : 'Pick underlying desktop looks, tune per-tier glass, or open look editor',
-          icon: Icons.blur_on_rounded,
-          initiallyExpanded: _tab == 'material',
-          revealAnchorIds: const <String>[
-            'appearance.material',
-            'appearance.surface_mode',
-            'appearance.glass_frost',
-            'appearance.glass_blur',
-            'appearance.glass_rim',
-            'appearance.glass_refraction',
-            'appearance.glass_battery_saver',
-          ],
-          routePageId: 'appearance',
-          routeTabId: 'material',
-          children: <Widget>[_buildMaterialTab(context)],
-        ),
-        KitProgressiveDrawer(
-          title: zh ? '动效弹簧与屏幕圆角细节' : 'Motion Springs & Corner Geometry',
-          subtitle: zh
-              ? '微调全局动画曲线、弹簧刚度与界面缩放细节'
-              : 'Fine-tune animation curves, spring feel, and shell scale',
-          icon: Icons.animation_rounded,
-          initiallyExpanded: _tab == 'motion',
-          revealAnchorIds: const <String>[
-            'appearance.motion_speed',
-            'appearance.shell_scale',
-          ],
-          routePageId: 'appearance',
-          routeTabId: 'motion',
-          children: <Widget>[
-            ShellAppearanceMotionTab(
-              onOpenLookEditor: () =>
-                  setState(() => _lookEditorExpanded = true),
+        KitSettingsPageTabs(
+          activeId: activeTab,
+          onSelected: (next) => setState(() => _tab = next),
+          tabs: <KitSettingsPageTab>[
+            KitSettingsPageTab(
+              id: 'presets',
+              label: zh ? '预设' : 'Presets',
+              icon: Icons.dashboard_customize_outlined,
+            ),
+            KitSettingsPageTab(
+              id: 'wallpaper',
+              label: zh ? '壁纸与配色' : 'Wallpaper',
+              icon: Icons.wallpaper_rounded,
+            ),
+            KitSettingsPageTab(
+              id: 'material',
+              label: zh ? '材质与界面' : 'Material',
+              icon: Icons.blur_on_rounded,
+            ),
+            KitSettingsPageTab(
+              id: 'motion',
+              label: zh ? '动效与联动' : 'Motion & Sync',
+              icon: Icons.animation_rounded,
             ),
           ],
         ),
-        KitProgressiveDrawer(
-          title: zh ? '外部应用联动换肤（GTK / Kitty / VSCode）' : 'External App Theme Sync',
-          subtitle: zh
-              ? '同步配色模板到终端、GTK、编辑器与合成器配置文件'
-              : 'Deploy active palette templates to terminals, GTK, and editors',
-          icon: Icons.palette_outlined,
-          initiallyExpanded: _tab == 'templates',
-          revealAnchorIds: const <String>[
-            'appearance.templates',
-            'appearance.palette_export',
-          ],
-          routePageId: 'appearance',
-          routeTabId: 'templates',
-          children: const <Widget>[ShellAppearanceTemplatesTab()],
-        ),
+        if (activeTab == 'presets') ...<Widget>[
+          const ShellPersonaSwitcherCard(),
+          const ShellPaletteQuickPickerCard(),
+        ] else if (activeTab == 'wallpaper') ...<Widget>[
+          const ShellAppearanceWallpaperTab(),
+        ] else if (activeTab == 'material') ...<Widget>[
+          KitSettingsSection(
+            title: zh ? '设置界面' : 'Settings Window',
+            children: <Widget>[
+              KitSettingsSegmentedRow<String>(
+                label: zh ? '界面密度' : 'Interface Density',
+                note: zh
+                    ? '默认跟随当前预设风格，也可手动指定间距密度。'
+                    : 'Follows the active preset by default, or override spacing density.',
+                value: kitSettingsDensity.value,
+                options: <KitSegmentOption<String>>[
+                  KitSegmentOption<String>(
+                    value: 'auto',
+                    label: zh ? '跟随预设' : 'Auto',
+                  ),
+                  KitSegmentOption<String>(
+                    value: 'spacious',
+                    label: zh ? '宽松' : 'Spacious',
+                  ),
+                  KitSegmentOption<String>(
+                    value: 'standard',
+                    label: zh ? '标准' : 'Standard',
+                  ),
+                  KitSegmentOption<String>(
+                    value: 'compact',
+                    label: zh ? '紧凑' : 'Compact',
+                  ),
+                ],
+                onChanged: kitSettingsDensity.set,
+              ),
+            ],
+          ),
+          _buildMaterialTab(context),
+          const KitSchemaSectionView(sectionId: 'appearance'),
+        ] else ...<Widget>[
+          ShellAppearanceMotionTab(
+            onOpenLookEditor: () =>
+                setState(() => _lookEditorExpanded = true),
+          ),
+          const ShellAppearanceTemplatesTab(),
+        ],
       ],
     );
   }

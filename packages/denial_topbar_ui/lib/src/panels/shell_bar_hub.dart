@@ -69,7 +69,7 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
 
   static String _initialTab() {
     final active = kitSettingsActiveTab('bar');
-    return active != null && _validTabs.contains(active) ? active : 'surfaces';
+    return active != null && _validTabs.contains(active) ? active : 'layout';
   }
 
   void _changed() {
@@ -129,9 +129,32 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
   Widget build(BuildContext context) {
     final zh = kitIsChinese(context);
     final isTaskbar = kitSettingsContext.isTaskbarMode;
-    final overrideCount = kitBarMonitorOverrides.value.length +
-        kitDockMonitorOverrides.value.length +
-        kitIslandMonitorOverrides.value.length;
+    final showIslandTab =
+        !isTaskbar && kitSettingsBlueprint.isTabVisible('bar', 'island');
+    final tabs = <KitSettingsPageTab>[
+      KitSettingsPageTab(
+        id: 'layout',
+        label: zh ? '布局与外观' : 'Layout',
+        icon: Icons.view_quilt_outlined,
+      ),
+      KitSettingsPageTab(
+        id: 'items',
+        label: zh ? '状态与托盘' : 'Status & Tray',
+        icon: Icons.widgets_outlined,
+      ),
+      if (showIslandTab)
+        KitSettingsPageTab(
+          id: 'island',
+          label: zh ? '灵动岛' : 'Dynamic Island',
+          icon: Icons.space_dashboard_outlined,
+        ),
+      KitSettingsPageTab(
+        id: 'surfaces',
+        label: zh ? '多屏与小组件' : 'Displays & Widgets',
+        icon: Icons.desktop_windows_outlined,
+      ),
+    ];
+    final activeTab = tabs.any((t) => t.id == _tab) ? _tab : tabs.first.id;
 
     return KitSettingsScrollView(
       children: <Widget>[
@@ -140,77 +163,28 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
             accentTone: true,
             icon: Icons.info_outline_rounded,
             message: zh
-                ? '当前处于「紧凑底部任务栏」模式，顶部状态栏与灵动岛默认隐藏。'
-                : 'Compact Taskbar profile is active; top bar and Dynamic Island are hidden by default.',
-            actionLabel: zh ? '临时显示顶栏' : 'Show Top Bar',
+                ? '当前预设使用底部任务栏，顶部状态栏默认隐藏。'
+                : 'Current preset uses the bottom taskbar; top bar is hidden by default.',
+            actionLabel: zh ? '显示顶栏' : 'Show Top Bar',
             onAction: () => shellSurfaceRuntime.setBarMode(KitBarMode.shown),
           ),
-        const BarInteractivePreviewEditor(),
-        _buildMacTopbarQuickSection(context, zh),
-        const KitSchemaSectionView(sectionId: 'bar'),
-        KitProgressiveDrawer(
-          title: zh ? '顶栏位置、高度与自动隐藏' : 'Position, Height & Auto-Hide',
-          subtitle: zh
-              ? '调整停靠边、悬浮胶囊形态、高度、边距与自动隐藏延迟'
-              : 'Configure bar edge, floating shape, height, padding, and auto-hide',
-          icon: Icons.view_quilt_outlined,
-          initiallyExpanded: _tab == 'layout',
-          routePageId: 'bar',
-          routeTabId: 'layout',
-          children: <Widget>[
-            BarSettingsPanel(services: widget.services, pageIndex: 1),
-          ],
+        KitSettingsPageTabs(
+          tabs: tabs,
+          activeId: activeTab,
+          onSelected: (next) => setState(() => _tab = next),
         ),
-        KitProgressiveDrawer(
-          title: zh ? '托盘收纳与状态图标细则' : 'Tray Folding & Status Items',
-          subtitle: zh
-              ? '配置系统托盘折叠方式、时钟细节、系统菜单图标与顶栏手势'
-              : 'Configure tray collapse rules, clock details, system menu icon, and gestures',
-          icon: Icons.widgets_outlined,
-          initiallyExpanded: _tab == 'items',
-          revealAnchorIds: const <String>['bar.tray_studio', 'bar.clock'],
-          routePageId: 'bar',
-          routeTabId: 'items',
-          children: <Widget>[
-            BarSettingsPanel(services: widget.services, pageIndex: 2),
-          ],
-        ),
-        if (!isTaskbar)
-          KitProgressiveDrawer(
-            title: zh ? '灵动岛与工作区高级行为' : 'Dynamic Island & Workspaces',
-            subtitle: zh
-                ? '实时活动、同步歌词、滚动动作与工作区总览预览'
-                : 'Live activities, synced lyrics, scroll actions, and workspace overview',
-            icon: Icons.space_dashboard_outlined,
-            initiallyExpanded: _tab == 'island',
-            revealAnchorIds: const <String>['bar.island'],
-            routePageId: 'bar',
-            routeTabId: 'island',
-            children: <Widget>[
-              BarSettingsPanel(services: widget.services, pageIndex: 3),
-            ],
-          ),
-        KitProgressiveDrawer(
-          title: zh ? '桌面画布、多屏覆盖与多实例' : 'Desktop Canvas & Multi-Display',
-          subtitle: zh
-              ? '管理桌面小组件、屏幕圆角、独立多屏规则与额外顶栏实例'
-              : 'Manage desktop widgets, screen corners, per-display rules, and extra bar instances',
-          icon: Icons.desktop_windows_outlined,
-          badgeText: overrideCount > 0
-              ? (zh ? '$overrideCount 项覆盖' : '$overrideCount overrides')
-              : null,
-          // Sidebar instance shortcuts target `instance.<surfaceId>` anchors
-          // inside the Surface Instances card below, so a deep link opens this
-          // drawer before the anchor scrolls.
-          revealAnchorIds: <String>[
-            'bar.desktop_widgets',
-            for (final inst in shellSurfaceInstances.instances)
-              'instance.${inst.surfaceId}',
-          ],
-          children: <Widget>[
-            _buildSurfacesExtras(context),
-          ],
-        ),
+        if (activeTab == 'layout') ...<Widget>[
+          const BarInteractivePreviewEditor(),
+          if (showIslandTab) _buildMacTopbarQuickSection(context, zh),
+          BarSettingsPanel(services: widget.services, pageIndex: 1),
+        ] else if (activeTab == 'items') ...<Widget>[
+          BarSettingsPanel(services: widget.services, pageIndex: 2),
+        ] else if (activeTab == 'island' && showIslandTab) ...<Widget>[
+          BarSettingsPanel(services: widget.services, pageIndex: 3),
+        ] else ...<Widget>[
+          const KitSchemaSectionView(sectionId: 'bar'),
+          _buildSurfacesExtras(context),
+        ],
       ],
     );
   }

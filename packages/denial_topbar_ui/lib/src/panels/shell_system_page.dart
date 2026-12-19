@@ -67,23 +67,32 @@ class _ShellSystemHubPageState extends State<ShellSystemHubPage> {
   @override
   Widget build(BuildContext context) {
     final zh = kitIsChinese(context);
+    final activeTab = _tab == 'network' ? 'network' : 'display';
     return KitSettingsScrollView(
       children: <Widget>[
-        const KitSettingsEmbeddedScope(child: _DisplayNightLightTab()),
-        _buildUiSoundsSection(context, zh),
-        KitProgressiveDrawer(
-          title: zh ? '网络、VPN 与输入法指示' : 'Network, VPN & Input Indicators',
-          subtitle: zh
-              ? '管理 VPN 状态探测、键盘大写锁与输入法指示器'
-              : 'Configure VPN probe, CapsLock/NumLock, and IME indicators',
-          icon: Icons.vpn_lock_outlined,
-          initiallyExpanded: _tab == 'network',
-          revealAnchorIds: const <String>['system.vpn_ime'],
-          routePageId: 'system',
-          routeTabId: 'network',
-          children: const <Widget>[_NetworkInputTab()],
+        KitSettingsPageTabs(
+          activeId: activeTab,
+          onSelected: (next) => setState(() => _tab = next),
+          tabs: <KitSettingsPageTab>[
+            KitSettingsPageTab(
+              id: 'display',
+              label: zh ? '夜览与色彩' : 'Night Light & Color',
+              icon: Icons.wb_sunny_outlined,
+            ),
+            KitSettingsPageTab(
+              id: 'network',
+              label: zh ? '音效、网络与输入' : 'Sound, Network & Input',
+              icon: Icons.tune_rounded,
+            ),
+          ],
         ),
-        const KitSchemaSectionView(sectionId: 'system'),
+        if (activeTab == 'display') ...<Widget>[
+          const KitSettingsEmbeddedScope(child: _DisplayNightLightTab()),
+          const KitSchemaSectionView(sectionId: 'system'),
+        ] else ...<Widget>[
+          _buildUiSoundsSection(context, zh),
+          const _NetworkInputTab(),
+        ],
       ],
     );
   }

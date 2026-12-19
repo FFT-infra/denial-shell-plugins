@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:denial_design/kit_controls.dart';
 import 'package:denial_design/kit_dock_minimize_prefs.dart';
+import 'package:denial_design/kit_icons.dart';
 import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_material.dart' show KitTier;
 import 'package:denial_design/kit_palette.dart';
@@ -12,10 +13,7 @@ import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/state.dart' show displayLayoutProvider;
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_module_engine/kit_module_schema.dart'
-    show
-        ShellSurfaceInstanceConfig,
-        ShellSurfaceInstanceKind,
-        shellSurfaceInstances;
+    show ShellSurfaceInstanceKind, shellSurfaceInstances;
 import 'package:denial_module_engine/kit_options_ui.dart'
     show KitMonitorOverridesEditor, KitPartGesturesEditor;
 import 'package:denial_module_engine/kit_part.dart';
@@ -77,7 +75,7 @@ void registerDockSettingsPages() {
     id: 'dock',
     groupId: 'main',
     order: 30,
-    icon: Icons.dock_rounded,
+    icon: KitIcons.rectangleStack,
     colour: const Color(0xff0a84ff),
     title: (context) => kitTr(context, 'Dock'),
     group: (_) => '',
@@ -94,7 +92,7 @@ void registerDockSettingsPages() {
             label: inst.name.isNotEmpty
                 ? inst.name
                 : (zh ? '程序坞实例' : 'Dock'),
-            icon: Icons.dock_rounded,
+            icon: KitIcons.rectangleStack,
             // The per-instance editor is the shared Surface Instances manager
             // in Bar > Desktop Canvas & Multi-Display, so this row opens it
             // focused on the instance instead of a dead anchor on this page.
@@ -105,21 +103,6 @@ void registerDockSettingsPages() {
             ),
           ),
       ];
-    },
-    onAddSidebarChild: () {
-      final id = shellSurfaceInstances.freshId(ShellSurfaceInstanceKind.dock);
-      shellSurfaceInstances.upsert(
-        ShellSurfaceInstanceConfig(
-          surfaceId: id,
-          kind: ShellSurfaceInstanceKind.dock,
-          name: 'Dock $id',
-        ),
-      );
-      openKitSettingsPage(
-        'bar',
-        tab: 'surfaces',
-        focusId: 'instance.$id',
-      );
     },
     keywords: const <String>[
       'dock',

@@ -1,3 +1,4 @@
+import 'package:denial_design/kit_icons.dart';
 import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_pressable.dart';
 import 'package:denial_design/kit_settings.dart'
@@ -11,19 +12,20 @@ import 'package:denial_design/kit_settings_ui.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_design/kit_typography.dart';
 import 'package:denial_design/kit_window_frame_spec.dart';
-import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
+import 'package:denial_module_engine/kit_presets.dart'
+    show kitPreset, kitPresets;
 import 'package:denial_module_engine/shell_preset.dart';
+import 'package:denial_module_engine/shell_surface_runtime.dart'
+    show shellSurfaceRuntime;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../bar_preferences.dart';
-import '../launcher/omni_launcher_models.dart';
+import '../bar_settings.dart';
+import 'shell_preset_builder_card.dart';
 
-/// Top-of-Settings visual Desktop Persona Quick Switcher.
-///
-/// Surfaces all curated flagship Personas with miniature layout wireframes,
-/// 1-click atomic switching backed by `kitSettingsUndo` (`Ctrl+Z`), and a live
-/// self-explanatory readout of active window frame, launcher skin, and chrome.
+/// Unified Desktop Presets gallery with rich visual thumbnails, built-in
+/// baselines, user presets, and full from-scratch creation/editing.
 class ShellPersonaSwitcherCard extends ConsumerStatefulWidget {
   const ShellPersonaSwitcherCard({super.key});
 
@@ -34,6 +36,9 @@ class ShellPersonaSwitcherCard extends ConsumerStatefulWidget {
 
 class _ShellPersonaSwitcherCardState
     extends ConsumerState<ShellPersonaSwitcherCard> {
+  bool _builderOpen = false;
+  ShellPreset? _editingPreset;
+
   void _changed() {
     if (mounted) setState(() {});
   }
@@ -42,15 +47,15 @@ class _ShellPersonaSwitcherCardState
   void initState() {
     super.initState();
     kitPreset.addListener(_changed);
+    kitPresets.addListener(_changed);
     kitStyle.addListener(_changed);
-    kitOmniLauncherSkin.addListener(_changed);
   }
 
   @override
   void dispose() {
     kitPreset.removeListener(_changed);
+    kitPresets.removeListener(_changed);
     kitStyle.removeListener(_changed);
-    kitOmniLauncherSkin.removeListener(_changed);
     super.dispose();
   }
 
@@ -59,35 +64,20 @@ class _ShellPersonaSwitcherCardState
     'taskbar' => 'Windows 11',
     'omarchy' => 'Omarchy',
     'capsule' => zh ? '悬浮胶囊' : 'Capsule',
-    'material' => 'Material',
+    'material' => 'Dux / Material',
     _ => preset.label,
   };
 
-  String _frameStyleLabel(KitWindowFrameStyle frameStyle, bool zh) =>
-      switch (frameStyle) {
-        KitWindowFrameStyle.macos => zh ? '左上红黄绿交通灯' : 'Left traffic lights',
-        KitWindowFrameStyle.windows => zh ? '右上 Fluent 按钮' : 'Fluent caption bar',
-        KitWindowFrameStyle.omarchy => zh ? '极简高对比平铺框' : 'Sharp tiling border',
-      };
-
-  String _launcherSkinLabel(OmniLauncherSkin skin, bool zh) => switch (skin) {
-    OmniLauncherSkin.spotlight => 'Spotlight',
-    OmniLauncherSkin.fluent => 'Fluent',
-    OmniLauncherSkin.terminal => zh ? '极简终端' : 'Terminal',
-    OmniLauncherSkin.bento => 'Bento',
-    OmniLauncherSkin.grid => zh ? '网格' : 'Grid',
-  };
-
-  void _selectPersona(ShellPreset target, bool zh) {
+  void _selectPreset(ShellPreset target, bool zh) {
     final prev = ShellPreset.byId(kitPreset.value);
     if (prev.id == target.id) return;
     applyShellPreset(ref, target);
     kitSettingsContext.update(activePresetId: target.id);
     kitSettingsUndo.push(
       KitSettingsUndoAction(
-        id: 'persona:${target.id}',
-        label: 'Switched persona to ${_shortLabel(target, false)}',
-        zhLabel: '已切换桌面人格为 ${_shortLabel(target, true)}',
+        id: 'preset:${target.id}',
+        label: 'Switched preset to ${_shortLabel(target, false)}',
+        zhLabel: '已切换预设：${_shortLabel(target, true)}',
         undo: () {
           applyShellPreset(ref, prev);
           kitSettingsContext.update(activePresetId: prev.id);
@@ -100,95 +90,206 @@ class _ShellPersonaSwitcherCardState
     );
   }
 
+  void _updateUserPreset(ShellPreset target) {
+    final settings = ref.read(barSettingsProvider).value;
+    final dockLayout = shellSurfaceRuntime.dockRuntime().layout;
+    final updated = ShellPreset(
+      id: target.id,
+      label: target.label,
+      group: ShellPresetGroup.user,
+      look: kitStyle.chosen,
+      barMode: shellSurfaceRuntime.barMode.key,
+      dockVisible: kitDockEnabled.value,
+      bar: settings?.layoutJson() ?? target.bar,
+      dock: dockLayout != null && dockLayout.isNotEmpty
+          ? dockLayout
+          : target.dock,
+      settingsBlueprint: target.settingsBlueprint,
+    );
+    kitPresets.save(updated, keepMemory: false);
+  }
+
+  void _deleteUserPreset(ShellPreset target) {
+    final wasActive = kitPreset.value == target.id;
+    if (_editingPreset?.id == target.id) {
+      _builderOpen = false;
+      _editingPreset = null;
+    }
+    kitPresets.remove(target.id);
+    if (wasActive) {
+      applyShellPreset(ref, ShellPreset.mac);
+      kitSettingsContext.update(activePresetId: ShellPreset.mac.id);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final zh = kitIsChinese(context);
     final p = KitSettingsThemePalette.of(context);
     final activeId = kitPreset.value;
-    final activeLook = kitStyle.value;
-    final activeFrame = resolveKitWindowFrameStyle(activeLook.archetype);
-    final activeSkin = resolveOmniLauncherSkin(
-      configuredSkin: kitOmniLauncherSkin.value,
-      archetypeName: activeLook.archetype.name,
-      presetId: activeId,
-    );
+    final userPresets = kitPresets.value;
 
-    return KitSettingsSection(
-      title: zh ? '桌面人格快切' : 'Desktop Persona',
-      note: zh
-          ? '一键联动切换顶栏/任务栏、窗口标题栏、控制中心与启动器皮肤，支持 8 秒内 Ctrl+Z 撤销。'
-          : 'Switch bar/taskbar, window frames, control center, and launcher skin together. Undoable via Ctrl+Z.',
-      trailing: Pressable(
-        onTap: () => openKitSettingsPage('profiles'),
-        scale: 0.96,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-          child: Text(
-            zh ? '备份与导入' : 'Backup & Import',
-            style: KitTypography.caption.copyWith(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
-              color: p.accent,
-            ),
-          ),
-        ),
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
+          child: Row(
             children: <Widget>[
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: <Widget>[
-                  for (final preset in ShellPreset.all)
-                    _PersonaTile(
-                      preset: preset,
-                      label: _shortLabel(preset, zh),
-                      selected: activeId == preset.id,
-                      palette: p,
-                      onTap: () => _selectPersona(preset, zh),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 7,
-                ),
-                decoration: BoxDecoration(
-                  color: p.cardElevatedBg,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: p.hairline, width: 0.8),
-                ),
+              Expanded(
                 child: Text(
-                  zh
-                      ? '当前联动：窗口框 ${_frameStyleLabel(activeFrame, true)} / 启动器 ${_launcherSkinLabel(activeSkin, true)}'
-                      : 'Active stack: Frame ${_frameStyleLabel(activeFrame, false)} / Launcher ${_launcherSkinLabel(activeSkin, false)}',
-                  style: KitTypography.caption.copyWith(
-                    fontSize: 11.5,
-                    color: p.textSecondary,
+                  zh ? '内置预设' : 'Built-in Presets',
+                  style: KitSettingsType.sectionTitle(
+                    context,
+                  ).copyWith(color: p.textSecondary),
+                ),
+              ),
+              Pressable(
+                onTap: () => setState(() {
+                  if (_builderOpen && _editingPreset == null) {
+                    _builderOpen = false;
+                  } else {
+                    _editingPreset = null;
+                    _builderOpen = true;
+                  }
+                }),
+                scale: 0.96,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 3,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Icon(
+                        _builderOpen && _editingPreset == null
+                            ? KitIcons.xmark
+                            : KitIcons.plus,
+                        size: 12,
+                        color: p.accent,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        _builderOpen && _editingPreset == null
+                            ? (zh ? '收起' : 'Close')
+                            : (zh ? '新建预设' : 'New Preset'),
+                        style: KitTypography.caption.copyWith(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: p.accent,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Pressable(
+                onTap: () => openKitSettingsPage('profiles'),
+                scale: 0.96,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 3,
+                  ),
+                  child: Text(
+                    zh ? '导入 / 导出' : 'Import / Export',
+                    style: KitTypography.caption.copyWith(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: p.textSecondary,
+                    ),
                   ),
                 ),
               ),
             ],
           ),
         ),
+        Padding(
+          padding: EdgeInsets.only(bottom: p.sectionGap),
+          child: Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: <Widget>[
+              for (final preset in ShellPreset.all)
+                _PresetTile(
+                  preset: preset,
+                  label: _shortLabel(preset, zh),
+                  selected: activeId == preset.id,
+                  palette: p,
+                  onTap: () => _selectPreset(preset, zh),
+                ),
+            ],
+          ),
+        ),
+        if (_builderOpen)
+          ShellPresetBuilderCard(
+            key: ValueKey<String>(_editingPreset?.id ?? '__new__'),
+            editing: _editingPreset,
+            onCancel: () => setState(() {
+              _builderOpen = false;
+              _editingPreset = null;
+            }),
+            onSaved: (saved) {
+              kitSettingsContext.update(activePresetId: saved.id);
+              setState(() {
+                _builderOpen = false;
+                _editingPreset = null;
+              });
+            },
+          ),
+        if (userPresets.isNotEmpty) ...<Widget>[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 2, 4, 10),
+            child: Text(
+              zh ? '我的预设' : 'Custom Presets',
+              style: KitSettingsType.sectionTitle(
+                context,
+              ).copyWith(color: p.textSecondary),
+            ),
+          ),
+          Padding(
+            padding: EdgeInsets.only(bottom: p.sectionGap),
+            child: Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: <Widget>[
+                for (final preset in userPresets)
+                  _PresetTile(
+                    preset: preset,
+                    label: preset.label,
+                    selected: activeId == preset.id,
+                    palette: p,
+                    onTap: () => _selectPreset(preset, zh),
+                    onEdit: () => setState(() {
+                      _editingPreset = preset;
+                      _builderOpen = true;
+                    }),
+                    onUpdate: activeId == preset.id
+                        ? () => _updateUserPreset(preset)
+                        : null,
+                    onDelete: () => _deleteUserPreset(preset),
+                  ),
+              ],
+            ),
+          ),
+        ],
       ],
     );
   }
 }
 
-class _PersonaTile extends StatelessWidget {
-  const _PersonaTile({
+class _PresetTile extends StatelessWidget {
+  const _PresetTile({
     required this.preset,
     required this.label,
     required this.selected,
     required this.palette,
     required this.onTap,
+    this.onEdit,
+    this.onUpdate,
+    this.onDelete,
   });
 
   final ShellPreset preset;
@@ -196,10 +297,24 @@ class _PersonaTile extends StatelessWidget {
   final bool selected;
   final KitSettingsThemePalette palette;
   final VoidCallback onTap;
+  final VoidCallback? onEdit;
+  final VoidCallback? onUpdate;
+  final VoidCallback? onDelete;
+
+  List<Color> _backdropGradient() => switch (preset.look) {
+    'mac' => const <Color>[Color(0xFF1F2B4D), Color(0xFF47376E)],
+    'windows' => const <Color>[Color(0xFF163D6E), Color(0xFF2874B8)],
+    'gnome' => const <Color>[Color(0xFF1E4C6E), Color(0xFF3A7B99)],
+    'omarchy' => const <Color>[Color(0xFF15181E), Color(0xFF262B35)],
+    'noctalia' => const <Color>[Color(0xFF1E223B), Color(0xFF3A3566)],
+    'material' => const <Color>[Color(0xFF2B354B), Color(0xFF535D7B)],
+    _ => const <Color>[Color(0xFF24344A), Color(0xFF435975)],
+  };
 
   @override
   Widget build(BuildContext context) {
     final showsTopBar = preset.barMode != 'hidden';
+    final barPos = preset.bar['position']?.toString() ?? 'top';
     final isFloatingBar = preset.bar['shape'] == 'floating';
     final centerList = preset.bar['center'];
     final hasIsland =
@@ -210,153 +325,210 @@ class _PersonaTile extends StatelessWidget {
       KitStyle.byId(preset.look).archetype,
     );
     final sharp = (preset.bar['cornerRadius'] as num?)?.toDouble() == 0;
-    final tileRadius = sharp ? 4.0 : 9.0;
+    final outerR = sharp ? 2.0 : palette.cardRadius;
 
     return Pressable(
       onTap: onTap,
+      scale: 0.985,
       semanticLabel: label,
       semanticSelected: selected,
-      shape: BorderRadius.circular(tileRadius),
-      child: Container(
-        width: 112,
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          color: selected
-              ? palette.accent.withValues(alpha: 0.14)
-              : palette.cardElevatedBg,
-          borderRadius: BorderRadius.circular(tileRadius),
-          border: Border.all(
-            color: selected ? palette.accent : palette.hairline,
-            width: selected ? 1.5 : 0.9,
-          ),
-        ),
+      shape: BorderRadius.circular(outerR),
+      child: SizedBox(
+        width: 146,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            // Miniature live desktop schematic
             Container(
-              height: 54,
-              padding: const EdgeInsets.all(4),
+              height: 86,
+              padding: const EdgeInsets.all(2.5),
               decoration: BoxDecoration(
-                color: palette.canvasBg,
-                borderRadius: BorderRadius.circular(sharp ? 2 : 5),
-                border: Border.all(color: palette.hairline, width: 0.7),
+                borderRadius: BorderRadius.circular(outerR),
+                border: Border.all(
+                  color: selected ? palette.accent : palette.hairlineStrong,
+                  width: selected ? 2.0 : 0.85,
+                ),
               ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: <Widget>[
-                  if (showsTopBar)
-                    Container(
-                      height: 6,
-                      margin: EdgeInsets.symmetric(
-                        horizontal: isFloatingBar ? 6 : 0,
-                      ),
-                      decoration: BoxDecoration(
-                        color: selected
-                            ? palette.accent.withValues(alpha: 0.55)
-                            : palette.textSecondary.withValues(alpha: 0.30),
-                        borderRadius: BorderRadius.circular(
-                          sharp ? 0 : (isFloatingBar ? 3 : 1.5),
-                        ),
-                      ),
-                      child: hasIsland
-                          ? Center(
-                              child: Container(
-                                width: 16,
-                                height: 4,
-                                decoration: BoxDecoration(
-                                  color: palette.textPrimary,
-                                  borderRadius: BorderRadius.circular(2),
-                                ),
-                              ),
-                            )
-                          : null,
-                    )
-                  else
-                    const SizedBox(height: 2),
-                  // Miniature window frame preview
-                  Container(
-                    height: 22,
-                    margin: const EdgeInsets.symmetric(horizontal: 10),
-                    decoration: BoxDecoration(
-                      color: palette.cardBg,
-                      borderRadius: BorderRadius.circular(sharp ? 0 : 3),
-                      border: Border.all(
-                        color: frameStyle == KitWindowFrameStyle.omarchy
-                            ? palette.accent.withValues(alpha: 0.85)
-                            : palette.hairlineStrong,
-                        width: 0.8,
-                      ),
-                    ),
-                    child: Align(
-                      alignment: Alignment.topCenter,
-                      child: Container(
-                        height: 6,
-                        padding: const EdgeInsets.symmetric(horizontal: 3),
-                        decoration: BoxDecoration(
-                          color: palette.textSecondary.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.vertical(
-                            top: Radius.circular(sharp ? 0 : 2),
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisAlignment:
-                              frameStyle == KitWindowFrameStyle.macos
-                              ? MainAxisAlignment.start
-                              : MainAxisAlignment.end,
-                          children: <Widget>[
-                            _miniDot(
-                              frameStyle == KitWindowFrameStyle.macos
-                                  ? const Color(0xFFFF5F57)
-                                  : palette.textSecondary.withValues(alpha: 0.5),
-                            ),
-                            const SizedBox(width: 2),
-                            _miniDot(
-                              frameStyle == KitWindowFrameStyle.macos
-                                  ? const Color(0xFFFEBC2E)
-                                  : palette.textSecondary.withValues(alpha: 0.5),
-                            ),
-                            const SizedBox(width: 2),
-                            _miniDot(
-                              frameStyle == KitWindowFrameStyle.macos
-                                  ? const Color(0xFF28C840)
-                                  : palette.textSecondary.withValues(alpha: 0.5),
-                            ),
-                          ],
-                        ),
-                      ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(
+                  sharp ? 0 : (outerR - 2.5).clamp(2.0, 20.0),
+                ),
+                child: Container(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: _backdropGradient(),
                     ),
                   ),
-                  if (dockVisible)
-                    Container(
-                      height: isBottomTaskbar ? 7 : 6,
-                      width: isBottomTaskbar ? double.infinity : 44,
-                      decoration: BoxDecoration(
-                        color: selected
-                            ? palette.accent.withValues(alpha: 0.60)
-                            : palette.textSecondary.withValues(alpha: 0.36),
-                        borderRadius: BorderRadius.circular(
-                          isBottomTaskbar ? 1 : 3,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: <Widget>[
+                      // Miniature window
+                      Center(
+                        child: Container(
+                          width: 82,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: const Color(0xECFFFFFF),
+                            borderRadius: BorderRadius.circular(sharp ? 0 : 4.5),
+                            border: frameStyle == KitWindowFrameStyle.omarchy
+                                ? Border.all(color: palette.accent, width: 1.2)
+                                : null,
+                          ),
+                          child: Align(
+                            alignment: Alignment.topCenter,
+                            child: Container(
+                              height: 9,
+                              padding: const EdgeInsets.symmetric(horizontal: 4),
+                              decoration: BoxDecoration(
+                                color: const Color(0x16000000),
+                                borderRadius: BorderRadius.vertical(
+                                  top: Radius.circular(sharp ? 0 : 4.5),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisAlignment:
+                                    frameStyle == KitWindowFrameStyle.macos
+                                    ? MainAxisAlignment.start
+                                    : MainAxisAlignment.end,
+                                children: <Widget>[
+                                  _miniDot(
+                                    frameStyle == KitWindowFrameStyle.macos
+                                        ? const Color(0xFFFF5F57)
+                                        : const Color(0x88555555),
+                                  ),
+                                  const SizedBox(width: 2.5),
+                                  _miniDot(
+                                    frameStyle == KitWindowFrameStyle.macos
+                                        ? const Color(0xFFFEBC2E)
+                                        : const Color(0x88555555),
+                                  ),
+                                  const SizedBox(width: 2.5),
+                                  _miniDot(
+                                    frameStyle == KitWindowFrameStyle.macos
+                                        ? const Color(0xFF28C840)
+                                        : const Color(0x88555555),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
                         ),
                       ),
-                    )
-                  else
-                    const SizedBox(height: 4),
-                ],
+                      if (showsTopBar && barPos == 'top')
+                        Align(
+                          alignment: Alignment.topCenter,
+                          child: Container(
+                            height: 9,
+                            margin: EdgeInsets.fromLTRB(
+                              isFloatingBar ? 8 : 0,
+                              isFloatingBar ? 4 : 0,
+                              isFloatingBar ? 8 : 0,
+                              0,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xB8101218),
+                              borderRadius: BorderRadius.circular(
+                                sharp ? 0 : (isFloatingBar ? 4.5 : 0),
+                              ),
+                            ),
+                            child: hasIsland
+                                ? Center(
+                                    child: Container(
+                                      width: 20,
+                                      height: 5,
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFF000000),
+                                        borderRadius: BorderRadius.circular(3),
+                                      ),
+                                    ),
+                                  )
+                                : null,
+                          ),
+                        ),
+                      if (dockVisible)
+                        Align(
+                          alignment: Alignment.bottomCenter,
+                          child: Container(
+                            height: isBottomTaskbar ? 11 : 10,
+                            width: isBottomTaskbar ? double.infinity : 58,
+                            margin: EdgeInsets.only(
+                              bottom: isBottomTaskbar ? 0 : 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isBottomTaskbar
+                                  ? const Color(0xDCFFFFFF)
+                                  : const Color(0xBAFFFFFF),
+                              borderRadius: BorderRadius.circular(
+                                sharp || isBottomTaskbar ? 0 : 5,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
               ),
             ),
             const SizedBox(height: 6),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: KitTypography.caption.copyWith(
-                fontSize: 11.5,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                color: selected ? palette.accent : palette.textPrimary,
-              ),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: onDelete == null
+                        ? TextAlign.center
+                        : TextAlign.left,
+                    style: KitTypography.caption.copyWith(
+                      fontSize: 12,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                      color: selected ? palette.accent : palette.textPrimary,
+                    ),
+                  ),
+                ),
+                if (onEdit != null)
+                  Pressable(
+                    onTap: onEdit,
+                    scale: Pressable.small,
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 4),
+                      child: Icon(
+                        KitIcons.sliderHorizontal3,
+                        size: 13,
+                        color: palette.textSecondary,
+                      ),
+                    ),
+                  ),
+                if (onUpdate != null)
+                  Pressable(
+                    onTap: onUpdate,
+                    scale: Pressable.small,
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 4),
+                      child: Icon(
+                        KitIcons.checkmark,
+                        size: 13,
+                        color: palette.accent,
+                      ),
+                    ),
+                  ),
+                if (onDelete != null)
+                  Pressable(
+                    onTap: onDelete,
+                    scale: Pressable.small,
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 4),
+                      child: Icon(
+                        KitIcons.xmark,
+                        size: 12.5,
+                        color: palette.textTertiary,
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ],
         ),
@@ -365,8 +537,8 @@ class _PersonaTile extends StatelessWidget {
   }
 
   Widget _miniDot(Color c) => Container(
-    width: 3,
-    height: 3,
+    width: 3.5,
+    height: 3.5,
     decoration: BoxDecoration(color: c, shape: BoxShape.circle),
   );
 }
