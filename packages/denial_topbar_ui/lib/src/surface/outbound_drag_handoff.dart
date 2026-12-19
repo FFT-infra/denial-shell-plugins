@@ -331,9 +331,17 @@ class ShellOutboundDragHandoffController {
   void _onMirrorCursorPos(Offset pos) {
     if (!_mirrorActive || !isMounted()) return;
     _bumpMirrorWatchdog();
-    shellCrossSurfaceDragBus.setNativeOverExternalWindow(
-      _isOverAnyExternalAppWindow(pos),
-    );
+    final overExternal = _isOverAnyExternalAppWindow(pos);
+    shellCrossSurfaceDragBus.setNativeOverExternalWindow(overExternal);
+    if (!overExternal) {
+      // Clear stale external DnD cursor shapes immediately when leaving an app
+      // window so returning onto the desktop or Dock never shows old +/> badges
+      // or trips the idle-cursor fallback timer mid-drag.
+      _lastCursorShape = null;
+      _cursorIdleEndTimer?.cancel();
+      _cursorIdleEndTimer = null;
+      shellCrossSurfaceDragBus.setNativeCursorShape(null);
+    }
     shellCrossSurfaceDragBus.updatePointer(ShellDragPoint(pos.dx, pos.dy));
   }
 
@@ -352,6 +360,15 @@ class ShellOutboundDragHandoffController {
     if (!_mirrorActive || !isMounted()) return;
     final shape = raw.trim().toLowerCase();
     if (shape.isEmpty) return;
+    if (!shellCrossSurfaceDragBus.isNativeOverExternalWindow) {
+      // Cursor shapes over shell/desktop surfaces while dragging back out of an
+      // external client are regular pointer shapes, not external DnD feedback.
+      _lastCursorShape = null;
+      _cursorIdleEndTimer?.cancel();
+      _cursorIdleEndTimer = null;
+      shellCrossSurfaceDragBus.setNativeCursorShape(null);
+      return;
+    }
     _lastCursorShape = shape;
     shellCrossSurfaceDragBus.setNativeCursorShape(shape);
     if (_isDndCursorShape(shape)) {
@@ -361,13 +378,19 @@ class ShellOutboundDragHandoffController {
       return;
     }
     // When `bridge.shellDrops.drag` is active (`_sawShellDrop`), it is the
-    // authoritative compositor signal; do not prematurely kill the ghost when
-    // grazing a window titlebar or gap briefly flashes an idle cursor.
-    if (!_sawShellDrop && _sawDndCursor && _isIdleCursorShape(shape)) {
+    // authoritative compositor signal; also never prematurely kill the mirror
+    // while hovering a shell target (Dock/desktop) on return.
+    if (!_sawShellDrop &&
+        _sawDndCursor &&
+        _isIdleCursorShape(shape) &&
+        shellCrossSurfaceDragBus.hover == null) {
       _cursorIdleEndTimer?.cancel();
       _cursorIdleEndTimer = Timer(const Duration(milliseconds: 70), () {
         _cursorIdleEndTimer = null;
-        if (_mirrorActive && !_sawShellDrop) {
+        if (_mirrorActive &&
+            !_sawShellDrop &&
+            shellCrossSurfaceDragBus.isNativeOverExternalWindow &&
+            shellCrossSurfaceDragBus.hover == null) {
           _finishNativeMirror();
         }
       });
@@ -380,7 +403,7 @@ class ShellOutboundDragHandoffController {
       _finishNativeMirror();
       return;
     }
-    if (event is PointerHoverEvent) {
+    if (event is PointerHoverEvent && event.buttons == 0) {
       final started = _mirrorStartedAt;
       if (started != null &&
           DateTime.now().difference(started).inMilliseconds >= 120) {
@@ -406,10 +429,15 @@ class ShellOutboundDragHandoffController {
     if (!_mirrorActive) return;
     final payload = _mirrorPayload;
     final clipResult = _mirrorClipboardResult;
+    final overExternal = shellCrossSurfaceDragBus.isNativeOverExternalWindow;
+    final shellHover = shellCrossSurfaceDragBus.hover;
+    // If the user dragged back out of an external app window onto a valid shell
+    // target (e.g. Dock, Trash, or back onto the Desktop canvas to reposition
+    // the icon), commit that shell target instead of snapping back.
+    final commitShellTarget = rejected != true && shellHover != null;
     final isRejected =
-        rejected ??
-        (_isNoDropCursorShape(_lastCursorShape) ||
-            !shellCrossSurfaceDragBus.isNativeOverExternalWindow);
+        !commitShellTarget &&
+        (rejected ?? (_isNoDropCursorShape(_lastCursorShape) || !overExternal));
     _teardownMirror();
     if (clipResult != null && clipResult.createdTemporaryEntry) {
       final service = ref.read(clipboardHistoryServiceProvider);
@@ -426,17 +454,24 @@ class ShellOutboundDragHandoffController {
     }
     if (payload != null &&
         shellCrossSurfaceDragBus.activePayload == payload) {
-      shellCrossSurfaceDragBus.endDrag(
-        commit: false,
-        outcomeOverride: isRejected
-            ? ShellDragEndOutcome.snapBack
-            : ShellDragEndOutcome.absorb,
-      );
-      if (!isRejected && payload.sourceSurfaceId == 'desktop.icons') {
-        Timer(
-          const Duration(milliseconds: 220),
-          () => unawaited(shellDesktopFilesService.refresh()),
+      if (commitShellTarget) {
+        shellCrossSurfaceDragBus.endDrag(
+          commit: true,
+          outcomeOverride: ShellDragEndOutcome.dropped,
         );
+      } else {
+        shellCrossSurfaceDragBus.endDrag(
+          commit: false,
+          outcomeOverride: isRejected
+              ? ShellDragEndOutcome.snapBack
+              : ShellDragEndOutcome.absorb,
+        );
+        if (!isRejected && payload.sourceSurfaceId == 'desktop.icons') {
+          Timer(
+            const Duration(milliseconds: 220),
+            () => unawaited(shellDesktopFilesService.refresh()),
+          );
+        }
       }
     }
   }

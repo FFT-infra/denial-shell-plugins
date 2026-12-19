@@ -101,6 +101,7 @@ class _DesktopItemGestureWrapper extends StatelessWidget {
     required this.onPanStart,
     required this.onPanUpdate,
     required this.onPanEnd,
+    required this.onPanCancel,
     this.renameController,
     this.renameFocusNode,
   });
@@ -128,6 +129,7 @@ class _DesktopItemGestureWrapper extends StatelessWidget {
   final ValueChanged<Offset> onPanStart;
   final ValueChanged<Offset> onPanUpdate;
   final VoidCallback onPanEnd;
+  final VoidCallback onPanCancel;
 
   @override
   Widget build(BuildContext context) {
@@ -194,7 +196,7 @@ class _DesktopItemGestureWrapper extends StatelessWidget {
               ),
             ),
       onPanEnd: isRenaming ? null : (_) => onPanEnd(),
-      onPanCancel: isRenaming ? null : onPanEnd,
+      onPanCancel: isRenaming ? null : onPanCancel,
       child: visual,
     );
   }

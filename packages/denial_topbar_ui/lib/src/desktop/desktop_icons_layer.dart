@@ -71,6 +71,13 @@ import 'package:denial_services/removable_storage_service.dart'
 import 'package:denial_services/shell_data_bus.dart'
     show ShellBusSubscription, shellDataBus;
 import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/gestures.dart'
+    show
+        GestureBinding,
+        PointerDownEvent,
+        PointerEvent,
+        PointerHoverEvent,
+        PointerUpEvent;
 import 'package:flutter/material.dart' show Colors;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -89,6 +96,7 @@ import 'desktop_icons_prefs.dart';
 import 'desktop_icons_quicklook.dart';
 import 'desktop_info_dialog.dart';
 
+part 'desktop_icons_drag_bridge.dart';
 part 'desktop_icons_overlays.dart';
 part 'desktop_icons_overlay_widgets.dart';
 
@@ -198,10 +206,6 @@ class _DesktopIconsLayerState extends ConsumerState<DesktopIconsLayer> {
   StreamSubscription<Offset>? _externalDragCursorSub;
   String? _dropPulseTargetId;
   Timer? _dropPulseTimer;
-  Timer? _windowRectsDebounceTimer;
-  List<Rect> _settledWindowRects = const <Rect>[];
-  ProviderSubscription<Object?>? _windowRectsSub;
-  ProviderSubscription<Object?>? _workspaceSub;
 
   final ValueNotifier<Rect?> _marqueeRectNotifier = ValueNotifier<Rect?>(null);
   final ValueNotifier<DesktopGridRect?> _dragSnapCellNotifier =
@@ -227,6 +231,12 @@ class _DesktopIconsLayerState extends ConsumerState<DesktopIconsLayer> {
   Offset? _dragLastPointerLocal;
   bool _dragActive = false;
   bool _crossSurfaceStarted = false;
+  bool _detachedDragActive = false;
+  DateTime? _detachedDragStartedAt;
+  StreamSubscription<Offset>? _detachedDragCursorSub;
+  bool _detachedDragPointerBound = false;
+  bool _detachedDragKeyBound = false;
+  Timer? _detachedDragWatchdog;
   String? _hoverDropTargetId;
   DesktopGridCoord? _hoverDropCell;
   int _settleSeq = 0;
@@ -271,15 +281,6 @@ class _DesktopIconsLayerState extends ConsumerState<DesktopIconsLayer> {
         .shellActions
         .where((event) => event.action.name == 'clientPointerPressed')
         .listen((_) => _relinquishDesktopFocus());
-    _settledWindowRects = _readLiveWindowRects();
-    _windowRectsSub = ref.listenManual(
-      shellControllerProvider,
-      (_, _) => _scheduleWindowRectsSync(),
-    );
-    _workspaceSub = ref.listenManual(
-      widget.services.workspace(widget.env.output.monitorId),
-      (_, _) => _applyWindowRectsNow(),
-    );
   }
 
   @override
@@ -316,9 +317,6 @@ class _DesktopIconsLayerState extends ConsumerState<DesktopIconsLayer> {
     _mimeUnsub?.call();
     _storageSub?.cancel();
     _clientPressSub?.cancel();
-    _windowRectsSub?.close();
-    _workspaceSub?.close();
-    _windowRectsDebounceTimer?.cancel();
     _canvasFocusNode.removeListener(_onFocusChanged);
     kitDesktopIconsRevision.removeListener(_onPrefsChanged);
     kitDesktopIconsCommand.removeListener(_onDesktopCommand);
@@ -327,6 +325,7 @@ class _DesktopIconsLayerState extends ConsumerState<DesktopIconsLayer> {
     shellCrossSurfaceDragBus.removeListener(_onCrossSurfaceBusChanged);
     _unregisterDesktopBusDropTarget();
     _detachExternalDragCursorWatch();
+    _teardownDetachedDesktopDrag();
     _settleTimer?.cancel();
     _launchPulseTimer?.cancel();
     _slowRenameTimer?.cancel();
@@ -919,8 +918,6 @@ class _DesktopIconsLayerState extends ConsumerState<DesktopIconsLayer> {
               editing: widget.editing,
               occluded: widget.occluded,
               hasShellOverlay: _hasShellOverlayOpen,
-              desktopVisible: desktopVisible,
-              visibleWindowRects: _settledWindowRects,
               policy: policy,
               sizePreset: sizePreset,
               dimensions: dimensions,
@@ -998,6 +995,14 @@ class _DesktopIconsLayerState extends ConsumerState<DesktopIconsLayer> {
                 workArea: workArea,
               ),
               onPanEnd: () => _endItemDrag(
+                layout: layout,
+                byId: byId,
+                workArea: workArea,
+                layoutKey: layoutKey,
+                validDisplaySize: validSize,
+                zh: zh,
+              ),
+              onPanCancel: () => _onItemDragCancelled(
                 layout: layout,
                 byId: byId,
                 workArea: workArea,
@@ -1102,8 +1107,6 @@ Widget _buildDesktopEntryTile({
   required bool editing,
   required bool occluded,
   required bool hasShellOverlay,
-  required bool desktopVisible,
-  required List<Rect> visibleWindowRects,
   required DesktopIconsPresetPolicy policy,
   required DesktopIconsSizePreset sizePreset,
   required DesktopIconDimensions dimensions,
@@ -1137,21 +1140,14 @@ Widget _buildDesktopEntryTile({
   onPanStart,
   required ValueChanged<Offset> onPanUpdate,
   required VoidCallback onPanEnd,
+  required VoidCallback onPanCancel,
 }) {
-  final screenRect = Rect.fromLTWH(
-    outRect.left + rect.left,
-    outRect.top + rect.top,
-    rect.width,
-    rect.height,
-  );
+  // Hosted inside ShellInputBelowWindows on ShellSurfaceLayerSpec.desktop, so
+  // Denial 0.7.5 natively routes pointer hits to any app window above this tile
+  // without polling or rebuilding on window drags.
   final isActivelyDragged = dragActive && dragIds.contains(entry.id);
   final covered =
-      !isActivelyDragged &&
-      (editing ||
-          occluded ||
-          hasShellOverlay ||
-          (!desktopVisible &&
-              visibleWindowRects.any((wr) => wr.overlaps(screenRect))));
+      !isActivelyDragged && (editing || occluded || hasShellOverlay);
 
   if (entry is _StackCanvasEntry) {
     return _DesktopPositionedShellTile(
@@ -1227,6 +1223,7 @@ Widget _buildDesktopEntryTile({
       onPanStart: (pos) => onPanStart(item, pos, rect),
       onPanUpdate: onPanUpdate,
       onPanEnd: onPanEnd,
+      onPanCancel: onPanCancel,
     ),
   );
 }
@@ -1441,6 +1438,7 @@ String? _hitTestFolderOrTrashTarget({
 
 void _beginCrossSurfaceFileDrag({
   required DesktopFileItem? leader,
+  required Set<String> dragIds,
   required List<DesktopFileItem> pile,
   required List<_DragFormationMember> formation,
   required List<String> realPaths,
@@ -1475,6 +1473,10 @@ void _beginCrossSurfaceFileDrag({
       extra: <String, Object?>{
         'paths': realPaths,
         'count': formation.isNotEmpty ? formation.length : pile.length,
+        if (leader != null) 'leaderId': leader.id,
+        'dragIds': dragIds.toList(growable: false),
+        'grabOffsetX': grabOffset.dx,
+        'grabOffsetY': grabOffset.dy,
         if (leader?.thumbnailPath != null)
           'thumbnailPath': leader!.thumbnailPath,
         'desktopVisual': visual,

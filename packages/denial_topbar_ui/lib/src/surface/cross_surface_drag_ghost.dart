@@ -451,6 +451,12 @@ _HigCornerBadge? _resolveHigBadge({
         color: Color(0xff30d158),
       );
     }
+    // Repositioning a desktop icon on the blank desktop canvas is a normal
+    // move with no corner badge (matching macOS Finder).
+    if (payload.sourceSurfaceId == 'desktop.icons' &&
+        hover?.targetZone == 'canvas') {
+      return null;
+    }
     return const _HigCornerBadge(
       icon: KitIcons.chevronRight,
       color: Color(0xff0a84ff),
@@ -462,7 +468,8 @@ _HigCornerBadge? _resolveHigBadge({
       payload.kind == ShellDragPayloadKind.launcherApp) {
     return const _HigCornerBadge(icon: KitIcons.plus, color: Color(0xff30d158));
   }
-  if (shellCrossSurfaceDragBus.isNativeMirrorActive) {
+  if (shellCrossSurfaceDragBus.isNativeMirrorActive &&
+      shellCrossSurfaceDragBus.isNativeOverExternalWindow) {
     final shape = shellCrossSurfaceDragBus.nativeCursorShape;
     if (_isNativeNoDrop(shape)) return null;
     if (shape == 'move' || shape == 'dnd-move') {
@@ -471,17 +478,10 @@ _HigCornerBadge? _resolveHigBadge({
         color: Color(0xff0a84ff),
       );
     }
-    if (shape == 'copy' ||
-        shape == 'dnd-copy' ||
-        shape == 'alias' ||
-        shape == 'link' ||
-        shape == 'dnd-link' ||
-        shellCrossSurfaceDragBus.isNativeOverExternalWindow) {
-      return const _HigCornerBadge(
-        icon: KitIcons.plus,
-        color: Color(0xff30d158),
-      );
-    }
+    return const _HigCornerBadge(
+      icon: KitIcons.plus,
+      color: Color(0xff30d158),
+    );
   }
   return null;
 }
