@@ -288,7 +288,14 @@ abstract final class MimeIconResolver {
     List<String> roots,
     List<String> themes,
   ) async {
-    const categories = <String>['mimetypes', 'mimes', 'places', 'apps', 'devices'];
+    const categories = <String>[
+      'mimetypes',
+      'mimes',
+      'places',
+      'status',
+      'apps',
+      'devices',
+    ];
     const sizePatterns = <String>[
       '512x512',
       '256x256@2x',
