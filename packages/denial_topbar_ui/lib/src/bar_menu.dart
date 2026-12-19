@@ -4,6 +4,8 @@ import 'dart:math' as math;
 import 'package:denial_design/kit_material.dart';
 import 'package:denial_design/kit_motion.dart';
 import 'package:denial_design/kit_style.dart';
+import 'package:denial_flutter_sdk/input.dart'
+    show ShellInputRegion, ShellPointerPolicy;
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -277,6 +279,7 @@ void showBarMenu({
     closeKitPanel();
     return;
   }
+  if (kitConsumeRecentOutsideDismiss(panelId)) return;
   final rect = at != null
       ? (anchorMode == BarMenuAnchor.pointerCorner
             ? Rect.fromLTWH(at.dx, at.dy, 0, 0)
@@ -288,6 +291,7 @@ void showBarMenu({
     panelId: panelId,
     open: KitMotion.menuOpen,
     close: KitMotion.menuExit,
+    useOutsidePressScope: true,
     near: rect.center,
     builder: (context, close) {
       if (watchEntries != null) {
@@ -353,10 +357,10 @@ class _MenuTreeState extends State<_MenuTree> {
 
   /// Highlighted row per level; level 1 is the open submenu.
   final List<int?> _highlight = <int?>[null, null];
+  final Map<int, GlobalKey> _rowKeys = <int, GlobalKey>{};
   String _typed = '';
   DateTime _typedAt = DateTime(0);
   int? _openIndex;
-  Rect? _openRowRect;
   Timer? _hoverOpen;
   bool _modifier = false;
   int? _blink;
@@ -526,7 +530,8 @@ class _MenuTreeState extends State<_MenuTree> {
     return KeyEventResult.ignored;
   }
 
-  void _rowRect(Rect rect) => _openRowRect = rect;
+  GlobalKey _rowKeyFor(int index) =>
+      _rowKeys.putIfAbsent(index, GlobalKey.new);
 
   @override
   Widget build(BuildContext context) {
@@ -535,6 +540,7 @@ class _MenuTreeState extends State<_MenuTree> {
     final anchor = KitLayerSpace.rectIn(context, widget.anchor);
     final rootMaxHeight = scene.height - margin * 2;
     final metrics = widget.metrics ?? const BarMenuMetrics();
+    final openRowKey = _openIndex == null ? null : _rowKeyFor(_openIndex!);
 
     final root = _MenuCard(
       key: _rootKey,
@@ -548,7 +554,7 @@ class _MenuTreeState extends State<_MenuTree> {
       onClose: widget.close,
       onHover: (index) => _hover(0, index),
       onTap: (index) => _activate(0, index),
-      onOpenRowRect: _rowRect,
+      rowKeyFor: _rowKeyFor,
     );
 
     final sub = _sub;
@@ -564,11 +570,12 @@ class _MenuTreeState extends State<_MenuTree> {
             vertical: widget.vertical,
             fromRight: widget.fromRight,
             margin: margin,
+            inset: metrics.inset,
             minWidth: widget.minWidth ?? metrics.minWidth,
             maxWidth: metrics.maxWidth,
             hasSub: sub.isNotEmpty,
             anchorMode: widget.anchorMode,
-            rowRect: () => _openRowRect,
+            openRowKey: openRowKey,
             rootKey: _rootKey,
           ),
           children: <Widget>[
@@ -602,10 +609,11 @@ class _MenuLayout extends MultiChildLayoutDelegate {
     required this.vertical,
     required this.fromRight,
     required this.margin,
+    required this.inset,
     required this.minWidth,
     required this.maxWidth,
     required this.hasSub,
-    required this.rowRect,
+    required this.openRowKey,
     required this.rootKey,
     this.anchorMode = BarMenuAnchor.belowStart,
   });
@@ -614,12 +622,42 @@ class _MenuLayout extends MultiChildLayoutDelegate {
   final bool vertical;
   final bool fromRight;
   final double margin;
+  final double inset;
   final double minWidth;
   final double maxWidth;
   final bool hasSub;
-  final Rect? Function() rowRect;
+  final GlobalKey? openRowKey;
   final GlobalKey rootKey;
   final BarMenuAnchor anchorMode;
+
+  bool _isDescendantOf(RenderObject child, RenderObject ancestor) {
+    RenderObject? current = child;
+    while (current != null) {
+      if (identical(current, ancestor)) return true;
+      current = current.parent;
+    }
+    return false;
+  }
+
+  /// Resolves the open parent row's top edge in this layout's coordinate space
+  /// synchronously after [layoutChild(0, ...)] completes, eliminating the
+  /// one-frame jump caused by post-frame rect measurement.
+  double? _resolveOpenRowTop(double rootTop) {
+    final rowRender = openRowKey?.currentContext?.findRenderObject();
+    final rootRender = rootKey.currentContext?.findRenderObject();
+    if (rowRender is! RenderBox ||
+        rootRender is! RenderBox ||
+        !rowRender.attached ||
+        !rootRender.attached ||
+        !rowRender.hasSize ||
+        !rootRender.hasSize ||
+        !_isDescendantOf(rowRender, rootRender)) {
+      return null;
+    }
+    final offset = rowRender.localToGlobal(Offset.zero, ancestor: rootRender);
+    if (!offset.dy.isFinite) return null;
+    return rootTop + offset.dy;
+  }
 
   @override
   void performLayout(Size size) {
@@ -663,7 +701,7 @@ class _MenuLayout extends MultiChildLayoutDelegate {
         margin: margin,
         gap: 4,
         sideGap: 6,
-        sideLift: _M.inset,
+        sideLift: inset,
       );
     }
     final x = place.left;
@@ -672,10 +710,10 @@ class _MenuLayout extends MultiChildLayoutDelegate {
 
     if (!hasSub || !hasChild(1)) return;
     final sub = layoutChild(1, loose);
-    final row = rowRect();
+    final rowTop = _resolveOpenRowTop(y) ?? y;
     var sx = x + root.width - 3;
     if (sx + sub.width > size.width - margin) sx = x - sub.width + 3;
-    var sy = (row?.top ?? y) - _M.inset;
+    var sy = rowTop - inset;
     sx = sx.clamp(margin, math.max(margin, size.width - sub.width - margin));
     sy = sy.clamp(margin, math.max(margin, size.height - sub.height - margin));
     positionChild(1, Offset(sx, sy));
@@ -694,7 +732,7 @@ class _MenuCard extends StatelessWidget {
     required this.onHover,
     required this.onTap,
     this.flushWithoutLeading = false,
-    this.onOpenRowRect,
+    this.rowKeyFor,
     this.onClose,
     this.appear = false,
     this.metrics,
@@ -708,7 +746,7 @@ class _MenuCard extends StatelessWidget {
   final bool flushWithoutLeading;
   final ValueChanged<int?> onHover;
   final ValueChanged<int> onTap;
-  final ValueChanged<Rect>? onOpenRowRect;
+  final GlobalKey Function(int index)? rowKeyFor;
   final VoidCallback? onClose;
   final bool appear;
   final BarMenuMetrics? metrics;
@@ -731,57 +769,61 @@ class _MenuCard extends StatelessWidget {
         ? 0.0
         : (isDark ? 0.56 : 0.68);
     final customFloor = isDark ? m.minOpacityDark : m.minOpacityLight;
-    Widget card = Listener(
-      behavior: HitTestBehavior.opaque,
-      child: KitCard(
-        radius: m.radius,
-        tier: KitTier.menu,
-        elevation: 0.9,
-        minOpacity: customFloor ?? defaultFloor,
-        child: MouseRegion(
-          onExit: (_) => onHover(openIndex),
-          child: IntrinsicWidth(
-            child: SingleChildScrollView(
-              padding: EdgeInsets.all(m.inset),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  for (var index = 0; index < entries.length; index++)
-                    switch (entries[index]) {
-                      BarMenuSeparator() => _Separator(metrics: m),
-                      BarMenuHeader(:final label) => _Header(label: label),
-                      BarMenuTagRow(
-                        :final swatches,
-                        :final onSelect,
-                        :final idleCaption,
-                      ) =>
-                        _TagSwatchRow(
-                          swatches: swatches,
-                          idleCaption: idleCaption,
+    Widget card = ShellInputRegion(
+      debugLabel: appear ? 'BarSubMenuCard' : 'BarMenuCard',
+      pointerPolicy: ShellPointerPolicy.childBounds,
+      child: Listener(
+        behavior: HitTestBehavior.opaque,
+        child: KitCard(
+          radius: m.radius,
+          tier: KitTier.menu,
+          elevation: 0.9,
+          minOpacity: customFloor ?? defaultFloor,
+          child: MouseRegion(
+            onExit: (_) => onHover(openIndex),
+            child: IntrinsicWidth(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.all(m.inset),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    for (var index = 0; index < entries.length; index++)
+                      switch (entries[index]) {
+                        BarMenuSeparator() => _Separator(metrics: m),
+                        BarMenuHeader(:final label) => _Header(label: label),
+                        BarMenuTagRow(
+                          :final swatches,
+                          :final onSelect,
+                          :final idleCaption,
+                        ) =>
+                          _TagSwatchRow(
+                            swatches: swatches,
+                            idleCaption: idleCaption,
+                            metrics: m,
+                            onHoverStart: () => onHover(null),
+                            onSelect: (id) {
+                              onClose?.call();
+                              onSelect(id);
+                            },
+                          ),
+                        final BarMenuItem item => _Row(
+                          key: rowKeyFor?.call(index),
+                          item: item,
                           metrics: m,
-                          onHoverStart: () => onHover(null),
-                          onSelect: (id) {
-                            onClose?.call();
-                            onSelect(id);
-                          },
+                          lead:
+                              hasLead &&
+                              (!flushWithoutLeading ||
+                                  item.leading != null ||
+                                  item.icon != null ||
+                                  item.checked),
+                          active: highlight == index || openIndex == index,
+                          onHover: () => onHover(index),
+                          onTap: () => onTap(index),
                         ),
-                      final BarMenuItem item => _Row(
-                        item: item,
-                        metrics: m,
-                        lead:
-                            hasLead &&
-                            (!flushWithoutLeading ||
-                                item.leading != null ||
-                                item.icon != null ||
-                                item.checked),
-                        active: highlight == index || openIndex == index,
-                        reportRect: openIndex == index ? onOpenRowRect : null,
-                        onHover: () => onHover(index),
-                        onTap: () => onTap(index),
-                      ),
-                    },
-                ],
+                      },
+                  ],
+                ),
               ),
             ),
           ),
@@ -853,8 +895,8 @@ class _Row extends StatelessWidget {
     required this.active,
     required this.onHover,
     required this.onTap,
-    this.reportRect,
     this.metrics,
+    super.key,
   });
 
   final BarMenuItem item;
@@ -862,7 +904,6 @@ class _Row extends StatelessWidget {
   final bool active;
   final VoidCallback onHover;
   final VoidCallback onTap;
-  final ValueChanged<Rect>? reportRect;
   final BarMenuMetrics? metrics;
 
   @override
@@ -874,16 +915,6 @@ class _Row extends StatelessWidget {
         .menuRow(theme, hot: lit, enabled: item.enabled);
     final ink = row.ink;
     final dim = row.dim;
-
-    final report = reportRect;
-    if (report != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        final render = context.findRenderObject();
-        if (render is RenderBox && render.attached) {
-          report(KitLayerSpace.boxIn(context, render));
-        }
-      });
-    }
 
     Widget? leading;
     if (item.checked) {

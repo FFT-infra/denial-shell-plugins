@@ -111,6 +111,27 @@ _KitLayerState? _currentPanel;
 final Map<int, _KitLayerState> _currentPanelByMonitor = <int, _KitLayerState>{};
 final Map<String, _KitLayerState> _openDialogs = <String, _KitLayerState>{};
 
+String? _lastOutsideDismissedPanelId;
+int? _lastOutsideDismissedMonitorId;
+DateTime _lastOutsideDismissedAt = DateTime.fromMillisecondsSinceEpoch(0);
+
+/// Returns true (and consumes the guard) if [panelId] on [monitorId] was just
+/// dismissed by a [ShellOutsidePressScope] pointer-down within the last 250ms,
+/// preventing a same-gesture pointer-up on its trigger from immediately
+/// reopening the panel.
+bool kitConsumeRecentOutsideDismiss(String panelId, [int? monitorId]) {
+  if (_lastOutsideDismissedPanelId != panelId) return false;
+  if (monitorId != null &&
+      _lastOutsideDismissedMonitorId != null &&
+      _lastOutsideDismissedMonitorId != monitorId) {
+    return false;
+  }
+  final elapsed = DateTime.now().difference(_lastOutsideDismissedAt);
+  _lastOutsideDismissedPanelId = null;
+  _lastOutsideDismissedMonitorId = null;
+  return elapsed <= const Duration(milliseconds: 250);
+}
+
 /// Drives keyboard navigation on the currently active [KitLayer] dialog or
 /// panel for developer debug automation (`panelkey <tab|shift-tab|up|down|left|right|enter|space|esc>`).
 bool dispatchKitPanelKey(String key) {
@@ -350,6 +371,7 @@ void showKitLayer({
   Duration close = KitMotion.layerExit,
   bool dismissOnOutsideTap = true,
   bool passthrough = false,
+  bool useOutsidePressScope = false,
   bool contentEndsClose = false,
   bool trackDialog = false,
   ShellKeyboardPolicy? keyboardPolicy,
@@ -370,35 +392,39 @@ void showKitLayer({
     resolvedMonitorId ??= layout.mainOutput?.monitorId;
   }
   final controller = ref.read(shellPopupControllerProvider.notifier);
-  // A passthrough layer takes no input of its own; what it shows claims its
-  // own region, and a press on any application window dismisses it.
-  final outside = passthrough && dismissOnOutsideTap
-      ? ref
-            .read(denialBridgeProvider)
-            .shellActions
-            .where((event) => event.action.name == 'clientPointerPressed')
-      : null;
   for (final popup in ref.read(shellPopupControllerProvider)) {
     if (popup.keyName == keyName) controller.close(popup.id);
   }
   final effectiveKeyboardPolicy =
       keyboardPolicy ??
       (passthrough ? ShellKeyboardPolicy.none : ShellKeyboardPolicy.capture);
+  // Denial 0.7.5 ShellOutsidePressScope lets clicks outside non-scrim popovers,
+  // menus, and passthrough layers both dismiss the layer and reach their target
+  // (application window or another shell control) in a single press.
+  final scopedOutside =
+      dismissOnOutsideTap &&
+      scrim == null &&
+      !trackDialog &&
+      (passthrough || useOutsidePressScope);
   controller.show(
     keyName: keyName,
     debugLabel: debugLabel ?? 'Shell ${panelId ?? keyName}',
     dismissPolicy: ShellDismissPolicy.none,
     transitionDuration: Duration.zero,
     barrierColor: Colors.transparent,
-    pointerPolicy: passthrough
+    pointerPolicy: (passthrough || scopedOutside)
         ? ShellPointerPolicy.none
         : ShellPointerPolicy.fullScene,
-    keyboardPolicy: effectiveKeyboardPolicy,
+    keyboardPolicy: scopedOutside
+        ? ShellKeyboardPolicy.none
+        : effectiveKeyboardPolicy,
     builder: (context, popup) => KitThemed(
       child: _KitLayerHost(
         keyName: keyName,
+        debugLabel: debugLabel,
         trackDialog: trackDialog,
-        outside: outside,
+        scopedOutside: scopedOutside,
+        keyboardPolicy: effectiveKeyboardPolicy,
         passthrough: passthrough,
         claimFocus:
             !passthrough || effectiveKeyboardPolicy != ShellKeyboardPolicy.none,
@@ -420,10 +446,12 @@ void showKitLayer({
 class _KitLayerHost extends StatefulWidget {
   const _KitLayerHost({
     required this.keyName,
+    required this.debugLabel,
     required this.trackDialog,
     required this.panelId,
     required this.monitorId,
-    required this.outside,
+    required this.scopedOutside,
+    required this.keyboardPolicy,
     required this.passthrough,
     required this.claimFocus,
     required this.open,
@@ -437,11 +465,13 @@ class _KitLayerHost extends StatefulWidget {
   });
 
   final String keyName;
+  final String? debugLabel;
   final bool trackDialog;
   final Offset? near;
   final String? panelId;
   final int? monitorId;
-  final Stream<Object?>? outside;
+  final bool scopedOutside;
+  final ShellKeyboardPolicy keyboardPolicy;
   final bool passthrough;
   final bool claimFocus;
   final Duration open;
@@ -603,7 +633,6 @@ class _KitLayerState extends State<_KitLayerHost>
   bool Function(Offset? position)? _outsideTap;
   bool _closed = false;
   Timer? _closeGuard;
-  StreamSubscription<Object?>? _outsideSub;
   final FocusScopeNode _panelScope = FocusScopeNode(debugLabel: 'kit panel');
 
   bool _steppedBack() => !_closing && (_back?.call() ?? false);
@@ -732,7 +761,6 @@ class _KitLayerState extends State<_KitLayerHost>
   void initState() {
     super.initState();
     watchKitInput();
-    _outsideSub = widget.outside?.listen((_) => dismiss());
     if (widget.panelId != null) {
       _currentPanel = this;
       final panelId = widget.panelId!;
@@ -768,7 +796,6 @@ class _KitLayerState extends State<_KitLayerHost>
     if (_openDialogs[widget.keyName] == this) {
       _openDialogs.remove(widget.keyName);
     }
-    _outsideSub?.cancel();
     _closeGuard?.cancel();
     _release();
     _panelScope.dispose();
@@ -809,6 +836,9 @@ class _KitLayerState extends State<_KitLayerHost>
     if (_closing) return;
     _closing = true;
     _release();
+    if (widget.scopedOutside && mounted) {
+      setState(() {});
+    }
     if (widget.contentEndsClose) {
       // The content's exit decides; the guard only covers content that never
       // reports back.
@@ -817,6 +847,18 @@ class _KitLayerState extends State<_KitLayerHost>
       return;
     }
     _controller.reverse(onDismissed: _finish);
+  }
+
+  void _onOutsideScopePress() {
+    if (_closing) return;
+    if (_steppedOutsideTap()) return;
+    final panelId = widget.panelId;
+    if (panelId != null) {
+      _lastOutsideDismissedPanelId = panelId;
+      _lastOutsideDismissedMonitorId = widget.monitorId;
+      _lastOutsideDismissedAt = DateTime.now();
+    }
+    dismiss();
   }
 
   void _finish() {
@@ -867,10 +909,12 @@ class _KitLayerState extends State<_KitLayerHost>
     _controller
       ..duration = pace.duration(widget.open)
       ..reverseDuration = pace.duration(widget.close);
-    if (widget.outside != null) {
-      return KitLayer(
+    if (widget.scopedOutside) {
+      Widget layerChild = KitLayer(
         animation: _controller,
         dismiss: dismiss,
+        interceptBack: (handler) => _back = handler,
+        interceptOutsideTap: (handler) => _outsideTap = handler,
         finish: widget.contentEndsClose ? _finish : null,
         child: _KitLayerOutput(
           near: widget.near,
@@ -879,6 +923,22 @@ class _KitLayerState extends State<_KitLayerHost>
             builder: (context) => widget.builder(context, dismiss),
           ),
         ),
+      );
+      if (widget.claimFocus) {
+        layerChild = FocusScope(
+          node: _panelScope,
+          autofocus: true,
+          onKeyEvent: _onPanelKey,
+          child: FocusTraversalGroup(child: layerChild),
+        );
+      }
+      return ShellOutsidePressScope(
+        debugLabel:
+            widget.debugLabel ?? 'KitLayer ${widget.panelId ?? widget.keyName}',
+        active: !_closing,
+        keyboardPolicy: widget.keyboardPolicy,
+        onOutsidePress: _onOutsideScopePress,
+        child: layerChild,
       );
     }
     if (widget.passthrough) {
@@ -979,6 +1039,7 @@ void showKitPanel({
   double settleDrop = 6,
 }) {
   if (closeKitPanel(panelId, monitorId)) return;
+  if (kitConsumeRecentOutsideDismiss(panelId, monitorId)) return;
   final menu = kind == KitPanelKind.menu;
   showKitLayer(
     ref: ref,
@@ -988,6 +1049,7 @@ void showKitPanel({
     debugLabel: debugLabel,
     open: openDuration ?? (menu ? KitMotion.tap : KitMotion.enter),
     close: closeDuration ?? (menu ? KitMotion.ease : KitMotion.fill),
+    useOutsidePressScope: true,
     near: anchor?.center,
     builder: (context, close) => KitPanelFrame(
       anchor: anchor,
@@ -1682,19 +1744,23 @@ class KitPanelFrame extends StatelessWidget {
                 slideOnly: frameless && bead == null,
                 bead: bead,
                 settleDrop: settleDrop,
-                child: frameless
-                    ? child
-                    : Listener(
-                        behavior: HitTestBehavior.opaque,
-                        child: KitCard(
-                          radius: radius,
-                          fill: cardColor,
-                          minOpacity: panelMinOpacity,
-                          elevation: menu ? 0.7 : 1,
-                          tier: menu ? KitTier.menu : KitTier.popover,
-                          child: child,
+                child: ShellInputRegion(
+                  debugLabel: 'KitPanelFrame',
+                  pointerPolicy: ShellPointerPolicy.childBounds,
+                  child: frameless
+                      ? child
+                      : Listener(
+                          behavior: HitTestBehavior.opaque,
+                          child: KitCard(
+                            radius: radius,
+                            fill: cardColor,
+                            minOpacity: panelMinOpacity,
+                            elevation: menu ? 0.7 : 1,
+                            tier: menu ? KitTier.menu : KitTier.popover,
+                            child: child,
+                          ),
                         ),
-                      ),
+                ),
               ),
             ),
           ),

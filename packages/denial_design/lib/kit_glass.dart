@@ -442,10 +442,10 @@ class KitGlass extends StatelessWidget {
           : 0.0;
     } else if (closing) {
       // macOS close: optical blur, lens, color, fill, rim and ink dissolve
-      // together along the exit curve so no lingering blurred shell outlives
-      // the icons or snaps on final unmount.
+      // briskly from Frame 1 (reverse t: 1 -> 0 through easeInQuad yields an
+      // ease-out visual exit) so no lingering blurred shell outlives the icons.
       final t = ((alpha - 0.008) / 0.991).clamp(0.0, 1.0);
-      final drop = Curves.easeInOutCubic.transform(t);
+      final drop = Curves.easeInQuad.transform(t);
       blurAlpha = drop;
       effectAlpha = drop;
       colorAlpha = drop;

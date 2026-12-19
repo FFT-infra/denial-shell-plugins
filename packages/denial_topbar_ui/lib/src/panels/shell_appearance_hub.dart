@@ -77,6 +77,9 @@ class _ShellAppearanceHubPageState
       'appearance.glass_blur',
       'appearance.glass_rim',
       'appearance.glass_refraction',
+      'appearance.glass_dispersion',
+      'appearance.glass_saturation',
+      'appearance.glass_convexity',
     }.contains(route.focusId);
     if (mounted) {
       setState(() {
@@ -102,6 +105,9 @@ class _ShellAppearanceHubPageState
     kitGlassRefraction.addListener(_changed);
     kitGlassRim.addListener(_changed);
     kitGlassBlur.addListener(_changed);
+    kitGlassConvexity.addListener(_changed);
+    kitGlassDispersion.addListener(_changed);
+    kitGlassSaturation.addListener(_changed);
     kitGlassSurfaces.addListener(_changed);
     kitGlassTint.addListener(_changed);
     kitGlassBatterySaver.addListener(_changed);
@@ -124,6 +130,9 @@ class _ShellAppearanceHubPageState
     kitGlassRefraction.removeListener(_changed);
     kitGlassRim.removeListener(_changed);
     kitGlassBlur.removeListener(_changed);
+    kitGlassConvexity.removeListener(_changed);
+    kitGlassDispersion.removeListener(_changed);
+    kitGlassSaturation.removeListener(_changed);
     kitGlassSurfaces.removeListener(_changed);
     kitGlassTint.removeListener(_changed);
     kitGlassBatterySaver.removeListener(_changed);
@@ -427,7 +436,10 @@ class _ShellAppearanceHubPageState
                         trailingText:
                             (kitGlassRefraction.value - 1.0).abs() > 0.01 ||
                                 (kitGlassRim.value - 1.0).abs() > 0.01 ||
-                                (kitGlassBlur.value - 1.0).abs() > 0.01
+                                (kitGlassBlur.value - 1.0).abs() > 0.01 ||
+                                kitGlassDispersion.value > 0.01 ||
+                                (kitGlassSaturation.value - 1.0).abs() > 0.01 ||
+                                (kitGlassConvexity.value - 1.0).abs() > 0.01
                             ? context.tr('Customized')
                             : context.tr('Default'),
                         onTap: () => setState(
@@ -484,6 +496,62 @@ class _ShellAppearanceHubPageState
                                 : null,
                             onPreviewChanged: kitGlassBlur.previewValue,
                             onChanged: kitGlassBlur.commitValue,
+                          ),
+                        ),
+                        KitSettingsAnchor(
+                          anchorId: 'appearance.glass_dispersion',
+                          child: KitSettingsSlider(
+                            label: context.tr('Edge dispersion'),
+                            value: kitGlassDispersion.value,
+                            min: 0.0,
+                            max: 1.0,
+                            step: 0.0,
+                            text: (v) => '${(v * 100).round()}%',
+                            resetLabel: context.tr('Reset'),
+                            onReset: kitGlassDispersion.value > 0.01
+                                ? () => kitGlassDispersion.value = 0.0
+                                : null,
+                            onPreviewChanged: kitGlassDispersion.previewValue,
+                            onChanged: kitGlassDispersion.commitValue,
+                          ),
+                        ),
+                        KitSettingsAnchor(
+                          anchorId: 'appearance.glass_saturation',
+                          child: KitSettingsSlider(
+                            label: context.tr('Backdrop vibrancy'),
+                            value: kitGlassSaturation.value,
+                            min: 0.6,
+                            max: 2.0,
+                            step: 0.0,
+                            enabled: kitSaturate.value,
+                            text: (v) => '${(v * 100).round()}%',
+                            resetLabel: context.tr('Reset'),
+                            onReset:
+                                kitSaturate.value &&
+                                    (kitGlassSaturation.value - 1.0).abs() >
+                                        0.01
+                                ? () => kitGlassSaturation.value = 1.0
+                                : null,
+                            onPreviewChanged: kitGlassSaturation.previewValue,
+                            onChanged: kitGlassSaturation.commitValue,
+                          ),
+                        ),
+                        KitSettingsAnchor(
+                          anchorId: 'appearance.glass_convexity',
+                          child: KitSettingsSlider(
+                            label: context.tr('Lens convexity'),
+                            value: kitGlassConvexity.value,
+                            min: 0.0,
+                            max: 1.5,
+                            step: 0.0,
+                            text: (v) => '${(v * 100).round()}%',
+                            resetLabel: context.tr('Reset'),
+                            onReset:
+                                (kitGlassConvexity.value - 1.0).abs() > 0.01
+                                ? () => kitGlassConvexity.value = 1.0
+                                : null,
+                            onPreviewChanged: kitGlassConvexity.previewValue,
+                            onChanged: kitGlassConvexity.commitValue,
                           ),
                         ),
                       ],
@@ -619,6 +687,9 @@ class _ShellAppearanceHubPageState
         (tier == KitTier.dock ? kitDockGlassRefraction.value : null);
     final effRim = ov.rim;
     final effBlur = ov.blur;
+    final effDisp = ov.dispersion;
+    final effSat = ov.saturation;
+    final effConv = ov.convexity;
     final tierCustomized =
         ov.hasOverrides ||
         (tier == KitTier.dock && kitDockGlassRefraction.value != null);
@@ -748,6 +819,82 @@ class _ShellAppearanceHubPageState
           onChanged: (v) => kitGlassSurfaces.updateTier(
             tier,
             (cur) => cur.copyWith(blur: () => v),
+          ),
+        ),
+        KitSettingsSlider(
+          label: context.tr('Edge dispersion'),
+          value: effDisp ?? kitGlassDispersion.value,
+          min: 0.0,
+          max: 1.0,
+          step: 0.0,
+          text: (v) =>
+              effDisp == null ? context.tr('Follow global') : '${(v * 100).round()}%',
+          resetLabel: context.tr('Follow global'),
+          onReset: effDisp != null
+              ? () => kitGlassSurfaces.updateTier(
+                    tier,
+                    (cur) => cur.copyWith(dispersion: () => null),
+                  )
+              : null,
+          onPreviewChanged: (v) => kitGlassSurfaces.updateTier(
+            tier,
+            (cur) => cur.copyWith(dispersion: () => v),
+            persist: false,
+          ),
+          onChanged: (v) => kitGlassSurfaces.updateTier(
+            tier,
+            (cur) => cur.copyWith(dispersion: () => v),
+          ),
+        ),
+        KitSettingsSlider(
+          label: context.tr('Backdrop vibrancy'),
+          value: effSat ?? kitGlassSaturation.value,
+          min: 0.6,
+          max: 2.0,
+          step: 0.0,
+          enabled: kitSaturate.value,
+          text: (v) =>
+              effSat == null ? context.tr('Follow global') : '${(v * 100).round()}%',
+          resetLabel: context.tr('Follow global'),
+          onReset: effSat != null
+              ? () => kitGlassSurfaces.updateTier(
+                    tier,
+                    (cur) => cur.copyWith(saturation: () => null),
+                  )
+              : null,
+          onPreviewChanged: (v) => kitGlassSurfaces.updateTier(
+            tier,
+            (cur) => cur.copyWith(saturation: () => v),
+            persist: false,
+          ),
+          onChanged: (v) => kitGlassSurfaces.updateTier(
+            tier,
+            (cur) => cur.copyWith(saturation: () => v),
+          ),
+        ),
+        KitSettingsSlider(
+          label: context.tr('Lens convexity'),
+          value: effConv ?? kitGlassConvexity.value,
+          min: 0.0,
+          max: 1.5,
+          step: 0.0,
+          text: (v) =>
+              effConv == null ? context.tr('Follow global') : '${(v * 100).round()}%',
+          resetLabel: context.tr('Follow global'),
+          onReset: effConv != null
+              ? () => kitGlassSurfaces.updateTier(
+                    tier,
+                    (cur) => cur.copyWith(convexity: () => null),
+                  )
+              : null,
+          onPreviewChanged: (v) => kitGlassSurfaces.updateTier(
+            tier,
+            (cur) => cur.copyWith(convexity: () => v),
+            persist: false,
+          ),
+          onChanged: (v) => kitGlassSurfaces.updateTier(
+            tier,
+            (cur) => cur.copyWith(convexity: () => v),
           ),
         ),
         if (kitGlassSurfaces.hasAnyOverrides)

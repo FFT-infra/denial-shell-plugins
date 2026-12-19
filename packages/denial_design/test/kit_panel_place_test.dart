@@ -317,4 +317,61 @@ void main() {
     _near(m.left, w - 31 - 6 - 220) && _near(m.top, 115),
     'beside a right bar item',
   );
+
+  // macOS status popover flip: leading-aligned when room permits on the right
+  // (e.g. Bluetooth icon further left in the status cluster).
+  p = kitPanelPlace(
+    sceneWidth: w,
+    sceneHeight: h,
+    edge: KitEdge.top,
+    hostExtent: bar,
+    gap: 2,
+    width: 320,
+    align: KitPanelAlign.anchorStartFlip,
+    alignOffset: -6,
+    anchorLeft: 1100,
+    anchorRight: 1128,
+  );
+  _expect(
+    _near(p.left, 1094) && _near(p.top, bar + 2) && p.originX < -0.5,
+    'anchorStartFlip: leading-aligned when right side fits',
+  );
+
+  // macOS status popover flip: flips to trailing-aligned with the icon when
+  // growing right would overflow the screen (e.g. Wi-Fi icon near Control
+  // Centre and Clock, keeping icons to its right uncovered).
+  p = kitPanelPlace(
+    sceneWidth: w,
+    sceneHeight: h,
+    edge: KitEdge.top,
+    hostExtent: bar,
+    gap: 2,
+    width: 320,
+    align: KitPanelAlign.anchorStartFlip,
+    alignOffset: -6,
+    anchorLeft: 1320,
+    anchorRight: 1348,
+  );
+  _expect(
+    _near(p.left, 1348 + 6 - 320) && _near(p.top, bar + 2) && p.originX > 0.5,
+    'anchorStartFlip: flips to trailing-aligned when right side overflows',
+  );
+
+  // Narrow screen fallback clamps cleanly within margins.
+  p = kitPanelPlace(
+    sceneWidth: 400,
+    sceneHeight: h,
+    edge: KitEdge.top,
+    hostExtent: bar,
+    gap: 2,
+    width: 320,
+    align: KitPanelAlign.anchorStartFlip,
+    alignOffset: -6,
+    anchorLeft: 180,
+    anchorRight: 208,
+  );
+  _expect(
+    _near(p.left, 400 - 320 - 6),
+    'anchorStartFlip: clamps cleanly when neither side fits',
+  );
 }

@@ -65,6 +65,8 @@ KitDesktopEditSnapshot captureDesktopEditSnapshot(
       'glassRim': kitGlassRim.value,
       'glassBlur': kitGlassBlur.value,
       'glassConvexity': kitGlassConvexity.value,
+      'glassDispersion': kitGlassDispersion.value,
+      'glassSaturation': kitGlassSaturation.value,
       'glassFollowSystem': kitGlassFollowSystem.value,
       'glassSurfaces': <String, Object?>{
         for (final e in kitGlassSurfaces.value.entries)
@@ -137,6 +139,12 @@ void _restoreMaterialOverrides(Map<String, Object?> mat) {
   }
   if (mat['glassConvexity'] is num) {
     kitGlassConvexity.value = (mat['glassConvexity'] as num).toDouble();
+  }
+  if (mat['glassDispersion'] is num) {
+    kitGlassDispersion.value = (mat['glassDispersion'] as num).toDouble();
+  }
+  if (mat['glassSaturation'] is num) {
+    kitGlassSaturation.value = (mat['glassSaturation'] as num).toDouble();
   }
   if (mat['glassFollowSystem'] is bool) {
     kitGlassFollowSystem.value = mat['glassFollowSystem'] as bool;

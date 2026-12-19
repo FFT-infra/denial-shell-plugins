@@ -152,22 +152,25 @@ ImageFilterConfig kitLiquidGlassFilterFor(
       ShellGlassConfiguration.maximumTintStrength,
     ),
     brightness:
-        ((controlCenter
-                    ? kitResolveControlCenterBrightness(
-                        frost: frost,
-                        systemDark: systemDark,
-                      )
-                    : 0.032 * (1.0 - frost)) *
+        (kitResolveLiquidGlassBrightness(
+                  frost: frost,
+                  tier: tier,
+                  dark: dark,
+                  controlCenter: controlCenter,
+                  systemDark: systemDark,
+                ) *
                 cs +
                 (controlCenter ? 0.028 * p : 0.032 * p))
             .clamp(
               ShellGlassConfiguration.minimumBrightness,
               ShellGlassConfiguration.maximumBrightness,
             ),
-    // macOS 26 Control Centre tiles use a vertical (90 deg, 12 & 6 o'clock)
-    // symmetric specular axis so adaptive rim glow highlights top/bottom edges
-    // and corner arcs while keeping left/right vertical sides cleanly unbleached.
-    lightAngle: controlCenter ? math.pi / 2 : g.lightAngle * math.pi / 180,
+    // macOS 26/27 Control Centre tiles and horizontal Dock capsules use a
+    // vertical (90 deg, 12 & 6 o'clock) symmetric specular axis so adaptive
+    // rim glow highlights top/bottom horizontal bevels evenly.
+    lightAngle: (controlCenter || tier == KitTier.dock)
+        ? math.pi / 2
+        : g.lightAngle * math.pi / 180,
     lightIntensity: (tuning.lightIntensity * s + 0.34 * p).clamp(
       ShellGlassConfiguration.minimumLightIntensity,
       ShellGlassConfiguration.maximumLightIntensity,

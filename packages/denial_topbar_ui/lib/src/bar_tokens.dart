@@ -118,8 +118,11 @@ abstract final class BarTokens {
   static const double menuSeparatorInset = 8;
 
   // ── Popovers ─────────────────────────────────────────────────────────────
-  /// Every popover hangs at `barH + 6`; the dropdown sits at `barH + 3`.
+  /// Every popover hangs at `barH + 6` for floating bars and `barH + 2` for
+  /// attached menu bars (matching macOS 26 Tahoe); dropdown menus sit at `barH + 3`.
   static const double popoverGap = 6;
+  static const double statusPopoverAttachedGap = 2;
+  static const double statusPopoverInsetX = -6;
   static const double popoverRadius = 26;
 
   /// Popover widths: Wi-Fi 320, volume 330, Bluetooth 320, keyboard 250.

@@ -13,10 +13,12 @@ import 'package:denial_design/kit_style.dart'
         KitStyle,
         kitGlassBlur,
         kitGlassConvexity,
+        kitGlassDispersion,
         kitGlassFollowSystem,
         kitGlassFrost,
         kitGlassRefraction,
         kitGlassRim,
+        kitGlassSaturation,
         kitGlassSurfaces,
         kitPanelStyle,
         kitSurfaceMode,
@@ -148,6 +150,8 @@ class _PresetToolsState extends ConsumerState<PresetTools> {
         'rim': kitGlassRim.value,
         'blur': kitGlassBlur.value,
         'convexity': kitGlassConvexity.value,
+        'dispersion': kitGlassDispersion.value,
+        'saturation': kitGlassSaturation.value,
         if (kitSurfaceMode.value != null)
           'surfaceMode': kitSurfaceMode.value!.name,
         if (kitPanelStyle.value != null)
@@ -190,6 +194,14 @@ class _PresetToolsState extends ConsumerState<PresetTools> {
       final convexity = glass['convexity'];
       if (convexity is num && convexity.isFinite) {
         kitGlassConvexity.value = convexity.toDouble().clamp(0.0, 1.5);
+      }
+      final dispersion = glass['dispersion'];
+      if (dispersion is num && dispersion.isFinite) {
+        kitGlassDispersion.value = dispersion.toDouble().clamp(0.0, 1.0);
+      }
+      final saturation = glass['saturation'];
+      if (saturation is num && saturation.isFinite) {
+        kitGlassSaturation.value = saturation.toDouble().clamp(0.6, 2.0);
       }
       if (glass.containsKey('surfaceMode')) {
         kitSurfaceMode.value = KitSurfaceMode.tryParse(glass['surfaceMode']);

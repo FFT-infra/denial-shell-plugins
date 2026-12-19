@@ -20,6 +20,10 @@ enum BarPanelAnchor {
   /// A popover centred on its status item.
   centred,
 
+  /// macOS status-item popover: leading-aligned to the icon when room permits,
+  /// flipping to trailing-aligned to the icon when near the trailing edge.
+  statusFlip,
+
   /// The notification column, at the screen's trailing side.
   clock,
 
@@ -61,16 +65,22 @@ void showBarPanel({
   final bead = style.panelBead;
   final useBead = sheet && style.entry == KitPanelEntry.grow;
   final isStatusPopover = !frameless &&
-      placement == BarPanelAnchor.centred &&
+      (placement == BarPanelAnchor.centred ||
+          placement == BarPanelAnchor.statusFlip) &&
       panelId != 'spaces' &&
       fadeOnly == null &&
       beadOverride == null &&
       openDuration == null &&
       closeDuration == null;
+  final barSettings = ref.read(barSettingsProvider).value;
   final popoverMotion = isStatusPopover
-      ? (ref.read(barSettingsProvider).value?.popoverMotion ??
-            BarPopoverMotion.subtle)
+      ? (barSettings?.popoverMotion ?? BarPopoverMotion.subtle)
       : null;
+  final defaultPopoverGap =
+      placement == BarPanelAnchor.statusFlip &&
+          (barSettings?.shape ?? BarShape.strip) == BarShape.strip
+      ? BarTokens.statusPopoverAttachedGap
+      : BarTokens.popoverGap;
   final (
     bool? resolvedFadeOnly,
     Size? resolvedBead,
@@ -115,13 +125,14 @@ void showBarPanel({
     anchor: kitSceneRect(anchor),
     edge: side.kitEdge,
     hostExtent: barHeight,
-    gap: gap ?? (menu ? BarTokens.menuDropOffsetY : BarTokens.popoverGap),
+    gap: gap ?? (menu ? BarTokens.menuDropOffsetY : defaultPopoverGap),
     radius: radius ?? (menu ? BarTokens.menuRadius : BarTokens.popoverRadius),
     width: width,
     kind: menu ? KitPanelKind.menu : KitPanelKind.popover,
     align: switch (placement) {
       BarPanelAnchor.dropdown => KitPanelAlign.anchorStart,
       BarPanelAnchor.centred => KitPanelAlign.anchorCenter,
+      BarPanelAnchor.statusFlip => KitPanelAlign.anchorStartFlip,
       BarPanelAnchor.clock || BarPanelAnchor.trailing => KitPanelAlign.sceneEnd,
       BarPanelAnchor.sceneCenter => KitPanelAlign.sceneCenter,
     },
@@ -129,6 +140,7 @@ void showBarPanel({
         alignOffset +
         switch (placement) {
           BarPanelAnchor.dropdown => BarTokens.menuDropOffsetX,
+          BarPanelAnchor.statusFlip => BarTokens.statusPopoverInsetX,
           BarPanelAnchor.centred || BarPanelAnchor.sceneCenter => 0,
           BarPanelAnchor.clock => 8,
           BarPanelAnchor.trailing => BarTokens.controlCenterInset,

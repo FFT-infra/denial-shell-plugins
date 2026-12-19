@@ -366,7 +366,7 @@ mixin BarPopoverLauncher<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       anchor ?? _trayAnchorFor(barWifiKey),
       (_, _) => const DeclarativeDetailPopover(kind: KitPopoverKind.wifi),
       width: pack.width,
-      placement: BarPanelAnchor.centred,
+      placement: BarPanelAnchor.statusFlip,
     );
   }
 
@@ -380,7 +380,7 @@ mixin BarPopoverLauncher<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       anchor ?? _trayAnchorFor(barBluetoothKey),
       (_, _) => const DeclarativeDetailPopover(kind: KitPopoverKind.bluetooth),
       width: pack.width,
-      placement: BarPanelAnchor.centred,
+      placement: BarPanelAnchor.statusFlip,
     );
   }
 
@@ -395,7 +395,7 @@ mixin BarPopoverLauncher<T extends ConsumerStatefulWidget> on ConsumerState<T> {
           _trayAnchorFor(barVolumeKey, morphFallback: barControlCenterKey),
       (_, _) => const DeclarativeDetailPopover(kind: KitPopoverKind.audio),
       width: pack.width,
-      placement: BarPanelAnchor.centred,
+      placement: BarPanelAnchor.statusFlip,
     );
   }
 
@@ -409,7 +409,7 @@ mixin BarPopoverLauncher<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       anchor ?? _trayAnchorFor(barBatteryKey),
       (_, _) => const DeclarativeDetailPopover(kind: KitPopoverKind.battery),
       width: pack.width,
-      placement: BarPanelAnchor.centred,
+      placement: BarPanelAnchor.statusFlip,
     );
   }
 
@@ -426,7 +426,7 @@ mixin BarPopoverLauncher<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         output: barEnvironment.output,
       ),
       width: pack.width,
-      placement: BarPanelAnchor.centred,
+      placement: BarPanelAnchor.statusFlip,
     );
   }
 
@@ -436,7 +436,7 @@ mixin BarPopoverLauncher<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       anchor ?? _trayAnchorFor(barFocusKey),
       (_, _) => const FocusDetailPage(),
       width: 284,
-      placement: BarPanelAnchor.centred,
+      placement: BarPanelAnchor.statusFlip,
     );
   }
 
@@ -469,7 +469,7 @@ mixin BarPopoverLauncher<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     anchor ?? _trayAnchorFor(barClipboardKey),
     (_, close) => ClipboardPopover(onClose: close),
     width: popoverWidth,
-    placement: BarPanelAnchor.centred,
+    placement: BarPanelAnchor.statusFlip,
   );
 
   void openUsbPopover([GlobalKey? anchor]) => openBarPanel(
@@ -477,7 +477,7 @@ mixin BarPopoverLauncher<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     anchor ?? _trayAnchorFor(barUsbKey),
     (_, close) => UsbEjectPopover(onClose: close),
     width: 320,
-    placement: BarPanelAnchor.centred,
+    placement: BarPanelAnchor.statusFlip,
   );
 
   void activateCollapsedStatus(String statusKey, BarSettings settings) {

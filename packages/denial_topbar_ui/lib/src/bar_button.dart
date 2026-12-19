@@ -4,6 +4,8 @@ import 'dart:math' as math;
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_design/kit_layer.dart'
     show
+        kitConsumeRecentOutsideDismiss,
+        kitOpenPanel,
         kitOverlayRect,
         kitPressTargets,
         kitScreenRect,
@@ -109,6 +111,8 @@ class BarButton extends StatefulWidget {
 class _BarButtonState extends State<BarButton> {
   bool _hovered = false;
   bool _pressed = false;
+  String? _panelOnTapDown;
+  String? _secondaryPanelOnTapDown;
   static const double _tipSlot = 280;
 
   Timer? _tipDelay;
@@ -292,6 +296,7 @@ class _BarButtonState extends State<BarButton> {
             ? null
             : (_) {
                 _hideTip();
+                _panelOnTapDown = widget.open ? kitOpenPanel.value : null;
                 _releaseHold?.cancel();
                 _releaseHold = null;
                 setState(() => _pressed = true);
@@ -312,19 +317,60 @@ class _BarButtonState extends State<BarButton> {
         onTapCancel: widget.onTap == null
             ? null
             : () {
+                _panelOnTapDown = null;
                 _releaseHold?.cancel();
                 _releaseHold = null;
                 setState(() => _pressed = false);
               },
-        onTap: widget.onTap,
+        onTap: widget.onTap == null
+            ? null
+            : () {
+                final hadPanel = _panelOnTapDown;
+                _panelOnTapDown = null;
+                if (hadPanel != null &&
+                    (kitOpenPanel.value != hadPanel ||
+                        kitConsumeRecentOutsideDismiss(hadPanel))) {
+                  return;
+                }
+                widget.onTap!();
+              },
         onSecondaryTapDown:
             (widget.onSecondaryTap != null || widget.onSecondaryTapAt != null)
-            ? (_) => _hideTip()
+            ? (_) {
+                _hideTip();
+                _secondaryPanelOnTapDown = widget.secondaryOpen
+                    ? kitOpenPanel.value
+                    : null;
+              }
             : null,
-        onSecondaryTap: widget.onSecondaryTap,
+        onSecondaryTapCancel:
+            (widget.onSecondaryTap != null || widget.onSecondaryTapAt != null)
+            ? () => _secondaryPanelOnTapDown = null
+            : null,
+        onSecondaryTap: widget.onSecondaryTap == null
+            ? null
+            : () {
+                final hadPanel = _secondaryPanelOnTapDown;
+                _secondaryPanelOnTapDown = null;
+                if (hadPanel != null &&
+                    (kitOpenPanel.value != hadPanel ||
+                        kitConsumeRecentOutsideDismiss(hadPanel))) {
+                  return;
+                }
+                widget.onSecondaryTap!();
+              },
         onSecondaryTapUp: widget.onSecondaryTapAt == null
             ? null
-            : (details) => widget.onSecondaryTapAt!(details.globalPosition),
+            : (details) {
+                final hadPanel = _secondaryPanelOnTapDown;
+                _secondaryPanelOnTapDown = null;
+                if (hadPanel != null &&
+                    (kitOpenPanel.value != hadPanel ||
+                        kitConsumeRecentOutsideDismiss(hadPanel))) {
+                  return;
+                }
+                widget.onSecondaryTapAt!(details.globalPosition);
+              },
         child: content,
       );
     }

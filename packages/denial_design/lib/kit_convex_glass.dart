@@ -403,6 +403,7 @@ class _KitConvexGlassShellState extends State<KitConvexGlassShell>
               opticalSizeHint: widget.opticalSizeHint,
               grouped: widget.grouped,
               condenseOpen: widget.condenseOpen,
+              fadeFocusBlur: widget.condenseOpen ? 3.5 : 0.0,
               fade: widget.fade ?? KitMorphGlassScope.maybeFadeOf(context),
               hover: h,
               hoverOrigin: _hoverOrigin,

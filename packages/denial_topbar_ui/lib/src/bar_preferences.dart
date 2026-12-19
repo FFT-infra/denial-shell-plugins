@@ -95,6 +95,8 @@ void applyShellPreset(WidgetRef ref, ShellPreset preset, {bool fresh = false}) {
     kitGlassRim.value = 1.0;
     kitGlassBlur.value = 1.0;
     kitGlassConvexity.value = 1.0;
+    kitGlassDispersion.value = 0.0;
+    kitGlassSaturation.value = 1.0;
     kitGlassSurfaces.clearAll();
   } else if (memory.containsKey(preset.id)) {
     final migrated = preset.migrateMemory(memory[preset.id]);

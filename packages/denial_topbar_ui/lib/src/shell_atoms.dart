@@ -485,8 +485,13 @@ void registerShellAtoms(ShellServices services) {
       icon: 'slider.horizontal.3',
       description:
           'Floating Edit Controls / Add Control / Done bar bound to surface edit state',
-      builder: (context, {required host, required options, required compact}) =>
-          const ShellCcEditFooterAtom(),
+      builder: (context, {required host, required options, required compact}) {
+        final rawGap = options['topGap'];
+        final topGap = rawGap is num && rawGap.isFinite
+            ? rawGap.toDouble().clamp(0.0, 48.0).toDouble()
+            : 0.0;
+        return ShellCcEditFooterAtom(topGap: topGap);
+      },
     ),
     KitModAtomSpec(
       id: 'nc.header',

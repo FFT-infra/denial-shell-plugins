@@ -80,7 +80,7 @@ void showDeclarativePanelSurface({
       ? switch (ccMotion) {
           BarCcOpenMotion.dissolve => (
             const Duration(milliseconds: 160),
-            const Duration(milliseconds: 120),
+            const Duration(milliseconds: 85),
           ),
           BarCcOpenMotion.softBloom => (
             const Duration(milliseconds: 175),

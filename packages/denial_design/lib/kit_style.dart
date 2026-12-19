@@ -1247,6 +1247,53 @@ class KitGlassConvexityNotifier extends KitStoredValue<double> {
   }
 }
 
+/// Chromatic edge dispersion (`0.0..1.0`, default `0.0`) for plugin Liquid
+/// Glass surfaces when [KitStyle.usesSystemGlass] is false.
+final KitGlassDispersionNotifier kitGlassDispersion =
+    KitGlassDispersionNotifier._();
+
+class KitGlassDispersionNotifier extends KitStoredValue<double> {
+  KitGlassDispersionNotifier._()
+    : super(
+        storeKey: 'glassDispersion',
+        initial: _read(),
+        normalize: (v) => v.clamp(0.0, 1.0).toDouble(),
+        equals: (a, b) => (a - b).abs() < 1e-4,
+        encode: (v) => v,
+      );
+
+  static double _read() {
+    final raw = kitStore.read()['glassDispersion'];
+    return raw is num && raw.isFinite
+        ? raw.toDouble().clamp(0.0, 1.0).toDouble()
+        : 0.0;
+  }
+}
+
+/// Backdrop saturation multiplier (`0.6..2.0`, default `1.0`) for plugin Liquid
+/// Glass surfaces when [kitSaturate] is enabled and [KitStyle.usesSystemGlass]
+/// is false.
+final KitGlassSaturationNotifier kitGlassSaturation =
+    KitGlassSaturationNotifier._();
+
+class KitGlassSaturationNotifier extends KitStoredValue<double> {
+  KitGlassSaturationNotifier._()
+    : super(
+        storeKey: 'glassSaturation',
+        initial: _read(),
+        normalize: (v) => v.clamp(0.6, 2.0).toDouble(),
+        equals: (a, b) => (a - b).abs() < 1e-4,
+        encode: (v) => v,
+      );
+
+  static double _read() {
+    final raw = kitStore.read()['glassSaturation'];
+    return raw is num && raw.isFinite
+        ? raw.toDouble().clamp(0.6, 2.0).toDouble()
+        : 1.0;
+  }
+}
+
 /// Optional Dock-only Liquid Glass edge refraction multiplier (`null` follows
 /// global [kitGlassRefraction], `0.0..1.5` overrides Dock capsule curvature).
 ///
@@ -1511,6 +1558,16 @@ double kitEffectiveGlassConvexity(KitTier tier, {String? surfaceId}) =>
     kitGlassSurfaces.ofSurface(surfaceId, tier).convexity ??
     kitGlassConvexity.value;
 
+/// Effective Liquid Glass chromatic edge dispersion (`0.0..1.0`).
+double kitEffectiveGlassDispersion(KitTier tier, {String? surfaceId}) =>
+    kitGlassSurfaces.ofSurface(surfaceId, tier).dispersion ??
+    kitGlassDispersion.value;
+
+/// Effective Liquid Glass backdrop saturation multiplier (`0.6..2.0`).
+double kitEffectiveGlassSaturation(KitTier tier, {String? surfaceId}) =>
+    kitGlassSurfaces.ofSurface(surfaceId, tier).saturation ??
+    kitGlassSaturation.value;
+
 /// Resolved 3D convex bevel intensity for Control Centre floating glass modules.
 double kitEffectiveControlCenterConvexity() => kitResolveControlCenterConvexity(
   frost: kitEffectiveGlassFrost(KitTier.popover),
@@ -1538,6 +1595,8 @@ KitLiquidGlassTuning kitResolveEffectiveMacLiquidGlass(
     rimScale: kitEffectiveGlassRim(tier, surfaceId: surfaceId),
     blurScale: kitEffectiveGlassBlur(tier, surfaceId: surfaceId),
     convexityScale: kitEffectiveGlassConvexity(tier, surfaceId: surfaceId),
+    dispersion: kitEffectiveGlassDispersion(tier, surfaceId: surfaceId),
+    saturationScale: kitEffectiveGlassSaturation(tier, surfaceId: surfaceId),
   );
   // Allow explicit per-surface convexity override on non-CC surfaces too.
   final explicit = ov.convexity;
