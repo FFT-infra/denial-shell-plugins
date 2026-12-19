@@ -36,8 +36,6 @@ import 'package:denial_flutter_sdk/applications.dart'
 import 'package:denial_flutter_sdk/input.dart';
 import 'package:denial_flutter_sdk/models.dart' show DenialWindow;
 import 'package:denial_flutter_sdk/popups.dart';
-import 'package:denial_flutter_sdk/rendering.dart'
-    show BackdropSample, BackdropSampler;
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/settings.dart' show ShellScale;
 import 'package:denial_flutter_sdk/shell.dart';
@@ -259,39 +257,6 @@ class _DockContainerState extends ConsumerState<DockContainer>
 
   /// The wallpaper's colour, which a translucent plate mostly shows.
   Color _backdrop = const Color(0xFF000000);
-
-  /// Live compositor backdrop mean colour behind the visible dock capsule
-  /// (from Denial 0.7.5 [BackdropSampler]); falls back to [_backdrop] when
-  /// hidden, on GLES, or before the first sample arrives.
-  Color? _liveBackdrop;
-  double _liveBackdropBusyness = 0.0;
-  int? _liveBackdropSig;
-
-  void _onDockBackdropSample(BackdropSample? sample) {
-    final bool covered = sample != null && sample.covered;
-    final Color? nextColor = covered ? sample.mean().color : null;
-    final double nextBusy = covered ? sample.busyness().clamp(0.0, 1.0) : 0.0;
-    final int busyStep = (nextBusy * 8).round().clamp(0, 8);
-    final int? nextSig = nextColor == null
-        ? null
-        : (((nextColor.r * 15).round() << 12) |
-              ((nextColor.g * 15).round() << 8) |
-              ((nextColor.b * 15).round() << 4) |
-              busyStep);
-    if (nextSig == _liveBackdropSig) return;
-    _liveBackdropSig = nextSig;
-    SchedulerBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      if (_liveBackdrop == nextColor &&
-          (_liveBackdropBusyness - nextBusy).abs() < 0.01) {
-        return;
-      }
-      _refreshState(() {
-        _liveBackdrop = nextColor;
-        _liveBackdropBusyness = nextBusy;
-      });
-    });
-  }
 
   /// How much larger than the look's own the spacing is drawn.
   double _spacing = 1;

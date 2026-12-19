@@ -284,6 +284,7 @@ Widget buildBarStripScene({
                   settings: settings,
                   borderRadius: BorderRadius.zero,
                   backdrop: wallpaper,
+                  stripSample: stripSample,
                   edges: edges[index],
                   side: side,
                   fill: index.isOdd ? alternate : null,
@@ -332,6 +333,7 @@ Widget buildBarStripScene({
                     settings: settings,
                     borderRadius: radius,
                     backdrop: wallpaper,
+                    stripSample: stripSample,
                     side: side,
                     opacityOverride: backgroundOpacity,
                     surfaceId: surfaceId,
@@ -360,6 +362,7 @@ Widget buildBarStripScene({
             settings: settings,
             borderRadius: radius,
             backdrop: wallpaper,
+            stripSample: stripSample,
             side: side,
             opacityOverride: backgroundOpacity,
             surfaceId: surfaceId,
@@ -559,7 +562,15 @@ Widget buildBarStripScene({
 
   final body = Stack(
     children: <Widget>[
-      Positioned.fill(child: IgnorePointer(child: feather)),
+      if (settings.ground == BarGround.none && horizontal)
+        Positioned(
+          left: 0,
+          right: 0,
+          top: side == PanelEdge.bottom ? null : 0,
+          bottom: side == PanelEdge.bottom ? 0 : null,
+          height: thickness + 14,
+          child: IgnorePointer(child: feather),
+        ),
       strip,
       if (island != null)
         Positioned(

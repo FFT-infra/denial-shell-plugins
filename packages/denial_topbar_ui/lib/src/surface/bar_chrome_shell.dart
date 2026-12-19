@@ -17,7 +17,6 @@ import '../bar_preferences.dart';
 import '../bar_settings.dart';
 import '../bar_tokens.dart';
 import '../bar_wallpaper_strip.dart';
-import 'bar_backdrop_live_sampler.dart';
 import 'declarative_panel_layout.dart';
 
 /// Shared adaptive ink scope propagated by [BarChromeShell] to child atoms.
@@ -103,62 +102,53 @@ class BarChromeShell extends ConsumerWidget {
         aspectRatio: aspect,
         outputName: outputName,
       );
-      return LiveBarBackdropSampler(
-        enabled: settings.inkMode == BarInkMode.auto,
-        horizontal: edge.isHorizontal,
-        cells: 4,
-        builder: (context, liveSample, previousInk, rememberInk) {
-          final sample = liveBackdropToBarSample(liveSample) ?? wallSample;
-          final liveInk = settings.ground == BarGround.none
-              ? resolveLiveBackdropInk(liveSample, previousInk: previousInk)
-              : null;
-          final ink =
-              liveInk ??
-              BarGroundLayer.inkFor(
-                wallpaper,
-                settings,
-                theme,
-                archetype: style.archetype,
-                stripSample: sample,
-                style: style,
-              );
-          rememberInk(ink);
-          final ground = BarGroundLayer(
-            settings: settings,
-            borderRadius: radius,
-            backdrop: wallpaper,
-            stripSample: sample,
-            side: edge,
-            surfaceId: surface.id,
-            surfaceMaterial: mat,
-            outlineSpec: outlineSpec,
-            child: BarChromeInkScope(
-              ink: ink,
-              child: Padding(
-                padding: EdgeInsets.all(surface.padding),
-                child: child,
+      final ink = BarGroundLayer.inkFor(
+        wallpaper,
+        settings,
+        theme,
+        archetype: style.archetype,
+        stripSample: wallSample,
+        style: style,
+      );
+      final ground = BarGroundLayer(
+        settings: settings,
+        borderRadius: radius,
+        backdrop: wallpaper,
+        stripSample: wallSample,
+        side: edge,
+        surfaceId: surface.id,
+        surfaceMaterial: mat,
+        outlineSpec: outlineSpec,
+        child: BarChromeInkScope(
+          ink: ink,
+          child: Padding(
+            padding: EdgeInsets.all(surface.padding),
+            child: child,
+          ),
+        ),
+      );
+      final useFeather = settings.ground == BarGround.none && edge.isHorizontal;
+      return Stack(
+        fit: StackFit.passthrough,
+        children: <Widget>[
+          if (useFeather)
+            Positioned(
+              left: 0,
+              right: 0,
+              top: edge == PanelEdge.bottom ? null : 0,
+              bottom: edge == PanelEdge.bottom ? 0 : null,
+              height: thickness + 14,
+              child: BarFeather(
+                tint: ink == const Color(0xffffffff)
+                    ? const Color(BarTokens.plateDark)
+                    : const Color(BarTokens.plateLight),
+                height: thickness,
+                visible: true,
+                side: edge,
               ),
             ),
-          );
-          final useFeather = settings.ground == BarGround.none;
-          return Stack(
-            fit: StackFit.passthrough,
-            children: <Widget>[
-              if (useFeather)
-                Positioned.fill(
-                  child: BarFeather(
-                    tint: ink == const Color(0xffffffff)
-                        ? const Color(BarTokens.plateDark)
-                        : const Color(BarTokens.plateLight),
-                    height: thickness,
-                    visible: true,
-                    side: edge,
-                  ),
-                ),
-              ground,
-            ],
-          );
-        },
+          ground,
+        ],
       );
     }
 
