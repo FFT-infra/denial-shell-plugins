@@ -286,6 +286,7 @@ extension _DesktopIconsDragHandlers on _DesktopIconsLayerState {
         final presetId = kitPreset.value;
         _beginCrossSurfaceFileDrag(
           leader: byId[_dragLeaderId!],
+          dragIds: _dragIds,
           pile: _dragPileCache,
           formation: _dragFormationCache,
           realPaths: realPaths,
@@ -468,6 +469,7 @@ extension _DesktopIconsDragHandlers on _DesktopIconsLayerState {
     required bool validDisplaySize,
     required bool zh,
   }) {
+    _teardownDetachedDesktopDrag();
     final active = _dragActive;
     final leaderId = _dragLeaderId;
     final dragIds = Set<String>.of(_dragIds);
@@ -634,8 +636,28 @@ extension _DesktopIconsDragHandlers on _DesktopIconsLayerState {
       return;
     }
 
-    if (dropCell != null && validDisplaySize) {
-      final targetRect = layout.metrics.rectForCell(dropCell);
+    final effectiveDropCell =
+        dropCell ??
+        (snapToGrid && !releasedOutsideOrApp && dropTargetId == null
+            ? DesktopIconsGridEngine.nearestFreeCellForPoint(
+                x:
+                    lastLocal.dx -
+                    _dragGrabOffset.dx +
+                    layout.metrics.cellWidth * 0.5,
+                y:
+                    lastLocal.dy -
+                    _dragGrabOffset.dy +
+                    layout.metrics.cellHeight * 0.5,
+                metrics: layout.metrics,
+                occupied: <DesktopGridCoord>{
+                  for (final e in layout.coords.entries)
+                    if (!dragIds.contains(e.key)) e.value,
+                },
+                blocked: layout.blockedCells,
+              )
+            : null);
+    if (effectiveDropCell != null && validDisplaySize) {
+      final targetRect = layout.metrics.rectForCell(effectiveDropCell);
       // Only run the single-tile settle glide when dragging one item; multi-
       // item formations already show each tile at its relative drop spot, so
       // collapsing them into a single leader pile for 185ms would pop awkwardly.
@@ -656,7 +678,7 @@ extension _DesktopIconsDragHandlers on _DesktopIconsLayerState {
         layout: layout,
         leaderId: leaderId,
         dragIds: dragIds,
-        dropCell: dropCell,
+        dropCell: effectiveDropCell,
       );
       if (effectiveDesktopIconsAutoArrange(kitPreset.value)) {
         setKitDesktopIconsAutoArrange(false);
@@ -817,41 +839,6 @@ extension _DesktopIconsBusDropTarget on _DesktopIconsLayerState {
     return rects;
   }
 
-  bool _sameRectList(List<Rect> a, List<Rect> b) {
-    if (a.length != b.length) return false;
-    for (var i = 0; i < a.length; i++) {
-      if (a[i] != b[i]) return false;
-    }
-    return true;
-  }
-
-  void _applyWindowRectsNow() {
-    _windowRectsDebounceTimer?.cancel();
-    _windowRectsDebounceTimer = null;
-    if (!mounted) return;
-    final next = _readLiveWindowRects();
-    if (!_sameRectList(_settledWindowRects, next)) {
-      _mutateState(() => _settledWindowRects = next);
-    }
-  }
-
-  void _scheduleWindowRectsSync() {
-    if (!mounted) return;
-    final quick = _readLiveWindowRects();
-    if (quick.length != _settledWindowRects.length) {
-      _windowRectsDebounceTimer?.cancel();
-      _windowRectsDebounceTimer = null;
-      _mutateState(() => _settledWindowRects = quick);
-      return;
-    }
-    if (_sameRectList(_settledWindowRects, quick)) return;
-    _windowRectsDebounceTimer?.cancel();
-    _windowRectsDebounceTimer = Timer(
-      const Duration(milliseconds: 120),
-      _applyWindowRectsNow,
-    );
-  }
-
   bool _hitsVisibleWindow(Offset localPos) {
     if (ref.read(widget.services.desktopVisible)) return false;
     if (_hasShellOverlayOpen) return true;
@@ -890,12 +877,21 @@ extension _DesktopIconsBusDropTarget on _DesktopIconsLayerState {
     });
   }
 
-  void _updateCanvasSnapSlotPreview(Offset? local, {bool copyBadge = false}) {
+  void _updateCanvasSnapSlotPreview(
+    Offset? local, {
+    bool copyBadge = false,
+    Set<String> excludeIds = const <String>{},
+    Offset? grabOffset,
+    bool allowWhenAutoArrange = false,
+  }) {
     if (_dragActive) return;
     final snap = _layoutCache;
     final snapToGrid = effectiveDesktopIconsSnapToGrid(kitPreset.value);
     final autoArrange = effectiveDesktopIconsAutoArrange(kitPreset.value);
-    if (local == null || snap == null || !snapToGrid || autoArrange) {
+    if (local == null ||
+        snap == null ||
+        !snapToGrid ||
+        (autoArrange && !allowWhenAutoArrange)) {
       if (_dragSnapCellNotifier.value != null) {
         _dragSnapCellNotifier.value = null;
       }
@@ -904,11 +900,23 @@ extension _DesktopIconsBusDropTarget on _DesktopIconsLayerState {
       }
       return;
     }
+    final occupied = excludeIds.isEmpty
+        ? snap.layout.coords.values.toSet()
+        : <DesktopGridCoord>{
+            for (final e in snap.layout.coords.entries)
+              if (!excludeIds.contains(e.key)) e.value,
+          };
+    final ptX = grabOffset == null
+        ? local.dx
+        : local.dx - grabOffset.dx + snap.layout.metrics.cellWidth * 0.5;
+    final ptY = grabOffset == null
+        ? local.dy
+        : local.dy - grabOffset.dy + snap.layout.metrics.cellHeight * 0.5;
     final cell = DesktopIconsGridEngine.nearestFreeCellForPoint(
-      x: local.dx,
-      y: local.dy,
+      x: ptX,
+      y: ptY,
       metrics: snap.layout.metrics,
-      occupied: snap.layout.coords.values.toSet(),
+      occupied: occupied,
       blocked: snap.layout.blockedCells,
     );
     final rect = cell != null ? snap.layout.metrics.rectForCell(cell) : null;
@@ -931,7 +939,12 @@ extension _DesktopIconsBusDropTarget on _DesktopIconsLayerState {
   }
 
   bool _acceptsBusPayload(ShellDragPayload payload) {
-    if (payload.sourceSurfaceId == 'desktop.icons') return false;
+    if (payload.sourceSurfaceId == 'desktop.icons') {
+      // Accept a desktop-originated drag returning back over the desktop while
+      // mirrored from a Wayland handoff so releasing repositions the icon(s).
+      return shellCrossSurfaceDragBus.isNativeHandoffActive &&
+          payload.extra['leaderId'] is String;
+    }
     if (payload.clipboardEntryId != null) return true;
     if ((payload.kind == ShellDragPayloadKind.file ||
             payload.kind == ShellDragPayloadKind.dockFile) &&
@@ -966,14 +979,22 @@ extension _DesktopIconsBusDropTarget on _DesktopIconsLayerState {
           if (!outRect.contains(global)) return null;
           final local = global - outRect.topLeft;
           if (_hitsVisibleWindow(local)) return null;
+          final isSelfReposition = payload.sourceSurfaceId == 'desktop.icons';
+          if (isSelfReposition &&
+              !_effectiveWorkArea().containsPoint(local.dx, local.dy)) {
+            return null;
+          }
           _busDropLastLocalPos = local;
           final snap = _layoutCache;
+          final selfDragIds = isSelfReposition
+              ? _DesktopIconsDragBridge.extractSelfDragIds(payload)
+              : const <String>{};
           final isFileDrag = payload.filePaths.isNotEmpty;
           final forceCopy = shellCrossSurfaceDragBus.isCopyModifierActive;
           final rawHitId = snap != null
               ? _hitTestFolderOrTrashTarget(
                   localPos: local,
-                  dragIds: const <String>{},
+                  dragIds: selfDragIds,
                   rects: snap.layout.rects,
                   byId: snap.byId,
                 )
@@ -986,6 +1007,12 @@ extension _DesktopIconsBusDropTarget on _DesktopIconsLayerState {
                   rawTarget.kind == DesktopItemKind.virtualHome);
           final folderOrTrashId = validTarget ? rawHitId : null;
           final zh = _lastZh;
+          if (isSelfReposition) {
+            final visual = payload.extra['desktopVisual'];
+            if (visual is DesktopDragGhostVisual) {
+              visual.collapsed.value = folderOrTrashId != null;
+            }
+          }
           if (folderOrTrashId != null && rawTarget != null) {
             final target = rawTarget;
             _updateCanvasSnapSlotPreview(null);
@@ -1029,6 +1056,25 @@ extension _DesktopIconsBusDropTarget on _DesktopIconsLayerState {
                         : 'Move to "${target.displayName}"'),
             );
           }
+          if (isSelfReposition) {
+            final grabOffset = _DesktopIconsDragBridge.extractSelfGrabOffset(
+              payload,
+            );
+            _updateCanvasSnapSlotPreview(
+              local,
+              copyBadge: forceCopy,
+              excludeIds: selfDragIds,
+              grabOffset: grabOffset,
+              allowWhenAutoArrange: true,
+            );
+            return ShellDropHover(
+              targetSurfaceId: _desktopBusSurfaceId,
+              targetZone: 'canvas',
+              outputName: widget.env.output.name,
+              monitorId: widget.env.output.monitorId,
+              action: forceCopy ? ShellDropAction.copy : ShellDropAction.move,
+            );
+          }
           _updateCanvasSnapSlotPreview(local, copyBadge: forceCopy);
           final useMove = isFileDrag && !forceCopy;
           return ShellDropHover(
@@ -1056,9 +1102,29 @@ extension _DesktopIconsBusDropTarget on _DesktopIconsLayerState {
 
   void _onCrossSurfaceBusChanged() {
     if (!mounted) return;
+    if (_detachedDragActive && shellCrossSurfaceDragBus.isNativeHandoffActive) {
+      _teardownDetachedDesktopDrag();
+      _cancelSpringLoadFolder();
+      _dragSnapCellNotifier.value = null;
+      _dragCollapsedNotifier.value = true;
+      _dragPileCache = const <DesktopFileItem>[];
+      _dragFormationCache = const <_DragFormationMember>[];
+      _mutateState(() {
+        _dragLeaderId = null;
+        _dragIds = const <String>{};
+        _dragStartLocal = null;
+        _dragLastPointerLocal = null;
+        _dragActive = false;
+        _crossSurfaceStarted = false;
+        _hoverDropTargetId = null;
+        _hoverDropCell = null;
+      });
+      return;
+    }
     // If an external Wayland handoff ended our active desktop drag mid-gesture,
     // reset local drag state immediately so source tiles never remain dimmed.
     if (_crossSurfaceStarted && !shellCrossSurfaceDragBus.isDragging) {
+      _teardownDetachedDesktopDrag();
       _cancelSpringLoadFolder();
       _dragSnapCellNotifier.value = null;
       _dragCollapsedNotifier.value = false;
@@ -1105,6 +1171,10 @@ extension _DesktopIconsBusDropTarget on _DesktopIconsLayerState {
   ) {
     _cancelSpringLoadFolder();
     _updateCanvasSnapSlotPreview(null);
+    if (payload.sourceSurfaceId == 'desktop.icons') {
+      _commitSelfDesktopBusReposition(payload, hover, _busDropLastLocalPos);
+      return;
+    }
     final zh = _lastZh;
     final snap = _layoutCache;
     final dropLocal = _busDropLastLocalPos;
