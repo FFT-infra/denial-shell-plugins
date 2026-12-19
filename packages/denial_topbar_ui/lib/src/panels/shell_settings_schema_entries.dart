@@ -17,8 +17,11 @@ import 'package:denial_design/kit_settings.dart'
     show closeKitSettings, openKitSettingsPage;
 import 'package:denial_design/kit_settings_undo.dart';
 import 'package:denial_design/kit_style.dart';
+import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
 import 'package:denial_services/night_light.dart';
 import 'package:denial_services/shell_action_envelope.dart';
+
+import '../desktop/desktop_icons_prefs.dart';
 
 bool _shellSchemaRegistered = false;
 
@@ -946,6 +949,163 @@ void registerShellSettingSchemaEntries() {
         closeKitSettings();
         kitDesktopEditMode.value = true;
       },
+    ),
+    KitSettingsIntent(
+      id: 'intent.toggle_dark_light',
+      title: 'Toggle Dark / Light Appearance',
+      zhTitle: '切换深色 / 浅色外观',
+      subtitle: 'Switch between dark and light desktop color schemes immediately',
+      zhSubtitle: '立即在深色和浅色模式之间切换',
+      iconName: 'moon.fill',
+      featured: true,
+      sectionId: 'appearance',
+      phrases: const <String>[
+        '深色',
+        '暗色',
+        '暗黑',
+        '浅色',
+        '亮色',
+        '夜间模式',
+        '白昼',
+        'dark',
+        'light',
+        'theme',
+      ],
+      onExecute: () => unawaited(
+        shellActions.dispatch(const ShellActionEnvelope(id: 'theme.toggle')),
+      ),
+    ),
+    KitSettingsIntent(
+      id: 'intent.switch_language',
+      title: 'Switch Interface Language (Chinese / English)',
+      zhTitle: '切换界面语言 (简体中文 / English)',
+      subtitle: 'Toggle shell and system interface language immediately',
+      zhSubtitle: '立即在中英文之间切换插件与系统语言',
+      iconName: 'globe',
+      sectionId: 'system',
+      phrases: const <String>[
+        '语言',
+        '中文',
+        '英文',
+        '英语',
+        '汉化',
+        '翻译',
+        'language',
+        'english',
+        'chinese',
+        'locale',
+      ],
+      onExecute: () {
+        final next = kitIsChineseNoContext() ? 'en' : 'zh';
+        kitLocaleOverride.value = next;
+        kitSettingSchema.notifyValuesChanged();
+      },
+    ),
+    KitSettingsIntent(
+      id: 'intent.desktop_icons_toggle',
+      title: 'Show or Hide Desktop File Icons',
+      zhTitle: '显示 / 隐藏桌面文件图标',
+      subtitle: 'Toggle desktop files, folders, and stacks visibility',
+      zhSubtitle: '一键开关桌面文件与文件夹图标（可 Ctrl+Z 撤销）',
+      iconName: 'folder.fill',
+      sectionId: 'displays_windows',
+      phrases: const <String>[
+        '桌面图标',
+        '桌面文件',
+        '隐藏桌面',
+        '显示桌面',
+        'desktop icons',
+        'desktop files',
+      ],
+      onExecute: () {
+        final prev = kitDesktopIconsEnabled.value;
+        final current = effectiveDesktopIconsEnabled(kitPreset.value);
+        final next = !current;
+        setKitDesktopIconsEnabled(next);
+        kitSettingsUndo.push(
+          KitSettingsUndoAction(
+            id: 'intent.desktop_icons_toggle',
+            label: next ? 'Enabled desktop icons' : 'Hidden desktop icons',
+            zhLabel: next ? '已显示桌面图标' : '已隐藏桌面图标',
+            undo: () => setKitDesktopIconsEnabled(prev),
+            redo: () => setKitDesktopIconsEnabled(next),
+          ),
+        );
+      },
+    ),
+    KitSettingsIntent(
+      id: 'intent.desktop_trash_toggle',
+      title: 'Show or Hide Desktop Trash Icon',
+      zhTitle: '显示 / 隐藏桌面废纸篓图标',
+      subtitle: 'Toggle the frosted glass Trash icon on the desktop',
+      zhSubtitle: '一键开关桌面上的废纸篓 / 回收站图标',
+      iconName: 'trash.fill',
+      sectionId: 'displays_windows',
+      phrases: const <String>[
+        '废纸篓',
+        '回收站',
+        '垃圾桶',
+        '废纸框',
+        'trash',
+        'recycle bin',
+      ],
+      onExecute: () {
+        final prev = kitDesktopIconsShowTrash.value;
+        final current = effectiveDesktopIconsShowTrash(kitPreset.value);
+        final next = !current;
+        setKitDesktopIconsShowTrash(next);
+        kitSettingsUndo.push(
+          KitSettingsUndoAction(
+            id: 'intent.desktop_trash_toggle',
+            label: next ? 'Shown desktop Trash' : 'Hidden desktop Trash',
+            zhLabel: next ? '已显示桌面废纸篓' : '已隐藏桌面废纸篓',
+            undo: () => setKitDesktopIconsShowTrash(prev),
+            redo: () => setKitDesktopIconsShowTrash(next),
+          ),
+        );
+      },
+    ),
+    KitSettingsIntent(
+      id: 'intent.dock_autohide',
+      title: 'Toggle Dock Auto-Hide',
+      zhTitle: '切换程序坞自动隐藏',
+      subtitle: 'Open Dock behavior settings or toggle auto-hide',
+      zhSubtitle: '立即开关程序坞自动隐藏',
+      iconName: 'dock.rectangle',
+      sectionId: 'dock',
+      phrases: const <String>[
+        '程序坞',
+        '自动隐藏',
+        '隐藏底栏',
+        'dock',
+        'autohide',
+        'auto hide',
+      ],
+      onExecute: () => unawaited(
+        shellActions.dispatch(
+          const ShellActionEnvelope(id: 'dock.toggle_autohide'),
+        ),
+      ),
+    ),
+    KitSettingsIntent(
+      id: 'intent.shortcuts',
+      title: 'Configure Plugin Keyboard Shortcuts',
+      zhTitle: '配置插件全局快捷键',
+      subtitle: 'Jump to live compositor shortcut bindings and conflict checker',
+      zhSubtitle: '前往高级设置录制与管理 Denial 全局快捷键',
+      iconName: 'keyboard',
+      sectionId: 'profiles',
+      phrases: const <String>[
+        '快捷键',
+        '热键',
+        '键位',
+        '按键',
+        'shortcut',
+        'shortcuts',
+        'keybind',
+        'hotkey',
+      ],
+      onExecute: () => openKitSettingsPage('profiles', tab: 'advanced'),
     ),
   ]);
 }

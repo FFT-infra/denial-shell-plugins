@@ -12,6 +12,7 @@ import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'dock_hotkeys.dart' show DockHotkeys;
 import 'dock_instance_mutations.dart'
     show
         acquireDockTogglePinEntry,
@@ -548,7 +549,15 @@ class _DockCrossSurfaceDropHostState
       handler: _handleDockTogglePin,
     )) {
       shellActions.registerHandler('dock.toggle_pin', dispatchDockTogglePin);
+      shellActions.registerHandler('dock.toggle_autohide', _handleDockAutoHide);
     }
+  }
+
+  static Future<ShellActionResult> _handleDockAutoHide(
+    ShellActionEnvelope _,
+  ) async {
+    DockHotkeys.toggleAutoHide();
+    return ShellActionResult.okResult;
   }
 
   @override
@@ -578,6 +587,7 @@ class _DockCrossSurfaceDropHostState
     kitCrossSurfaceDragListenable.removeListener(_onBusChanged);
     if (releaseDockTogglePinEntry(this)) {
       shellActions.unregisterHandler('dock.toggle_pin', dispatchDockTogglePin);
+      shellActions.unregisterHandler('dock.toggle_autohide', _handleDockAutoHide);
     }
     shellCrossSurfaceDragBus.unregisterTarget(_targetKey);
     super.dispose();

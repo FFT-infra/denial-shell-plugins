@@ -371,6 +371,7 @@ void showKitLayer({
   Duration close = KitMotion.layerExit,
   bool dismissOnOutsideTap = true,
   bool passthrough = false,
+  bool claimFocusWhenPassthrough = false,
   bool useOutsidePressScope = false,
   bool contentEndsClose = false,
   bool trackDialog = false,
@@ -427,7 +428,9 @@ void showKitLayer({
         keyboardPolicy: effectiveKeyboardPolicy,
         passthrough: passthrough,
         claimFocus:
-            !passthrough || effectiveKeyboardPolicy != ShellKeyboardPolicy.none,
+            !passthrough ||
+            claimFocusWhenPassthrough ||
+            effectiveKeyboardPolicy != ShellKeyboardPolicy.none,
         panelId: panelId,
         monitorId: resolvedMonitorId,
         open: open,
@@ -1153,6 +1156,7 @@ void showKitDialog({
     close: KitMotion.fill,
     dismissOnOutsideTap: dismissOnOutsideTap,
     passthrough: passthrough,
+    claimFocusWhenPassthrough: captureKeyboardWhenActive,
     keyboardPolicy:
         keyboardPolicy ??
         (passthrough ? ShellKeyboardPolicy.none : ShellKeyboardPolicy.capture),
