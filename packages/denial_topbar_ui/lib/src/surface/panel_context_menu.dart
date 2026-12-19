@@ -203,6 +203,7 @@ class _PanelGlassContextMenuOverlayState
                             ),
                           ),
                         ),
+                        BarMenuTagRow() => const SizedBox.shrink(),
                         final BarMenuItem item => _PanelMenuRow(
                           item: item,
                           hasLead: hasLead,

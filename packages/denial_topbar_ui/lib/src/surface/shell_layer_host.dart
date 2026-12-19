@@ -40,6 +40,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../bar_preferences.dart' show barSettingsProvider;
 import '../bar_settings.dart' show BarSettings, BarSide;
 import '../bar_tokens.dart';
+import '../desktop/desktop_icons_layer.dart';
+import '../desktop/desktop_icons_prefs.dart';
 import '../island/island.dart' show islandReach;
 import '../launcher/launchpad_prefs.dart';
 import '../launcher/launchpad_warm_host.dart';
@@ -120,7 +122,10 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
       kitLowBatteryActive.addListener(_onChanged);
       kitGlassBatterySaver.addListener(_onChanged);
       if (widget.layer == ShellSurfaceLayerSpec.desktop) {
-        shellCrossSurfaceDragBus.addListener(_onChanged);
+        _lastDesktopWidgetDrag = _isDesktopWidgetDrag;
+        shellCrossSurfaceDragBus.addListener(_onCrossSurfaceDragChanged);
+        kitDesktopIconsRevision.addListener(_onChanged);
+        kitDockEnabled.addListener(_onChanged);
       }
     }
   }
@@ -151,7 +156,9 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
       kitLowBatteryActive.removeListener(_onChanged);
       kitGlassBatterySaver.removeListener(_onChanged);
       if (widget.layer == ShellSurfaceLayerSpec.desktop) {
-        shellCrossSurfaceDragBus.removeListener(_onChanged);
+        shellCrossSurfaceDragBus.removeListener(_onCrossSurfaceDragChanged);
+        kitDesktopIconsRevision.removeListener(_onChanged);
+        kitDockEnabled.removeListener(_onChanged);
       }
     }
     super.dispose();
@@ -741,37 +748,45 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
       hasMaximizedWindowOnOutput: hasMaximized,
       editing: editing,
     );
-    final activeDesktopWorkspace =
-        isDesktopSurfaceLayer && matching.isNotEmpty && !editing
+    final desktopIconsVisible =
+        widget.layer == ShellSurfaceLayerSpec.desktop &&
+        !env.locked &&
+        !env.wallpaperSelectorVisible &&
+        effectiveDesktopIconsEnabled(kitPreset.value) &&
+        (!kitDesktopIconsPrimaryOutputOnly.value || env.isMainOutput);
+    final needDesktopWindowRects =
+        isDesktopSurfaceLayer && matching.isNotEmpty && !editing;
+    final activeDesktopWorkspace = needDesktopWindowRects
         ? ref.watch(widget.services.workspace(env.output.monitorId)).active
         : 0;
-    final visibleWindowRects =
-        isDesktopSurfaceLayer && matching.isNotEmpty && !editing
-        ? ref.watch(
-            shellControllerProvider.select((s) {
-              final rects = <Rect>[];
-              for (final w in s.windows) {
-                if (w.monitorId != env.output.monitorId || w.minimized) {
-                  continue;
-                }
-                if (w.workspaceId > 0 &&
-                    activeDesktopWorkspace > 0 &&
-                    w.workspaceId != activeDesktopWorkspace) {
-                  continue;
-                }
-                final g = w.geometry;
-                if (g != null && g.width > 1 && g.height > 1) {
-                  rects.add(g);
-                }
-              }
-              return rects;
-            }),
-          )
+    final visibleWindowRects = needDesktopWindowRects
+        ? ref
+              .watch(
+                shellControllerProvider.select((s) {
+                  final rects = <Rect>[];
+                  for (final w in s.windows) {
+                    if (w.monitorId != env.output.monitorId || w.minimized) {
+                      continue;
+                    }
+                    if (w.workspaceId > 0 &&
+                        activeDesktopWorkspace > 0 &&
+                        w.workspaceId != activeDesktopWorkspace) {
+                      continue;
+                    }
+                    final g = w.geometry;
+                    if (g != null && g.width > 1 && g.height > 1) {
+                      rects.add(g);
+                    }
+                  }
+                  return _RectListSnapshot(rects);
+                }),
+              )
+              .rects
         : const <Rect>[];
     final lowBatteryDowngrade =
         kitGlassBatterySaver.value && kitLowBatteryActive.value;
     final outputWidgetBounds = isDesktopSurfaceLayer
-        ? desktopWidgetCanvasBoundsForOutput(env.output.name)
+        ? _resolveLiveWidgetBounds(matching, env, workArea)
         : const <String, DesktopRect>{};
     final allOutputs = <({String name, Rect logicalRect})>[
       for (final o in realOutputs) (name: o.name, logicalRect: o.logicalRect),
@@ -794,19 +809,31 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
           !editing &&
           !env.locked &&
           !env.wallpaperSelectorVisible &&
-          !shellCrossSurfaceDragBus.isDragging)
+          !_isDesktopWidgetDrag)
         Positioned.fill(
+          key: ValueKey<String>('desktop_reveal_backdrop:${env.output.name}'),
           child: DesktopRevealBackdrop(
             monitorId: env.output.monitorId,
             outputRect: env.output.logicalRect,
             services: widget.services,
           ),
         ),
+      if (desktopIconsVisible)
+        _buildDesktopIconsOverlay(
+          env: env,
+          workArea: workArea,
+          manifest: manifest,
+          occluded: desktopOccluded,
+          editing: editing,
+          lowBatteryDowngrade: lowBatteryDowngrade,
+          outputWidgetBounds: outputWidgetBounds,
+        ),
       if (widget.layer == ShellSurfaceLayerSpec.desktop &&
-          (editing || shellCrossSurfaceDragBus.isDragging) &&
+          (editing || _isDesktopWidgetDrag) &&
           !env.locked &&
           !env.wallpaperSelectorVisible) ...<Widget>[
         Positioned.fill(
+          key: ValueKey<String>('desktop_drop_zone:${env.output.name}'),
           child: ShellDesktopDropZone(
             outputName: env.output.name,
             monitorId: env.output.monitorId,
@@ -815,6 +842,7 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
         ),
         if (editing)
           Positioned.fill(
+            key: ValueKey<String>('desktop_lasso:${env.output.name}'),
             child: DesktopCanvasLassoBackdrop(outputName: env.output.name),
           ),
       ],
@@ -908,6 +936,75 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
     );
   }
 
+  bool _lastDesktopWidgetDrag = false;
+
+  bool get _isDesktopWidgetDrag =>
+      shellCrossSurfaceDragBus.isDragging &&
+      shellCrossSurfaceDragBus.activePayload?.kind ==
+          ShellDragPayloadKind.desktopWidget;
+
+  void _onCrossSurfaceDragChanged() {
+    final next = _isDesktopWidgetDrag;
+    if (next == _lastDesktopWidgetDrag) return;
+    _lastDesktopWidgetDrag = next;
+    _onChanged();
+  }
+
+  Widget _buildDesktopIconsOverlay({
+    required ShellSurfaceEnvironment env,
+    required ShellRect workArea,
+    required ShellManifest manifest,
+    required bool occluded,
+    required bool editing,
+    required bool lowBatteryDowngrade,
+    required Map<String, DesktopRect> outputWidgetBounds,
+  }) => Positioned.fill(
+    key: ValueKey<String>('desktop_icons_overlay:${env.output.name}'),
+    child: DesktopVisibilityGate(
+      occluded: occluded && !editing,
+      lowBatteryDowngrade: lowBatteryDowngrade,
+      child: DesktopIconsLayer(
+        key: ValueKey<String>('desktop_icons:${env.output.name}'),
+        env: env,
+        services: widget.services,
+        workArea: workArea,
+        dockClearance: _resolveFloatingDockClearance(manifest),
+        occluded: occluded,
+        editing: editing,
+        outputWidgetBounds: outputWidgetBounds,
+      ),
+    ),
+  );
+
+  EdgeInsets _resolveFloatingDockClearance(ShellManifest manifest) {
+    if (!kitDockEnabled.value) return EdgeInsets.zero;
+    final dock = manifest.surfaces
+        .where((s) => s.role == ShellSurfaceRole.dock && s.enabled)
+        .firstOrNull;
+    if (dock == null || dock.lifecycle.reserveWorkArea) return EdgeInsets.zero;
+    final pad = dock.placement.thickness + 14.0;
+    return switch (dock.placement.edge) {
+      ShellSurfaceEdge.bottom => EdgeInsets.only(bottom: pad),
+      ShellSurfaceEdge.top => EdgeInsets.only(top: pad),
+      ShellSurfaceEdge.left => EdgeInsets.only(left: pad),
+      ShellSurfaceEdge.right => EdgeInsets.only(right: pad),
+    };
+  }
+
+  Map<String, DesktopRect> _resolveLiveWidgetBounds(
+    List<ShellSurfaceSpec> matching,
+    ShellSurfaceEnvironment env,
+    ShellRect workArea,
+  ) => <String, DesktopRect>{
+    for (final s in matching)
+      s.id: resolveDesktopLayerSurfaceBounds(
+        surface: s,
+        env: env,
+        workArea: workArea,
+      ),
+    ...desktopWidgetCanvasBoundsForOutput(env.output.name),
+  };
+
   List<Widget> _buildAboveWindowsChildren({
     required List<ShellSurfaceSpec> matching,
     required ShellSurfaceEnvironment env,
@@ -975,4 +1072,28 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
       ...aboveLaunchpad,
     ];
   }
+}
+
+/// Immutable wrapper giving Riverpod `.select` structural equality over
+/// `List<Rect>` so unrelated `shellControllerProvider` emissions never trigger
+/// spurious desktop-layer rebuilds.
+class _RectListSnapshot {
+  const _RectListSnapshot(this.rects);
+
+  final List<Rect> rects;
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! _RectListSnapshot || other.rects.length != rects.length) {
+      return false;
+    }
+    for (var i = 0; i < rects.length; i++) {
+      if (other.rects[i] != rects[i]) return false;
+    }
+    return true;
+  }
+
+  @override
+  int get hashCode => Object.hashAll(rects);
 }

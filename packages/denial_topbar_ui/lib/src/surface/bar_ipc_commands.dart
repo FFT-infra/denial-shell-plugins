@@ -12,9 +12,12 @@ import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/settings.dart' show shellSettingsProvider;
 import 'package:denial_flutter_sdk/state.dart'
     show displayLayoutProvider, shellControllerProvider;
+import 'package:denial_module_engine/desktop_icons_spec.dart';
 import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
 import 'package:denial_module_engine/shell_preset.dart';
+import 'package:denial_services/desktop_files_service.dart'
+    show shellDesktopFilesService;
 import 'package:denial_services/kit_action_registry.dart';
 import 'package:denial_services/kit_event_hooks.dart';
 import 'package:denial_services/kit_event_hooks_store.dart';
@@ -26,6 +29,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../bar_hud.dart';
 import '../bar_preferences.dart';
 import '../bar_settings.dart';
+import '../desktop/desktop_icons_prefs.dart';
 import '../launcher/launchpad_warm_host.dart' show shellLaunchpadRuntime;
 import 'bar_ipc_extra_commands.dart';
 import 'bar_runtime_bridge.dart';
@@ -265,9 +269,107 @@ class BarIpcCommandDispatcher {
           await kitActions.invokeBinding(r.binding, monitorId: monitorId);
         }
         return 'ok: fired ${matching.length}';
+      case 'desktopicons':
+        return _handleDesktopIcons(cmd);
       default:
         runCommandWords(cmd.words);
         return 'ok';
+    }
+  }
+
+  Future<String> _handleDesktopIcons(KitIpcCommand cmd) async {
+    final presetId = kitPreset.value;
+    final sub = cmd.args.isEmpty ? 'status' : cmd.args.first.trim().toLowerCase();
+    switch (sub) {
+      case 'status':
+        return jsonEncode(<String, Object?>{
+          'preset': presetId,
+          'enabled': effectiveDesktopIconsEnabled(presetId),
+          'flow': effectiveDesktopIconsFlow(presetId).name,
+          'size': effectiveDesktopIconsSize(presetId).id,
+          'sortBy': kitDesktopIconsSortBy.value.id,
+          'autoArrange': effectiveDesktopIconsAutoArrange(presetId),
+          'snapToGrid': effectiveDesktopIconsSnapToGrid(presetId),
+          'useStacks': effectiveDesktopIconsUseStacks(presetId),
+          'showHome': effectiveDesktopIconsShowHome(presetId),
+          'showTrash': effectiveDesktopIconsShowTrash(presetId),
+          'showVolumes': effectiveDesktopIconsShowVolumes(presetId),
+          'showHidden': kitDesktopIconsShowHidden.value,
+          'primaryOutputOnly': kitDesktopIconsPrimaryOutputOnly.value,
+          'desktopDir': shellDesktopFilesService.desktopDir,
+          'itemCount': shellDesktopFilesService.items.length,
+          'items': <String>[
+            for (final it in shellDesktopFilesService.items) it.displayName,
+          ],
+          'trashCount': shellDesktopFilesService.trashCount,
+        });
+      case 'enable':
+      case 'on':
+        setKitDesktopIconsEnabled(true);
+        return 'ok: desktopicons enabled';
+      case 'disable':
+      case 'off':
+        setKitDesktopIconsEnabled(false);
+        return 'ok: desktopicons disabled';
+      case 'toggle':
+        final next = !effectiveDesktopIconsEnabled(presetId);
+        setKitDesktopIconsEnabled(next);
+        return 'ok: desktopicons ${next ? 'enabled' : 'disabled'}';
+      case 'stacks':
+        final val = cmd.args.length >= 2 ? cmd.args[1].trim().toLowerCase() : '';
+        final next = val == 'on' || val == 'true'
+            ? true
+            : (val == 'off' || val == 'false'
+                  ? false
+                  : !effectiveDesktopIconsUseStacks(presetId));
+        setKitDesktopIconsUseStacks(next);
+        return 'ok: stacks ${next ? 'on' : 'off'}';
+      case 'snap':
+        final val = cmd.args.length >= 2 ? cmd.args[1].trim().toLowerCase() : '';
+        final next = val == 'on' || val == 'true'
+            ? true
+            : (val == 'off' || val == 'false'
+                  ? false
+                  : !effectiveDesktopIconsSnapToGrid(presetId));
+        setKitDesktopIconsSnapToGrid(next);
+        return 'ok: snap ${next ? 'on' : 'off'}';
+      case 'size':
+        if (cmd.args.length < 2) return 'err: missing size';
+        final parsed = DesktopIconsSizePreset.fromId(
+          cmd.args[1].trim(),
+          effectiveDesktopIconsSize(presetId),
+        );
+        setKitDesktopIconsSize(parsed);
+        return 'ok: size ${parsed.id}';
+      case 'flow':
+        if (cmd.args.length < 2) return 'err: missing flow';
+        final f = cmd.args[1].trim().toLowerCase().contains('right')
+            ? DesktopIconsFlow.topRightVertical
+            : DesktopIconsFlow.topLeftVertical;
+        setKitDesktopIconsFlow(f);
+        return 'ok: flow ${f.name}';
+      case 'sort':
+        if (cmd.args.length < 2) return 'err: missing sort';
+        final s = DesktopIconsSortBy.fromId(cmd.args[1].trim().toLowerCase());
+        setKitDesktopIconsSort(s);
+        return 'ok: sort ${s.id}';
+      case 'refresh':
+        await shellDesktopFilesService.refresh();
+        return 'ok: ${shellDesktopFilesService.items.length} items';
+      case 'reset':
+        resetKitDesktopIconsToPresetDefaults(clearPositions: true);
+        return 'ok: reset to preset defaults';
+      case 'menu':
+      case 'quicklook':
+      case 'rename':
+      case 'newfolder':
+      case 'place':
+      case 'close':
+        final arg = cmd.args.length >= 2 ? cmd.args.sublist(1).join(' ') : '';
+        dispatchDesktopIconsCommand(sub, arg);
+        return 'ok: $sub${arg.isEmpty ? '' : ' $arg'}';
+      default:
+        return 'err: usage: desktopicons status|enable|disable|toggle|stacks|snap|size|flow|sort|refresh|reset|menu|quicklook|rename|newfolder|place|close';
     }
   }
 
