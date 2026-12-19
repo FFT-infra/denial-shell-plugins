@@ -636,8 +636,14 @@ class KitSettingsCommandPaletteModal extends StatefulWidget {
 class _KitSettingsCommandPaletteModalState
     extends State<KitSettingsCommandPaletteModal> {
   final TextEditingController _ctrl = TextEditingController();
-  final FocusNode _inputFocus = FocusNode();
+  final ScrollController _scrollCtrl = ScrollController();
+  late final FocusNode _inputFocus = FocusNode(
+    debugLabel: 'settings-command-palette-input',
+    onKeyEvent: (_, event) => _handleKey(event, _latestRows),
+  );
   int _selectedIndex = 0;
+  List<_PaletteRow> _latestRows = const <_PaletteRow>[];
+  final Map<int, GlobalKey> _rowKeys = <int, GlobalKey>{};
 
   @override
   void initState() {
@@ -653,12 +659,33 @@ class _KitSettingsCommandPaletteModalState
     _ctrl
       ..removeListener(_onQueryChanged)
       ..dispose();
+    _scrollCtrl.dispose();
     _inputFocus.dispose();
     super.dispose();
   }
 
   void _onQueryChanged() {
     if (mounted) setState(() => _selectedIndex = 0);
+  }
+
+  void _scrollSelectedIntoView() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final ctx = _rowKeys[_selectedIndex]?.currentContext;
+      if (ctx != null) {
+        Scrollable.ensureVisible(
+          ctx,
+          alignment: 0.5,
+          duration: const Duration(milliseconds: 90),
+        );
+      }
+    });
+  }
+
+  void _activateSelected(List<_PaletteRow> rows) {
+    if (rows.isEmpty) return;
+    final idx = _selectedIndex.clamp(0, rows.length - 1);
+    rows[idx].onActivate();
   }
 
   List<_PaletteRow> _buildRows(BuildContext context, bool zh) {
@@ -673,18 +700,50 @@ class _KitSettingsCommandPaletteModalState
     final seenTargets = <String>{};
 
     // 1. Natural-language Intents
-    final intentHits = kitSettingsIntents.match(query, chinese: zh, limit: 5);
+    final seenActionTitles = <String>{};
+    final intentHits = kitSettingsIntents.match(query, chinese: zh, limit: 6);
     for (final hit in intentHits) {
       final intent = hit.intent;
+      final title = intent.displayTitle(chinese: zh);
+      seenActionTitles.add(title.toLowerCase());
       rows.add(
         _PaletteRow(
           kind: _PaletteRowKind.intent,
-          title: intent.displayTitle(chinese: zh),
+          title: title,
           subtitle: intent.displaySubtitle(chinese: zh),
-          icon: kitIconForName(intent.iconName, fallback: Icons.auto_awesome_rounded),
+          icon: kitIconForName(
+            intent.iconName,
+            fallback: Icons.auto_awesome_rounded,
+          ),
           badge: zh ? '意图动作' : 'Intent',
           onActivate: () {
             intent.onExecute();
+            widget.onDismiss();
+          },
+        ),
+      );
+    }
+
+    // 1b. Registered Quick Commands (e.g. dark/light mode, night light, presets)
+    final cmdHits = kitMatchSettingsCommands(
+      kitSettingsCommands.all,
+      query,
+      limit: 5,
+      includeFeaturedWhenEmpty: query.isEmpty,
+    );
+    for (final hit in cmdHits) {
+      final cmd = hit.command;
+      final title = cmd.displayLabel(chinese: zh);
+      if (!seenActionTitles.add(title.toLowerCase())) continue;
+      rows.add(
+        _PaletteRow(
+          kind: _PaletteRowKind.intent,
+          title: title,
+          subtitle: cmd.displaySubtitle(chinese: zh),
+          icon: kitIconForName(cmd.iconName, fallback: Icons.bolt_rounded),
+          badge: zh ? '快捷指令' : 'Action',
+          onActivate: () {
+            cmd.onExecute?.call();
             widget.onDismiss();
           },
         ),
@@ -786,7 +845,9 @@ class _KitSettingsCommandPaletteModalState
   }
 
   KeyEventResult _handleKey(KeyEvent event, List<_PaletteRow> rows) {
-    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.escape) {
       widget.onDismiss();
@@ -794,17 +855,20 @@ class _KitSettingsCommandPaletteModalState
     }
     if (key == LogicalKeyboardKey.arrowDown && rows.isNotEmpty) {
       setState(() => _selectedIndex = (_selectedIndex + 1) % rows.length);
+      _scrollSelectedIntoView();
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.arrowUp && rows.isNotEmpty) {
       setState(
         () => _selectedIndex = (_selectedIndex - 1 + rows.length) % rows.length,
       );
+      _scrollSelectedIntoView();
       return KeyEventResult.handled;
     }
-    if (key == LogicalKeyboardKey.enter && rows.isNotEmpty) {
-      final idx = _selectedIndex.clamp(0, rows.length - 1);
-      rows[idx].onActivate();
+    if ((key == LogicalKeyboardKey.enter ||
+            key == LogicalKeyboardKey.numpadEnter) &&
+        rows.isNotEmpty) {
+      _activateSelected(rows);
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
@@ -815,11 +879,10 @@ class _KitSettingsCommandPaletteModalState
     final zh = kitIsChinese(context);
     final p = KitSettingsThemePalette.of(context);
     final rows = _buildRows(context, zh);
+    _latestRows = rows;
     final activeIdx = rows.isEmpty ? -1 : _selectedIndex.clamp(0, rows.length - 1);
 
-    return Focus(
-      onKeyEvent: (_, e) => _handleKey(e, rows),
-      child: Stack(
+    return Stack(
         children: <Widget>[
           Positioned.fill(
             child: GestureDetector(
@@ -860,6 +923,8 @@ class _KitSettingsCommandPaletteModalState
                               controller: _ctrl,
                               focusNode: _inputFocus,
                               maxLines: 1,
+                              textInputAction: TextInputAction.go,
+                              onSubmitted: (_) => _activateSelected(rows),
                               style: kitSettingsChromeType(
                                 context,
                                 14,
@@ -936,6 +1001,7 @@ class _KitSettingsCommandPaletteModalState
                   else
                     Flexible(
                       child: SingleChildScrollView(
+                        controller: _scrollCtrl,
                         padding: const EdgeInsets.symmetric(
                           horizontal: 8,
                           vertical: 8,
@@ -944,16 +1010,19 @@ class _KitSettingsCommandPaletteModalState
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: <Widget>[
                             for (var i = 0; i < rows.length; i++)
-                              _buildResultRow(
-                                context,
-                                row: rows[i],
-                                selected: i == activeIdx,
-                                p: p,
-                                onHover: () {
-                                  if (_selectedIndex != i) {
-                                    setState(() => _selectedIndex = i);
-                                  }
-                                },
+                              KeyedSubtree(
+                                key: _rowKeys.putIfAbsent(i, GlobalKey.new),
+                                child: _buildResultRow(
+                                  context,
+                                  row: rows[i],
+                                  selected: i == activeIdx,
+                                  p: p,
+                                  onHover: () {
+                                    if (_selectedIndex != i) {
+                                      setState(() => _selectedIndex = i);
+                                    }
+                                  },
+                                ),
                               ),
                           ],
                         ),
@@ -1010,7 +1079,6 @@ class _KitSettingsCommandPaletteModalState
             ),
           ),
         ],
-      ),
     );
   }
 
@@ -1077,6 +1145,7 @@ class _KitSettingsCommandPaletteModalState
               if (row.toggleValue != null)
                 KitSwitch(
                   value: row.toggleValue!,
+                  compact: true,
                   onChanged: (_) => row.onActivate(),
                 )
               else if (row.badge != null) ...<Widget>[

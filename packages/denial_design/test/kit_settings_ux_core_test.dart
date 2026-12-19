@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:denial_design/kit_setting_schema.dart';
+import 'package:denial_design/kit_settings_order.dart';
 import 'package:denial_design/kit_settings_undo.dart';
 
 void _expect(bool ok, String message) {
@@ -149,6 +150,38 @@ void main() {
   _expect(
     enHit.length == 1 && enHit.first.intent.id == 'battery',
     'English goal phrase "battery" matches battery intent',
+  );
+
+  // Full Chinese natural-language sentences (no spaces) match via reverse
+  // phrase containment and CJK bigram overlap.
+  final zhSentenceHit = intents.match('屏幕太亮了想开护眼', chinese: true);
+  _expect(
+    zhSentenceHit.isNotEmpty && zhSentenceHit.first.intent.id == 'eye_care',
+    'Chinese sentence without spaces matches eye_care via phrase containment',
+  );
+  final zhBigramHit = intents.match('暖光模式', chinese: true);
+  _expect(
+    zhBigramHit.isNotEmpty && zhBigramHit.first.intent.id == 'eye_care',
+    'Chinese bigram query matches eye_care title cleanly',
+  );
+
+  // Toggle registry also matches Chinese sentences containing keywords.
+  var toggleState = false;
+  final toggles = KitSettingsToggleRegistry();
+  toggles.register(
+    KitSettingsToggleEntry(
+      id: 'demo.trash',
+      pageId: 'displays_windows',
+      label: 'Show Desktop Trash',
+      zhLabel: '显示桌面废纸篓',
+      keywords: const <String>['trash', '废纸篓', '回收站'],
+      read: () => toggleState,
+      write: (v) => toggleState = v,
+    ),
+  );
+  _expect(
+    toggles.search('把废纸篓显示出来').length == 1,
+    'toggle search matches Chinese sentence containing keyword',
   );
 
   stdout.writeln('kit_settings_ux_core_test passed');

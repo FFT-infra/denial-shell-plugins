@@ -29,11 +29,13 @@ class KitSettingsToggleEntry {
   bool matches(String query) {
     final q = query.trim().toLowerCase();
     if (q.isEmpty) return false;
-    if (label.toLowerCase().contains(q) || zhLabel.toLowerCase().contains(q)) {
-      return true;
-    }
+    final en = label.toLowerCase();
+    final zh = zhLabel.toLowerCase();
+    if (en.contains(q) || zh.contains(q)) return true;
+    if (zh.length >= 2 && q.contains(zh)) return true;
     for (final k in keywords) {
-      if (k.toLowerCase().contains(q)) return true;
+      final kw = k.toLowerCase();
+      if (kw.contains(q) || (kw.length >= 2 && q.contains(kw))) return true;
     }
     return false;
   }

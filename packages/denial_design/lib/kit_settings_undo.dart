@@ -235,6 +235,65 @@ class KitSettingsIntentRegistry {
       if (i.featured) i,
   ];
 
+  static bool _isCjkCodeUnit(int c) =>
+      (c >= 0x4E00 && c <= 0x9FFF) || (c >= 0x3400 && c <= 0x4DBF);
+
+  static String _extractCjk(String s) {
+    final buf = StringBuffer();
+    for (final code in s.codeUnits) {
+      if (_isCjkCodeUnit(code)) buf.writeCharCode(code);
+    }
+    return buf.toString();
+  }
+
+  /// Scores Chinese natural-language sentences (no whitespace word boundaries)
+  /// using reverse phrase containment and CJK bigram/character overlap.
+  static int _scoreCjkNaturalQuery(
+    String query,
+    List<String> phrases,
+    String title,
+    String allText,
+  ) {
+    var score = 0;
+    // 1. Direct reverse phrase containment: e.g. "帮我把桌面图标关掉" contains "桌面图标".
+    for (final p in phrases) {
+      if (p.length >= 2 && query.contains(p)) {
+        score += 110 + p.length * 6;
+      }
+    }
+    if (score > 0) return score;
+
+    final cjkQ = _extractCjk(query);
+    if (cjkQ.length < 2) return 0;
+
+    // 2. CJK bigram overlap against title and full intent corpus.
+    var bigramHits = 0;
+    final totalBigrams = cjkQ.length - 1;
+    for (var i = 0; i < totalBigrams; i++) {
+      final bg = cjkQ.substring(i, i + 2);
+      if (title.contains(bg)) {
+        bigramHits += 2;
+      } else if (allText.contains(bg)) {
+        bigramHits += 1;
+      }
+    }
+    if (bigramHits > 0) {
+      return 30 + bigramHits * 24;
+    }
+
+    // 3. Fallback: high character coverage for short 2-4 char Chinese queries.
+    if (cjkQ.length <= 4) {
+      var charHits = 0;
+      for (var i = 0; i < cjkQ.length; i++) {
+        if (allText.contains(cjkQ[i])) charHits++;
+      }
+      if (charHits >= cjkQ.length) {
+        return 25 + charHits * 10;
+      }
+    }
+    return 0;
+  }
+
   /// Matches [query] against user-goal phrases, titles, and subtitles.
   /// When [query] is empty, returns featured quick intents.
   List<KitSettingsIntentMatch> match(
@@ -265,7 +324,9 @@ class KitSettingsIntentRegistry {
       for (final term in terms) {
         if (phrases.any((p) => p == term)) {
           score += 140;
-        } else if (phrases.any((p) => p.contains(term) || term.contains(p))) {
+        } else if (phrases.any(
+          (p) => p.contains(term) || (p.length >= 2 && term.contains(p)),
+        )) {
           score += 95;
         } else if (title.contains(term)) {
           score += 70;
@@ -276,6 +337,13 @@ class KitSettingsIntentRegistry {
         } else {
           matchedAll = false;
           break;
+        }
+      }
+      if (!matchedAll || score == 0) {
+        final cjkScore = _scoreCjkNaturalQuery(trimmed, phrases, title, allText);
+        if (cjkScore > 0) {
+          score = cjkScore;
+          matchedAll = true;
         }
       }
       if (matchedAll && score > 0) {

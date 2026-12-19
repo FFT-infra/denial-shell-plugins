@@ -36,6 +36,7 @@ import '../bar_preferences.dart';
 import '../bar_segments.dart';
 import '../bar_settings.dart';
 import '../bar_tokens.dart';
+import '../desktop/desktop_icons_prefs.dart';
 import '../island/island.dart'
     show
         islandHomeActionCatalog,
@@ -210,6 +211,43 @@ void registerBarSettingsPages(ShellServices services) {
       keywords: const <String>['battery', 'glass', 'blur', '省电', '模糊'],
       read: () => kitGlassBatterySaver.value,
       write: (v) => kitGlassBatterySaver.value = v,
+    ),
+    KitSettingsToggleEntry(
+      id: 'toggle.desktop_icons',
+      pageId: 'displays_windows',
+      tabId: 'desktop_icons',
+      label: 'Show Desktop Icons',
+      zhLabel: '显示桌面图标',
+      keywords: const <String>['desktop', 'icons', 'files', '桌面图标', '桌面文件'],
+      read: () => effectiveDesktopIconsEnabled(kitPreset.value),
+      write: setKitDesktopIconsEnabled,
+    ),
+    KitSettingsToggleEntry(
+      id: 'toggle.desktop_trash',
+      pageId: 'displays_windows',
+      tabId: 'desktop_icons',
+      label: 'Show Desktop Trash',
+      zhLabel: '显示桌面废纸篓',
+      keywords: const <String>['trash', 'recycle', '废纸篓', '回收站', '垃圾桶', '废纸框'],
+      read: () => effectiveDesktopIconsShowTrash(kitPreset.value),
+      write: setKitDesktopIconsShowTrash,
+    ),
+    KitSettingsToggleEntry(
+      id: 'toggle.desktop_spring_load',
+      pageId: 'displays_windows',
+      tabId: 'desktop_icons',
+      label: 'Spring-Loaded Desktop Folders',
+      zhLabel: '悬停文件夹自动打开',
+      keywords: const <String>[
+        'spring',
+        'folder',
+        'hover',
+        '悬停打开',
+        '弹性文件夹',
+        '倒计时',
+      ],
+      read: () => kitDesktopIconsSpringLoadFolders.value,
+      write: setKitDesktopIconsSpringLoadFolders,
     ),
   ]);
   final pages = _barPages ??= <KitSettingsPage>[

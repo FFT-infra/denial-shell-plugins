@@ -281,6 +281,7 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
       <({String pageId, String? tabId})>[];
   final TextEditingController _search = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
+  final FocusNode _windowFocus = FocusNode(debugLabel: 'kit-settings-window');
   String _query = '';
   bool _commandPaletteActive = false;
   bool _closing = false;
@@ -318,6 +319,9 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
   void _focusWindow() {
     if (!mounted || _closing) return;
     context.findAncestorStateOfType<KitWindowState>()?.activateKeyboard();
+    if (!_windowFocus.hasFocus && !_searchFocus.hasFocus) {
+      _windowFocus.requestFocus();
+    }
   }
 
   void _resizeBy(double dx, double dy) {
@@ -353,6 +357,11 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
     kitSettingsUndo.addListener(_changed);
     _searchFocus.addListener(_onSearchFocusChanged);
     _search.addListener(_searched);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_closing) {
+        _windowFocus.requestFocus();
+      }
+    });
   }
 
   @override
@@ -373,6 +382,7 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
     _searchFocus
       ..removeListener(_onSearchFocusChanged)
       ..dispose();
+    _windowFocus.dispose();
     _search
       ..removeListener(_searched)
       ..dispose();
@@ -394,6 +404,9 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
   void _closeCommandPalette() {
     if (!mounted || !_commandPaletteActive) return;
     setState(() => _commandPaletteActive = false);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_closing) _windowFocus.requestFocus();
+    });
   }
 
   KeyEventResult _handleKeyEvent(FocusNode _, KeyEvent event) {
@@ -623,7 +636,8 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
 
     final layerScale = KitLayerSpace.maybeOf(context)?.scale ?? 1.0;
     return Focus(
-      autofocus: false,
+      focusNode: _windowFocus,
+      autofocus: true,
       onKeyEvent: _handleKeyEvent,
       child: SizedBox(
         width: width,
