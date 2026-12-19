@@ -20,15 +20,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../desktop/desktop_icons_prefs.dart' show effectiveDesktopIconsEnabled;
 import '../surface/desktop_reveal_controller.dart';
 import '../surface/shell_toast_host.dart';
-import '../surface/window_switcher_overlay.dart';
 import 'desktop_icons_settings_section.dart';
 import 'shell_displays_color_tabs.dart';
 import 'shell_stage_manager_tab.dart';
 
 /// Canonical Hub 5 (`shell.displays_windows`): DMS-style drill-down hub for
 /// Visual Multi-Monitor Arrangement, Color Grading & Gamma, Visual 4-Corner
-/// Hot Corners, Window Rules (with Calico-style open-window/app chips + Undo
-/// Toast), and Alt-Tab Window Switcher.
+/// Hot Corners, and Window Rules (with Calico-style open-window/app chips +
+/// Undo Toast).
 class ShellDisplaysWindowsHubPage extends ConsumerStatefulWidget {
   const ShellDisplaysWindowsHubPage({required this.services, super.key});
 
@@ -48,7 +47,6 @@ class _ShellDisplaysWindowsHubPageState
     'desktop_icons',
     'stage',
     'windows',
-    'switcher',
   ];
 
   static const List<({String id, String key})> _cornerActions =
@@ -314,13 +312,6 @@ class _ShellDisplaysWindowsHubPageState
           summary: zh ? '规则数: $rulesCount' : 'Rules: $rulesCount',
           builder: _buildWindowRulesTab,
         ),
-        KitSettingsHubEntry(
-          id: 'switcher',
-          icon: Icons.view_carousel_outlined,
-          title: kitTr(context, 'Switcher'),
-          summary: zh ? 'Alt+Tab / 预览' : 'Alt+Tab / Preview',
-          builder: _buildSwitcherTab,
-        ),
       ],
     );
   }
@@ -579,37 +570,6 @@ class _ShellDisplaysWindowsHubPageState
                 ),
             ],
           ),
-      ],
-    );
-  }
-
-  Widget _buildSwitcherTab(BuildContext context) {
-    return KitSettingsSection(
-      title: kitTr(context, 'Switcher'),
-      children: <Widget>[
-        KitSettingsRow(
-          label: kitTr(context, 'Preview'),
-          note: 'Tab / Arrows / Enter / Esc',
-          trailing: KitSettingsButton(
-            label: kitTr(context, 'Preview'),
-            primary: true,
-            onTap: () {
-              final windows = ref
-                  .read(shellControllerProvider)
-                  .openAppWindows
-                  .where((w) => w.isUserApp)
-                  .toList(growable: false);
-              if (windows.isEmpty) {
-                shellToastStore.show(
-                  title: kitTr(context, 'No Open Applications'),
-                );
-                return;
-              }
-              closeKitSettings();
-              shellWindowSwitcher.step(1);
-            },
-          ),
-        ),
       ],
     );
   }
