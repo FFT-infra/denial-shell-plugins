@@ -542,8 +542,8 @@ void registerBarSettingsPages(ShellServices services) {
       title: (context) => kitIsChinese(context) ? '桌面与窗口' : 'Desktop & Windows',
       group: (_) => '',
       subtitle: (context) => kitIsChinese(context)
-          ? '管理多显示器排布、色彩与伽马、窗口规则、窗口切换器与屏幕热角。'
-          : 'Configure multi-display layout, color grading, window rules, the switcher, and screen hot corners.',
+          ? '管理多显示器排布、色彩与伽马、窗口规则与屏幕热角。'
+          : 'Configure multi-display layout, color grading, window rules, and screen hot corners.',
       keywords: const <String>[
         'desktop',
         'display',
@@ -551,7 +551,6 @@ void registerBarSettingsPages(ShellServices services) {
         'window',
         'rules',
         'hot corner',
-        'switcher',
         '桌面',
         '显示器',
         '窗口',
@@ -616,20 +615,6 @@ void registerBarSettingsPages(ShellServices services) {
             '窗口规则',
             '浮动',
             '平铺',
-          ],
-        ),
-        KitSettingsSearchItem(
-          label: 'Alt+Tab Switcher & Preview',
-          zhLabel: '窗口切换器与预览',
-          section: 'Windows',
-          zhSection: '窗口',
-          tabId: 'switcher',
-          keywords: <String>[
-            'switcher',
-            'alt tab',
-            'preview',
-            '切换器',
-            '预览',
           ],
         ),
       ],
