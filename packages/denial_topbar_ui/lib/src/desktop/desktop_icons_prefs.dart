@@ -28,6 +28,8 @@ const String _kCustomGridGapKey = 'desktopIconsCustomGridGap';
 const String _kCustomFontSizeKey = 'desktopIconsCustomFontSize';
 const String _kLabelPositionKey = 'desktopIconsLabelPosition';
 const String _kShowItemInfoKey = 'desktopIconsShowItemInfo';
+const String _kSpringLoadFoldersKey = 'desktopIconsSpringLoadFolders';
+const String _kSpringLoadDelayMsKey = 'desktopIconsSpringLoadDelayMs';
 
 /// Customizable optional entries in the desktop right-click context menu.
 /// Core actions (`Open`, `Move to Trash`, `Rename`, `Copy`) always remain
@@ -324,6 +326,40 @@ final ValueNotifier<bool> kitDesktopIconsShowItemInfo = ValueNotifier<bool>(
   _readBool(_initialStore, _kShowItemInfoKey, false),
 );
 
+/// Opt-in macOS-style spring-loaded desktop folders: hovering a dragged item
+/// over a desktop folder blinks and opens it in the file manager (`false` by
+/// default so normal drops into folders stay calm and predictable).
+final ValueNotifier<bool> kitDesktopIconsSpringLoadFolders =
+    ValueNotifier<bool>(
+      _readBool(_initialStore, _kSpringLoadFoldersKey, false),
+    );
+
+/// Hover delay in milliseconds before a spring-loaded desktop folder opens
+/// (`500..2000` ms, default `1000` ms).
+final ValueNotifier<int> kitDesktopIconsSpringLoadDelayMs = ValueNotifier<int>(
+  _readInt(
+    _initialStore,
+    _kSpringLoadDelayMsKey,
+    DesktopSpringLoadSchedule.defaultDelayMs,
+    min: DesktopSpringLoadSchedule.minDelayMs,
+    max: DesktopSpringLoadSchedule.maxDelayMs,
+  ),
+);
+
+int _readInt(
+  Map<String, Object?> data,
+  String key,
+  int fallback, {
+  required int min,
+  required int max,
+}) {
+  final raw = data[key];
+  if (raw is num && raw.isFinite) {
+    return raw.round().clamp(min, max);
+  }
+  return fallback.clamp(min, max);
+}
+
 double? _readNullableDouble(Map<String, Object?> data, String key) {
   final raw = data[key];
   return raw is num && raw.isFinite ? raw.toDouble() : null;
@@ -593,6 +629,21 @@ void setKitDesktopIconsPrimaryOutputOnly(bool value) {
   _bumpRevision();
 }
 
+void setKitDesktopIconsSpringLoadFolders(bool value) {
+  if (kitDesktopIconsSpringLoadFolders.value == value) return;
+  kitDesktopIconsSpringLoadFolders.value = value;
+  kitStore.put(_kSpringLoadFoldersKey, value);
+  _bumpRevision();
+}
+
+void setKitDesktopIconsSpringLoadDelayMs(int ms) {
+  final clamped = DesktopSpringLoadSchedule.clampDelayMs(ms);
+  if (kitDesktopIconsSpringLoadDelayMs.value == clamped) return;
+  kitDesktopIconsSpringLoadDelayMs.value = clamped;
+  kitStore.put(_kSpringLoadDelayMsKey, clamped);
+  _bumpRevision();
+}
+
 /// Resets all user overrides back to active preset defaults while keeping saved
 /// custom positions intact unless [clearPositions] is true.
 void resetKitDesktopIconsToPresetDefaults({bool clearPositions = false}) {
@@ -613,6 +664,8 @@ void resetKitDesktopIconsToPresetDefaults({bool clearPositions = false}) {
   setKitDesktopIconsShowVolumes(null);
   setKitDesktopIconsShowHidden(false);
   setKitDesktopIconsPrimaryOutputOnly(true);
+  setKitDesktopIconsSpringLoadFolders(false);
+  setKitDesktopIconsSpringLoadDelayMs(DesktopSpringLoadSchedule.defaultDelayMs);
   setKitDesktopIconsSort(DesktopIconsSortBy.name, ascending: true);
   applyDesktopMenuProfile(DesktopMenuProfile.full);
   if (clearPositions) {

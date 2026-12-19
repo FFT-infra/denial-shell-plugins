@@ -851,3 +851,42 @@ abstract final class DesktopIconsGridEngine {
     return bestId ?? currentId;
   }
 }
+
+/// Pure-Dart timing and progress schedule for macOS-style spring-loaded
+/// desktop folders (opt-in, calm grace period before showing ring progress).
+abstract final class DesktopSpringLoadSchedule {
+  static const int minDelayMs = 500;
+  static const int maxDelayMs = 2000;
+  static const int defaultDelayMs = 1000;
+  static const int blinkStepMs = 60;
+
+  /// Clamps a persisted or user-configured spring-loading delay into the safe
+  /// `500..2000 ms` range.
+  static int clampDelayMs(int ms) => ms.clamp(minDelayMs, maxDelayMs);
+
+  /// Calm initial hover window during which a quick drop-into-folder shows only
+  /// steady highlight with no countdown ring (`~35%` of total delay, clamped to
+  /// `200..420 ms`).
+  static int graceDelayMs(int totalDelayMs) {
+    final total = clampDelayMs(totalDelayMs);
+    return (total * 0.35).round().clamp(200, 420);
+  }
+
+  /// Returns smooth `[0.0, 1.0]` ring progress for [elapsedMs] out of
+  /// [totalDelayMs], staying at `0.0` during [graceDelayMs] so quick drops
+  /// never flash an anxious countdown ring.
+  static double ringProgress({
+    required int elapsedMs,
+    required int totalDelayMs,
+  }) {
+    final total = clampDelayMs(totalDelayMs);
+    final grace = graceDelayMs(total);
+    if (elapsedMs <= grace) return 0.0;
+    if (elapsedMs >= total) return 1.0;
+    final span = total - grace;
+    if (span <= 0) return 1.0;
+    final t = (elapsedMs - grace) / span;
+    // Gentle ease-out curve so the ring fills calmly instead of feeling rushed.
+    return (1.0 - (1.0 - t) * (1.0 - t)).clamp(0.0, 1.0);
+  }
+}

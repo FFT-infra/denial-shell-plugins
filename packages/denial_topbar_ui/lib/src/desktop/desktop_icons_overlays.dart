@@ -236,6 +236,7 @@ extension _DesktopIconsDragHandlers on _DesktopIconsLayerState {
     _dragFormationCache = const <_DragFormationMember>[];
     _hoverDropTargetId = null;
     _hoverDropCell = null;
+    _springOpenedTargetIds.clear();
     _dragSnapCellNotifier.value = null;
     if (!_setsEqual(_selectedIds, ids)) {
       _mutateState(() {
@@ -258,15 +259,17 @@ extension _DesktopIconsDragHandlers on _DesktopIconsLayerState {
     _dragLastPointerLocal = localPos;
     final outOrigin = widget.env.output.logicalRect.topLeft;
     final globalPt = outOrigin + localPos;
-    final folderOrTrashHit = _hitTestFolderOrTrashTarget(
-      localPos: localPos,
-      dragIds: _dragIds,
-      rects: layout.rects,
-      byId: byId,
-    );
     final realPaths = _extractRealPaths(_dragIds, byId);
     final outside = !workArea.containsPoint(localPos.dx, localPos.dy);
     final overAppWindow = _hitsVisibleWindow(localPos);
+    final folderOrTrashHit = overAppWindow
+        ? null
+        : _hitTestFolderOrTrashTarget(
+            localPos: localPos,
+            dragIds: _dragIds,
+            rects: layout.rects,
+            byId: byId,
+          );
 
     // Build pile & formation once on drag lift and hand off IMMEDIATELY to the
     // single top-layer drag ghost (`ShellCrossSurfaceDragGhostOverlay`). Because
@@ -364,25 +367,123 @@ extension _DesktopIconsDragHandlers on _DesktopIconsLayerState {
     }
   }
 
+  String? _currentSpringLoadHoverId() =>
+      (_dragActive ? _hoverDropTargetId : null) ??
+      _busDropHoverTargetId ??
+      _externalDropHoverTargetId;
+
+  bool _onSpringLoadSpaceKey(KeyEvent event) {
+    if (!mounted ||
+        !kitDesktopIconsSpringLoadFolders.value ||
+        _springLoadTargetId == null) {
+      return false;
+    }
+    if (event is! KeyDownEvent ||
+        event.logicalKey != LogicalKeyboardKey.space) {
+      return false;
+    }
+    final targetId = _springLoadTargetId;
+    final target = targetId != null ? _layoutCache?.byId[targetId] : null;
+    if (target == null || _currentSpringLoadHoverId() != target.id) {
+      return false;
+    }
+    _triggerSpringLoadOpen(target);
+    return true;
+  }
+
   void _cancelSpringLoadFolder() {
     _springLoadTimer?.cancel();
     _springLoadTimer = null;
     _springLoadTickTimer?.cancel();
     _springLoadTickTimer = null;
+    _springBlinkTimer?.cancel();
+    _springBlinkTimer = null;
     _springLoadStartedAt = null;
+    if (_springSpaceKeyBound) {
+      HardwareKeyboard.instance.removeHandler(_onSpringLoadSpaceKey);
+      _springSpaceKeyBound = false;
+    }
+    if (_springBlinkHiddenTargetId != null) {
+      _springBlinkHiddenTargetId = null;
+      if (mounted) _mutateState(() {});
+    }
     if (_springLoadTargetId != null) {
       _springLoadTargetId = null;
       shellCrossSurfaceDragBus.setSpringLoadProgress(null, 0.0);
     }
   }
 
+  void _triggerSpringLoadOpen(DesktopFileItem target) {
+    if (!mounted ||
+        _springOpenedTargetIds.contains(target.id) ||
+        _springBlinkTimer != null) {
+      return;
+    }
+    _springLoadTimer?.cancel();
+    _springLoadTimer = null;
+    _springLoadTickTimer?.cancel();
+    _springLoadTickTimer = null;
+    _springLoadStartedAt = null;
+    if (_springSpaceKeyBound) {
+      HardwareKeyboard.instance.removeHandler(_onSpringLoadSpaceKey);
+      _springSpaceKeyBound = false;
+    }
+    shellCrossSurfaceDragBus.setSpringLoadProgress(null, 0.0);
+
+    // Authentic macOS Finder double-blink (OFF -> ON -> OFF -> open) over
+    // 180ms: unmistakable confirmation before launching the file manager,
+    // while still letting the user release to drop cleanly if they abort.
+    const step = Duration(milliseconds: DesktopSpringLoadSchedule.blinkStepMs);
+    var phase = 0;
+    _mutateState(() => _springBlinkHiddenTargetId = target.id);
+    _springBlinkTimer = Timer.periodic(step, (timer) {
+      if (!mounted || _currentSpringLoadHoverId() != target.id) {
+        _cancelSpringLoadFolder();
+        return;
+      }
+      phase++;
+      if (phase == 1) {
+        _mutateState(() => _springBlinkHiddenTargetId = null);
+      } else if (phase == 2) {
+        _mutateState(() => _springBlinkHiddenTargetId = target.id);
+      } else {
+        timer.cancel();
+        _springBlinkTimer = null;
+        _springLoadTargetId = null;
+        _springOpenedTargetIds.add(target.id);
+        final keepDetached =
+            _dragActive &&
+            _crossSurfaceStarted &&
+            !shellCrossSurfaceDragBus.isNativeHandoffActive;
+        _mutateState(() {
+          _springBlinkHiddenTargetId = null;
+          if (_hoverDropTargetId == target.id) _hoverDropTargetId = null;
+          if (_busDropHoverTargetId == target.id) _busDropHoverTargetId = null;
+        });
+        if (keepDetached) {
+          // Keep internal desktop drags alive across focus/pointer loss when
+          // the external file manager window maps over the desktop, so
+          // ShellOutboundDragHandoffController can seamlessly hand off to
+          // native Wayland DnD into the newly opened folder window.
+          _enterDetachedDesktopDrag();
+        }
+        unawaited(shellDesktopFilesService.openItem(target));
+      }
+    });
+  }
+
   void _updateSpringLoadFolder(
     String? targetId,
     Map<String, DesktopFileItem> byId,
   ) {
+    if (!kitDesktopIconsSpringLoadFolders.value) {
+      _cancelSpringLoadFolder();
+      return;
+    }
     final target = targetId != null ? byId[targetId] : null;
     final canSpring =
         target != null &&
+        !_springOpenedTargetIds.contains(target.id) &&
         (target.kind == DesktopItemKind.directory ||
             target.kind == DesktopItemKind.virtualHome) &&
         target.path.startsWith('/');
@@ -390,39 +491,56 @@ extension _DesktopIconsDragHandlers on _DesktopIconsLayerState {
       _cancelSpringLoadFolder();
       return;
     }
-    if (_springLoadTargetId == target.id && (_springLoadTimer?.isActive ?? false)) {
+    if (_springLoadTargetId == target.id &&
+        ((_springLoadTimer?.isActive ?? false) ||
+            (_springBlinkTimer?.isActive ?? false))) {
       return;
     }
     _cancelSpringLoadFolder();
     _springLoadTargetId = target.id;
     _springLoadStartedAt = DateTime.now();
+    if (!_springSpaceKeyBound) {
+      HardwareKeyboard.instance.addHandler(_onSpringLoadSpaceKey);
+      _springSpaceKeyBound = true;
+    }
+    final totalDelayMs = DesktopSpringLoadSchedule.clampDelayMs(
+      kitDesktopIconsSpringLoadDelayMs.value,
+    );
     final springKey = 'desktop.folder:${target.id}';
-    // macOS Finder spring-loaded folders: show a smooth circular progress ring
-    // over 800ms before opening the folder automatically in the file manager
-    // across internal desktop drags, shell bus drags, and external app drags.
-    String? currentTargetId() =>
-        (_dragActive ? _hoverDropTargetId : null) ??
-        _busDropHoverTargetId ??
-        _externalDropHoverTargetId;
+    // Opt-in macOS Finder spring-loaded folders: hold quietly during the calm
+    // grace window so quick drops never flash a countdown, then fill the ring
+    // smoothly before double-blinking and opening the folder with live drag
+    // handoff (or immediately on Space).
     _springLoadTickTimer = Timer.periodic(
       const Duration(milliseconds: 40),
       (_) {
         final started = _springLoadStartedAt;
-        if (!mounted || currentTargetId() != target.id || started == null) {
+        if (!mounted ||
+            !kitDesktopIconsSpringLoadFolders.value ||
+            _currentSpringLoadHoverId() != target.id ||
+            started == null) {
           _cancelSpringLoadFolder();
           return;
         }
         final elapsed = DateTime.now().difference(started).inMilliseconds;
+        final progress = DesktopSpringLoadSchedule.ringProgress(
+          elapsedMs: elapsed,
+          totalDelayMs: totalDelayMs,
+        );
         shellCrossSurfaceDragBus.setSpringLoadProgress(
-          springKey,
-          (elapsed / 800.0).clamp(0.0, 1.0),
+          progress > 0.0 ? springKey : null,
+          progress,
         );
       },
     );
-    _springLoadTimer = Timer(const Duration(milliseconds: 800), () {
-      if (!mounted || currentTargetId() != target.id) return;
-      _cancelSpringLoadFolder();
-      unawaited(shellDesktopFilesService.openItem(target));
+    _springLoadTimer = Timer(Duration(milliseconds: totalDelayMs), () {
+      if (!mounted ||
+          !kitDesktopIconsSpringLoadFolders.value ||
+          _currentSpringLoadHoverId() != target.id) {
+        _cancelSpringLoadFolder();
+        return;
+      }
+      _triggerSpringLoadOpen(target);
     });
   }
 
@@ -495,6 +613,7 @@ extension _DesktopIconsDragHandlers on _DesktopIconsLayerState {
     final handoffActive =
         wasCross && shellCrossSurfaceDragBus.isNativeHandoffActive;
     _cancelSpringLoadFolder();
+    _springOpenedTargetIds.clear();
     _dragSnapCellNotifier.value = null;
     if (!handoffActive) {
       _dragCollapsedNotifier.value = false;
@@ -1126,6 +1245,7 @@ extension _DesktopIconsBusDropTarget on _DesktopIconsLayerState {
     if (_crossSurfaceStarted && !shellCrossSurfaceDragBus.isDragging) {
       _teardownDetachedDesktopDrag();
       _cancelSpringLoadFolder();
+      _springOpenedTargetIds.clear();
       _dragSnapCellNotifier.value = null;
       _dragCollapsedNotifier.value = false;
       _dragCopyModeNotifier.value = false;
@@ -1589,6 +1709,7 @@ extension _DesktopIconsBusDropTarget on _DesktopIconsLayerState {
     _pointerOverDesktop = false;
     _refuseDirectExternalDrop();
     _cancelSpringLoadFolder();
+    _springOpenedTargetIds.clear();
     _updateCanvasSnapSlotPreview(null);
     if (_externalDropHoverTargetId != null) {
       _mutateState(() => _externalDropHoverTargetId = null);
@@ -1658,6 +1779,7 @@ extension _DesktopIconsBusDropTarget on _DesktopIconsLayerState {
     _externalDragCursorSub = null;
     _refuseDirectExternalDrop();
     _cancelSpringLoadFolder();
+    _springOpenedTargetIds.clear();
     _updateCanvasSnapSlotPreview(null);
     if (_externalDropHoverTargetId != null) {
       _mutateState(() => _externalDropHoverTargetId = null);

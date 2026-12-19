@@ -147,6 +147,7 @@ extension _DesktopIconsDragBridge on _DesktopIconsLayerState {
     if (!mounted) return;
     if (cancelled) {
       _cancelSpringLoadFolder();
+      _springOpenedTargetIds.clear();
       _dragSnapCellNotifier.value = null;
       _dragCollapsedNotifier.value = false;
       _dragCopyModeNotifier.value = false;
