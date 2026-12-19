@@ -328,6 +328,7 @@ class KitSettingsShowAllUnderlyingBar extends StatelessWidget {
                 const SizedBox(width: 10),
                 KitSwitch(
                   value: showAll,
+                  compact: true,
                   onChanged: kitSettingsBlueprint.setShowAllUnderlying,
                 ),
               ],

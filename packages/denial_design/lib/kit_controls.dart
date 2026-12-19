@@ -29,6 +29,7 @@ class KitSwitch extends StatefulWidget {
     required this.value,
     required this.onChanged,
     this.busy = false,
+    this.compact = false,
     this.semanticLabel,
     super.key,
   });
@@ -36,6 +37,10 @@ class KitSwitch extends StatefulWidget {
   final bool value;
   final ValueChanged<bool>? onChanged;
   final bool busy;
+
+  /// Integer-pixel compact geometry for dense settings rows, avoiding
+  /// fractional `Transform.scale` anti-aliasing blur and jagged strokes.
+  final bool compact;
   final String? semanticLabel;
 
   @override
@@ -156,37 +161,39 @@ class _KitSwitchState extends State<KitSwitch>
     final on = drag != null ? drag > 0 : _target;
     final inked = style.liquid || style.flat;
 
+    final compact = widget.compact;
     final double trackW = switch (variant) {
-      KitSwitchVariant.omarchy => 36.0,
-      KitSwitchVariant.fluent || KitSwitchVariant.cosmic => 40.0,
-      KitSwitchVariant.material3 => 44.0,
-      KitSwitchVariant.capsule => _capsuleWidth,
+      KitSwitchVariant.omarchy => compact ? 32.0 : 36.0,
+      KitSwitchVariant.fluent || KitSwitchVariant.cosmic => compact ? 36.0 : 40.0,
+      KitSwitchVariant.material3 => compact ? 40.0 : 44.0,
+      KitSwitchVariant.capsule => compact ? 40.0 : _capsuleWidth,
     };
     final double trackH = switch (variant) {
-      KitSwitchVariant.omarchy => 18.0,
-      KitSwitchVariant.fluent || KitSwitchVariant.cosmic => 20.0,
-      KitSwitchVariant.material3 => 24.0,
-      KitSwitchVariant.capsule => 26.0,
+      KitSwitchVariant.omarchy => compact ? 16.0 : 18.0,
+      KitSwitchVariant.fluent || KitSwitchVariant.cosmic => compact ? 18.0 : 20.0,
+      KitSwitchVariant.material3 => compact ? 22.0 : 24.0,
+      KitSwitchVariant.capsule => compact ? 22.0 : 26.0,
     };
     final double pad = switch (variant) {
       KitSwitchVariant.omarchy => 2.0,
-      KitSwitchVariant.fluent || KitSwitchVariant.cosmic => 3.0,
+      KitSwitchVariant.fluent || KitSwitchVariant.cosmic => compact ? 2.0 : 3.0,
       KitSwitchVariant.material3 => on ? 3.0 : 5.0,
       KitSwitchVariant.capsule => _capsulePad,
     };
     final double knobW = switch (variant) {
-      KitSwitchVariant.omarchy ||
+      KitSwitchVariant.omarchy => compact ? 10.0 : 12.0,
       KitSwitchVariant.fluent ||
       KitSwitchVariant.cosmic => 12.0,
-      KitSwitchVariant.material3 => on ? 18.0 : 12.0,
-      KitSwitchVariant.capsule => inked ? 22.0 : 28.0,
+      KitSwitchVariant.material3 => on ? (compact ? 16.0 : 18.0) : 12.0,
+      KitSwitchVariant.capsule =>
+        compact ? (inked ? 18.0 : 22.0) : (inked ? 22.0 : 28.0),
     };
     final double knobH = switch (variant) {
-      KitSwitchVariant.omarchy ||
+      KitSwitchVariant.omarchy => compact ? 10.0 : 12.0,
       KitSwitchVariant.fluent ||
       KitSwitchVariant.cosmic => 12.0,
-      KitSwitchVariant.material3 => on ? 18.0 : 12.0,
-      KitSwitchVariant.capsule => 22.0,
+      KitSwitchVariant.material3 => on ? (compact ? 16.0 : 18.0) : 12.0,
+      KitSwitchVariant.capsule => compact ? 18.0 : 22.0,
     };
     final double trackRadius = variant == KitSwitchVariant.omarchy
         ? 0.0

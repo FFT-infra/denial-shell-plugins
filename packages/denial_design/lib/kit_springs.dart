@@ -279,17 +279,19 @@ class _LiquidPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final vessel = radius.toRRect(Offset.zero & size);
-    canvas.drawRRect(vessel, Paint()..color = base);
     final along = sideways ? size.width : size.height;
     final across = sideways ? size.height : size.width;
     extent(along);
     final filled = level.value;
-    if (filled <= 0.001 && surface.value.abs() < 0.05) return;
-    final paint = Paint()..color = color;
     if (filled >= 0.999 && surface.value.abs() < 0.05) {
-      canvas.drawRRect(vessel, paint);
+      // Draw only the active fill when fully settled ON so the empty track
+      // never bleeds an antialiased gray fringe around the capsule rim.
+      canvas.drawRRect(vessel, Paint()..color = color);
       return;
     }
+    canvas.drawRRect(vessel, Paint()..color = base);
+    if (filled <= 0.001 && surface.value.abs() < 0.05) return;
+    final paint = Paint()..color = color;
     final bulge = surface.value;
     final ripple = bulge.abs() * 0.4 * math.sin(time() * 26);
     final edge = along * filled.clamp(-0.2, 1.2);

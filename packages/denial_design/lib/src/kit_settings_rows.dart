@@ -233,14 +233,11 @@ class KitSettingsToggle extends StatelessWidget {
     onReset: onReset,
     enabled: enabled,
     onTap: enabled ? () => onChanged(!value) : null,
-    trailing: Transform.scale(
-      scale: 0.88,
-      alignment: Alignment.centerRight,
-      child: KitSwitch(
-        value: value,
-        semanticLabel: label,
-        onChanged: enabled ? onChanged : null,
-      ),
+    trailing: KitSwitch(
+      value: value,
+      compact: true,
+      semanticLabel: label,
+      onChanged: enabled ? onChanged : null,
     ),
   );
 }
