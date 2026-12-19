@@ -8,7 +8,17 @@ import 'package:denial_design/kit_material.dart' show KitEdges, KitTier;
 import 'package:denial_design/kit_sdf.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/theme.dart';
+import 'package:denial_module_engine/kit_module_schema.dart'
+    show
+        ShellDragPayload,
+        ShellDragPayloadKind,
+        ShellDragPoint,
+        ShellDragRect,
+        shellCrossSurfaceDragBus;
+import 'package:denial_services/outbound_drag.dart' show ShellOutboundDrag;
+import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show HardwareKeyboard;
 
 import 'dock_look_style.dart';
 import 'dock_mac_icons.dart' show DockFolderIcon;
@@ -939,36 +949,42 @@ class _DockStackAsyncDirectoryMenuState
         else
           for (final entry in shown)
             if (entry.isDirectory && widget.depth < 2)
-              DockMenuSubmenuRow(
-                icon: Icons.folder_rounded,
-                label: entry.name,
-                onTap: widget.onOpenFolder == null
-                    ? null
-                    : () => widget.onOpenFolder!(entry.path),
-                submenu: (_) => DockStackAsyncDirectoryMenu(
-                  path: entry.path,
-                  depth: widget.depth + 1,
-                  showHiddenFiles: widget.showHiddenFiles,
-                  zh: widget.zh,
-                  onOpenEntry: widget.onOpenEntry,
-                  onOpenFolder: widget.onOpenFolder,
+              DockStackEntryDragWrapper(
+                entry: entry,
+                child: DockMenuSubmenuRow(
+                  icon: Icons.folder_rounded,
+                  label: entry.name,
+                  onTap: widget.onOpenFolder == null
+                      ? null
+                      : () => widget.onOpenFolder!(entry.path),
+                  submenu: (_) => DockStackAsyncDirectoryMenu(
+                    path: entry.path,
+                    depth: widget.depth + 1,
+                    showHiddenFiles: widget.showHiddenFiles,
+                    zh: widget.zh,
+                    onOpenEntry: widget.onOpenEntry,
+                    onOpenFolder: widget.onOpenFolder,
+                  ),
                 ),
               )
             else
-              DockMenuRow(
-                leading: SizedBox.square(
-                  dimension: 20,
-                  child: Center(
-                    child: DockStackItemIcon(
-                      entry: entry,
-                      thumbnail: DockStackThumbs.preview(entry.path),
-                      size: 19,
-                      preserveAspect: true,
+              DockStackEntryDragWrapper(
+                entry: entry,
+                child: DockMenuRow(
+                  leading: SizedBox.square(
+                    dimension: 20,
+                    child: Center(
+                      child: DockStackItemIcon(
+                        entry: entry,
+                        thumbnail: DockStackThumbs.preview(entry.path),
+                        size: 19,
+                        preserveAspect: true,
+                      ),
                     ),
                   ),
+                  label: entry.name,
+                  onTap: () => widget.onOpenEntry(entry),
                 ),
-                label: entry.name,
-                onTap: () => widget.onOpenEntry(entry),
               ),
         if (widget.onOpenFolder != null) ...<Widget>[
           const DockMenuSeparator(),
@@ -981,4 +997,127 @@ class _DockStackAsyncDirectoryMenuState
       ],
     );
   }
+}
+
+/// Non-intrusive drag-out wrapper for List-mode Dock Stack rows and nested
+/// directory submenu rows, preserving click/hover/submenu interactions while
+/// launching a unified `'dock.stack'` cross-surface drag past a 6px threshold.
+class DockStackEntryDragWrapper extends StatefulWidget {
+  const DockStackEntryDragWrapper({
+    required this.entry,
+    required this.child,
+    this.panelBoundsOf,
+    super.key,
+  });
+
+  final DockStackEntry entry;
+  final Widget child;
+  final ShellDragRect? Function()? panelBoundsOf;
+
+  @override
+  State<DockStackEntryDragWrapper> createState() =>
+      _DockStackEntryDragWrapperState();
+}
+
+class _DockStackEntryDragWrapperState extends State<DockStackEntryDragWrapper> {
+  int? _pointerId;
+  Offset _downGlobal = Offset.zero;
+  Offset? _grabOffset;
+  Size? _rowSize;
+  bool _dragging = false;
+
+  ShellDragRect? _resolvePanelBounds() {
+    final explicit = widget.panelBoundsOf?.call();
+    if (explicit != null) return explicit;
+    final ro = context.findRenderObject();
+    if (ro is RenderBox && ro.hasSize) {
+      final tl = ro.localToGlobal(Offset.zero);
+      return ShellDragRect(
+        left: tl.dx,
+        top: tl.dy,
+        width: ro.size.width,
+        height: ro.size.height,
+      );
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    behavior: HitTestBehavior.translucent,
+    onPointerDown: (e) {
+      if (e.buttons != kPrimaryButton) return;
+      _pointerId = e.pointer;
+      _downGlobal = e.position;
+      _dragging = false;
+      final ro = context.findRenderObject();
+      if (ro is RenderBox && ro.hasSize) {
+        final tl = ro.localToGlobal(Offset.zero);
+        _rowSize = ro.size;
+        _grabOffset = e.position - tl;
+      } else {
+        _rowSize = null;
+        _grabOffset = null;
+      }
+    },
+    onPointerMove: (e) {
+      if (_pointerId != e.pointer) return;
+      final kb = HardwareKeyboard.instance;
+      final copyMod = kb.isAltPressed || kb.isControlPressed;
+      if (!_dragging) {
+        if ((e.position - _downGlobal).distance < 6.0) return;
+        _dragging = true;
+        final entry = widget.entry;
+        final isImg = ShellOutboundDrag.isImagePath(entry.path);
+        shellCrossSurfaceDragBus.beginDrag(
+          ShellDragPayload(
+            kind: ShellDragPayloadKind.file,
+            id: entry.path,
+            sourceSurfaceId: 'dock.stack',
+            label: entry.name,
+            iconName: entry.isDirectory ? 'folder' : (isImg ? 'photo' : 'doc'),
+            extra: <String, Object?>{
+              if (_grabOffset != null) 'grabOffsetDx': _grabOffset!.dx,
+              if (_grabOffset != null) 'grabOffsetDy': _grabOffset!.dy,
+              if (_rowSize != null) 'sourceWidth': _rowSize!.width,
+              if (_rowSize != null) 'sourceHeight': _rowSize!.height,
+              'paths': <String>[entry.path],
+              'isDirectory': entry.isDirectory,
+              if (isImg) 'thumbnailPath': entry.path,
+              'count': 1,
+            },
+          ),
+          ShellDragPoint(e.position.dx, e.position.dy),
+          origin: ShellDragPoint(_downGlobal.dx, _downGlobal.dy),
+          sourceBounds: _resolvePanelBounds(),
+          yieldMargin: 10.0,
+          copyModifierActive: copyMod,
+        );
+        return;
+      }
+      shellCrossSurfaceDragBus.setCopyModifierActive(copyMod);
+      shellCrossSurfaceDragBus.updatePointer(
+        ShellDragPoint(e.position.dx, e.position.dy),
+      );
+    },
+    onPointerUp: (e) {
+      if (_pointerId != e.pointer) return;
+      final wasDragging = _dragging;
+      _pointerId = null;
+      _dragging = false;
+      if (wasDragging && !shellCrossSurfaceDragBus.isNativeHandoffActive) {
+        shellCrossSurfaceDragBus.endDrag(commit: true);
+      }
+    },
+    onPointerCancel: (e) {
+      if (_pointerId != e.pointer) return;
+      final wasDragging = _dragging;
+      _pointerId = null;
+      _dragging = false;
+      if (wasDragging && !shellCrossSurfaceDragBus.isNativeHandoffActive) {
+        shellCrossSurfaceDragBus.cancelDrag();
+      }
+    },
+    child: widget.child,
+  );
 }

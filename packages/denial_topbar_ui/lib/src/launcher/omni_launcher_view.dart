@@ -28,6 +28,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../surface/shell_drag_handle.dart' show ShellDragYieldScope;
+
 import 'omni_launcher_cards.dart';
 import 'omni_launcher_models.dart';
 import 'omni_launcher_preview.dart';
@@ -701,9 +703,12 @@ class _OmniLauncherViewState extends ConsumerState<OmniLauncherView> {
         context.dependOnInheritedWidgetOfExactType<KitLayer>()?.animation ??
         kAlwaysCompleteAnimation;
 
-    return Listener(
-      behavior: HitTestBehavior.opaque,
-      child: GlassCard(
+    return ShellDragYieldScope(
+      surfaceId: 'omni_launcher',
+      onDropDismiss: _closeLauncher,
+      child: Listener(
+        behavior: HitTestBehavior.opaque,
+        child: GlassCard(
         radius: style.corner(20),
         tier: KitTier.popover,
         fade: layerAnim,
@@ -789,6 +794,7 @@ class _OmniLauncherViewState extends ConsumerState<OmniLauncherView> {
             ),
           ),
         ),
+      ),
       ),
     );
   }

@@ -28,6 +28,8 @@ import 'package:denial_module_engine/kit_module_runtime.dart'
     show KitModPanelScope;
 import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_services/recent_items.dart';
+
+import '../surface/shell_drag_handle.dart' show ShellDragHandle;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart'
     show
@@ -977,23 +979,14 @@ class _FluentStartPinnedTile extends StatelessWidget {
           onContextMenu(event.position);
         }
       },
-      child: GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onPanStart: (d) => shellCrossSurfaceDragBus.beginDrag(
-          ShellDragPayload(
-            kind: ShellDragPayloadKind.launcherApp,
-            id: app.id,
-            sourceSurfaceId: 'launcher',
-            label: app.name,
-            extra: <String, Object?>{'appId': app.appId},
-          ),
-          ShellDragPoint(d.globalPosition.dx, d.globalPosition.dy),
+      child: ShellDragHandle(
+        payloadBuilder: () => ShellDragPayload(
+          kind: ShellDragPayloadKind.launcherApp,
+          id: app.id,
+          sourceSurfaceId: 'launcher',
+          label: app.name,
+          extra: <String, Object?>{'appId': app.appId},
         ),
-        onPanUpdate: (d) => shellCrossSurfaceDragBus.updatePointer(
-          ShellDragPoint(d.globalPosition.dx, d.globalPosition.dy),
-        ),
-        onPanEnd: (_) => shellCrossSurfaceDragBus.endDrag(commit: true),
-        onPanCancel: () => shellCrossSurfaceDragBus.cancelDrag(),
         child: Pressable(
           onTap: onLaunch,
           scale: 0.96,

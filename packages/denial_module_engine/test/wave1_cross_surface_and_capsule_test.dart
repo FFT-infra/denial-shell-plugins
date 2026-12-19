@@ -352,5 +352,67 @@ void main() {
     'outcomeOverride cleanly marks external bridge drops without snapBack',
   );
 
+  // Unified session geometry: explicit origin, sourceBounds yield latching,
+  // clipboardEntryId, widgetGridSpan, and live copyModifierActive tracking.
+  const clipPayload = ShellDragPayload(
+    kind: ShellDragPayloadKind.text,
+    id: 'clipboard:42',
+    sourceSurfaceId: 'clipboard.popover',
+    label: 'hello',
+    extra: <String, Object?>{
+      'clipboardEntryId': 42,
+      'widgetCols': 2,
+      'widgetRows': 1,
+    },
+  );
+  _expect(clipPayload.clipboardEntryId == 42, 'exposes clipboardEntryId');
+  _expect(
+    clipPayload.widgetGridSpan?.cols == 2 &&
+        clipPayload.widgetGridSpan?.rows == 1,
+    'exposes widgetGridSpan',
+  );
+  const bounds = ShellDragRect(left: 100, top: 40, width: 240, height: 300);
+  gBus.beginDrag(
+    clipPayload,
+    const ShellDragPoint(130, 80),
+    origin: const ShellDragPoint(120, 74),
+    sourceBounds: bounds,
+    yieldMargin: 12.0,
+    copyModifierActive: false,
+  );
+  _expect(
+    gBus.origin == const ShellDragPoint(120, 74),
+    'beginDrag preserves explicit press origin separate from pointer',
+  );
+  _expect(
+    !gBus.isSourceYielded('clipboard.popover'),
+    'source does not yield while pointer stays inside sourceBounds + margin',
+  );
+  gBus.updatePointer(const ShellDragPoint(348, 120));
+  _expect(
+    !gBus.isSourceYielded('clipboard.popover'),
+    'source stays visible inside yieldMargin hysteresis band',
+  );
+  gBus.updatePointer(const ShellDragPoint(360, 120));
+  _expect(
+    gBus.isSourceYielded('clipboard.popover') &&
+        !gBus.isSourceYielded('dock.stack'),
+    'source yields once pointer leaves sourceBounds + yieldMargin',
+  );
+  gBus.updatePointer(const ShellDragPoint(180, 120));
+  _expect(
+    gBus.isSourceYielded('clipboard.popover'),
+    'source yield latches for remainder of drag session to avoid flicker',
+  );
+  gBus.setCopyModifierActive(true);
+  _expect(gBus.isCopyModifierActive, 'tracks live copyModifierActive');
+  gBus.cancelDrag();
+  _expect(
+    !gBus.isSourceYielded('clipboard.popover') &&
+        !gBus.isCopyModifierActive &&
+        gBus.lastEnded?.origin == const ShellDragPoint(120, 74),
+    'endDrag resets source yield and copy modifier while snapping back to press origin',
+  );
+
   stdout.writeln('All Wave 1.2 cross-surface and capsule tests passed.');
 }

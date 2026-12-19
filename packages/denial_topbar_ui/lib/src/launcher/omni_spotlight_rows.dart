@@ -9,14 +9,11 @@ import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_module_engine/kit_module_schema.dart'
-    show
-        ShellDragPayload,
-        ShellDragPayloadKind,
-        ShellDragPoint,
-        shellCrossSurfaceDragBus;
+    show ShellDragPayload, ShellDragPayloadKind;
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 
+import '../surface/shell_drag_handle.dart' show ShellDragHandle;
 import 'omni_launcher_cards.dart';
 import 'omni_launcher_models.dart';
 import 'omni_spotlight_logic.dart';
@@ -561,26 +558,9 @@ class OmniSpotlightResultRow extends StatelessWidget {
       ),
     );
 
-    if (entry.supportsDockPin) {
-      row = GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onPanStart: (d) => shellCrossSurfaceDragBus.beginDrag(
-          ShellDragPayload(
-            kind: ShellDragPayloadKind.launcherApp,
-            id: entry.desktopId ?? entry.appId!,
-            sourceSurfaceId: 'omni_launcher',
-            label: entry.title,
-            extra: <String, Object?>{'appId': entry.appId!},
-          ),
-          ShellDragPoint(d.globalPosition.dx, d.globalPosition.dy),
-        ),
-        onPanUpdate: (d) => shellCrossSurfaceDragBus.updatePointer(
-          ShellDragPoint(d.globalPosition.dx, d.globalPosition.dy),
-        ),
-        onPanEnd: (_) => shellCrossSurfaceDragBus.endDrag(commit: true),
-        onPanCancel: () => shellCrossSurfaceDragBus.cancelDrag(),
-        child: row,
-      );
+    final dragPayload = payloadForOmniEntry(entry);
+    if (dragPayload != null) {
+      row = ShellDragHandle(payloadBuilder: () => dragPayload, child: row);
     } else if (onStartClipboardDrag != null) {
       row = GestureDetector(
         behavior: HitTestBehavior.translucent,
@@ -1013,23 +993,14 @@ class OmniSpotlightAppGridCell extends StatelessWidget {
       ),
     );
     if (entry.supportsDockPin) {
-      tile = GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onPanStart: (d) => shellCrossSurfaceDragBus.beginDrag(
-          ShellDragPayload(
-            kind: ShellDragPayloadKind.launcherApp,
-            id: entry.desktopId ?? entry.appId!,
-            sourceSurfaceId: 'omni_launcher',
-            label: entry.title,
-            extra: <String, Object?>{'appId': entry.appId!},
-          ),
-          ShellDragPoint(d.globalPosition.dx, d.globalPosition.dy),
+      tile = ShellDragHandle(
+        payloadBuilder: () => ShellDragPayload(
+          kind: ShellDragPayloadKind.launcherApp,
+          id: entry.desktopId ?? entry.appId!,
+          sourceSurfaceId: 'omni_launcher',
+          label: entry.title,
+          extra: <String, Object?>{'appId': entry.appId!},
         ),
-        onPanUpdate: (d) => shellCrossSurfaceDragBus.updatePointer(
-          ShellDragPoint(d.globalPosition.dx, d.globalPosition.dy),
-        ),
-        onPanEnd: (_) => shellCrossSurfaceDragBus.endDrag(commit: true),
-        onPanCancel: () => shellCrossSurfaceDragBus.cancelDrag(),
         child: tile,
       );
     }

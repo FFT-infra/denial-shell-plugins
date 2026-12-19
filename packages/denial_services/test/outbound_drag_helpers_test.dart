@@ -85,6 +85,20 @@ void main() {
     'slow aiming over external window arms seamless Wayland handoff',
   );
   _expect(
+    shouldArmExternalDragHandoff(
+      pointerX: 600,
+      pointerY: 420,
+      originX: 1200,
+      originY: 920,
+      screenTop: 0,
+      screenBottom: 1080,
+      speedPxPerSec: 420,
+      hasShellHover: false,
+      overExternalWindow: true,
+    ),
+    'natural aiming speed into file manager arms Wayland handoff promptly',
+  );
+  _expect(
     !shouldArmExternalDragHandoff(
       pointerX: 600,
       pointerY: 420,

@@ -8,18 +8,15 @@ import 'package:denial_design/kit_style.dart';
 import 'package:denial_design/kit_typography.dart';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_module_engine/kit_module_schema.dart'
-    show
-        ShellDragPayload,
-        ShellDragPayloadKind,
-        ShellDragPoint,
-        ShellLayoutProfile,
-        shellCrossSurfaceDragBus;
+    show ShellDragPayload, ShellDragPayloadKind, ShellLayoutProfile;
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../bar_settings.dart';
 import '../surface/bar_surface_edit_ops.dart';
+import '../surface/shell_drag_handle.dart'
+    show ShellDragHandle, ShellDragYieldScope;
 import 'desktop_edit_profile_bar.dart';
 import 'desktop_widget_picker_bar.dart';
 
@@ -91,9 +88,12 @@ class _DesktopEditComponentDrawerState
     final accent = style.accent(theme);
     final ink = theme.colors.textPrimary;
 
-    return SizedBox(
-      width: 320,
-      child: GlassCard(
+    return ShellDragYieldScope(
+      surfaceId: 'desktop.edit_drawer',
+      yieldOpacity: 0.14,
+      child: SizedBox(
+        width: 320,
+        child: GlassCard(
         radius: style.corner(18),
         child: Padding(
           padding: const EdgeInsets.all(14),
@@ -181,6 +181,7 @@ class _DesktopEditComponentDrawerState
             ],
           ),
         ),
+      ),
       ),
     );
   }
@@ -507,21 +508,12 @@ class _BarModulesPalette extends ConsumerWidget {
                 id: entry.id,
                 label: label,
                 iconName: entry.iconName,
-                sourceSurfaceId: 'palette',
+                sourceSurfaceId: 'desktop.edit_drawer',
               );
               return Padding(
                 padding: const EdgeInsets.only(bottom: 5),
-                child: GestureDetector(
-                  onPanStart: (d) => shellCrossSurfaceDragBus.beginDrag(
-                    payload,
-                    ShellDragPoint(d.globalPosition.dx, d.globalPosition.dy),
-                  ),
-                  onPanUpdate: (d) => shellCrossSurfaceDragBus.updatePointer(
-                    ShellDragPoint(d.globalPosition.dx, d.globalPosition.dy),
-                  ),
-                  onPanEnd: (_) =>
-                      shellCrossSurfaceDragBus.endDrag(commit: true),
-                  onPanCancel: () => shellCrossSurfaceDragBus.cancelDrag(),
+                child: ShellDragHandle(
+                  payloadBuilder: () => payload,
                   child: MouseRegion(
                     cursor: SystemMouseCursors.grab,
                     child: Container(

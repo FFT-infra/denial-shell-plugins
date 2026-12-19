@@ -23,6 +23,7 @@ import 'package:flutter/material.dart' show Tooltip;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../surface/shell_drag_handle.dart' show ShellDragYieldScope;
 import 'island_skin.dart';
 
 /// Supported MIME types accepted by the Dynamic Island drop shelf.
@@ -484,9 +485,17 @@ class _IslandShelfChip extends StatefulWidget {
 class _IslandShelfChipState extends State<_IslandShelfChip> {
   int? _pointerId;
   Offset _downPos = Offset.zero;
+  Offset? _grabOffset;
+  Size? _itemSize;
   bool _dragging = false;
 
   ShellDragPayload _payloadFor(IslandDropShelfItem item) {
+    final grabExtra = <String, Object?>{
+      if (_grabOffset != null) 'grabOffsetDx': _grabOffset!.dx,
+      if (_grabOffset != null) 'grabOffsetDy': _grabOffset!.dy,
+      if (_itemSize != null) 'sourceWidth': _itemSize!.width,
+      if (_itemSize != null) 'sourceHeight': _itemSize!.height,
+    };
     if (item.isFile) {
       return ShellDragPayload(
         kind: ShellDragPayloadKind.file,
@@ -495,7 +504,9 @@ class _IslandShelfChipState extends State<_IslandShelfChip> {
         label: item.label,
         iconName: item.isDirectory ? 'folder' : (item.isImage ? 'photo' : 'doc'),
         extra: <String, Object?>{
+          ...grabExtra,
           'paths': <String>[item.path!],
+          'isDirectory': item.isDirectory,
           if (item.isImage) 'thumbnailPath': item.path!,
           'count': 1,
         },
@@ -507,7 +518,10 @@ class _IslandShelfChipState extends State<_IslandShelfChip> {
       sourceSurfaceId: 'island.shelf',
       label: item.label,
       iconName: 'clipboard',
-      extra: <String, Object?>{'text': item.text ?? item.label},
+      extra: <String, Object?>{
+        ...grabExtra,
+        'text': item.text ?? item.label,
+      },
     );
   }
 
@@ -521,21 +535,37 @@ class _IslandShelfChipState extends State<_IslandShelfChip> {
         if (e.buttons != kPrimaryButton) return;
         _pointerId = e.pointer;
         _downPos = e.position;
+        final ro = context.findRenderObject();
+        if (ro is RenderBox && ro.hasSize) {
+          final tl = ro.localToGlobal(Offset.zero);
+          _itemSize = ro.size;
+          _grabOffset = e.position - tl;
+        } else {
+          _itemSize = null;
+          _grabOffset = null;
+        }
         _dragging = false;
       },
       onPointerMove: (e) {
         if (_pointerId != e.pointer) return;
+        final kb = HardwareKeyboard.instance;
+        final copyMod = kb.isAltPressed || kb.isControlPressed;
         if (!_dragging) {
-          if ((e.position - _downPos).distance < 14.0) return;
+          if ((e.position - _downPos).distance < 8.0) return;
           _dragging = true;
           KitHaptics.click();
           shellCrossSurfaceDragBus.beginDrag(
             _payloadFor(item),
             ShellDragPoint(e.position.dx, e.position.dy),
+            origin: ShellDragPoint(_downPos.dx, _downPos.dy),
+            sourceBounds: ShellDragYieldScope.boundsOf(context),
+            yieldMargin: 16.0,
+            copyModifierActive: copyMod,
           );
           if (mounted) setState(() {});
           return;
         }
+        shellCrossSurfaceDragBus.setCopyModifierActive(copyMod);
         shellCrossSurfaceDragBus.updatePointer(
           ShellDragPoint(e.position.dx, e.position.dy),
         );
@@ -559,10 +589,10 @@ class _IslandShelfChipState extends State<_IslandShelfChip> {
         final wasDragging = _dragging;
         _pointerId = null;
         _dragging = false;
-        if (wasDragging) {
+        if (wasDragging && !shellCrossSurfaceDragBus.isNativeHandoffActive) {
           shellCrossSurfaceDragBus.cancelDrag();
-          if (mounted) setState(() {});
         }
+        if (wasDragging && mounted) setState(() {});
       },
       child: Opacity(
         opacity: _dragging ? 0.45 : 1.0,

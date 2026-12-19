@@ -121,8 +121,8 @@ String? extractDroppedImagePath({
 /// compositor drag engine for an external application window.
 ///
 /// Protects fast transit across maximized windows toward the top Dynamic
-/// Island / Menu Bar or bottom Dock while engaging seamlessly (~150ms) when
-/// aiming at a target inside an application window.
+/// Island / Menu Bar or bottom Dock while engaging only when intentionally
+/// slowing down inside an application window.
 bool shouldArmExternalDragHandoff({
   required double pointerX,
   required double pointerY,
@@ -133,10 +133,10 @@ bool shouldArmExternalDragHandoff({
   required double speedPxPerSec,
   required bool hasShellHover,
   required bool overExternalWindow,
-  double minTravelPx = 36.0,
+  double minTravelPx = 28.0,
   double topSafeMarginPx = 56.0,
-  double bottomSafeMarginPx = 104.0,
-  double maxAimSpeedPxPerSec = 440.0,
+  double bottomSafeMarginPx = 96.0,
+  double maxAimSpeedPxPerSec = 600.0,
 }) {
   if (hasShellHover || !overExternalWindow) return false;
   if (pointerY <= screenTop + topSafeMarginPx) return false;

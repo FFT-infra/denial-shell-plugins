@@ -174,17 +174,28 @@ class KitLayerSpace extends InheritedWidget {
       origin != old.origin || scale != old.scale;
 }
 
-/// The output of [layout] a layer near [near] opens on, the main one when
-/// that is nowhere: its rectangle on [canvas], in the screen's units, and the
-/// shell's scale there.
+/// The output of [layout] a layer near [near] (or explicitly pinned to
+/// [monitorId]) opens on, falling back to the main one: its rectangle on
+/// [canvas], in the screen's units, and the shell's scale there.
 ({Rect rect, double scale}) kitOutputAt(
   DisplayLayout? layout,
   Offset? near,
-  Rect canvas,
-) {
+  Rect canvas, {
+  int? monitorId,
+}) {
   if (layout == null) return (rect: canvas, scale: 1.0);
   var output = layout.mainOutput;
-  if (near != null) {
+  var matchedByMonitor = false;
+  if (monitorId != null) {
+    for (final candidate in layout.outputs) {
+      if (candidate.monitorId == monitorId) {
+        output = candidate;
+        matchedByMonitor = true;
+        break;
+      }
+    }
+  }
+  if (!matchedByMonitor && near != null) {
     for (final candidate in layout.outputs) {
       if (candidate.logicalRect.contains(near)) {
         output = candidate;
@@ -216,11 +227,16 @@ class KitLayerSpace extends InheritedWidget {
 }
 
 /// Lays a layer's content out on one output, in the shell's units there: the
-/// output [near] is on, or the main one.
+/// output [monitorId] or [near] is on, or the main one.
 class _KitLayerOutput extends ConsumerWidget {
-  const _KitLayerOutput({required this.near, required this.child});
+  const _KitLayerOutput({
+    required this.near,
+    required this.child,
+    this.monitorId,
+  });
 
   final Offset? near;
+  final int? monitorId;
   final Widget child;
 
   @override
@@ -229,6 +245,7 @@ class _KitLayerOutput extends ConsumerWidget {
       ref.watch(displayLayoutProvider),
       near,
       Offset.zero & MediaQuery.sizeOf(context),
+      monitorId: monitorId,
     );
     return ValueListenableBuilder<double?>(
       valueListenable: kitShellScale,
@@ -364,6 +381,9 @@ void showKitLayer({
   for (final popup in ref.read(shellPopupControllerProvider)) {
     if (popup.keyName == keyName) controller.close(popup.id);
   }
+  final effectiveKeyboardPolicy =
+      keyboardPolicy ??
+      (passthrough ? ShellKeyboardPolicy.none : ShellKeyboardPolicy.capture);
   controller.show(
     keyName: keyName,
     debugLabel: debugLabel ?? 'Shell ${panelId ?? keyName}',
@@ -373,15 +393,15 @@ void showKitLayer({
     pointerPolicy: passthrough
         ? ShellPointerPolicy.none
         : ShellPointerPolicy.fullScene,
-    keyboardPolicy:
-        keyboardPolicy ??
-        (passthrough ? ShellKeyboardPolicy.none : ShellKeyboardPolicy.capture),
+    keyboardPolicy: effectiveKeyboardPolicy,
     builder: (context, popup) => KitThemed(
       child: _KitLayerHost(
         keyName: keyName,
         trackDialog: trackDialog,
         outside: outside,
         passthrough: passthrough,
+        claimFocus:
+            !passthrough || effectiveKeyboardPolicy != ShellKeyboardPolicy.none,
         panelId: panelId,
         monitorId: resolvedMonitorId,
         open: open,
@@ -405,6 +425,7 @@ class _KitLayerHost extends StatefulWidget {
     required this.monitorId,
     required this.outside,
     required this.passthrough,
+    required this.claimFocus,
     required this.open,
     required this.close,
     required this.dismissOnOutsideTap,
@@ -422,6 +443,7 @@ class _KitLayerHost extends StatefulWidget {
   final int? monitorId;
   final Stream<Object?>? outside;
   final bool passthrough;
+  final bool claimFocus;
   final Duration open;
   final Duration close;
   final bool dismissOnOutsideTap;
@@ -852,6 +874,7 @@ class _KitLayerState extends State<_KitLayerHost>
         finish: widget.contentEndsClose ? _finish : null,
         child: _KitLayerOutput(
           near: widget.near,
+          monitorId: widget.monitorId,
           child: Builder(
             builder: (context) => widget.builder(context, dismiss),
           ),
@@ -859,25 +882,26 @@ class _KitLayerState extends State<_KitLayerHost>
       );
     }
     if (widget.passthrough) {
+      final layerChild = KitLayer(
+        animation: _controller,
+        dismiss: dismiss,
+        interceptBack: (handler) => _back = handler,
+        interceptOutsideTap: (handler) => _outsideTap = handler,
+        finish: widget.contentEndsClose ? _finish : null,
+        child: _KitLayerOutput(
+          near: widget.near,
+          monitorId: widget.monitorId,
+          child: Builder(
+            builder: (context) => widget.builder(context, dismiss),
+          ),
+        ),
+      );
+      if (!widget.claimFocus) return layerChild;
       return FocusScope(
         node: _panelScope,
         autofocus: true,
         onKeyEvent: _onPanelKey,
-        child: FocusTraversalGroup(
-          child: KitLayer(
-            animation: _controller,
-            dismiss: dismiss,
-            interceptBack: (handler) => _back = handler,
-            interceptOutsideTap: (handler) => _outsideTap = handler,
-            finish: widget.contentEndsClose ? _finish : null,
-            child: _KitLayerOutput(
-              near: widget.near,
-              child: Builder(
-                builder: (context) => widget.builder(context, dismiss),
-              ),
-            ),
-          ),
-        ),
+        child: FocusTraversalGroup(child: layerChild),
       );
     }
     final scrim = widget.scrim;
@@ -907,6 +931,7 @@ class _KitLayerState extends State<_KitLayerHost>
               finish: widget.contentEndsClose ? _finish : null,
               child: _KitLayerOutput(
                 near: widget.near,
+                monitorId: widget.monitorId,
                 child: Builder(
                   builder: (context) => widget.builder(context, dismiss),
                 ),
@@ -1015,6 +1040,12 @@ bool isKitDialogOpen(String keyName) {
   final current = _openDialogs[keyName];
   return current != null && current.mounted && !current._closing;
 }
+
+/// Returns whether ANY blocking (non-passthrough) tracked shell dialog is
+/// currently open and active.
+bool hasAnyKitDialogOpen() => _openDialogs.values.any(
+  (d) => d.mounted && !d._closing && !d.widget.passthrough,
+);
 
 /// Closes all currently open tracked dialogs (with exit animation).
 void closeAllKitDialogs() {

@@ -7,15 +7,12 @@ import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_flutter_sdk/wallpaper.dart';
 import 'package:denial_module_engine/kit_module_schema.dart'
-    show
-        ShellDragPayload,
-        ShellDragPayloadKind,
-        ShellDragPoint,
-        shellCrossSurfaceDragBus;
+    show ShellDragPayload, ShellDragPayloadKind;
 import 'package:denial_services/outbound_drag.dart' show ShellOutboundDrag;
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 
+import '../surface/shell_drag_handle.dart' show ShellDragHandle;
 import 'omni_launcher_models.dart';
 
 Widget buildOmniEntryArtwork({
@@ -72,7 +69,7 @@ Widget buildOmniEntryArtwork({
   );
 }
 
-ShellDragPayload? _payloadForOmniEntry(OmniLauncherEntry entry) {
+ShellDragPayload? payloadForOmniEntry(OmniLauncherEntry entry) {
   if (entry.supportsDockPin) {
     return ShellDragPayload(
       kind: ShellDragPayloadKind.launcherApp,
@@ -85,16 +82,32 @@ ShellDragPayload? _payloadForOmniEntry(OmniLauncherEntry entry) {
   final path = entry.filePath?.trim();
   if (path != null && path.isNotEmpty) {
     final isImg = ShellOutboundDrag.isImagePath(path);
+    final isDir = entry.iconName == 'folder';
     return ShellDragPayload(
       kind: ShellDragPayloadKind.file,
       id: path,
       sourceSurfaceId: 'omni_launcher',
       label: entry.title,
-      iconName: isImg ? 'photo' : 'doc',
+      iconName: isDir ? 'folder' : (isImg ? 'photo' : 'doc'),
       extra: <String, Object?>{
         'paths': <String>[path],
+        'isDirectory': isDir,
         if (isImg) 'thumbnailPath': path,
         'count': 1,
+      },
+    );
+  }
+  if (entry.clipboardId != null) {
+    final isImg = entry.iconName == 'photo' || entry.iconName == 'image';
+    return ShellDragPayload(
+      kind: isImg ? ShellDragPayloadKind.file : ShellDragPayloadKind.text,
+      id: 'clipboard:${entry.clipboardId}',
+      sourceSurfaceId: 'omni_launcher',
+      label: entry.title,
+      iconName: isImg ? 'photo' : 'clipboard',
+      extra: <String, Object?>{
+        'clipboardEntryId': entry.clipboardId,
+        if (!isImg && entry.title.trim().isNotEmpty) 'text': entry.title,
       },
     );
   }
@@ -115,21 +128,9 @@ Widget _wrapLauncherAppDrag({
   required OmniLauncherEntry entry,
   required Widget child,
 }) {
-  final payload = _payloadForOmniEntry(entry);
+  final payload = payloadForOmniEntry(entry);
   if (payload == null) return child;
-  return GestureDetector(
-    behavior: HitTestBehavior.translucent,
-    onPanStart: (d) => shellCrossSurfaceDragBus.beginDrag(
-      payload,
-      ShellDragPoint(d.globalPosition.dx, d.globalPosition.dy),
-    ),
-    onPanUpdate: (d) => shellCrossSurfaceDragBus.updatePointer(
-      ShellDragPoint(d.globalPosition.dx, d.globalPosition.dy),
-    ),
-    onPanEnd: (_) => shellCrossSurfaceDragBus.endDrag(commit: true),
-    onPanCancel: () => shellCrossSurfaceDragBus.cancelDrag(),
-    child: child,
-  );
+  return ShellDragHandle(payloadBuilder: () => payload, child: child);
 }
 
 /// Spotlight / Bento list row for one [OmniLauncherEntry].

@@ -1,10 +1,9 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' show Offset, Rect;
 
-import 'package:denial_design/kit_haptics.dart';
 import 'package:denial_flutter_sdk/services.dart' show ShellServices;
-import 'package:denial_flutter_sdk/state.dart' show shellControllerProvider;
+import 'package:denial_flutter_sdk/state.dart'
+    show denialBridgeProvider, shellControllerProvider;
 import 'package:denial_flutter_sdk/system_services.dart'
     show clipboardHistoryServiceProvider;
 import 'package:denial_module_engine/kit_module_schema.dart'
@@ -14,19 +13,55 @@ import 'package:denial_module_engine/kit_module_schema.dart'
         ShellDragPayloadKind,
         ShellDragPoint,
         shellCrossSurfaceDragBus;
-import 'package:denial_services/outbound_drag.dart' show ShellOutboundDrag;
+import 'package:denial_services/desktop_files_service.dart'
+    show shellDesktopFilesService;
+import 'package:denial_services/outbound_drag.dart'
+    show ShellOutboundDrag, ShellOutboundDragResult;
 import 'package:denial_services/outbound_drag_helpers.dart'
     show shouldArmExternalDragHandoff;
+import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/gestures.dart'
+    show
+        GestureBinding,
+        PointerDownEvent,
+        PointerEvent,
+        PointerHoverEvent,
+        PointerUpEvent;
+import 'package:flutter/services.dart'
+    show HardwareKeyboard, KeyDownEvent, KeyEvent, LogicalKeyboardKey;
+import 'package:flutter/widgets.dart' show Offset, Rect;
 import 'package:flutter_riverpod/flutter_riverpod.dart' show WidgetRef;
+
+bool _isDndCursorShape(String shape) =>
+    shape.startsWith('dnd-') ||
+    shape == 'copy' ||
+    shape == 'move' ||
+    shape == 'alias' ||
+    shape == 'link' ||
+    shape == 'grabbing' ||
+    shape == 'no-drop' ||
+    shape == 'not-allowed' ||
+    shape == 'all-scroll';
+
+bool _isNoDropCursorShape(String? shape) =>
+    shape == 'no-drop' || shape == 'not-allowed' || shape == 'dnd-none';
+
+bool _isIdleCursorShape(String shape) =>
+    shape == 'default' ||
+    shape == 'left_ptr' ||
+    shape == 'arrow' ||
+    shape == 'text' ||
+    shape == 'ibeam' ||
+    shape == 'xterm' ||
+    shape == 'pointer' ||
+    shape == 'hand' ||
+    shape == 'hand1' ||
+    shape == 'hand2';
 
 /// Bridges single-gesture shell drags (`file`, `dockFile`, `text`) seamlessly
 /// into Denial's compositor-owned Wayland / XWayland drag session the moment
-/// the user aims over a visible external application window.
-///
-/// Keeps shell-to-shell drags (Screenshot -> Island / Dock / Wallpaper) 100%
-/// inside the lightweight Flutter bus without touching clipboard history, while
-/// making shell-to-app drags (Screenshot / Island / Dock Stack -> Chrome,
-/// VS Code, Nautilus, Chat) work in one continuous macOS gesture.
+/// the user enters a visible external application window, while keeping the
+/// Flutter drag ghost alive at 120Hz via `cursorPositions` until drop/cancel.
 class ShellOutboundDragHandoffController {
   ShellOutboundDragHandoffController({
     required this.ref,
@@ -43,9 +78,25 @@ class ShellOutboundDragHandoffController {
   final bool Function() isMounted;
 
   Timer? _dwellTimer;
+  Timer? _mirrorWatchdog;
+  Timer? _cursorIdleEndTimer;
   ShellDragPoint? _lastPt;
   DateTime? _lastPtTime;
   bool _handoffInFlight = false;
+  bool _mirrorActive = false;
+  DateTime? _mirrorStartedAt;
+  ShellDragPayload? _mirrorPayload;
+  ShellOutboundDragResult? _mirrorClipboardResult;
+  bool _sawShellDrop = false;
+  bool _sawDndCursor = false;
+  String? _lastCursorShape;
+
+  ValueListenable<Object?>? _shellDropListenable;
+  StreamSubscription<Offset>? _cursorPosSub;
+  StreamSubscription<String>? _cursorShapeSub;
+  StreamSubscription<Object?>? _shellActionSub;
+  bool _pointerRouteBound = false;
+  bool _keyHandlerBound = false;
 
   void start() {
     shellCrossSurfaceDragBus.addListener(_onBusChanged);
@@ -53,10 +104,11 @@ class ShellOutboundDragHandoffController {
 
   void dispose() {
     shellCrossSurfaceDragBus.removeListener(_onBusChanged);
-    _reset();
+    _teardownMirror();
+    _resetDwell();
   }
 
-  void _reset() {
+  void _resetDwell() {
     _dwellTimer?.cancel();
     _dwellTimer = null;
     _lastPt = null;
@@ -64,6 +116,7 @@ class ShellOutboundDragHandoffController {
   }
 
   bool _isOutboundEligible(ShellDragPayload payload) {
+    if (payload.clipboardEntryId != null) return true;
     if (payload.kind == ShellDragPayloadKind.file ||
         payload.kind == ShellDragPayloadKind.dockFile) {
       return payload.filePaths.isNotEmpty;
@@ -86,14 +139,26 @@ class ShellOutboundDragHandoffController {
         continue;
       }
       final g = w.geometry;
-      if (g == null || g.width <= 16 || g.height <= 16) continue;
-      if (g.contains(pt)) return true;
+      if (g == null || g.width <= 24 || g.height <= 24) continue;
+      if (g.deflate(4).contains(pt)) return true;
     }
     return false;
   }
 
   void _onBusChanged() {
-    if (!isMounted() || _handoffInFlight) return;
+    if (!isMounted()) return;
+    if (_mirrorActive) {
+      if (shellCrossSurfaceDragBus.activePayload != _mirrorPayload) {
+        _teardownMirror();
+      }
+      return;
+    }
+    // Multi-monitor guard: if another output's handoff controller is already
+    // launching or mirroring the native Wayland drag, never start a second one.
+    if (_handoffInFlight || shellCrossSurfaceDragBus.isNativeHandoffActive) {
+      _resetDwell();
+      return;
+    }
     final payload = shellCrossSurfaceDragBus.activePayload;
     final pt = shellCrossSurfaceDragBus.pointer;
     final origin = shellCrossSurfaceDragBus.origin;
@@ -101,7 +166,7 @@ class ShellOutboundDragHandoffController {
         pt == null ||
         origin == null ||
         !_isOutboundEligible(payload)) {
-      _reset();
+      _resetDwell();
       return;
     }
 
@@ -144,14 +209,14 @@ class ShellOutboundDragHandoffController {
       return;
     }
     if (_dwellTimer?.isActive ?? false) return;
-    _dwellTimer = Timer(const Duration(milliseconds: 150), () {
+    _dwellTimer = Timer(const Duration(milliseconds: 35), () {
       _dwellTimer = null;
       unawaited(_commitHandoff());
     });
   }
 
   Future<void> _commitHandoff() async {
-    if (!isMounted() || _handoffInFlight) return;
+    if (!isMounted() || _handoffInFlight || _mirrorActive) return;
     final payload = shellCrossSurfaceDragBus.activePayload;
     final pt = shellCrossSurfaceDragBus.pointer;
     if (payload == null ||
@@ -162,27 +227,249 @@ class ShellOutboundDragHandoffController {
       return;
     }
     _handoffInFlight = true;
+    shellCrossSurfaceDragBus.setNativeHandoffPending(true);
     try {
       final service = ref.read(clipboardHistoryServiceProvider);
-      final ok = payload.filePaths.isNotEmpty
-          ? await ShellOutboundDrag.startForFiles(service, payload.filePaths)
-          : (payload.textPayload != null
-                ? await ShellOutboundDrag.startForText(
+      final clipId = payload.clipboardEntryId;
+      final result = clipId != null
+          ? ShellOutboundDragResult(
+              ok: await ShellOutboundDrag.startForClipboardId(service, clipId),
+            )
+          : (payload.filePaths.isNotEmpty
+                ? await ShellOutboundDrag.startForFilesDetailed(
                     service,
-                    payload.textPayload!,
+                    payload.filePaths,
                   )
-                : false);
-      if (ok &&
+                : (payload.textPayload != null
+                      ? await ShellOutboundDrag.startForTextDetailed(
+                          service,
+                          payload.textPayload!,
+                        )
+                      : ShellOutboundDragResult.failed));
+      if (result.ok &&
           isMounted() &&
           shellCrossSurfaceDragBus.activePayload == payload) {
-        KitHaptics.click();
-        shellCrossSurfaceDragBus.endDrag(
-          commit: false,
-          outcomeOverride: ShellDragEndOutcome.dropped,
-        );
+        _enterNativeMirror(payload, result);
+      } else {
+        if (result.createdTemporaryEntry) {
+          unawaited(
+            ShellOutboundDrag.cleanupTemporaryEntry(
+              service,
+              stagedEntryId: result.stagedEntryId,
+              previousActiveId: result.previousActiveId,
+            ),
+          );
+        }
+        if (isMounted() &&
+            shellCrossSurfaceDragBus.activePayload == payload) {
+          shellCrossSurfaceDragBus.setNativeHandoffPending(false);
+        }
       }
     } finally {
       _handoffInFlight = false;
+    }
+  }
+
+  void _enterNativeMirror(
+    ShellDragPayload payload,
+    ShellOutboundDragResult clipboardResult,
+  ) {
+    _teardownMirror();
+    _resetDwell();
+    _mirrorActive = true;
+    _mirrorStartedAt = DateTime.now();
+    _mirrorPayload = payload;
+    _mirrorClipboardResult = clipboardResult;
+    _sawShellDrop = false;
+    _sawDndCursor = false;
+    _lastCursorShape = null;
+
+    shellCrossSurfaceDragBus.setNativeMirrorActive(
+      true,
+      overExternalWindow: true,
+    );
+
+    final bridge = ref.read(denialBridgeProvider);
+    _shellDropListenable = bridge.shellDrops.drag;
+    if (_shellDropListenable!.value != null) {
+      _sawShellDrop = true;
+    }
+    _shellDropListenable!.addListener(_onShellDropChanged);
+
+    _cursorPosSub = bridge.cursorPositions.listen(_onMirrorCursorPos);
+    _cursorShapeSub = bridge.cursorShapes.listen(_onMirrorCursorShape);
+    _shellActionSub = bridge.shellActions
+        .where((ev) => ev.action.name == 'clientPointerPressed')
+        .listen((_) => _finishNativeMirror(rejected: true));
+
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_onGlobalPointerEvent);
+    _pointerRouteBound = true;
+    HardwareKeyboard.instance.addHandler(_onMirrorKeyEvent);
+    _keyHandlerBound = true;
+    _bumpMirrorWatchdog();
+  }
+
+  void _bumpMirrorWatchdog() {
+    _mirrorWatchdog?.cancel();
+    _mirrorWatchdog = Timer(const Duration(seconds: 15), () {
+      _finishNativeMirror(rejected: true);
+    });
+  }
+
+  void _onShellDropChanged() {
+    if (!_mirrorActive) return;
+    final active = _shellDropListenable?.value != null;
+    if (active) {
+      _sawShellDrop = true;
+      return;
+    }
+    if (_sawShellDrop) {
+      _finishNativeMirror();
+    }
+  }
+
+  void _onMirrorCursorPos(Offset pos) {
+    if (!_mirrorActive || !isMounted()) return;
+    _bumpMirrorWatchdog();
+    shellCrossSurfaceDragBus.setNativeOverExternalWindow(
+      _isOverAnyExternalAppWindow(pos),
+    );
+    shellCrossSurfaceDragBus.updatePointer(ShellDragPoint(pos.dx, pos.dy));
+  }
+
+  bool _isOverAnyExternalAppWindow(Offset pt) {
+    final shell = ref.read(shellControllerProvider);
+    for (final w in shell.openAppWindows) {
+      if (!w.isUserApp || w.minimized) continue;
+      final g = w.geometry;
+      if (g == null || g.width <= 24 || g.height <= 24) continue;
+      if (g.contains(pt)) return true;
+    }
+    return false;
+  }
+
+  void _onMirrorCursorShape(String raw) {
+    if (!_mirrorActive || !isMounted()) return;
+    final shape = raw.trim().toLowerCase();
+    if (shape.isEmpty) return;
+    _lastCursorShape = shape;
+    shellCrossSurfaceDragBus.setNativeCursorShape(shape);
+    if (_isDndCursorShape(shape)) {
+      _sawDndCursor = true;
+      _cursorIdleEndTimer?.cancel();
+      _cursorIdleEndTimer = null;
+      return;
+    }
+    // When `bridge.shellDrops.drag` is active (`_sawShellDrop`), it is the
+    // authoritative compositor signal; do not prematurely kill the ghost when
+    // grazing a window titlebar or gap briefly flashes an idle cursor.
+    if (!_sawShellDrop && _sawDndCursor && _isIdleCursorShape(shape)) {
+      _cursorIdleEndTimer?.cancel();
+      _cursorIdleEndTimer = Timer(const Duration(milliseconds: 70), () {
+        _cursorIdleEndTimer = null;
+        if (_mirrorActive && !_sawShellDrop) {
+          _finishNativeMirror();
+        }
+      });
+    }
+  }
+
+  void _onGlobalPointerEvent(PointerEvent event) {
+    if (!_mirrorActive) return;
+    if (event is PointerUpEvent || event is PointerDownEvent) {
+      _finishNativeMirror();
+      return;
+    }
+    if (event is PointerHoverEvent) {
+      final started = _mirrorStartedAt;
+      if (started != null &&
+          DateTime.now().difference(started).inMilliseconds >= 120) {
+        _finishNativeMirror();
+      }
+    }
+  }
+
+  bool _onMirrorKeyEvent(KeyEvent event) {
+    if (!_mirrorActive) return false;
+    final kb = HardwareKeyboard.instance;
+    shellCrossSurfaceDragBus.setCopyModifierActive(
+      kb.isAltPressed || kb.isControlPressed,
+    );
+    if (event is KeyDownEvent &&
+        event.logicalKey == LogicalKeyboardKey.escape) {
+      _finishNativeMirror(rejected: true);
+    }
+    return false;
+  }
+
+  void _finishNativeMirror({bool? rejected}) {
+    if (!_mirrorActive) return;
+    final payload = _mirrorPayload;
+    final clipResult = _mirrorClipboardResult;
+    final isRejected =
+        rejected ??
+        (_isNoDropCursorShape(_lastCursorShape) ||
+            !shellCrossSurfaceDragBus.isNativeOverExternalWindow);
+    _teardownMirror();
+    if (clipResult != null && clipResult.createdTemporaryEntry) {
+      final service = ref.read(clipboardHistoryServiceProvider);
+      Timer(
+        const Duration(milliseconds: 850),
+        () => unawaited(
+          ShellOutboundDrag.cleanupTemporaryEntry(
+            service,
+            stagedEntryId: clipResult.stagedEntryId,
+            previousActiveId: clipResult.previousActiveId,
+          ),
+        ),
+      );
+    }
+    if (payload != null &&
+        shellCrossSurfaceDragBus.activePayload == payload) {
+      shellCrossSurfaceDragBus.endDrag(
+        commit: false,
+        outcomeOverride: isRejected
+            ? ShellDragEndOutcome.snapBack
+            : ShellDragEndOutcome.absorb,
+      );
+      if (!isRejected && payload.sourceSurfaceId == 'desktop.icons') {
+        Timer(
+          const Duration(milliseconds: 220),
+          () => unawaited(shellDesktopFilesService.refresh()),
+        );
+      }
+    }
+  }
+
+  void _teardownMirror() {
+    _mirrorActive = false;
+    _mirrorStartedAt = null;
+    _mirrorPayload = null;
+    _mirrorClipboardResult = null;
+    _sawShellDrop = false;
+    _sawDndCursor = false;
+    _lastCursorShape = null;
+    _mirrorWatchdog?.cancel();
+    _mirrorWatchdog = null;
+    _cursorIdleEndTimer?.cancel();
+    _cursorIdleEndTimer = null;
+    _shellDropListenable?.removeListener(_onShellDropChanged);
+    _shellDropListenable = null;
+    _cursorPosSub?.cancel();
+    _cursorPosSub = null;
+    _cursorShapeSub?.cancel();
+    _cursorShapeSub = null;
+    _shellActionSub?.cancel();
+    _shellActionSub = null;
+    if (_pointerRouteBound) {
+      GestureBinding.instance.pointerRouter.removeGlobalRoute(
+        _onGlobalPointerEvent,
+      );
+      _pointerRouteBound = false;
+    }
+    if (_keyHandlerBound) {
+      HardwareKeyboard.instance.removeHandler(_onMirrorKeyEvent);
+      _keyHandlerBound = false;
     }
   }
 }

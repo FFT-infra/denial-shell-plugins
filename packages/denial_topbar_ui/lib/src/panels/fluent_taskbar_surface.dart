@@ -14,6 +14,8 @@ import 'package:denial_module_engine/kit_module_runtime.dart'
     show KitModPanelScope;
 import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
+import 'package:denial_services/desktop_open_with.dart'
+    show openPathsWithDesktopFile, shellDesktopAppIndex;
 import 'package:denial_services/system_launchers.dart'
     show launchSystemTaskManager;
 import 'package:flutter/gestures.dart';
@@ -68,10 +70,14 @@ class _FluentTaskbarSurfaceState extends ConsumerState<FluentTaskbarSurface> {
   String? _previewAppId;
   bool _previewStripHovered = false;
   bool _crossDragHovered = false;
+  String? _fileDropHoverAppId;
+  bool _lastZh = false;
+  List<FluentTaskbarAppItem> _lastItems = const <FluentTaskbarAppItem>[];
   List<String> _lastEffectivePins = const <String>[];
   Map<String, LaunchableApplication> _lastAppByKey =
       const <String, LaunchableApplication>{};
   String? _crossTargetKey;
+  String? _fileTargetKey;
 
   @override
   void initState() {
@@ -92,6 +98,9 @@ class _FluentTaskbarSurfaceState extends ConsumerState<FluentTaskbarSurface> {
     }
     if (_crossTargetKey != null) {
       shellCrossSurfaceDragBus.unregisterTarget(_crossTargetKey!);
+    }
+    if (_fileTargetKey != null) {
+      shellCrossSurfaceDragBus.unregisterTarget(_fileTargetKey!);
     }
     shellCrossSurfaceDragBus.removeListener(_onCrossDragChanged);
     shellSurfaceInstances.removeListener(_reloadInstanceConfig);
@@ -136,13 +145,68 @@ class _FluentTaskbarSurfaceState extends ConsumerState<FluentTaskbarSurface> {
         },
       ),
     );
+    final fileKey = 'fluent_taskbar_files:${identityHashCode(this)}';
+    _fileTargetKey = fileKey;
+    shellCrossSurfaceDragBus.registerTarget(
+      fileKey,
+      ShellCrossSurfaceDropTarget(
+        surfaceId: 'taskbar.app',
+        zone: 'app',
+        priority: 25,
+        accepts: (payload) =>
+            (payload.kind == ShellDragPayloadKind.file ||
+                payload.kind == ShellDragPayloadKind.dockFile) &&
+            payload.filePaths.isNotEmpty,
+        hitTest: (pos, payload) {
+          final pt = Offset(pos.dx, pos.dy);
+          for (final item in _lastItems) {
+            final rect = kitSceneRect(_keyForApp(item.appId));
+            if (rect == null || !rect.inflate(4).contains(pt)) continue;
+            return ShellDropHover(
+              targetSurfaceId: 'taskbar.app',
+              targetZone: item.appId,
+              action: ShellDropAction.openWith,
+              actionLabel: _lastZh
+                  ? '用 ${item.title} 打开'
+                  : 'Open with ${item.title}',
+            );
+          }
+          return null;
+        },
+        onDrop: (payload, hover) =>
+            unawaited(_openFilesWithTaskbarApp(hover.targetZone, payload.filePaths)),
+      ),
+    );
+  }
+
+  Future<void> _openFilesWithTaskbarApp(
+    String appId,
+    List<String> paths,
+  ) async {
+    if (paths.isEmpty) return;
+    await shellDesktopAppIndex.ensureLoaded();
+    final key = appId.trim().toLowerCase();
+    final entry =
+        shellDesktopAppIndex.byDesktopId(appId) ??
+        shellDesktopAppIndex.visibleApps
+            .where((a) => a.desktopId.toLowerCase() == '$key.desktop')
+            .firstOrNull;
+    if (entry != null) {
+      await openPathsWithDesktopFile(entry.path, paths);
+    }
   }
 
   void _onCrossDragChanged() {
-    final hovered =
-        shellCrossSurfaceDragBus.hover?.targetSurfaceId == 'taskbar.surface';
-    if (hovered != _crossDragHovered && mounted) {
-      setState(() => _crossDragHovered = hovered);
+    final hover = shellCrossSurfaceDragBus.hover;
+    final hovered = hover?.targetSurfaceId == 'taskbar.surface';
+    final nextFileApp =
+        hover?.targetSurfaceId == 'taskbar.app' ? hover?.targetZone : null;
+    if ((hovered != _crossDragHovered || nextFileApp != _fileDropHoverAppId) &&
+        mounted) {
+      setState(() {
+        _crossDragHovered = hovered;
+        _fileDropHoverAppId = nextFileApp;
+      });
     }
   }
 
@@ -539,6 +603,8 @@ class _FluentTaskbarSurfaceState extends ConsumerState<FluentTaskbarSurface> {
       appLabels: appLabels,
     );
 
+    _lastZh = zh;
+    _lastItems = items;
     final acrylicWash = dark
         ? const Color(0xFF202020).withValues(alpha: 0.72)
         : const Color(0xFFF3F3F3).withValues(alpha: 0.70);
@@ -570,29 +636,37 @@ class _FluentTaskbarSurfaceState extends ConsumerState<FluentTaskbarSurface> {
           ],
           const SizedBox(width: 4),
           for (final item in items) ...<Widget>[
-            _FluentTaskbarAppButton(
-              key: _keyForApp(item.appId),
-              item: item,
-              services: widget.services,
-              accent: accent,
-              dark: dark,
-              ink: ink,
-              onTap: () => _handleAppClick(item, openWindows, appByKey),
-              onMiddleTap: () {
-                _dismissPreview();
-                _launchNewInstance(item, appByKey);
-              },
-              onSecondaryTap: () => _showAppContextMenu(
+            DecoratedBox(
+              decoration: _fileDropHoverAppId == item.appId
+                  ? BoxDecoration(
+                      color: accent.withValues(alpha: 0.28),
+                      borderRadius: BorderRadius.circular(6),
+                    )
+                  : const BoxDecoration(),
+              child: _FluentTaskbarAppButton(
+                key: _keyForApp(item.appId),
                 item: item,
-                openWindows: openWindows,
-                appByKey: appByKey,
-                currentPins: effectivePins,
-                zh: zh,
-              ),
-              onHoverChanged: (entering) => _onButtonHover(item, entering),
-              onDragStarted: _dismissPreview,
-              onAcceptReorder: (sourceAppId) => _persistPins(
-                reorderFluentTaskbarPins(effectivePins, sourceAppId, item.appId),
+                services: widget.services,
+                accent: accent,
+                dark: dark,
+                ink: ink,
+                onTap: () => _handleAppClick(item, openWindows, appByKey),
+                onMiddleTap: () {
+                  _dismissPreview();
+                  _launchNewInstance(item, appByKey);
+                },
+                onSecondaryTap: () => _showAppContextMenu(
+                  item: item,
+                  openWindows: openWindows,
+                  appByKey: appByKey,
+                  currentPins: effectivePins,
+                  zh: zh,
+                ),
+                onHoverChanged: (entering) => _onButtonHover(item, entering),
+                onDragStarted: _dismissPreview,
+                onAcceptReorder: (sourceAppId) => _persistPins(
+                  reorderFluentTaskbarPins(effectivePins, sourceAppId, item.appId),
+                ),
               ),
             ),
             const SizedBox(width: 2),

@@ -17,6 +17,7 @@ import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../surface/shell_drag_handle.dart' show ShellDragYieldScope;
 import 'omni_launcher_models.dart';
 import 'omni_launcher_sources.dart';
 import 'omni_spotlight_chrome.dart';
@@ -1141,6 +1142,7 @@ class _OmniSpotlightViewState extends State<OmniSpotlightView>
       onDismissMoreMenu: () {
         if (_moreMenuOpen) setState(() => _moreMenuOpen = false);
       },
+      onClose: widget.onClose,
       scopeIconOf: _spotlightScopeIcon,
       onHoverScope: (next) {
         if (_hoveredScope != next) setState(() => _hoveredScope = next);
@@ -1176,6 +1178,7 @@ class _OmniSpotlightStage extends StatelessWidget {
     required this.cachedExpandedBody,
     required this.moreMenuOverlay,
     required this.onDismissMoreMenu,
+    required this.onClose,
     required this.scopeIconOf,
     required this.onHoverScope,
     required this.onSelectScope,
@@ -1205,6 +1208,7 @@ class _OmniSpotlightStage extends StatelessWidget {
   final Widget cachedExpandedBody;
   final Widget? moreMenuOverlay;
   final VoidCallback onDismissMoreMenu;
+  final VoidCallback onClose;
   final IconData Function(OmniLauncherMode mode) scopeIconOf;
   final ValueChanged<OmniLauncherMode?> onHoverScope;
   final ValueChanged<OmniLauncherMode> onSelectScope;
@@ -1278,9 +1282,12 @@ class _OmniSpotlightStage extends StatelessWidget {
             }
           }
 
-          return SizedBox(
-            width: currentWidth,
-            child: BackdropGroup(
+          return ShellDragYieldScope(
+            surfaceId: 'omni_launcher',
+            onDropDismiss: onClose,
+            child: SizedBox(
+              width: currentWidth,
+              child: BackdropGroup(
               child: Stack(
                 clipBehavior: Clip.none,
                 children: <Widget>[
@@ -1379,6 +1386,7 @@ class _OmniSpotlightStage extends StatelessWidget {
                     ),
                 ],
               ),
+            ),
             ),
           );
         },
