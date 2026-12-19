@@ -188,8 +188,12 @@ class _DesktopIconsLayerState extends ConsumerState<DesktopIconsLayer> {
 
   Timer? _springLoadTimer;
   Timer? _springLoadTickTimer;
+  Timer? _springBlinkTimer;
   DateTime? _springLoadStartedAt;
   String? _springLoadTargetId;
+  String? _springBlinkHiddenTargetId;
+  bool _springSpaceKeyBound = false;
+  final Set<String> _springOpenedTargetIds = <String>{};
 
   String? _busDropHoverTargetId;
   bool _busDropHoverCanvas = false;
@@ -332,6 +336,11 @@ class _DesktopIconsLayerState extends ConsumerState<DesktopIconsLayer> {
     _dropPulseTimer?.cancel();
     _springLoadTimer?.cancel();
     _springLoadTickTimer?.cancel();
+    _springBlinkTimer?.cancel();
+    if (_springSpaceKeyBound) {
+      HardwareKeyboard.instance.removeHandler(_onSpringLoadSpaceKey);
+      _springSpaceKeyBound = false;
+    }
     _disposeRename();
     _marqueeRectNotifier.dispose();
     _dragSnapCellNotifier.dispose();
@@ -931,11 +940,16 @@ class _DesktopIconsLayerState extends ConsumerState<DesktopIconsLayer> {
               settlingIds: settlingIds,
               launchingItemId: _launchingItemId,
               animatePosition: animatePosition,
-              hoverDropTargetId:
-                  _hoverDropTargetId ??
-                  _busDropHoverTargetId ??
-                  _externalDropHoverTargetId ??
-                  _dropPulseTargetId,
+              hoverDropTargetId: () {
+                final raw =
+                    _hoverDropTargetId ??
+                    _busDropHoverTargetId ??
+                    _externalDropHoverTargetId ??
+                    _dropPulseTargetId;
+                return raw != null && raw == _springBlinkHiddenTargetId
+                    ? null
+                    : raw;
+              }(),
               cutSet: cutSet,
               zh: zh,
               onToggleStack: (stackKey) => setState(() {

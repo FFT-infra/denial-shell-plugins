@@ -196,55 +196,12 @@ class _ShellDesktopIconsTabState extends State<ShellDesktopIconsTab> {
             ),
           ],
         ),
-        KitSettingsSection(
-          title: zh ? '分组与排列行为' : 'Arrangement & Grouping',
-          children: <Widget>[
-            KitSettingsToggle(
-              label: zh ? '使用叠放' : 'Use Stacks',
-              value: useStacks,
-              onChanged: (v) => setKitDesktopIconsUseStacks(v),
-            ),
-            if (useStacks)
-              KitSettingsSegmentedRow<DesktopStackGroupBy>(
-                label: zh ? '叠放分组方式' : 'Group Stacks By',
-                value: stackGroupBy,
-                options: <KitSegmentOption<DesktopStackGroupBy>>[
-                  KitSegmentOption<DesktopStackGroupBy>(
-                    value: DesktopStackGroupBy.kind,
-                    label: zh ? '种类' : 'Kind',
-                  ),
-                  KitSegmentOption<DesktopStackGroupBy>(
-                    value: DesktopStackGroupBy.modified,
-                    label: zh ? '修改日期' : 'Date',
-                  ),
-                  KitSegmentOption<DesktopStackGroupBy>(
-                    value: DesktopStackGroupBy.tag,
-                    label: zh ? '标签' : 'Tags',
-                  ),
-                ],
-                onChanged: setKitDesktopIconsStackGroupBy,
-              ),
-            KitSettingsToggle(
-              label: zh ? '对齐网格 (关闭可桌面任意位置自由摆放)' : 'Snap to Grid (Off = Freeform Placement)',
-              value: snapToGrid,
-              onChanged: (v) => setKitDesktopIconsSnapToGrid(v),
-            ),
-            KitSettingsToggle(
-              label: zh ? '自动排列图标' : 'Auto Arrange Icons',
-              value: autoArrange,
-              onChanged: (v) => setKitDesktopIconsAutoArrange(v),
-            ),
-            KitSettingsToggle(
-              label: zh ? '仅在主显示器显示' : 'Primary Display Only',
-              value: kitDesktopIconsPrimaryOutputOnly.value,
-              onChanged: (v) => setKitDesktopIconsPrimaryOutputOnly(v),
-            ),
-            KitSettingsToggle(
-              label: zh ? '显示隐藏文件 (.开头)' : 'Show Hidden Files',
-              value: kitDesktopIconsShowHidden.value,
-              onChanged: (v) => setKitDesktopIconsShowHidden(v),
-            ),
-          ],
+        _buildArrangementSection(
+          zh: zh,
+          useStacks: useStacks,
+          stackGroupBy: stackGroupBy,
+          snapToGrid: snapToGrid,
+          autoArrange: autoArrange,
         ),
         KitSettingsSection(
           title: zh ? '系统图标' : 'System Icons',
@@ -314,6 +271,95 @@ class _ShellDesktopIconsTabState extends State<ShellDesktopIconsTab> {
         ),
       ],
       ),
+    );
+  }
+
+  Widget _buildArrangementSection({
+    required bool zh,
+    required bool useStacks,
+    required DesktopStackGroupBy stackGroupBy,
+    required bool snapToGrid,
+    required bool autoArrange,
+  }) {
+    return KitSettingsSection(
+      title: zh ? '分组与排列行为' : 'Arrangement & Grouping',
+      children: <Widget>[
+        KitSettingsToggle(
+          label: zh ? '使用叠放' : 'Use Stacks',
+          value: useStacks,
+          onChanged: (v) => setKitDesktopIconsUseStacks(v),
+        ),
+        if (useStacks)
+          KitSettingsSegmentedRow<DesktopStackGroupBy>(
+            label: zh ? '叠放分组方式' : 'Group Stacks By',
+            value: stackGroupBy,
+            options: <KitSegmentOption<DesktopStackGroupBy>>[
+              KitSegmentOption<DesktopStackGroupBy>(
+                value: DesktopStackGroupBy.kind,
+                label: zh ? '种类' : 'Kind',
+              ),
+              KitSegmentOption<DesktopStackGroupBy>(
+                value: DesktopStackGroupBy.modified,
+                label: zh ? '修改日期' : 'Date',
+              ),
+              KitSegmentOption<DesktopStackGroupBy>(
+                value: DesktopStackGroupBy.tag,
+                label: zh ? '标签' : 'Tags',
+              ),
+            ],
+            onChanged: setKitDesktopIconsStackGroupBy,
+          ),
+        KitSettingsToggle(
+          label: zh
+              ? '对齐网格 (关闭可桌面任意位置自由摆放)'
+              : 'Snap to Grid (Off = Freeform Placement)',
+          value: snapToGrid,
+          onChanged: (v) => setKitDesktopIconsSnapToGrid(v),
+        ),
+        KitSettingsToggle(
+          label: zh ? '自动排列图标' : 'Auto Arrange Icons',
+          value: autoArrange,
+          onChanged: (v) => setKitDesktopIconsAutoArrange(v),
+        ),
+        KitSettingsToggle(
+          label: zh ? '仅在主显示器显示' : 'Primary Display Only',
+          value: kitDesktopIconsPrimaryOutputOnly.value,
+          onChanged: (v) => setKitDesktopIconsPrimaryOutputOnly(v),
+        ),
+        KitSettingsToggle(
+          label: zh ? '显示隐藏文件 (.开头)' : 'Show Hidden Files',
+          value: kitDesktopIconsShowHidden.value,
+          onChanged: (v) => setKitDesktopIconsShowHidden(v),
+        ),
+        KitSettingsToggle(
+          label: zh ? '悬停文件夹自动打开' : 'Spring-Loaded Folders',
+          note: zh
+              ? '拖拽文件悬停在桌面文件夹上时闪烁并打开文件管理器，松手可继续投入子目录；悬停时按空格可立即打开'
+              : 'Blinks and opens a desktop folder when hovering a dragged item so you can drop inside it; press Space to open immediately',
+          value: kitDesktopIconsSpringLoadFolders.value,
+          onChanged: setKitDesktopIconsSpringLoadFolders,
+        ),
+        if (kitDesktopIconsSpringLoadFolders.value)
+          KitSettingsSlider(
+            label: zh ? '自动打开延迟' : 'Spring-Loading Delay',
+            value: kitDesktopIconsSpringLoadDelayMs.value.toDouble(),
+            min: DesktopSpringLoadSchedule.minDelayMs.toDouble(),
+            max: DesktopSpringLoadSchedule.maxDelayMs.toDouble(),
+            step: 100,
+            commitOnRelease: false,
+            text: (v) => zh
+                ? '${(v / 1000.0).toStringAsFixed(1)} 秒'
+                : '${(v / 1000.0).toStringAsFixed(1)} s',
+            onChanged: (v) => setKitDesktopIconsSpringLoadDelayMs(v.round()),
+            onReset:
+                kitDesktopIconsSpringLoadDelayMs.value !=
+                    DesktopSpringLoadSchedule.defaultDelayMs
+                ? () => setKitDesktopIconsSpringLoadDelayMs(
+                    DesktopSpringLoadSchedule.defaultDelayMs,
+                  )
+                : null,
+          ),
+      ],
     );
   }
 }

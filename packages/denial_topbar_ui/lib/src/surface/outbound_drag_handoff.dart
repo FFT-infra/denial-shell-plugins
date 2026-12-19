@@ -30,7 +30,7 @@ import 'package:flutter/gestures.dart'
 import 'package:flutter/services.dart'
     show HardwareKeyboard, KeyDownEvent, KeyEvent, LogicalKeyboardKey;
 import 'package:flutter/widgets.dart' show Offset, Rect;
-import 'package:flutter_riverpod/flutter_riverpod.dart' show WidgetRef;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 bool _isDndCursorShape(String shape) =>
     shape.startsWith('dnd-') ||
@@ -92,6 +92,7 @@ class ShellOutboundDragHandoffController {
   String? _lastCursorShape;
 
   ValueListenable<Object?>? _shellDropListenable;
+  ProviderSubscription<int>? _windowLayoutSub;
   StreamSubscription<Offset>? _cursorPosSub;
   StreamSubscription<String>? _cursorShapeSub;
   StreamSubscription<Object?>? _shellActionSub;
@@ -113,6 +114,45 @@ class ShellOutboundDragHandoffController {
     _dwellTimer = null;
     _lastPt = null;
     _lastPtTime = null;
+    _closeWindowLayoutWatch();
+  }
+
+  void _ensureWindowLayoutWatch() {
+    if (_windowLayoutSub != null || !isMounted()) return;
+    _windowLayoutSub = ref.listenManual<int>(
+      shellControllerProvider.select((s) {
+        return Object.hashAll(
+          s.openAppWindows
+              .where((w) => w.isUserApp && !w.minimized && w.monitorId == monitorId)
+              .map((w) => Object.hash(w.objectId, w.workspaceId, w.geometry)),
+        );
+      }),
+      (_, _) => _onWindowLayoutChanged(),
+    );
+  }
+
+  void _closeWindowLayoutWatch() {
+    _windowLayoutSub?.close();
+    _windowLayoutSub = null;
+  }
+
+  void _onWindowLayoutChanged() {
+    if (!isMounted() ||
+        _mirrorActive ||
+        _handoffInFlight ||
+        shellCrossSurfaceDragBus.isNativeHandoffActive) {
+      return;
+    }
+    final pt = shellCrossSurfaceDragBus.pointer;
+    if (pt == null) return;
+    final offset = Offset(pt.dx, pt.dy);
+    if (!_isOverExternalAppWindow(offset)) return;
+    if (shellCrossSurfaceDragBus.hover != null) {
+      // Re-run drop target hit testing so any desktop folder underneath the
+      // newly opened file manager window yields cleanly before handoff.
+      shellCrossSurfaceDragBus.updatePointer(pt);
+    }
+    _onBusChanged();
   }
 
   bool _isOutboundEligible(ShellDragPayload payload) {
@@ -175,8 +215,10 @@ class ShellOutboundDragHandoffController {
     if (!bounds.contains(offset)) {
       _dwellTimer?.cancel();
       _dwellTimer = null;
+      _closeWindowLayoutWatch();
       return;
     }
+    _ensureWindowLayoutWatch();
 
     final now = DateTime.now();
     var speed = 0.0;

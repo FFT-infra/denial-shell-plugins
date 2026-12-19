@@ -214,4 +214,44 @@ void main() {
         rightDims.cellHeight < bottomDims.cellHeight,
     'right label position widens cell horizontally and compacts height',
   );
+
+  // 9. Spring-loaded folder timing schedule: calm grace window + smooth ramp.
+  _expect(
+    DesktopSpringLoadSchedule.clampDelayMs(100) ==
+            DesktopSpringLoadSchedule.minDelayMs &&
+        DesktopSpringLoadSchedule.clampDelayMs(5000) ==
+            DesktopSpringLoadSchedule.maxDelayMs,
+    'clamps spring-load delay into 500..2000ms range',
+  );
+  final grace = DesktopSpringLoadSchedule.graceDelayMs(1000);
+  _expect(
+    grace == 350 &&
+        DesktopSpringLoadSchedule.ringProgress(
+              elapsedMs: 0,
+              totalDelayMs: 1000,
+            ) ==
+            0.0 &&
+        DesktopSpringLoadSchedule.ringProgress(
+              elapsedMs: grace,
+              totalDelayMs: 1000,
+            ) ==
+            0.0,
+    'suppresses countdown ring during initial calm grace period',
+  );
+  final pMid = DesktopSpringLoadSchedule.ringProgress(
+    elapsedMs: 675,
+    totalDelayMs: 1000,
+  );
+  final pLate = DesktopSpringLoadSchedule.ringProgress(
+    elapsedMs: 900,
+    totalDelayMs: 1000,
+  );
+  final pEnd = DesktopSpringLoadSchedule.ringProgress(
+    elapsedMs: 1000,
+    totalDelayMs: 1000,
+  );
+  _expect(
+    pMid > 0.0 && pMid < pLate && pLate < 1.0 && pEnd == 1.0,
+    'ramps spring-load ring monotonically from grace end to 1.0',
+  );
 }
