@@ -200,5 +200,27 @@ void main() {
     'slider clamped to max and invalid choice / unknown key skipped safely',
   );
 
+  final bilingualSlider = KitSettingEntry(
+    id: 'test.bilingual_slider',
+    sectionId: 'appearance',
+    group: 'Test',
+    zhGroup: '测试',
+    title: 'Speed',
+    zhTitle: '速度',
+    kind: KitSettingKind.slider,
+    defaultValue: 1.0,
+    min: 0.5,
+    max: 2.0,
+    valueFormatter: (v) => '${v.toStringAsFixed(1)}x Default',
+    zhValueFormatter: (v) => '${v.toStringAsFixed(1)}x 标准',
+    getValue: () => 1.0,
+    setValue: (_) {},
+  );
+  _expect(
+    bilingualSlider.formatSliderValue(1.0, chinese: false) == '1.0x Default' &&
+        bilingualSlider.formatSliderValue(1.0, chinese: true) == '1.0x 标准',
+    'bilingual slider formatter selects EN/ZH cleanly',
+  );
+
   stdout.writeln('kit_setting_schema_test passed');
 }

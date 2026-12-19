@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:denial_design/kit_icons.dart' show BarGlyph, BarIcons;
+import 'package:denial_design/kit_l10n.dart' show kitIsChinese;
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_design/kit_typography.dart';
 import 'package:denial_design/mac_kit.dart' show macRed;
@@ -70,7 +71,7 @@ class BarKeyboardStatusItem extends ConsumerWidget {
         final badge = kb.isNotEmpty
             ? formatMacImeBadge(kb)
             : barKeyboardLayoutBadge(layoutCode, textInput);
-        final zh = Localizations.maybeLocaleOf(context)?.languageCode == 'zh';
+        final zh = kitIsChinese(context);
         final tipLabel = kb.isNotEmpty
             ? formatMacImeLabel(kb, zh: zh)
             : layoutLabel;

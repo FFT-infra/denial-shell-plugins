@@ -69,6 +69,7 @@ import 'outbound_drag_handoff.dart';
 import 'shell_action_handlers.dart';
 import 'shell_data_bus_bridge.dart';
 import 'shell_dialog_router.dart';
+import 'shell_host_locale_bridge.dart';
 import 'shell_ipc_event_bridge.dart';
 import 'shell_manifest_appearance_sync.dart';
 import 'shell_manifest_work_area.dart';
@@ -124,6 +125,7 @@ class _ShellRuntimeControllerState
   bool _appearanceSyncQueued = false;
   bool _workAreaSyncQueued = false;
   ProviderSubscription<Map<String, Object?>>? _hostPluginOptionsSub;
+  ShellHostLocaleBridge? _hostLocaleBridge;
 
   int get _monitorId => widget.environment.output.monitorId;
 
@@ -896,6 +898,10 @@ class _ShellRuntimeControllerState
           }
         },
       );
+      _hostLocaleBridge = ShellHostLocaleBridge(
+        ref: ref,
+        isMounted: () => mounted,
+      )..start();
     }
     kitDesktopEditMode.addListener(_onDesktopEditModeChanged);
 
@@ -942,6 +948,8 @@ class _ShellRuntimeControllerState
     _dockAwaitTimer = null;
     _hostPluginOptionsSub?.close();
     _hostPluginOptionsSub = null;
+    _hostLocaleBridge?.dispose();
+    _hostLocaleBridge = null;
     if (widget.environment.isMainOutput) {
       shellManifestRegistry.removeListener(_scheduleAppearanceSync);
       shellManifestRegistry.removeListener(_scheduleWorkAreaSync);

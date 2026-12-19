@@ -62,7 +62,7 @@ bool _calendarMondayFirst(Map<String, Object?> options) {
 
 /// Localized single-character weekday heading (`1` = Monday .. `7` = Sunday).
 String calendarShortWeekday(BuildContext context, int weekday) {
-  final name = localizedWeekday(context.l10n, weekday);
+  final name = localizedWeekday(context.kitL10n, weekday);
   if (name.startsWith('星期') && name.length > 2) return name.substring(2);
   return name.length <= 2 ? name : name.substring(0, 1);
 }
@@ -70,7 +70,7 @@ String calendarShortWeekday(BuildContext context, int weekday) {
 /// Localized month-and-year title (e.g. `2026年11月` or `November 2026`).
 String calendarMonthTitle(BuildContext context, int year, int month) {
   final zh = kitIsChinese(context);
-  return zh ? '$year年$month月' : '${localizedMonth(context.l10n, month)} $year';
+  return zh ? '$year年$month月' : '${localizedMonth(context.kitL10n, month)} $year';
 }
 
 /// Localized month-and-day label (e.g. `11月28日` or `November 28`).
@@ -78,7 +78,7 @@ String calendarDayLabel(BuildContext context, DateTime date) {
   final zh = kitIsChinese(context);
   return zh
       ? '${date.month}月${date.day}日'
-      : '${localizedMonth(context.l10n, date.month)} ${date.day}';
+      : '${localizedMonth(context.kitL10n, date.month)} ${date.day}';
 }
 
 /// Calendar widget supporting Small (1×1), Medium (2×1), and Large (2×2):
@@ -144,7 +144,7 @@ class _CalendarWidgetState extends ConsumerState<CalendarWidget> {
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
                 child: Text(
-                  localizedWeekday(context.l10n, now.weekday).toUpperCase(),
+                  localizedWeekday(context.kitL10n, now.weekday).toUpperCase(),
                   maxLines: 1,
                   style: BarType.section.copyWith(
                     fontSize: 13,
@@ -170,8 +170,8 @@ class _CalendarWidgetState extends ConsumerState<CalendarWidget> {
               const Spacer(),
               Text(
                 showWeekNumbers
-                    ? '${localizedMonth(context.l10n, now.month)} ${now.year} (W${_isoWeekNumber(now)})'
-                    : '${localizedMonth(context.l10n, now.month)} ${now.year}',
+                    ? '${calendarMonthTitle(context, now.year, now.month)} (W${_isoWeekNumber(now)})'
+                    : calendarMonthTitle(context, now.year, now.month),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: BarType.caption.copyWith(
@@ -208,7 +208,7 @@ class _CalendarWidgetState extends ConsumerState<CalendarWidget> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
                         Text(
-                          '${localizedMonth(context.l10n, shown.month)} ${shown.year}',
+                          calendarMonthTitle(context, shown.year, shown.month),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: BarType.title.copyWith(
@@ -218,7 +218,7 @@ class _CalendarWidgetState extends ConsumerState<CalendarWidget> {
                           ),
                         ),
                         Text(
-                          '${localizedWeekday(context.l10n, now.weekday)} ${now.month}/${now.day}',
+                          '${localizedWeekday(context.kitL10n, now.weekday)} ${now.month}/${now.day}',
                           style: BarType.caption.copyWith(
                             fontSize: 11,
                             color: calendarRed,
@@ -403,7 +403,7 @@ class _CalendarWidgetState extends ConsumerState<CalendarWidget> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Text(
-                      localizedWeekday(context.l10n, now.weekday).toUpperCase(),
+                      localizedWeekday(context.kitL10n, now.weekday).toUpperCase(),
                       style: BarType.bare(
                         13,
                         FontWeight.w700,
@@ -423,8 +423,8 @@ class _CalendarWidgetState extends ConsumerState<CalendarWidget> {
                     const Spacer(),
                     Text(
                       showWeekNumbers
-                          ? '${localizedMonth(context.l10n, now.month)} (W${_isoWeekNumber(now)})'
-                          : '${localizedMonth(context.l10n, now.month)} ${now.year}',
+                          ? '${localizedMonth(context.kitL10n, now.month)} (W${_isoWeekNumber(now)})'
+                          : calendarMonthTitle(context, now.year, now.month),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: BarType.bare(
@@ -454,7 +454,11 @@ class _CalendarWidgetState extends ConsumerState<CalendarWidget> {
                                   ? null
                                   : () => setState(() => _monthOffset = 0),
                               child: Text(
-                                '${localizedMonth(context.l10n, shown.month)} ${shown.year}',
+                                calendarMonthTitle(
+                                  context,
+                                  shown.year,
+                                  shown.month,
+                                ),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: BarType.bare(

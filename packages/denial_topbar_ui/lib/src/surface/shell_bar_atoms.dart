@@ -22,6 +22,7 @@ import '../bar_preferences.dart';
 import '../bar_settings.dart';
 import '../bar_status_menus.dart';
 import '../bar_tokens.dart';
+import '../l10n.dart';
 import '../system_menu.dart';
 import '../system_menu_icon.dart';
 import 'bar_chrome_shell.dart';
@@ -375,7 +376,7 @@ void registerShellBarAtoms(ShellServices services) {
           Consumer(
             builder: (ctx, ref, _) {
               final now = ref.watch(services.clock).value ?? DateTime.now();
-              final l10n = ctx.l10n;
+              final l10n = ctx.kitL10n;
               final ink = _barInk(ctx);
               final hh = now.hour.toString().padLeft(2, '0');
               final mm = now.minute.toString().padLeft(2, '0');

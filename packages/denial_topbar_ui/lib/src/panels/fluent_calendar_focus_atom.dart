@@ -19,6 +19,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../island/island_timer.dart';
+import '../l10n.dart';
 import '../surface/shell_bar_status_atoms.dart' show ShellBusTopicView;
 import 'calendar_subscriptions_sheet.dart'
     show CalendarSubscriptionsPane, readCalendarSyncErrors;
@@ -110,9 +111,10 @@ class _FluentCalendarFocusAtomState
 
   String _formatHeaderDate(BuildContext context, DateTime now) {
     final zh = kitIsChinese(context);
-    final wd = localizedWeekday(context.l10n, now.weekday);
+    final l10n = context.kitL10n;
+    final wd = localizedWeekday(l10n, now.weekday);
     if (zh) return '${now.year}年${now.month}月${now.day}日 $wd';
-    final mo = localizedMonth(context.l10n, now.month);
+    final mo = localizedMonth(l10n, now.month);
     return '$wd, $mo ${now.day}';
   }
 

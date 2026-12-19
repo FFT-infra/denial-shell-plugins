@@ -22,7 +22,15 @@ import 'package:denial_services/shell_action_envelope.dart';
 
 bool _shellSchemaRegistered = false;
 
-String _formatKelvinSemantic(double k) {
+String _formatKelvinSemanticEn(double k) {
+  final rounded = k.round();
+  if (rounded <= 2700) return '${rounded}K Candle';
+  if (rounded <= 3700) return '${rounded}K Warm';
+  if (rounded <= 4800) return '${rounded}K Neutral';
+  return '${rounded}K Daylight';
+}
+
+String _formatKelvinSemanticZh(double k) {
   final rounded = k.round();
   if (rounded <= 2700) return '${rounded}K 烛光';
   if (rounded <= 3700) return '${rounded}K 暖光';
@@ -30,16 +38,42 @@ String _formatKelvinSemantic(double k) {
   return '${rounded}K 日光';
 }
 
-String _formatSpeedSemantic(double speed) {
+String _formatSpeedSemanticEn(double speed) {
+  if (speed <= 0.75) return '${speed.toStringAsFixed(1)}x Snappy';
+  if (speed >= 1.35) return '${speed.toStringAsFixed(1)}x Gentle';
+  return '${speed.toStringAsFixed(1)}x Default';
+}
+
+String _formatSpeedSemanticZh(double speed) {
   if (speed <= 0.75) return '${speed.toStringAsFixed(1)}x 疾速';
   if (speed >= 1.35) return '${speed.toStringAsFixed(1)}x 舒缓';
   return '${speed.toStringAsFixed(1)}x 标准';
 }
 
-String _formatPercentSemantic(double ratio) {
+String _formatPercentSemanticEn(double ratio) {
+  final pct = (ratio * 100).round();
+  if (pct == 100) return '100% Default';
+  return '$pct%';
+}
+
+String _formatPercentSemanticZh(double ratio) {
   final pct = (ratio * 100).round();
   if (pct == 100) return '100% 标准';
   return '$pct%';
+}
+
+String _formatFrostSemanticEn(double v) {
+  final pct = (v * 100).round();
+  if (pct <= 25) return '$pct% Clear';
+  if (pct >= 75) return '$pct% Dense';
+  return '$pct% Balanced';
+}
+
+String _formatFrostSemanticZh(double v) {
+  final pct = (v * 100).round();
+  if (pct <= 25) return '$pct% 通透';
+  if (pct >= 75) return '$pct% 浓雾';
+  return '$pct% 均衡';
 }
 
 /// Registers the flagship single-schema settings catalog and natural-language
@@ -125,12 +159,8 @@ void registerShellSettingSchemaEntries() {
       max: 1.0,
       step: 0.05,
       visibleWhen: () => kitSurfaceMode.value != KitSurfaceMode.solid,
-      valueFormatter: (v) {
-        final pct = (v * 100).round();
-        if (pct <= 25) return '$pct% 通透';
-        if (pct >= 75) return '$pct% 浓雾';
-        return '$pct% 均衡';
-      },
+      valueFormatter: _formatFrostSemanticEn,
+      zhValueFormatter: _formatFrostSemanticZh,
       getValue: () => kitGlassFrost.value,
       setValue: (v) {
         if (v is num) kitGlassFrost.value = v.toDouble();
@@ -156,7 +186,8 @@ void registerShellSettingSchemaEntries() {
       max: 1.6,
       step: 0.05,
       visibleWhen: () => kitSurfaceMode.value != KitSurfaceMode.solid,
-      valueFormatter: _formatPercentSemantic,
+      valueFormatter: _formatPercentSemanticEn,
+      zhValueFormatter: _formatPercentSemanticZh,
       getValue: () => kitGlassBlur.value,
       setValue: (v) {
         if (v is num) kitGlassBlur.value = v.toDouble();
@@ -180,7 +211,8 @@ void registerShellSettingSchemaEntries() {
       max: 1.8,
       step: 0.1,
       visibleWhen: () => kitSurfaceMode.value != KitSurfaceMode.solid,
-      valueFormatter: _formatPercentSemantic,
+      valueFormatter: _formatPercentSemanticEn,
+      zhValueFormatter: _formatPercentSemanticZh,
       getValue: () => kitGlassRim.value,
       setValue: (v) {
         if (v is num) kitGlassRim.value = v.toDouble();
@@ -204,13 +236,89 @@ void registerShellSettingSchemaEntries() {
       max: 1.8,
       step: 0.1,
       visibleWhen: () => kitSurfaceMode.value != KitSurfaceMode.solid,
-      valueFormatter: _formatPercentSemantic,
+      valueFormatter: _formatPercentSemanticEn,
+      zhValueFormatter: _formatPercentSemanticZh,
       getValue: () => kitGlassRefraction.value,
       setValue: (v) {
         if (v is num) kitGlassRefraction.value = v.toDouble();
       },
       renderInSection: false,
       order: 60,
+    ),
+    KitSettingEntry(
+      id: 'appearance.glass_dispersion',
+      sectionId: 'appearance',
+      group: 'Desktop Glass & Material',
+      zhGroup: '桌面液态玻璃与材质',
+      title: 'Edge Dispersion',
+      zhTitle: '边缘色散强度',
+      subtitle: 'Add subtle chromatic prism dispersion along Liquid Glass edges.',
+      zhSubtitle: '为液态玻璃边缘增加细腻的棱镜色散光感。',
+      keywords: const <String>['dispersion', 'prism', 'chromatic', '色散', '棱镜'],
+      kind: KitSettingKind.slider,
+      defaultValue: 0.0,
+      min: 0.0,
+      max: 1.0,
+      step: 0.05,
+      visibleWhen: () => kitSurfaceMode.value != KitSurfaceMode.solid,
+      valueFormatter: _formatPercentSemanticEn,
+      zhValueFormatter: _formatPercentSemanticZh,
+      getValue: () => kitGlassDispersion.value,
+      setValue: (v) {
+        if (v is num) kitGlassDispersion.value = v.toDouble();
+      },
+      renderInSection: false,
+      order: 62,
+    ),
+    KitSettingEntry(
+      id: 'appearance.glass_saturation',
+      sectionId: 'appearance',
+      group: 'Desktop Glass & Material',
+      zhGroup: '桌面液态玻璃与材质',
+      title: 'Backdrop Saturation Strength',
+      zhTitle: '背后色彩饱和度',
+      subtitle: 'Scale colour vibrancy seen through Liquid Glass surfaces.',
+      zhSubtitle: '调节透过液态玻璃呈现的背景色彩鲜艳度。',
+      keywords: const <String>['saturation', 'vibrancy', 'color', '饱和度', '色彩'],
+      kind: KitSettingKind.slider,
+      defaultValue: 1.0,
+      min: 0.6,
+      max: 2.0,
+      step: 0.05,
+      visibleWhen: () => kitSurfaceMode.value != KitSurfaceMode.solid,
+      valueFormatter: _formatPercentSemanticEn,
+      zhValueFormatter: _formatPercentSemanticZh,
+      getValue: () => kitGlassSaturation.value,
+      setValue: (v) {
+        if (v is num) kitGlassSaturation.value = v.toDouble();
+      },
+      renderInSection: false,
+      order: 64,
+    ),
+    KitSettingEntry(
+      id: 'appearance.glass_convexity',
+      sectionId: 'appearance',
+      group: 'Desktop Glass & Material',
+      zhGroup: '桌面液态玻璃与材质',
+      title: 'Lens Convexity',
+      zhTitle: '凸面透镜厚度',
+      subtitle: 'Adjust 3D pillow convexity on sculptural Liquid Glass modules.',
+      zhSubtitle: '调节液态玻璃模块的 3D 凸面水滴透镜感。',
+      keywords: const <String>['convexity', 'pillow', 'lens', '凸面', '透镜'],
+      kind: KitSettingKind.slider,
+      defaultValue: 1.0,
+      min: 0.0,
+      max: 1.5,
+      step: 0.05,
+      visibleWhen: () => kitSurfaceMode.value != KitSurfaceMode.solid,
+      valueFormatter: _formatPercentSemanticEn,
+      zhValueFormatter: _formatPercentSemanticZh,
+      getValue: () => kitGlassConvexity.value,
+      setValue: (v) {
+        if (v is num) kitGlassConvexity.value = v.toDouble();
+      },
+      renderInSection: false,
+      order: 66,
     ),
     KitSettingEntry(
       id: 'appearance.dynamic_wallpaper',
@@ -274,7 +382,8 @@ void registerShellSettingSchemaEntries() {
       min: 0.5,
       max: 2.0,
       step: 0.1,
-      valueFormatter: _formatSpeedSemantic,
+      valueFormatter: _formatSpeedSemanticEn,
+      zhValueFormatter: _formatSpeedSemanticZh,
       getValue: () => kitSpeed.value,
       setValue: (v) {
         if (v is num) kitSpeed.value = v.toDouble();
@@ -297,7 +406,8 @@ void registerShellSettingSchemaEntries() {
       min: 0.75,
       max: 1.5,
       step: 0.05,
-      valueFormatter: _formatPercentSemantic,
+      valueFormatter: _formatPercentSemanticEn,
+      zhValueFormatter: _formatPercentSemanticZh,
       getValue: () => kitShellScale.value ?? 1.0,
       setValue: (v) {
         if (v is num) {
@@ -508,7 +618,8 @@ void registerShellSettingSchemaEntries() {
       min: 1800,
       max: 6500,
       step: 100,
-      valueFormatter: _formatKelvinSemantic,
+      valueFormatter: _formatKelvinSemanticEn,
+      zhValueFormatter: _formatKelvinSemanticZh,
       getValue: () => NightLight.kelvin.value.round(),
       setValue: (v) {
         if (v is num) {
@@ -533,11 +644,11 @@ void registerShellSettingSchemaEntries() {
       defaultValue: '',
       getValue: () => kitLocaleOverride.value,
       setValue: (v) {
-        if (v is String) kitLocaleOverride.value = v;
+        if (v is String) setKitLocaleOverride(v);
       },
       choices: const <KitSettingChoice>[
         KitSettingChoice(value: '', label: 'System', zhLabel: '跟随系统'),
-        KitSettingChoice(value: 'zh', label: '中文', zhLabel: '简体中文'),
+        KitSettingChoice(value: 'zh', label: '简体中文', zhLabel: '简体中文'),
         KitSettingChoice(value: 'en', label: 'English', zhLabel: 'English'),
       ],
       order: 720,
