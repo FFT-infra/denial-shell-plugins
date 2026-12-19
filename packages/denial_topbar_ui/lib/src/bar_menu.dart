@@ -27,6 +27,34 @@ class BarMenuHeader extends BarMenuEntry {
   final String label;
 }
 
+/// One circular tag color inside a [BarMenuTagRow].
+class BarMenuTagSwatch {
+  const BarMenuTagSwatch({
+    required this.id,
+    required this.hoverLabel,
+    required this.color,
+    required this.active,
+  });
+
+  final String id;
+  final String hoverLabel;
+  final Color color;
+  final bool active;
+}
+
+/// Inline macOS Finder-style horizontal row of tag color swatches.
+class BarMenuTagRow extends BarMenuEntry {
+  const BarMenuTagRow({
+    required this.swatches,
+    required this.onSelect,
+    this.idleCaption,
+  });
+
+  final List<BarMenuTagSwatch> swatches;
+  final ValueChanged<String> onSelect;
+  final String? idleCaption;
+}
+
 class BarMenuItem extends BarMenuEntry {
   const BarMenuItem({
     required this.label,
@@ -39,6 +67,7 @@ class BarMenuItem extends BarMenuEntry {
     this.onSelected,
     this.submenu,
     this.alternate,
+    this.tint,
   });
 
   final String label;
@@ -56,7 +85,151 @@ class BarMenuItem extends BarMenuEntry {
   /// Shown in this item's place while Alt or Shift is held.
   final BarMenuItem? alternate;
 
+  /// Optional icon color, used by the desktop menus for colored quick actions
+  /// (compress, encrypt, share) the way macOS tints its own action rows.
+  final Color? tint;
+
   bool get selectable => enabled && (onSelected != null || submenu != null);
+}
+
+/// Optional geometry overrides so one caller (the desktop) can use a roomier,
+/// icon-sparse menu without changing the bar, dock or tray menus.
+class BarMenuMetrics {
+  const BarMenuMetrics({
+    this.rowHeight = _M.rowHeight,
+    this.minWidth = _M.minWidth,
+    this.maxWidth = _M.maxWidth,
+    this.radius = _M.radius,
+    this.rowRadius = _M.rowRadius,
+    this.inset = _M.inset,
+    this.horizontalPadding = 10,
+    this.leadingWidth = 24,
+    this.shortcutGap = 24,
+    this.separatorInset = 10,
+    this.separatorPadding = 5,
+    this.showShortcuts = true,
+    this.flushWithoutLeading = false,
+    this.minOpacityDark,
+    this.minOpacityLight,
+  });
+
+  final double rowHeight;
+  final double minWidth;
+  final double maxWidth;
+  final double radius;
+  final double rowRadius;
+  final double inset;
+  final double horizontalPadding;
+  final double leadingWidth;
+  final double shortcutGap;
+  final double separatorInset;
+  final double separatorPadding;
+  final bool showShortcuts;
+  final bool flushWithoutLeading;
+  final double? minOpacityDark;
+  final double? minOpacityLight;
+
+  /// Roomier macOS Finder context-menu geometry: restrained corner radius,
+  /// sparse leading icons, and high-legibility frosted glass opacity floor.
+  static const BarMenuMetrics desktop = BarMenuMetrics(
+    rowHeight: 25,
+    minWidth: 256,
+    maxWidth: 400,
+    radius: 13,
+    rowRadius: 7,
+    inset: 5,
+    horizontalPadding: 11,
+    leadingWidth: 24,
+    shortcutGap: 18,
+    separatorInset: 11,
+    separatorPadding: 5,
+    showShortcuts: true,
+    flushWithoutLeading: true,
+    minOpacityDark: 0.60,
+    minOpacityLight: 0.72,
+  );
+
+  /// Windows 11 / Fluent Explorer context-menu geometry: crisp 8px corners,
+  /// aligned icon column, and comfortable touch/pointer row height.
+  static const BarMenuMetrics desktopTaskbar = BarMenuMetrics(
+    rowHeight: 30,
+    minWidth: 236,
+    maxWidth: 380,
+    radius: 8,
+    rowRadius: 4,
+    inset: 4,
+    horizontalPadding: 10,
+    leadingWidth: 28,
+    shortcutGap: 20,
+    separatorInset: 8,
+    separatorPadding: 4,
+    showShortcuts: true,
+    flushWithoutLeading: false,
+  );
+
+  /// Material 3 desktop context-menu geometry: tonal pill rows with icons.
+  static const BarMenuMetrics desktopMaterial = BarMenuMetrics(
+    rowHeight: 32,
+    minWidth: 236,
+    maxWidth: 380,
+    radius: 12,
+    rowRadius: 8,
+    inset: 6,
+    horizontalPadding: 12,
+    leadingWidth: 28,
+    shortcutGap: 20,
+    separatorInset: 10,
+    separatorPadding: 5,
+    showShortcuts: true,
+    flushWithoutLeading: false,
+  );
+
+  /// Capsule / GNOME-inspired desktop context-menu geometry.
+  static const BarMenuMetrics desktopCapsule = BarMenuMetrics(
+    rowHeight: 28,
+    minWidth: 244,
+    maxWidth: 390,
+    radius: 14,
+    rowRadius: 8,
+    inset: 5,
+    horizontalPadding: 11,
+    leadingWidth: 26,
+    shortcutGap: 18,
+    separatorInset: 10,
+    separatorPadding: 5,
+    showShortcuts: true,
+    flushWithoutLeading: false,
+  );
+
+  /// Omarchy minimal tiling-WM desktop context-menu geometry: sharp corners
+  /// and compact high-contrast rows.
+  static const BarMenuMetrics desktopOmarchy = BarMenuMetrics(
+    rowHeight: 26,
+    minWidth: 216,
+    maxWidth: 360,
+    radius: 2,
+    rowRadius: 2,
+    inset: 4,
+    horizontalPadding: 10,
+    leadingWidth: 24,
+    shortcutGap: 16,
+    separatorInset: 6,
+    separatorPadding: 4,
+    showShortcuts: true,
+    flushWithoutLeading: false,
+  );
+
+  /// Resolves the canonical desktop context-menu geometry for [presetId].
+  static BarMenuMetrics forDesktopPreset(String presetId) {
+    return switch (presetId.trim().toLowerCase()) {
+      'taskbar' || 'windows' || 'plasma' => desktopTaskbar,
+      'material' || 'dms' => desktopMaterial,
+      'capsule' || 'noctalia' || 'caelestia' || 'gnome' || 'cosmic' =>
+        desktopCapsule,
+      'omarchy' => desktopOmarchy,
+      _ => desktop,
+    };
+  }
 }
 
 abstract final class _M {
@@ -69,6 +242,18 @@ abstract final class _M {
 }
 
 /// Opens a menu under [anchor] (or beside it for a vertical bar).
+/// How a menu is anchored to the point it was opened from.
+enum BarMenuAnchor {
+  /// Below-right of the anchor: the bar's usual drop-down behaviour.
+  belowStart,
+
+  /// Context-menu placement the way macOS does it: the menu's top-left corner
+  /// sits at the pointer and it grows down-right. When there is not enough
+  /// room on the right the menu flips so the pointer lands on its top-right
+  /// corner instead, and it shifts up when it would run past the bottom edge.
+  pointerCorner,
+}
+
 void showBarMenu({
   required WidgetRef ref,
   required String panelId,
@@ -81,6 +266,8 @@ void showBarMenu({
   bool fromRight = false,
   bool flushWithoutLeading = false,
   double? minWidth,
+  BarMenuMetrics? metrics,
+  BarMenuAnchor anchorMode = BarMenuAnchor.belowStart,
 }) {
   assert(
     entries != null || watchEntries != null,
@@ -91,7 +278,9 @@ void showBarMenu({
     return;
   }
   final rect = at != null
-      ? Rect.fromLTWH(at.dx + 4, at.dy, 0, 0)
+      ? (anchorMode == BarMenuAnchor.pointerCorner
+            ? Rect.fromLTWH(at.dx, at.dy, 0, 0)
+            : Rect.fromLTWH(at.dx + 4, at.dy, 0, 0))
       : (anchor == null ? null : kitSceneRect(anchor)) ?? Rect.zero;
   showKitLayer(
     ref: ref,
@@ -109,6 +298,8 @@ void showBarMenu({
             fromRight: fromRight,
             flushWithoutLeading: flushWithoutLeading,
             minWidth: minWidth,
+            metrics: metrics,
+            anchorMode: anchorMode,
             entries: watchEntries(context, menuRef),
             close: close,
           ),
@@ -120,6 +311,8 @@ void showBarMenu({
         fromRight: fromRight,
         flushWithoutLeading: flushWithoutLeading,
         minWidth: minWidth,
+        metrics: metrics,
+        anchorMode: anchorMode,
         entries: entries!(context),
         close: close,
       );
@@ -136,6 +329,8 @@ class _MenuTree extends StatefulWidget {
     required this.close,
     this.flushWithoutLeading = false,
     this.minWidth,
+    this.metrics,
+    this.anchorMode = BarMenuAnchor.belowStart,
   });
 
   final Rect anchor;
@@ -145,6 +340,8 @@ class _MenuTree extends StatefulWidget {
   final VoidCallback close;
   final bool flushWithoutLeading;
   final double? minWidth;
+  final BarMenuMetrics? metrics;
+  final BarMenuAnchor anchorMode;
 
   @override
   State<_MenuTree> createState() => _MenuTreeState();
@@ -337,6 +534,7 @@ class _MenuTreeState extends State<_MenuTree> {
     const margin = 6.0;
     final anchor = KitLayerSpace.rectIn(context, widget.anchor);
     final rootMaxHeight = scene.height - margin * 2;
+    final metrics = widget.metrics ?? const BarMenuMetrics();
 
     final root = _MenuCard(
       key: _rootKey,
@@ -344,7 +542,10 @@ class _MenuTreeState extends State<_MenuTree> {
       highlight: _highlight[0],
       openIndex: _openIndex,
       maxHeight: rootMaxHeight,
-      flushWithoutLeading: widget.flushWithoutLeading,
+      flushWithoutLeading:
+          widget.flushWithoutLeading || metrics.flushWithoutLeading,
+      metrics: metrics,
+      onClose: widget.close,
       onHover: (index) => _hover(0, index),
       onTap: (index) => _activate(0, index),
       onOpenRowRect: _rowRect,
@@ -363,8 +564,10 @@ class _MenuTreeState extends State<_MenuTree> {
             vertical: widget.vertical,
             fromRight: widget.fromRight,
             margin: margin,
-            minWidth: widget.minWidth ?? _M.minWidth,
+            minWidth: widget.minWidth ?? metrics.minWidth,
+            maxWidth: metrics.maxWidth,
             hasSub: sub.isNotEmpty,
+            anchorMode: widget.anchorMode,
             rowRect: () => _openRowRect,
             rootKey: _rootKey,
           ),
@@ -380,6 +583,8 @@ class _MenuTreeState extends State<_MenuTree> {
                   openIndex: null,
                   maxHeight: rootMaxHeight,
                   appear: true,
+                  metrics: metrics,
+                  onClose: widget.close,
                   onHover: (index) => _hover(1, index),
                   onTap: (index) => _activate(1, index),
                 ),
@@ -398,9 +603,11 @@ class _MenuLayout extends MultiChildLayoutDelegate {
     required this.fromRight,
     required this.margin,
     required this.minWidth,
+    required this.maxWidth,
     required this.hasSub,
     required this.rowRect,
     required this.rootKey,
+    this.anchorMode = BarMenuAnchor.belowStart,
   });
 
   final Rect anchor;
@@ -408,37 +615,57 @@ class _MenuLayout extends MultiChildLayoutDelegate {
   final bool fromRight;
   final double margin;
   final double minWidth;
+  final double maxWidth;
   final bool hasSub;
   final Rect? Function() rowRect;
   final GlobalKey rootKey;
+  final BarMenuAnchor anchorMode;
 
   @override
   void performLayout(Size size) {
     final loose = BoxConstraints(
       minWidth: minWidth,
-      maxWidth: math.min(_M.maxWidth, size.width - margin * 2),
+      maxWidth: math.min(maxWidth, size.width - margin * 2),
       maxHeight: size.height - margin * 2,
     );
     final root = layoutChild(0, loose);
     // The menu's place comes from the kit, so a menu and the bar's popovers
     // agree on margins and on how they follow their item; the item's rect is
     // all this delegate knows and all the rule needs.
-    final place = kitMenuPlace(
-      sceneWidth: size.width,
-      sceneHeight: size.height,
-      anchorLeft: anchor.left,
-      anchorTop: anchor.top,
-      anchorRight: anchor.right,
-      anchorBottom: anchor.bottom,
-      width: root.width,
-      height: root.height,
-      vertical: vertical,
-      fromRight: fromRight,
-      margin: margin,
-      gap: 4,
-      sideGap: 6,
-      sideLift: _M.inset,
-    );
+    final KitMenuPlace place;
+    if (anchorMode == BarMenuAnchor.pointerCorner) {
+      // macOS context menus: the pointer starts on the menu's top-left corner
+      // and the menu grows down-right. If the menu would run past the right
+      // edge it flips, putting the pointer on the top-right corner; if it
+      // would run past the bottom it slides up to stay on screen.
+      final maxX = math.max(margin, size.width - root.width - margin);
+      final maxY = math.max(margin, size.height - root.height - margin);
+      var x = anchor.left;
+      if (x + root.width > size.width - margin) x = anchor.left - root.width;
+      var y = anchor.top;
+      if (y + root.height > size.height - margin) y = maxY;
+      place = KitMenuPlace(
+        x.clamp(margin, maxX).toDouble(),
+        y.clamp(margin, maxY).toDouble(),
+      );
+    } else {
+      place = kitMenuPlace(
+        sceneWidth: size.width,
+        sceneHeight: size.height,
+        anchorLeft: anchor.left,
+        anchorTop: anchor.top,
+        anchorRight: anchor.right,
+        anchorBottom: anchor.bottom,
+        width: root.width,
+        height: root.height,
+        vertical: vertical,
+        fromRight: fromRight,
+        margin: margin,
+        gap: 4,
+        sideGap: 6,
+        sideLift: _M.inset,
+      );
+    }
     final x = place.left;
     final y = place.top;
     positionChild(0, Offset(x, y));
@@ -468,7 +695,9 @@ class _MenuCard extends StatelessWidget {
     required this.onTap,
     this.flushWithoutLeading = false,
     this.onOpenRowRect,
+    this.onClose,
     this.appear = false,
+    this.metrics,
     super.key,
   });
 
@@ -480,7 +709,9 @@ class _MenuCard extends StatelessWidget {
   final ValueChanged<int?> onHover;
   final ValueChanged<int> onTap;
   final ValueChanged<Rect>? onOpenRowRect;
+  final VoidCallback? onClose;
   final bool appear;
+  final BarMenuMetrics? metrics;
 
   @override
   Widget build(BuildContext context) {
@@ -494,30 +725,50 @@ class _MenuCard extends StatelessWidget {
     final isMacLiquid =
         style.surfaceMode == KitSurfaceMode.liquidGlass &&
         !style.usesSystemGlass;
+    final m = metrics ?? const BarMenuMetrics();
+    final isDark = theme.brightness == Brightness.dark;
+    final defaultFloor = isMacLiquid
+        ? 0.0
+        : (isDark ? 0.56 : 0.68);
+    final customFloor = isDark ? m.minOpacityDark : m.minOpacityLight;
     Widget card = Listener(
       behavior: HitTestBehavior.opaque,
       child: KitCard(
-        radius: _M.radius,
+        radius: m.radius,
         tier: KitTier.menu,
         elevation: 0.9,
-        minOpacity: isMacLiquid
-            ? 0
-            : (theme.brightness == Brightness.dark ? 0.56 : 0.68),
+        minOpacity: customFloor ?? defaultFloor,
         child: MouseRegion(
           onExit: (_) => onHover(openIndex),
           child: IntrinsicWidth(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.all(_M.inset),
+              padding: EdgeInsets.all(m.inset),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
                   for (var index = 0; index < entries.length; index++)
                     switch (entries[index]) {
-                      BarMenuSeparator() => const _Separator(),
+                      BarMenuSeparator() => _Separator(metrics: m),
                       BarMenuHeader(:final label) => _Header(label: label),
+                      BarMenuTagRow(
+                        :final swatches,
+                        :final onSelect,
+                        :final idleCaption,
+                      ) =>
+                        _TagSwatchRow(
+                          swatches: swatches,
+                          idleCaption: idleCaption,
+                          metrics: m,
+                          onHoverStart: () => onHover(null),
+                          onSelect: (id) {
+                            onClose?.call();
+                            onSelect(id);
+                          },
+                        ),
                       final BarMenuItem item => _Row(
                         item: item,
+                        metrics: m,
                         lead:
                             hasLead &&
                             (!flushWithoutLeading ||
@@ -555,12 +806,18 @@ class _MenuCard extends StatelessWidget {
 }
 
 class _Separator extends StatelessWidget {
-  const _Separator();
+  const _Separator({this.metrics});
+
+  final BarMenuMetrics? metrics;
 
   @override
   Widget build(BuildContext context) {
+    final m = metrics ?? const BarMenuMetrics();
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: EdgeInsets.symmetric(
+        horizontal: m.separatorInset,
+        vertical: m.separatorPadding,
+      ),
       child: SizedBox(
         height: 1,
         child: ColoredBox(color: context.shellTheme.colors.hairline),
@@ -597,6 +854,7 @@ class _Row extends StatelessWidget {
     required this.onHover,
     required this.onTap,
     this.reportRect,
+    this.metrics,
   });
 
   final BarMenuItem item;
@@ -605,10 +863,12 @@ class _Row extends StatelessWidget {
   final VoidCallback onHover;
   final VoidCallback onTap;
   final ValueChanged<Rect>? reportRect;
+  final BarMenuMetrics? metrics;
 
   @override
   Widget build(BuildContext context) {
     final theme = context.shellTheme;
+    final m = metrics ?? const BarMenuMetrics();
     final lit = active && item.selectable;
     final row = KitStyle.of(context)
         .menuRow(theme, hot: lit, enabled: item.enabled);
@@ -631,8 +891,20 @@ class _Row extends StatelessWidget {
     } else if (item.leading != null) {
       leading = item.leading;
     } else if (item.icon != null) {
-      leading = BarGlyph(item.icon!, size: 15, color: ink);
+      // Idle tinted icons display their semantic color (red bin, orange
+      // compress, green extract); when highlighted on the accent fill they
+      // switch to the contrasting row ink for legibility.
+      final glyphColor = item.tint == null
+          ? ink
+          : (lit
+                ? ink
+                : (item.enabled
+                      ? item.tint!
+                      : item.tint!.withValues(alpha: 0.42)));
+      leading = BarGlyph(item.icon!, size: 15, color: glyphColor);
     }
+
+    final showShortcut = item.shortcut != null && m.showShortcuts;
 
     return MouseRegion(
       cursor: item.selectable ? SystemMouseCursors.click : MouseCursor.defer,
@@ -645,19 +917,19 @@ class _Row extends StatelessWidget {
         onTapDown: (_) => onHover(),
         onTap: item.selectable ? onTap : null,
         child: Container(
-          height: _M.rowHeight,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
+          height: m.rowHeight,
+          padding: EdgeInsets.symmetric(horizontal: m.horizontalPadding),
           decoration: BoxDecoration(
             color: row.fill,
             borderRadius: BorderRadius.circular(
-              KitStyle.of(context).corner(_M.rowRadius),
+              KitStyle.of(context).corner(m.rowRadius),
             ),
           ),
           child: Row(
             children: <Widget>[
               if (lead)
                 SizedBox(
-                  width: 24,
+                  width: m.leadingWidth,
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: SizedBox(width: 16, height: 16, child: leading),
@@ -691,9 +963,9 @@ class _Row extends StatelessWidget {
                     ),
                   ),
                 ),
-              if (item.shortcut != null)
+              if (showShortcut)
                 Padding(
-                  padding: const EdgeInsets.only(left: 24),
+                  padding: EdgeInsets.only(left: m.shortcutGap),
                   child: Text(
                     item.shortcut!,
                     style: BarType.menuRow.copyWith(color: dim),
@@ -705,6 +977,142 @@ class _Row extends StatelessWidget {
                   child: BarGlyph(BarIcons.chevronRight, size: 11, color: ink),
                 ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TagSwatchRow extends StatefulWidget {
+  const _TagSwatchRow({
+    required this.swatches,
+    required this.idleCaption,
+    required this.metrics,
+    required this.onSelect,
+    required this.onHoverStart,
+  });
+
+  final List<BarMenuTagSwatch> swatches;
+  final String? idleCaption;
+  final BarMenuMetrics metrics;
+  final ValueChanged<String> onSelect;
+  final VoidCallback onHoverStart;
+
+  @override
+  State<_TagSwatchRow> createState() => _TagSwatchRowState();
+}
+
+class _TagSwatchRowState extends State<_TagSwatchRow> {
+  int? _hovered;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.shellTheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final hoveredSwatch =
+        (_hovered != null && _hovered! >= 0 && _hovered! < widget.swatches.length)
+        ? widget.swatches[_hovered!]
+        : null;
+    final caption = hoveredSwatch?.hoverLabel ?? widget.idleCaption;
+    return MouseRegion(
+      onEnter: (_) => widget.onHoverStart(),
+      onExit: (_) {
+        if (_hovered != null) setState(() => _hovered = null);
+      },
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          widget.metrics.horizontalPadding,
+          5,
+          widget.metrics.horizontalPadding,
+          4,
+        ),
+        child: Row(
+          children: <Widget>[
+            for (var i = 0; i < widget.swatches.length; i++) ...<Widget>[
+              if (i > 0) const SizedBox(width: 3),
+              _buildDot(widget.swatches[i], i, isDark),
+            ],
+            const SizedBox(width: 6),
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: Text(
+                  caption ?? '',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: BarType.caption.copyWith(
+                    color: hoveredSwatch != null
+                        ? theme.colors.textPrimary
+                        : theme.colors.textSecondary,
+                    fontWeight: hoveredSwatch != null
+                        ? FontWeight.w600
+                        : FontWeight.w400,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDot(BarMenuTagSwatch swatch, int index, bool isDark) {
+    final hovered = _hovered == index;
+    final showHalo = swatch.active || hovered;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = index),
+      onExit: (_) {
+        if (_hovered == index) setState(() => _hovered = null);
+      },
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => widget.onSelect(swatch.id),
+        child: SizedBox(
+          width: 22,
+          height: 22,
+          child: Center(
+            child: AnimatedScale(
+              scale: hovered ? 1.18 : 1.0,
+              duration: const Duration(milliseconds: 90),
+              curve: Curves.easeOutCubic,
+              child: Container(
+                width: 15,
+                height: 15,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: swatch.color,
+                  border: Border.all(
+                    color: isDark
+                        ? const Color(0x28FFFFFF)
+                        : const Color(0x1E000000),
+                    width: 0.6,
+                  ),
+                  boxShadow: showHalo
+                      ? <BoxShadow>[
+                          BoxShadow(
+                            color: swatch.color.withValues(
+                              alpha: swatch.active ? 0.44 : 0.34,
+                            ),
+                            blurRadius: 1.5,
+                            spreadRadius: 2.0,
+                          ),
+                        ]
+                      : null,
+                ),
+                child: swatch.active
+                    ? const Center(
+                        child: Icon(
+                          Icons.check_rounded,
+                          size: 9.5,
+                          color: Colors.white,
+                        ),
+                      )
+                    : null,
+              ),
+            ),
           ),
         ),
       ),

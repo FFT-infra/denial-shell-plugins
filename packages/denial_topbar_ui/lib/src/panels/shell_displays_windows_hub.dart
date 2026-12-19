@@ -11,14 +11,17 @@ import 'package:denial_flutter_sdk/services.dart' show ShellServices;
 import 'package:denial_flutter_sdk/state.dart'
     show displayLayoutProvider, shellControllerProvider;
 import 'package:denial_flutter_sdk/theme.dart';
+import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
 import 'package:denial_services/shell_window_rules_store.dart';
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../desktop/desktop_icons_prefs.dart' show effectiveDesktopIconsEnabled;
 import '../surface/desktop_reveal_controller.dart';
 import '../surface/shell_toast_host.dart';
 import '../surface/window_switcher_overlay.dart';
+import 'desktop_icons_settings_section.dart';
 import 'shell_displays_color_tabs.dart';
 import 'shell_stage_manager_tab.dart';
 
@@ -42,6 +45,7 @@ class _ShellDisplaysWindowsHubPageState
     'layout',
     'color',
     'corners',
+    'desktop_icons',
     'stage',
     'windows',
     'switcher',
@@ -279,6 +283,17 @@ class _ShellDisplaysWindowsHubPageState
               ? '触发角: $activeCorners / 4  /  点壁纸显示桌面'
               : 'Corners: $activeCorners / 4  /  Click Wallpaper to Reveal',
           builder: _buildHotCornersTab,
+        ),
+        KitSettingsHubEntry(
+          id: 'desktop_icons',
+          icon: Icons.apps_rounded,
+          title: zh ? '桌面文件图标' : 'Desktop File Icons',
+          summary: effectiveDesktopIconsEnabled(kitPreset.value)
+              ? (zh
+                    ? '已开启 / 排列方向、图标尺寸、叠放与系统图标'
+                    : 'On / Flow, Size, Stacks & System Icons')
+              : (zh ? '已关闭' : 'Off'),
+          builder: (_) => const ShellDesktopIconsTab(),
         ),
         KitSettingsHubEntry(
           id: 'stage',

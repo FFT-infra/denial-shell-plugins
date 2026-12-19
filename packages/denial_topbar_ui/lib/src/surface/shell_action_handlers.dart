@@ -18,6 +18,8 @@ import 'package:denial_services/screen_tools.dart';
 import 'package:denial_services/weather_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../desktop/desktop_icons_prefs.dart'
+    show effectiveDesktopIconsEnabled, setKitDesktopIconsEnabled;
 import '../launcher/launchpad_warm_host.dart' show shellLaunchpadRuntime;
 import '../panels/weather_widget.dart' show setWidgetWeatherCity;
 import 'shell_action_extra_handlers.dart';
@@ -359,6 +361,12 @@ class ShellActionHandlersHost {
     _bind('launchpad.toggle', (env) {
       if (!isMounted()) return ShellActionResult.error('unmounted');
       shellLaunchpadRuntime.toggle(monitorId: env.target?.monitorId);
+      return ShellActionResult.okResult;
+    });
+    _bind('desktop_icons.toggle', (env) {
+      if (!isMounted()) return ShellActionResult.error('unmounted');
+      final next = !effectiveDesktopIconsEnabled(kitPreset.value);
+      setKitDesktopIconsEnabled(next);
       return ShellActionResult.okResult;
     });
 
