@@ -509,9 +509,9 @@ class _NcCardState extends State<NcCard> with TickerProviderStateMixin {
                     : null;
 
                 final face = Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 12, 14, 12),
+                  padding: const EdgeInsets.fromLTRB(10, 12, 15, 13),
                   child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: <Widget>[
                       Padding(
                         padding: const EdgeInsets.only(top: 1),

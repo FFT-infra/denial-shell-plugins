@@ -16,12 +16,24 @@ import 'kit_typography.dart';
 export 'kit_controls.dart';
 export 'kit_pressable.dart';
 
-const Color macBlue = Color(0xff0a84ff);
+// macOS NSColor semantic system palette.
+const Color macBlue = Color(0xff0088ff);
+const Color macBlueDark = Color(0xff0091ff);
 const Color macPurple = Color(0xff5e5ce6);
-const Color macOrange = Color(0xffff9f0a);
-const Color macYellow = Color(0xffffd60a);
-const Color macGreen = Color(0xff30d158);
-const Color macRed = Color(0xffff453a);
+const Color macOrange = Color(0xffff8d28);
+const Color macOrangeDark = Color(0xffff9230);
+const Color macYellow = Color(0xffffcc00);
+const Color macYellowDark = Color(0xffffd600);
+const Color macGreen = Color(0xff34c759);
+const Color macGreenDark = Color(0xff30d158);
+const Color macRed = Color(0xffff383c);
+const Color macRedDark = Color(0xffff4245);
+
+Color macSystemBlue(bool dark) => dark ? macBlueDark : macBlue;
+Color macSystemOrange(bool dark) => dark ? macOrangeDark : macOrange;
+Color macSystemYellow(bool dark) => dark ? macYellowDark : macYellow;
+Color macSystemGreen(bool dark) => dark ? macGreenDark : macGreen;
+Color macSystemRed(bool dark) => dark ? macRedDark : macRed;
 
 class _MacPresetTokens {
   const _MacPresetTokens({

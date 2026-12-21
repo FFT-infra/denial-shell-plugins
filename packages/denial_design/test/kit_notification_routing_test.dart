@@ -103,42 +103,31 @@ void main() {
     'island mode falls back to top-right when island notifications disabled',
   );
 
-  // 5. Display-adaptive geometry: exact macOS AXUIElement baseline at 2560x1440.
-  final ref = resolveMacBannerGeometry(
-    logicalWidth: 2560,
-    logicalHeight: 1440,
-  );
-  _expect(ref.width == 344.0, '2560x1440 width matches 344 pt');
-  _expect(ref.stackGap == 6.0, '2560x1440 stack gap matches 6.0 pt');
-  _expect(ref.padLeft == 10.0 && ref.appIconSize == 38.0 && ref.iconTextGap == 10.0,
-      '2560x1440 textX equals 58.0 pt');
-  _expect(ref.padTop == 12.0 && ref.padBottom == 13.0,
-      '2560x1440 vertical padding matches 12/13 pt');
+  // 5. Shell-pt macOS AXUIElement baseline across desktop widths (scaling delegated to ShellScaleViewport).
+  for (final size in const <(double, double)>[(1920, 1080), (2560, 1440), (3440, 1440)]) {
+    final g = resolveMacBannerGeometry(
+      logicalWidth: size.$1,
+      logicalHeight: size.$2,
+    );
+    _expect(g.width == 344.0, '${size.$1}x${size.$2} width matches 344 pt');
+    _expect(g.stackGap == 6.0, '${size.$1}x${size.$2} stack gap matches 6.0 pt');
+    _expect(
+      g.padLeft == 10.0 && g.appIconSize == 38.0 && g.iconTextGap == 10.0,
+      '${size.$1}x${size.$2} textX equals 58.0 pt',
+    );
+    _expect(
+      g.padTop == 12.0 && g.padBottom == 13.0,
+      '${size.$1}x${size.$2} vertical padding matches 12/13 pt',
+    );
+  }
 
-  // 6. 1920x1080 scales down smoothly so banners stay sleek on 1080p screens.
-  final fhd = resolveMacBannerGeometry(
-    logicalWidth: 1920,
-    logicalHeight: 1080,
+  // 6. Narrow / portrait viewport safely clamps banner width to avoid edge overflow.
+  final narrow = resolveMacBannerGeometry(
+    logicalWidth: 320,
+    logicalHeight: 640,
   );
-  _expect(fhd.width >= 300.0 && fhd.width <= 312.0,
-      '1920x1080 banner width scales to ~305 px (got ${fhd.width})');
-  _expect(fhd.stackGap >= 5.0 && fhd.stackGap <= 6.0,
-      '1920x1080 stack gap scales to ~5.5 px (got ${fhd.stackGap})');
-  _expect(fhd.width < ref.width && fhd.appIconSize < ref.appIconSize,
-      '1080p scales down proportionally relative to 2560x1440');
-
-  // 7. 3440x1440 ultrawide stays height-anchored at 344 pt (never bloated).
-  final uw = resolveMacBannerGeometry(
-    logicalWidth: 3440,
-    logicalHeight: 1440,
+  _expect(
+    narrow.width == 288.0,
+    '320pt narrow viewport clamps width cleanly to 320 - 32 = 288pt (got ${narrow.width})',
   );
-  _expect(uw.width == 344.0, '3440x1440 ultrawide stays 344 pt');
-
-  // 8. 3840x2160 unscaled 4K scales up cleanly for legibility.
-  final uhd = resolveMacBannerGeometry(
-    logicalWidth: 3840,
-    logicalHeight: 2160,
-  );
-  _expect(uhd.width > ref.width && uhd.width <= 430.0,
-      '3840x2160 1x scales up cleanly (got ${uhd.width})');
 }

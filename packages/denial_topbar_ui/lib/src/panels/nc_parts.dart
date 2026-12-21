@@ -99,9 +99,10 @@ abstract final class NcLook {
   static const double cardRadius = 22;
   static const double widgetRadius = 22;
 
-  /// The application's icon on a card, and the space above each card.
+  /// The application's icon on a card, and the space above each card
+  /// (calibrated to macOS AXUIElement 6.0 pt tight stack spacing).
   static const double icon = 38;
-  static const double cardGap = 10;
+  static const double cardGap = 6;
 
   /// How dark the wallpaper gets at the screen's edge behind the column,
   /// and how far past the column that reaches before it is gone.
@@ -528,14 +529,13 @@ class NcPlate extends StatelessWidget {
           theme,
           tier: KitTier.card,
           useSystemGlass: true,
-          minOpacity: dark ? 0.30 : 0.42,
+          minOpacity: dark ? 0.44 : 0.34,
         );
       } else {
-        // Dark NC cards keep a richer smoked charcoal veil at low frost so
-        // pure-white backdrops don't glare across white notification text
-        // (1:1 matched to macOS 26 Tahoe Dark NC across 0.0 / 0.5 / 1.0).
+        // Align NC drawer card translucency with the macOS crystal
+        // Liquid Glass top-right banners across Clear -> Balanced -> Tinted.
         fill = baseTone.withValues(
-          alpha: dark ? (0.62 + 0.24 * frost) : (0.48 + 0.38 * frost),
+          alpha: dark ? (0.44 + 0.34 * frost) : (0.32 + 0.42 * frost),
         );
       }
     }

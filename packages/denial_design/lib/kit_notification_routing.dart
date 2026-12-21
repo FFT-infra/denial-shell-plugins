@@ -155,15 +155,14 @@ class MacBannerGeometry {
 
 double _snapHalf(double value) => (value * 2.0).round() / 2.0;
 
-/// Resolves display-adaptive macOS notification banner geometry for an output
-/// of [logicalWidth] x [logicalHeight].
+/// Resolves macOS notification banner geometry in Shell `pt` coordinates
+/// (intended to render inside Denial's unified `ShellScaleViewport`).
 ///
-/// Uses a gentle perceptual power curve (`ratio^0.42`, clamped to `[0.84, 1.18]`)
-/// anchored to `min(logicalWidth / 2560, logicalHeight / 1440)` so:
-/// - `2560 x 1440` (27" 5K @ 2x / 2K) -> `scale = 1.00`, exact `344 pt` (`58 / 75 pt` h, `6 pt` gap)
-/// - `1920 x 1080` (17.3" / 24" 1080p @ 1x) -> `scale ≈ 0.89`, sleek `305 px` (`52 / 67 px` h, `5.5 px` gap)
-/// - `3440 x 1440` (34" ultrawide) -> height-anchored `scale = 1.00` (`344 px`, never bloated)
-/// - `3840 x 2160` (4K @ 1x unscaled) -> `scale = 1.18` (`406 px`, readable)
+/// Uses exact `macOS` live `AXUIElement` 0.5 pt constants
+/// (`w=344`, 2-line `h=58`, 3-line `h=75`, stack gap `6.0`, padding
+/// `10/12/15/13`, `textX=58`, `textW=271`, `lineH=16`, `lineGap=1`) while
+/// clamping banner width safely on narrow or portrait viewports so banners
+/// never overflow the screen edge.
 MacBannerGeometry resolveMacBannerGeometry({
   required double logicalWidth,
   required double logicalHeight,
@@ -172,27 +171,17 @@ MacBannerGeometry resolveMacBannerGeometry({
   final safeW = logicalWidth.isFinite && logicalWidth > 0.0
       ? logicalWidth
       : MacNotificationBannerMetrics.referenceWidth;
-  final safeH = logicalHeight.isFinite && logicalHeight > 0.0
-      ? logicalHeight
-      : MacNotificationBannerMetrics.referenceHeight;
-  final safeUser = userScale.isFinite && userScale > 0.0
-      ? userScale.clamp(0.75, 1.5)
+  final scale = userScale.isFinite && userScale > 0.0
+      ? userScale.clamp(0.75, 1.5).toDouble()
       : 1.0;
 
-  final ratio = math.min(
-    safeW / MacNotificationBannerMetrics.referenceWidth,
-    safeH / MacNotificationBannerMetrics.referenceHeight,
+  final rightMargin = _snapHalf(
+    MacNotificationBannerMetrics.rightMargin * scale,
   );
-  final displayScale = math.pow(ratio.clamp(0.35, 2.5), 0.42).toDouble();
-  final scale = (displayScale * safeUser).clamp(0.84, 1.24).toDouble();
-
-  final maxAllowedWidth = math.max(240.0, safeW - 32.0);
+  final maxAllowedWidth = math.max(240.0, safeW - rightMargin * 2.0);
   final width = math.min(
     maxAllowedWidth,
     (MacNotificationBannerMetrics.width * scale).roundToDouble(),
-  );
-  final rightMargin = _snapHalf(
-    MacNotificationBannerMetrics.rightMargin * scale,
   );
   final topGap = _snapHalf(MacNotificationBannerMetrics.topGap * scale);
   final stackGap = _snapHalf(MacNotificationBannerMetrics.stackGap * scale);
