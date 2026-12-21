@@ -398,6 +398,8 @@ void main() {
   for (final retired in const <String>[
     'shells/demo/pack.json',
     'examples/shells/demo/index.js',
+    'examples/extensions/demo/index.js',
+    'native/denial_qjs/denial_qjs.c',
     'tools/build_qjs.sh',
     'docs/script-sdk/README.md',
     'packages/denial_module_engine/lib/src/script/runtime.dart',

@@ -384,7 +384,7 @@ class ShellSettingsPageSpec {
 }
 
 /// Complete declarative settings adaptation blueprint attached to a built-in
-/// `ShellManifest`, user `ShellPreset`, or QuickJS-ng shell pack.
+/// `ShellManifest`, user `ShellPreset`, or standalone shell pack plugin.
 class ShellSettingsBlueprint {
   const ShellSettingsBlueprint({
     this.hubOverrides = const <String, ShellSettingsHubOverride>{},

@@ -121,7 +121,7 @@ class ShellDesktopNoteAtom extends StatelessWidget {
   }
 }
 
-/// Renders any [KitWidgetRegistry] built-in or QuickJS custom widget on the
+/// Renders any [KitWidgetRegistry] built-in or plugin custom widget on the
 /// desktop canvas, keeping options synchronized with [userDesktopWidgets].
 class ShellDesktopRegistryWidgetAtom extends StatelessWidget {
   const ShellDesktopRegistryWidgetAtom({

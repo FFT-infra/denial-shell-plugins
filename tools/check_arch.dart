@@ -115,6 +115,8 @@ final List<String> _retiredRelativePaths = <String>[
   'plugins/denial_shell/lib/generated_native_extensions.g.dart',
   'shells',
   'examples/shells',
+  'examples/extensions',
+  'native/denial_qjs',
   'tools/build_qjs.sh',
   'docs/script-sdk',
   'packages/denial_module_engine/lib/src/script',

@@ -737,7 +737,7 @@ void registerShellAtoms(ShellServices services) {
       zhLabel: '通用注册表桌面小组件',
       icon: 'rectangle.3.group',
       description:
-          'Desktop wrapper rendering any built-in or QuickJS KitWidgetRegistry widget',
+          'Desktop wrapper rendering any built-in or plugin KitWidgetRegistry widget',
       builder: (context, {required host, required options, required compact}) =>
           ShellDesktopRegistryWidgetAtom(services: services, options: options),
     ),

@@ -27,7 +27,7 @@ class ShellBusSubscription {
 typedef ShellTopicDemandListener = void Function(String topic, int count);
 
 /// Unified Layer-2 reactive data bus powering declarative `KitModRenderer`,
-/// native atoms, IPC queries, event hooks, and future QuickJS/Luau scripts.
+/// native atoms, IPC queries, event hooks, and standalone shell plugins.
 ///
 /// Supports:
 /// - Top-level topic reference counting (Zero-Idle: expensive producers such as

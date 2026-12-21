@@ -35,7 +35,7 @@ See [docs/desktop-pack-spec.md](docs/desktop-pack-spec.md) for both the Native D
 ## Judgment Calls
 
 - **`mac` golden baseline**: Keep the built-in default `mac` preset visually and interactively faithful. All other official desktop styles ship as optional installable plugins.
-- **No QuickJS runtime**: The QuickJS-ng FFI script runtime, `examples/shells/`, `tools/build_qjs.sh`, `docs/script-sdk/`, and duplicate repo-level `shells/` / `builtin_shell_packs.g.dart` sync pipeline are retired.
+- **No QuickJS runtime**: The QuickJS-ng FFI script runtime, `native/denial_qjs/`, `examples/shells/`, `examples/extensions/`, `tools/build_qjs.sh`, `docs/script-sdk/`, and duplicate repo-level `shells/` / `builtin_shell_packs.g.dart` sync pipeline are retired.
 - **Data-driven preset metadata**: Presets carry optional `zhLabel` directly on `ShellPreset`, and chrome details such as `desktopIconCornerRadius` live on `KitChromeSpec` rather than hardcoded preset-ID switches in UI code.
 - **Lean L1-L3 surface for external plugins**: Standalone `@Plugin()` desktop packs may only import `denial_design`, `denial_services`, `denial_module_engine`, `denial_sdk`, and (for UI packs) `denial_flutter_sdk`, never `denial_topbar_ui`, `denial_dock_ui`, or `denial_shell`.
 - **Order-independent cold boot**: `kitStyle` and `kitPreset` retain their raw persisted ID across cold boot and auto-resolve via `KitLook.addBuiltinChangedListener` and `ShellPreset.addBuiltinChangedListener` the moment injected native plugins or user pure-JSON packs register.

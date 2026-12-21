@@ -21,8 +21,8 @@ import '../surface/shell_desktop_widgets_store.dart';
 import '../surface/shell_drag_handle.dart' show ShellDragHandle;
 
 /// Contextual drawer panel inside [DesktopEditOverlay] letting users add
-/// quick widgets or ANY widget from [KitWidgetRegistry] (28+ built-in &
-/// QuickJS custom desktop widgets), inspect, configure, and remove them.
+/// quick widgets or ANY widget from [KitWidgetRegistry] (28+ built-in and
+/// plugin custom desktop widgets), inspect, configure, and remove them.
 class DesktopWidgetPickerSection extends ConsumerStatefulWidget {
   const DesktopWidgetPickerSection({
     required this.onAdded,

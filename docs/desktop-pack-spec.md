@@ -5,7 +5,7 @@ Denial Shell ships only `mac` inside `plugins/denial_shell`. Additional styles a
 1. **Native Dart `@Plugin()` desktop packs** (`ShellNativeExtension` / `ShellNativeUiExtension`) installed via `denial-plugins`.
 2. **User-directory pure-JSON 4-JSON skins** under `~/.config/denial/plugins/shells/<id>/` loaded and remixed at runtime by `desktop_pack_loader.dart` and `desktop_pack_composer.dart`.
 
-The QuickJS-ng script runtime (`src/script/`, `shell_script_runtime.dart`, `tools/build_qjs.sh`, `examples/shells/`, `docs/script-sdk/`) and the duplicated repo-level `shells/` + `builtin_shell_packs.g.dart` sync pipeline are retired.
+The QuickJS-ng script runtime (`src/script/`, `shell_script_runtime.dart`, `native/denial_qjs/`, `tools/build_qjs.sh`, `examples/shells/`, `examples/extensions/`, `docs/script-sdk/`) and the duplicated repo-level `shells/` + `builtin_shell_packs.g.dart` sync pipeline are retired.
 
 ---
 

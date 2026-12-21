@@ -912,33 +912,33 @@ void registerBarSettingsPages(ShellServices services) {
       title: (context) => kitIsChinese(context) ? '高级' : 'Advanced',
       group: (_) => '',
       subtitle: (context) => kitIsChinese(context)
-          ? '自定义脚本小组件目录、本地 IPC 接口、宿主插件管理器入口与诊断信息。'
-          : 'Custom scripts folder, local IPC server, host plugin manager link, and diagnostics.',
+          ? '已安装桌面包插件、本地 IPC 接口、宿主插件管理器入口与诊断信息。'
+          : 'Installed desktop pack plugins, local IPC server, host plugin manager link, and diagnostics.',
       keywords: const <String>[
         'advanced',
-        'script',
-        'quickjs',
+        'plugin',
+        'pack',
         'ipc',
         'socket',
         'hook',
         'diagnostic',
         '高级',
-        '脚本',
+        '插件',
         '诊断',
       ],
       searchItems: const <KitSettingsSearchItem>[
         KitSettingsSearchItem(
-          label: 'Custom Scripts Folder & QuickJS',
-          zhLabel: '自定义脚本目录与 QuickJS',
-          section: 'Scripts',
-          zhSection: '脚本',
+          label: 'Installed Native Desktop Packs & Plugins',
+          zhLabel: '已安装原生桌面包与插件',
+          section: 'Plugins',
+          zhSection: '插件',
           keywords: <String>[
-            'script',
-            'quickjs',
-            'javascript',
-            'js',
-            '脚本',
-            '沙箱',
+            'plugin',
+            'pack',
+            'native',
+            'extension',
+            '插件',
+            '桌面包',
           ],
         ),
         KitSettingsSearchItem(

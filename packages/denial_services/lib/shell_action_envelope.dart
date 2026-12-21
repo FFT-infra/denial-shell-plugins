@@ -2,9 +2,8 @@
 /// action dispatcher (`shellActions`) for Denial Shell.
 ///
 /// Unifies declarative `KitModNode` interactions, native atoms, `KitIpcServer`,
-/// `KitEventHookEngine`, and future QuickJS/Luau scripts over pure JSON
-/// envelopes with strict script capability guardrails and backward-compatible
-/// alias resolution.
+/// `KitEventHookEngine`, and external plugin hooks over pure JSON envelopes
+/// with strict capability guardrails and backward-compatible alias resolution.
 library;
 
 import 'dart:async';
@@ -466,8 +465,8 @@ class ShellActionDispatcher {
     'system.exec': 'custom.command',
   };
 
-  /// Script-safe read-only / non-destructive UI action prefixes granted by
-  /// default to QuickJS/Luau scripts (§4.3).
+  /// Read-only / non-destructive UI action prefixes granted by default to
+  /// sandboxed callers.
   static const Set<String> _defaultScriptSafePrefixes = <String>{
     'state.',
     'media.',
