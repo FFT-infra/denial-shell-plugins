@@ -29,7 +29,7 @@ import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../panels/popovers.dart' show audioLevelStateProvider;
+import 'package:denial_topbar_ui/native_pack_helpers.dart' show audioLevelStateProvider;
 import 'dux_theme.dart';
 
 enum _DuxOsdKind { volume, brightness, status }

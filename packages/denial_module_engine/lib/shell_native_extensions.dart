@@ -25,6 +25,7 @@ class ShellNativeExtensionContext {
     required this.registerShaderAsset,
     this.registerPreset = _defaultRegisterPreset,
     this.registerLook = _defaultRegisterLook,
+    this.registerWindowFrame = _defaultRegisterWindowFrame,
   });
 
   final ShellManifestRegistry manifests;
@@ -33,12 +34,16 @@ class ShellNativeExtensionContext {
   final void Function(String shaderId, String assetPath) registerShaderAsset;
   final void Function(ShellPreset preset) registerPreset;
   final void Function(KitLook look) registerLook;
+  final void Function(KitWindowFrameSpec spec) registerWindowFrame;
 
   static void _defaultRegisterPreset(ShellPreset preset) =>
       ShellPreset.registerBuiltin(preset);
 
   static void _defaultRegisterLook(KitLook look) =>
       KitLook.registerBuiltin(look);
+
+  static void _defaultRegisterWindowFrame(KitWindowFrameSpec spec) =>
+      KitWindowFrameSpec.registerBuiltin(spec);
 }
 
 /// Contract implemented by every compile-time native Dart extension pack.

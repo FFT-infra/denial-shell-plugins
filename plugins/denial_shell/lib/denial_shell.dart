@@ -19,6 +19,8 @@ import 'package:denial_module_engine/kit_module_schema.dart'
         registerCoreShellManifests,
         shellActions,
         shellNativeExtensions;
+import 'package:denial_module_engine/shell_native_ui_extensions.dart'
+    show applyCompiledNativeUiExtensions;
 import 'generated_native_extensions.g.dart' show kCompiledNativeExtensions;
 import 'package:denial_module_engine/manifest_settings_form.dart'
     show bindShellSettingsBlueprintSync;
@@ -57,6 +59,7 @@ void _ensureShellStudioReady(ShellServices services) {
     registerDockSettingsPages();
     shellNativeExtensions.registerAll(kCompiledNativeExtensions);
     shellNativeExtensions.applyAll();
+    applyCompiledNativeUiExtensions(services);
   }
   syncKitDeclarativeModules();
 }

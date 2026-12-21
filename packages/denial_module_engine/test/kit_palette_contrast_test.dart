@@ -96,9 +96,9 @@ void main() {
   }
 
   // Shipped looks follow system dark/light switching by default, except
-  // `dms` (Dux Shell) and `niri` which intentionally default to dark mode.
+  // `niri` which intentionally defaults to dark mode.
   for (final look in KitLook.builtins) {
-    final expected = (look.id == 'dms' || look.id == 'niri')
+    final expected = look.id == 'niri'
         ? KitAppearance.dark
         : KitAppearance.system;
     _expect(
@@ -113,7 +113,7 @@ void main() {
     ShellPreset.taskbar.dockVisible == true &&
         ShellPreset.mac.dockVisible == true &&
         ShellPreset.omarchy.dockVisible == false &&
-        ShellPreset.material.dockVisible == false &&
+        ShellPreset.material.dockVisible == true &&
         ShellPreset.capsule.dockVisible == false,
     'dockVisible matches the 5 curated flagship profiles',
   );

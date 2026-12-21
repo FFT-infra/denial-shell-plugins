@@ -31,7 +31,7 @@ import 'package:denial_services/system_telemetry.dart'
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../panels/weather_widget.dart' show cachedWeatherSummary;
+import 'package:denial_topbar_ui/native_pack_helpers.dart' show cachedWeatherSummary;
 import 'dux_bar_popouts_extra.dart';
 import 'dux_bar_widgets_extra.dart';
 import 'dux_dash.dart';

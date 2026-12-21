@@ -98,6 +98,7 @@ final List<String> _retiredRelativePaths = <String>[
   'packages/denial_module_engine/lib/kit_dock_link.dart',
   'packages/denial_studio_ui',
   'packages/denial_module_engine/lib/tiling_shell_manifests.dart',
+  'packages/denial_topbar_ui/lib/src/dux',
 ];
 
 /// Preset data / manifest tables in `denial_module_engine` that legitimately
@@ -508,7 +509,6 @@ void _checkNoPresetBranchingInCoreAndSurface(
     Directory('${root.path}/packages/denial_topbar_ui/lib/src/surface'),
     Directory('${root.path}/packages/denial_topbar_ui/lib/src/desktop'),
     Directory('${root.path}/packages/denial_topbar_ui/lib/src/island'),
-    Directory('${root.path}/packages/denial_topbar_ui/lib/src/dux'),
   ];
   for (final dir in targetDirs) {
     if (!dir.existsSync()) continue;

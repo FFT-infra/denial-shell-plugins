@@ -402,35 +402,18 @@ const KitLook _clavis = KitLook(
 );
 
 /// Dux Shell (DankMaterialShell) look: dark translucent frosted pill surfaces,
-/// pastel-green workspace accent (`#A6E3A1`), and signature yellow-to-cyan
-/// gradient focus border (`KitWindowFrameSpec.niri`).
+/// DankMaterialShell + Materia-wal look: warm translucent frosted pods with
+/// dense telemetry pills and bottom capsule dock.
 const KitLook _dms = KitLook(
   id: 'dms',
-  label: 'Dux Shell',
-  appearance: KitAppearance.dark,
-  palette: KitPalette.catppuccin,
-  accentSource: KitAccentSource.fixed,
-  accentRgb: 0xFFA6E3A1,
+  label: 'DMS style',
+  palette: KitPalette.dms,
+  accentSource: KitAccentSource.wallpaper,
   scaleCorners: false,
   surfaceMode: KitSurfaceMode.blur,
-  panelStyle: KitPanelStyle.floating,
+  panelStyle: KitPanelStyle.framed,
   archetype: KitShellArchetype.dms,
-  windowFrame: KitWindowFrameSpec.niri,
-  chrome: KitChromeSpec(
-    settingsSkin: KitSettingsSkin.dux,
-    tintedTitles: true,
-    m3Surface: true,
-    rowCorner: 14.0,
-    dockTerminology: KitDockTerminology.dock,
-    dockPreviewStyle: KitDockPreviewStyle.macos,
-    dockPreviewRadius: 14.0,
-    wideActiveWorkspaceDot: true,
-    workspaceStyle: KitWorkspaceChromeStyle.tilingPill,
-    darkBarPlateRgb: 0x141820,
-    contextMenuStyle: 'capsule',
-    launcherSkin: 'material',
-    desktopIconsPolicy: 'material',
-  ),
+  windowFrame: KitWindowFrameSpec.materialTonal,
   materials: KitMaterials.dms,
   shadow: 0.6,
   cornerScale: 0.95,

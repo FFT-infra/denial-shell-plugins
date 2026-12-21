@@ -968,20 +968,47 @@ class KitWindowFrameSpec {
         KitShellArchetype.clavis => capsule,
       };
 
-  /// Looks up a named built-in base spec (`macos`, `windows`, `breeze`,
-  /// `adwaita`, `cosmic`, `niri`, `omarchy`, `capsule`, `material`).
-  static KitWindowFrameSpec? byId(String? id) => switch (id) {
-    'macos' || 'mac' => macos,
-    'windows' || 'win11' || 'fluent' => windows,
-    'breeze' || 'plasma' || 'kde' => breeze,
-    'adwaita' || 'gnome' => adwaita,
-    'cosmic' => cosmic,
-    'niri' || 'niri_pills' => niri,
-    'omarchy' => omarchy,
-    'capsule' => capsule,
-    'material' || 'dms' => materialTonal,
-    _ => null,
-  };
+  /// Window frame specs registered at boot by compiled native extensions.
+  static final Map<String, KitWindowFrameSpec> _registeredBuiltins =
+      <String, KitWindowFrameSpec>{};
+
+  /// Registers a compiled native window frame spec so it resolves through
+  /// [byId] and [registeredBuiltins].
+  static void registerBuiltin(KitWindowFrameSpec spec, {bool replace = true}) {
+    final cleanId = spec.id.trim();
+    if (cleanId.isEmpty) return;
+    if (!replace && _registeredBuiltins.containsKey(cleanId)) return;
+    _registeredBuiltins[cleanId] = spec;
+  }
+
+  /// Removes a dynamically registered native window frame spec by [id].
+  static bool unregisterBuiltin(String id) =>
+      _registeredBuiltins.remove(id.trim()) != null;
+
+  /// All dynamically registered native window frame specs.
+  static List<KitWindowFrameSpec> get registeredBuiltins =>
+      List<KitWindowFrameSpec>.unmodifiable(_registeredBuiltins.values);
+
+  /// Looks up a named built-in or native-extension window frame spec (`macos`,
+  /// `windows`, `breeze`, `adwaita`, `cosmic`, `niri`, `omarchy`, `capsule`,
+  /// `material`, or any spec registered via [registerBuiltin]).
+  static KitWindowFrameSpec? byId(String? id) {
+    if (id == null) return null;
+    final dynamicSpec = _registeredBuiltins[id];
+    if (dynamicSpec != null) return dynamicSpec;
+    return switch (id) {
+      'macos' || 'mac' => macos,
+      'windows' || 'win11' || 'fluent' => windows,
+      'breeze' || 'plasma' || 'kde' => breeze,
+      'adwaita' || 'gnome' => adwaita,
+      'cosmic' => cosmic,
+      'niri' || 'niri_pills' => niri,
+      'omarchy' => omarchy,
+      'capsule' => capsule,
+      'material' || 'dms' => materialTonal,
+      _ => null,
+    };
+  }
 
   Map<String, Object?> toJson() => <String, Object?>{
     'id': id,

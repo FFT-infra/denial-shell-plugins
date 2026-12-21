@@ -30,23 +30,13 @@ void main() {
     'material',
   ];
 
-  // 1. All 5 flagship shell profiles resolve primaryPanel; declarative
-  //    control-center profiles have distinct layoutScopes and pagination rules,
-  //    while material (Dux Shell) mounts its dedicated `dux.control_center` atom.
+  // 1. All 5 flagship shell profiles have paginated: true and 5 distinct layoutScopes.
   final scopes = <String>{};
   for (final id in allManifestIds) {
     final manifest = shellManifestRegistry.resolveActive(id);
     _expect(manifest != null, 'manifest $id resolves');
     final cc = manifest!.surfaceBySlot('primaryPanel');
     _expect(cc != null, 'manifest $id has primaryPanel');
-    if (id == 'material') {
-      _expect(
-        cc!.root.kind == KitModNodeKind.atom &&
-            cc.root.atomId == 'panel.tile_grid_2d',
-        'manifest material primaryPanel mounts panel.tile_grid_2d atom',
-      );
-      continue;
-    }
     final grid = _findControlsGrid(cc!.root);
     _expect(grid != null, 'manifest $id primaryPanel has controls grid');
     if (id == 'taskbar') {
@@ -67,10 +57,10 @@ void main() {
     _expect(scope.isNotEmpty, 'manifest $id CC grid has non-empty layoutScope');
     _expect(
       scopes.add(scope),
-      'manifest $id layoutScope "$scope" is unique across declarative profiles',
+      'manifest $id layoutScope "$scope" is unique across all 5 flagship profiles',
     );
   }
-  _expect(scopes.length == 4, 'expected 4 distinct declarative CC layoutScopes');
+  _expect(scopes.length == 5, 'expected 5 distinct layoutScopes');
 
   // 2. KitWidgetRegistry includes lyrics, spectrum, and media/cpu option schemas.
   final reg = KitWidgetRegistry();

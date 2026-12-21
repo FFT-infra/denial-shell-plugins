@@ -22,6 +22,8 @@ import 'package:denial_module_engine/kit_options_ui.dart'
 import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
 import 'package:denial_module_engine/manifest_settings_form.dart'
     show ManifestSettingsForm, ShellBlueprintCustomSections;
+import 'package:denial_module_engine/shell_native_ui_extensions.dart'
+    show shellNativeSettingsSections;
 import 'package:denial_module_engine/shell_surface_runtime.dart';
 import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
@@ -30,7 +32,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../bar_mac_menu_strip.dart';
 import '../bar_preferences.dart';
 import '../bar_settings.dart';
-import '../dux/bar_pills_settings_section.dart';
 import '../island/island.dart'
     show kitIslandHideWhenIdle, setKitIslandHideWhenIdle;
 import '../l10n.dart';
@@ -110,6 +111,7 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
     kitIslandMonitorOverrides.addListener(_changed);
     kitMacHorizontalMenuBar.addListener(_changed);
     kitIslandHideWhenIdle.addListener(_changed);
+    shellNativeSettingsSections.addListener(_changed);
   }
 
   @override
@@ -128,6 +130,7 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
     kitIslandMonitorOverrides.removeListener(_changed);
     kitMacHorizontalMenuBar.removeListener(_changed);
     kitIslandHideWhenIdle.removeListener(_changed);
+    shellNativeSettingsSections.removeListener(_changed);
     super.dispose();
   }
 
@@ -175,20 +178,21 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
       ),
     ];
     final activeTab = tabs.any((t) => t.id == _tab) ? _tab : tabs.first.id;
-    final isPillBar =
-        primaryBar != null &&
-        (primaryBar.root.atomId == 'bar.pills' ||
-            primaryBar.root.atomId == 'dux.bar');
+    final nativeBarSections = customBarSurface
+        ? shellNativeSettingsSections.buildForHub(
+            context,
+            hubId: 'bar',
+            primaryBar: primaryBar,
+          )
+        : const <Widget>[];
     final showBuiltinBarControls =
         !customBarSurface || kitSettingsBlueprint.showAllUnderlying;
 
     return KitSettingsScrollView(
       children: <Widget>[
         if (customBarSurface) ...<Widget>[
-          if (isPillBar)
-            BarPillsSettingsSection(
-              manifestDefaults: primaryBar.root.atomOptions,
-            )
+          if (nativeBarSections.isNotEmpty)
+            ...nativeBarSections
           else
             KitSettingsBanner(
               accentTone: true,

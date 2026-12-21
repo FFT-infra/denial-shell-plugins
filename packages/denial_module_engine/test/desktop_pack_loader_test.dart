@@ -449,50 +449,32 @@ void main() {
           ),
       'all 8 embedded official single-folder styles parse cleanly with explicit chrome, zero errors, and full 5-slot recipes',
     );
-    final duxPack = builtinPacks.firstWhere((p) => p.id == 'material');
-    final duxBarNode = duxPack.manifest?.surfaceBySlot('primaryBar')?.root;
-    final duxCcNode = duxPack.manifest?.surfaceBySlot('primaryPanel')?.root;
+    final materialPack = builtinPacks.firstWhere((p) => p.id == 'material');
     _expect(
-      duxBarNode?.atomId == 'bar.pills' &&
-          duxBarNode?.atomOptions['pillHeight'] == 28.0 &&
-          duxBarNode?.atomOptions['borderless'] == true &&
-          duxBarNode?.atomOptions['rightWidgets'] is List &&
-          duxCcNode?.atomId == 'panel.tile_grid_2d' &&
-          duxPack.manifest?.surfaceBySlot('notificationPanel')?.root.atomId ==
-              'panel.notifications_grouped' &&
-          duxPack.manifest?.surfaceBySlot('primaryOsd')?.root.atomId ==
-              'osd.capsule' &&
-          duxPack.windowFrame?.titleBarHeight == 0.0 &&
-          duxPack.windowFrame?.borderLeft == 5.0 &&
-          duxPack.windowFrame?.darkActive.borderGradient?.colors.length == 3 &&
-          duxPack.look?.chrome?.workspaceStyle ==
-              KitWorkspaceChromeStyle.tilingPill &&
-          duxPack.manifest?.defaults['dockVisible'] == false &&
-          (duxPack.manifest?.surfaceBySlot('primaryPanel')?.subpages.length ??
+      materialPack.windowFrame?.id == 'material' &&
+          materialPack.look?.accentSource == KitAccentSource.wallpaper &&
+          materialPack.manifest?.defaults['dockVisible'] == true &&
+          (materialPack.manifest?.surfaceBySlot('primaryPanel')?.subpages.length ??
                   0) >=
               13,
-      'Dux Shell (material) conforms to Desktop Pack Spec: generic capability atoms (bar.pills, panel.tile_grid_2d, panel.notifications_grouped, osd.capsule), full JSON atomOptions, 5px borderless gradient focus border, tilingPill chrome, dock hidden, and 13+ CC subpages',
+      'Dynamic Material (material) conforms to pure-JSON Desktop Pack Spec with wallpaper HCT accent, material window frame, dock enabled, and 13+ CC subpages',
     );
     // Copy-and-customize portability contract: copying shells/material/*.json
-    // and editing ONLY JSON atomOptions + window_frame.json produces a distinct
-    // customized Desktop Pack with zero Dart edits.
-    final shellsMaterialDir = Directory('shells/material');
+    // and editing ONLY JSON window_frame.json produces a distinct customized
+    // Desktop Pack with zero Dart edits.
+    final shellsMaterialDir = Directory('../../shells/material');
     if (shellsMaterialDir.existsSync()) {
       final customManifestMap =
-          jsonDecode(File('shells/material/manifest.json').readAsStringSync())
+          jsonDecode(
+                File('${shellsMaterialDir.path}/manifest.json').readAsStringSync(),
+              )
               as Map<String, Object?>;
-      customManifestMap['id'] = 'my_custom_dux';
-      final customSurfaces =
-          (customManifestMap['surfaces']! as List).cast<Map<String, Object?>>();
-      final barRoot = customSurfaces.first['root']! as Map<String, Object?>;
-      final barOpts = Map<String, Object?>.from(barRoot['atomOptions']! as Map);
-      barOpts['pillHeight'] = 34.0;
-      barOpts['borderless'] = false;
-      barOpts['leftWidgets'] = <String>['launcher', 'workspaces'];
-      barRoot['atomOptions'] = barOpts;
+      customManifestMap['id'] = 'my_custom_material';
       final customFrameMap =
           jsonDecode(
-                File('shells/material/window_frame.json').readAsStringSync(),
+                File(
+                  '${shellsMaterialDir.path}/window_frame.json',
+                ).readAsStringSync(),
               )
               as Map<String, Object?>;
       customFrameMap['titleBarHeight'] = 28.0;
@@ -503,27 +485,23 @@ void main() {
         'bottom': 3.0,
       };
       final customPackMap =
-          jsonDecode(File('shells/material/pack.json').readAsStringSync())
+          jsonDecode(
+                File('${shellsMaterialDir.path}/pack.json').readAsStringSync(),
+              )
               as Map<String, Object?>;
-      customPackMap['id'] = 'my_custom_dux';
+      customPackMap['id'] = 'my_custom_material';
       final customPack = parseDesktopPackFromJsonStrings(
-        fallbackId: 'my_custom_dux',
+        fallbackId: 'my_custom_material',
         packJson: jsonEncode(customPackMap),
-        lookJson: File('shells/material/look.json').readAsStringSync(),
+        lookJson: File('${shellsMaterialDir.path}/look.json').readAsStringSync(),
         windowFrameJson: jsonEncode(customFrameMap),
         manifestJson: jsonEncode(customManifestMap),
       )!;
-      final customBarOpts =
-          customPack.manifest?.surfaceBySlot('primaryBar')?.root.atomOptions ??
-          const <String, Object?>{};
       _expect(
         !customPack.hasErrors &&
-            customBarOpts['pillHeight'] == 34.0 &&
-            customBarOpts['borderless'] == false &&
-            (customBarOpts['leftWidgets'] as List).length == 2 &&
             customPack.windowFrame?.titleBarHeight == 28.0 &&
             customPack.windowFrame?.borderLeft == 3.0,
-        'Copied shells/material/ Desktop Pack customizes bar.pills atomOptions and window_frame.json cleanly with zero Dart edits',
+        'Copied shells/material/ Desktop Pack customizes window_frame.json cleanly with zero Dart edits',
       );
     }
     _expect(

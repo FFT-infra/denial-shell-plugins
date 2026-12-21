@@ -259,11 +259,70 @@ String _updatePubspecDependencies(
   return '$before\n$depLines$sep$after';
 }
 
+Future<bool> _setPackEnabled(
+  Directory packsDir,
+  String packId,
+  bool enabled,
+) async {
+  final metaFile = File('${packsDir.path}/$packId/denial_native_pack.json');
+  if (!metaFile.existsSync()) {
+    stderr.writeln('Native pack "$packId" not found at ${metaFile.path}');
+    return false;
+  }
+  final decoded = jsonDecode(metaFile.readAsStringSync());
+  if (decoded is! Map) {
+    stderr.writeln('Invalid JSON in ${metaFile.path}');
+    return false;
+  }
+  final updated = Map<String, Object?>.from(decoded);
+  updated['enabled'] = enabled;
+  await metaFile.writeAsString(
+    '${const JsonEncoder.withIndent('  ').convert(updated)}\n',
+  );
+  stdout.writeln(
+    '${enabled ? "Enabled" : "Disabled"} native pack "$packId" in ${metaFile.path}',
+  );
+  return true;
+}
+
+void _listPacks(Directory packsDir) {
+  if (!packsDir.existsSync()) {
+    stdout.writeln('No native_packs directory at ${packsDir.path}');
+    return;
+  }
+  final entries = packsDir.listSync(followLinks: false)
+    ..sort((a, b) => a.path.compareTo(b.path));
+  var count = 0;
+  for (final ent in entries) {
+    if (ent is! Directory) continue;
+    final metaFile = File('${ent.path}/denial_native_pack.json');
+    if (!metaFile.existsSync()) continue;
+    try {
+      final decoded = jsonDecode(metaFile.readAsStringSync());
+      if (decoded is! Map) continue;
+      final id = '${decoded['id'] ?? ent.uri.pathSegments.last}';
+      final name = '${decoded['name'] ?? id}';
+      final version = '${decoded['version'] ?? '0.0.0'}';
+      final enabled = decoded['enabled'] != false;
+      stdout.writeln(
+        '  [${enabled ? "ON " : "OFF"}] $id ($name v$version)',
+      );
+      count++;
+    } on Object catch (err) {
+      stderr.writeln('  [ERR] ${ent.path}: $err');
+    }
+  }
+  if (count == 0) stdout.writeln('No native packs discovered in ${packsDir.path}');
+}
+
 Future<void> main(List<String> args) async {
   var repoRoot = Directory.current;
   String? customDir;
   String? scaffoldId;
   String? scaffoldName;
+  String? enableId;
+  String? disableId;
+  var listOnly = false;
   var dryRun = false;
   var checkOnly = false;
 
@@ -277,6 +336,12 @@ Future<void> main(List<String> args) async {
         if (i + 1 < args.length) scaffoldId = args[++i];
       case '--name':
         if (i + 1 < args.length) scaffoldName = args[++i];
+      case '--enable':
+        if (i + 1 < args.length) enableId = args[++i];
+      case '--disable':
+        if (i + 1 < args.length) disableId = args[++i];
+      case '--list':
+        listOnly = true;
       case '--dry-run':
         dryRun = true;
       case '--check':
@@ -285,6 +350,24 @@ Future<void> main(List<String> args) async {
   }
 
   final packsDir = Directory(customDir ?? '${repoRoot.path}/native_packs');
+
+  if (listOnly) {
+    _listPacks(packsDir);
+    return;
+  }
+
+  if (enableId != null && enableId.isNotEmpty) {
+    if (!await _setPackEnabled(packsDir, enableId, true)) {
+      exitCode = 1;
+      return;
+    }
+  }
+  if (disableId != null && disableId.isNotEmpty) {
+    if (!await _setPackEnabled(packsDir, disableId, false)) {
+      exitCode = 1;
+      return;
+    }
+  }
 
   if (scaffoldId != null && scaffoldId.isNotEmpty) {
     await _scaffold(repoRoot, packsDir, scaffoldId, scaffoldName);

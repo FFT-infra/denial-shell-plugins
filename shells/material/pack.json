@@ -1,7 +1,7 @@
 {
   "id": "material",
-  "name": "Dux Shell",
-  "zhName": "Dux Shell",
+  "name": "Dynamic Material",
+  "zhName": "壁纸动态配色",
   "version": "1.0.0",
   "kind": "shell",
   "builtin": true,
@@ -9,24 +9,23 @@
     "windowFrame",
     "primaryBar",
     "primaryDock",
+    "primaryOsd",
     "omniLauncher",
     "launchpad",
-    "primaryOsd",
     "primaryPanel",
     "notificationPanel"
   ],
   "composer": {
     "id": "material",
-    "name": "Dux Shell",
-    "zhName": "Dux Shell",
+    "name": "Dynamic Material",
+    "zhName": "壁纸动态配色",
     "barEdge": "top",
-    "barShape": "islands",
+    "barShape": "floating",
     "includeIsland": false,
     "workspaceStyle": "dots",
     "barStart": [
       "system",
-      "workspaces",
-      "app"
+      "workspaces"
     ],
     "barCenter": [
       "clock",
@@ -36,7 +35,7 @@
       "vitals",
       "status"
     ],
-    "dockKind": "none",
+    "dockKind": "dock",
     "dockEdge": "bottom",
     "dockLeading": [
       "dock.launcher"

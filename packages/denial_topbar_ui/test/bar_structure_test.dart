@@ -37,7 +37,7 @@ void main() {
   final material = defaults.withLayout(ShellPreset.material.bar);
   _expect(
     material.barHeight == 34 &&
-        material.shape == BarShape.islands &&
+        material.shape == BarShape.floating &&
         material.partPill == BarPartPill.uniform,
     'Material applies verified structural layout',
   );

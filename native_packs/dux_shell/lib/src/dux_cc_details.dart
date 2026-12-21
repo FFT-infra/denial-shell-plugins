@@ -26,7 +26,7 @@ import 'package:denial_services/vpn_service.dart'
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../surface/display_brightness_helper.dart';
+import 'package:denial_topbar_ui/native_pack_helpers.dart';
 import 'dux_cc_details_extra.dart';
 import 'dux_cc_primitives.dart';
 import 'dux_theme.dart';

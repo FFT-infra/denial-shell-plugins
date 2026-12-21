@@ -23,7 +23,7 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../panels/popovers.dart' show audioLevelStateProvider;
+import 'package:denial_topbar_ui/native_pack_helpers.dart' show audioLevelStateProvider;
 import 'dux_bar_surface.dart' show BarPillsConfig;
 import 'dux_theme.dart';
 

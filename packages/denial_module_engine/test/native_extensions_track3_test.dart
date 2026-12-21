@@ -45,6 +45,12 @@ final class _LowPriorityExt implements ShellNativeExtension {
     context.registerLook(
       const KitLook(id: 'native_look', label: 'Native Look Low'),
     );
+    context.registerWindowFrame(
+      KitWindowFrameSpec.fromJson(
+        <String, Object?>{'id': 'native_frame', 'titleBarHeight': 28.0},
+        fallback: KitWindowFrameSpec.macos,
+      )!,
+    );
   }
 }
 
@@ -81,6 +87,12 @@ final class _HighPriorityExt implements ShellNativeExtension {
     context.registerLook(
       const KitLook(id: 'native_look', label: 'Native Look High'),
     );
+    context.registerWindowFrame(
+      KitWindowFrameSpec.fromJson(
+        <String, Object?>{'id': 'native_frame', 'titleBarHeight': 34.0},
+        fallback: KitWindowFrameSpec.windows,
+      )!,
+    );
   }
 }
 
@@ -88,6 +100,7 @@ Future<void> main() async {
   shellNativeExtensions.resetForTest();
   ShellPreset.unregisterBuiltin('native_aurora');
   KitLook.unregisterBuiltin('native_look');
+  KitWindowFrameSpec.unregisterBuiltin('native_frame');
 
   // Register high before low to verify applyAll sorts by ascending priority so
   // higher priority runs last and deterministically wins overrides.
@@ -124,6 +137,14 @@ Future<void> main() async {
     KitLook.allBuiltins.any((l) => l.id == 'native_look'),
     'Native look must appear in KitLook.allBuiltins',
   );
+  _expect(
+    KitWindowFrameSpec.byId('native_frame')?.titleBarHeight == 34,
+    'Higher priority window frame spec must resolve via KitWindowFrameSpec.byId',
+  );
+  _expect(
+    KitWindowFrameSpec.registeredBuiltins.any((f) => f.id == 'native_frame'),
+    'Native window frame must appear in KitWindowFrameSpec.registeredBuiltins',
+  );
 
   // Verify scaffoldNativeExtensionPack creates a complete pack layout.
   final tmp = await Directory.systemTemp.createTemp('denial-native-pack-');
@@ -146,6 +167,7 @@ Future<void> main() async {
 
   ShellPreset.unregisterBuiltin('native_aurora');
   KitLook.unregisterBuiltin('native_look');
+  KitWindowFrameSpec.unregisterBuiltin('native_frame');
   shellNativeExtensions.resetForTest();
   stdout.writeln('native_extensions_track3_test passed');
 }

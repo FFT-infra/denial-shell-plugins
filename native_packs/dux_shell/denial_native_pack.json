@@ -1,0 +1,10 @@
+{
+  "id": "dux_shell",
+  "name": "Dux Shell",
+  "version": "1.0.0",
+  "enabled": true,
+  "packageName": "dux_shell",
+  "entrypoint": "package:dux_shell/dux_shell.dart",
+  "extensionClass": "DuxShellNativeExtension",
+  "shaders": []
+}

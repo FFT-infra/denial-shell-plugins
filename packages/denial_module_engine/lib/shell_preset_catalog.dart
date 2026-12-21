@@ -106,18 +106,17 @@ final ShellPreset kPresetCapsule = ShellPreset(
   },
 );
 
-/// Curated Profile 3: Dux Shell (1:1 source translation of dux-shell / DMS
-/// `DBar` independent dark frosted pills, `ControlCenter`, `DDash`, `PowerMenu`,
-/// `Notepad`, `ProcessList`, and yellow-to-cyan gradient focus border).
+/// Curated Profile 3: Dynamic Material (live Wallpaper HCT Material 3 palette,
+/// pill bar segments, floating dock, wide Bento dashboard).
 final ShellPreset kPresetMaterial = ShellPreset(
   id: 'material',
-  label: 'Dux Shell',
+  label: 'Dynamic Material',
   look: 'dms',
-  dockVisible: false,
+  dockVisible: true,
   bar: shellPresetBarWith(const <String, Object?>{
-    'shape': 'islands',
-    'ground': 'glass',
-    'groundOpacity': 0.80,
+    'shape': 'floating',
+    'ground': 'plate',
+    'groundOpacity': 0.82,
     'groundTint': 'panel',
     'barHeight': 34,
     'edgeMargin': 6,
@@ -126,13 +125,12 @@ final ShellPreset kPresetMaterial = ShellPreset(
     'partGap': 6,
     'partPill': 'uniform',
     'concaveEdge': false,
-    'cornerRadius': 18,
-    'clockCustomFormat': 'HH:mm:ss  EEEE dd MM月 yyyy',
+    'cornerRadius': 16,
     'workspaceStyle': 'dots',
     'workspacePlacement': 'leading',
     'trayFold': 'hover',
-    'systemMenuIcon': 'power',
-    'start': <String>['system', 'workspaces', 'app'],
+    'systemMenuIcon': 'grid',
+    'start': <String>['system', 'workspaces'],
     'center': <String>['clock', 'media'],
     'end': <String>['vitals', 'status'],
   }),

@@ -231,6 +231,7 @@ Future<void> _testPermissionRevocationKillsHandlesAndUpdatesUi(
 
 void _testDashTabsManifestsAndWidgetOnlyValidation() {
   for (final entry in <(String, ShellManifest, String)>[
+    ('material', materialShellManifest, 'dms_tabs'),
     ('capsule', capsuleShellManifest, 'noctalia_tabs'),
   ]) {
     final panel = entry.$2.surfaceBySlot('primaryPanel');

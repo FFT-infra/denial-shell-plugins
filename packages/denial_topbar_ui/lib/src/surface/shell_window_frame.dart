@@ -15,6 +15,8 @@ import 'package:denial_flutter_sdk/state.dart'
     show denialBridgeProvider, displayLayoutProvider;
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_flutter_sdk/window_frames.dart';
+import 'package:denial_module_engine/shell_native_ui_extensions.dart'
+    show shellNativeWindowFrames;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart' show HardwareKeyboard, KeyEvent;
 import 'package:flutter/widgets.dart';
@@ -92,6 +94,7 @@ class _ShellPersonaWindowFrameState
     kitWindowFrameOverride.addListener(_onStyleChanged);
     kitWindowAppRules.addListener(_onStyleChanged);
     kitWindowSampledColors.addListener(_onSampledColorsChanged);
+    shellNativeWindowFrames.addListener(_onStyleChanged);
     HardwareKeyboard.instance.addHandler(_onHardwareKey);
   }
 
@@ -107,6 +110,7 @@ class _ShellPersonaWindowFrameState
     kitWindowFrameOverride.removeListener(_onStyleChanged);
     kitWindowAppRules.removeListener(_onStyleChanged);
     kitWindowSampledColors.removeListener(_onSampledColorsChanged);
+    shellNativeWindowFrames.removeListener(_onStyleChanged);
     super.dispose();
   }
 
@@ -505,6 +509,10 @@ class _ShellPersonaWindowFrameState
     final theme = context.shellTheme;
     final style = kitStyle.value;
     final spec = style.effectiveWindowFrame;
+    final customFrameBuilder = shellNativeWindowFrames.builderFor(spec.id);
+    if (customFrameBuilder != null) {
+      return customFrameBuilder(context, frame: frame, spec: spec);
+    }
     final accent = style.accent(theme);
     final sampledArgb = lookupWindowSampledColor(_window);
     _lastSampledArgb = sampledArgb;

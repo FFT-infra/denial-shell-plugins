@@ -120,9 +120,8 @@ void main() {
   uDockVis = false;
   uBar['groundOpacity'] = 0.77;
   switchTo(ShellPreset.material);
-  _expect(uDockVis == false, 'switching to material keeps dock off');
+  _expect(uDockVis == true, 'switching to material turns dock on');
   switchTo(ShellPreset.taskbar);
-  _expect(uDockVis == true, 'switching to taskbar turns dock on');
   _expect(
     uDock['showMinimizedWindows'] == false,
     'taskbar profile defaults showMinimizedWindows to false',

@@ -11,6 +11,8 @@ dependencies:
   # >>> denial-native-packs >>>
   denial_shader_pack:
     path: ../../native_packs/denial_shader_pack
+  dux_shell:
+    path: ../../native_packs/dux_shell
   # <<< denial-native-packs <<<
   denial_design:
     path: ../../packages/denial_design

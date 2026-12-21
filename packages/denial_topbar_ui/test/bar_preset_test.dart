@@ -110,11 +110,11 @@ void main() {
   );
   final material = defaults.withLayout(ShellPreset.material.bar);
   _expect(
-    material.shape == BarShape.islands &&
-        material.cornerRadius == 18 &&
+    material.shape == BarShape.floating &&
+        material.cornerRadius == 16 &&
         material.partPill == BarPartPill.uniform &&
-        material.zones.start.join(',') == 'system,workspaces,app',
-    'Dux Shell (material) is a frosted islands pill bar',
+        material.zones.start.join(',') == 'system,workspaces',
+    'Dynamic Material (material) is a floating pill-segmented bar',
   );
 
   // Any change afterwards shows.

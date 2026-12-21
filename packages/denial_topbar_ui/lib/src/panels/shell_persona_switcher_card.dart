@@ -94,9 +94,19 @@ class _ShellPersonaSwitcherCardState
     'cosmic' => 'COSMIC',
     'omarchy' => 'Omarchy',
     'capsule' => 'Noctalia',
-    'material' => 'Dux Shell',
+    'material' => zh ? '动态配色' : 'Material',
     _ => preset.label,
   };
+
+  List<ShellPreset> _builtinPresets() {
+    final byId = <String, ShellPreset>{
+      for (final p in ShellPreset.all) p.id: p,
+    };
+    for (final p in ShellPreset.registeredBuiltins) {
+      byId[p.id] = p;
+    }
+    return byId.values.toList(growable: false);
+  }
 
   void _selectPreset(ShellPreset target, bool zh) {
     final prevPack = desktopPackRuntime.activePack;
@@ -418,7 +428,7 @@ class _ShellPersonaSwitcherCardState
           padding: EdgeInsets.only(bottom: p.sectionGap),
           child: _responsiveGrid(
             buildChildren: (tileW) => <Widget>[
-              for (final preset in ShellPreset.all)
+              for (final preset in _builtinPresets())
                 _StyleCard(
                   width: tileW,
                   label: _shortLabel(preset, zh),
@@ -695,7 +705,9 @@ class _MiniDesktopSpec {
       dockKind: dockKind,
       windowKind: windowKind,
       sharp: sharp,
-      darkWindow: preset.id == 'omarchy' || preset.id == 'material',
+      darkWindow:
+          preset.id == 'omarchy' ||
+          style.look.appearance == KitAppearance.dark,
     );
   }
 

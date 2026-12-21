@@ -53,15 +53,6 @@ void main() {
     final cc = manifest!.surfaceBySlot('primaryPanel');
     _expect(cc != null, 'manifest "$id" missing primaryPanel');
 
-    if (id == 'material') {
-      _expect(
-        cc!.root.kind == KitModNodeKind.atom &&
-            cc.root.atomId == 'panel.tile_grid_2d',
-        'material primaryPanel mounts panel.tile_grid_2d atom',
-      );
-      continue;
-    }
-
     final grid = _findControlsTileGrid(cc!.root);
     _expect(grid != null, '"$id" primaryPanel must include editable controls tileGrid');
     _expect(
