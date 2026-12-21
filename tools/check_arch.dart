@@ -100,6 +100,9 @@ final List<String> _retiredRelativePaths = <String>[
   'packages/denial_studio_ui',
   'packages/denial_module_engine/lib/tiling_shell_manifests.dart',
   'packages/denial_topbar_ui/lib/src/dux',
+  'native_packs',
+  'tools/sync_native_packs.dart',
+  'plugins/denial_shell/lib/generated_native_extensions.g.dart',
 ];
 
 /// Preset data / manifest tables in `denial_module_engine` that legitimately
