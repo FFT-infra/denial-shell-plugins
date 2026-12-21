@@ -35,8 +35,8 @@ abstract final class BarTokens {
   static const double insetFloating = insetLeft + floatingMargin;
 
   // ── Type ─────────────────────────────────────────────────────────────────
-  /// Menu titles and the clock (`14` pt).
-  static const double menuFontSize = 14;
+  /// Menu titles and the clock (`13` pt, matching macOS `NSFont.menuBarFont`).
+  static const double menuFontSize = 13;
 
   /// Dropdown menu rows (`13` pt).
   static const double menuRowFontSize = 13;

@@ -262,7 +262,7 @@ class KitSliderPainter extends CustomPainter {
     final macCapsule = capsuleTrack && !denialCapsule;
     final macSettings = !capsuleTrack && !denialCapsule;
     final baseTrack = macCapsule
-        ? (h * 0.20)
+        ? (h * 0.25)
         : macSettings
         ? (h * 0.28)
         : (capsuleTrack ? (h * 0.44) : (h / 3));

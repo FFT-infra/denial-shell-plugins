@@ -17,7 +17,7 @@
   },
   "windowFrame": {
     "id": "macos",
-    "titleBarHeight": 36.0,
+    "titleBarHeight": 32.0,
     "borders": {
       "left": 1.0,
       "top": 1.0,
@@ -44,7 +44,7 @@
     "buttonHeight": 32.0,
     "buttonRadius": 7.0,
     "buttonGap": 9.0,
-    "buttonEdgePadding": 11.0,
+    "buttonEdgePadding": 9.0,
     "showGlyphsOnGroupHoverOnly": true,
     "enableQuickTileOnZoom": true,
     "darkActive": {
@@ -202,7 +202,7 @@
         "mode": "edge",
         "edge": "top",
         "order": 0,
-        "thickness": 28.0,
+        "thickness": 30.0,
         "lengthMode": "full",
         "lengthPercent": 100.0,
         "align": "center",
@@ -501,7 +501,7 @@
       "placement": {
         "mode": "anchor",
         "anchor": "topTrailing",
-        "width": 320.0,
+        "width": 304.0,
         "maxHeight": 800.0,
         "insets": {
           "top": 8.0,
@@ -523,7 +523,7 @@
       },
       "chrome": {
         "material": "frameless",
-        "cornerRadius": 28.0,
+        "cornerRadius": 24.0,
         "padding": 6.0,
         "edgeAttachment": "none",
         "scrimOpacity": 0.0,
@@ -558,7 +558,7 @@
               "binding": "controls",
               "layoutScope": "mac",
               "paginated": true,
-              "cellHeight": 68.0,
+              "cellHeight": 64.0,
               "editable": true,
               "showEntrance": true,
               "tileSkin": "liquidGlass",

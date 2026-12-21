@@ -47,13 +47,13 @@ class ShellCcEditFooterAtom extends ConsumerWidget {
       final accent = style.accent(theme);
       final body = Padding(
         padding: EdgeInsets.symmetric(
-          horizontal: editing ? 12 : 16,
-          vertical: editing ? 6 : 7,
+          horizontal: 12,
+          vertical: editing ? 5 : 4.5,
         ),
         child: Text(
           label,
           style: BarType.caption.copyWith(
-            fontSize: editing ? 12 : 12.5,
+            fontSize: 12,
             fontWeight: FontWeight.w600,
             color: accentFill ? style.onAccent(theme) : theme.colors.textPrimary,
           ),

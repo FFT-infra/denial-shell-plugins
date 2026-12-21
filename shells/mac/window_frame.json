@@ -1,6 +1,6 @@
 {
   "id": "macos",
-  "titleBarHeight": 36.0,
+  "titleBarHeight": 32.0,
   "borders": {
     "left": 1.0,
     "top": 1.0,
@@ -27,7 +27,7 @@
   "buttonHeight": 32.0,
   "buttonRadius": 7.0,
   "buttonGap": 9.0,
-  "buttonEdgePadding": 11.0,
+  "buttonEdgePadding": 9.0,
   "showGlyphsOnGroupHoverOnly": true,
   "enableQuickTileOnZoom": true,
   "darkActive": {

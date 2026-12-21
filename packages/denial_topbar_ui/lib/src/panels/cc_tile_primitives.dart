@@ -15,10 +15,11 @@ import '../surface/cc_tile_skin.dart';
 
 export 'cc_tile_extras.dart' show CcPowerRow, CcTrayShelf;
 
-/// Shared dimensional metrics matching the 4-column floating tile grid.
+/// Shared dimensional metrics matching the 4-column floating tile grid
+/// (`4 * 64 + 3 * 12 = 292 pt` live-measured on macOS Control Center).
 abstract final class CcTileMetrics {
-  static const double row = 68.0;
-  static const double sliderRadius = 26.0;
+  static const double row = 64.0;
+  static const double sliderRadius = 24.0;
 }
 
 /// Generic tile container wrapping [KitConvexGlassShell] (C1) when the host
@@ -177,7 +178,7 @@ class _CcCapsuleTileState extends State<CcCapsuleTile> {
     final Widget disc = MacDisc(
       icon: widget.icon,
       on: widget.on,
-      size: 44,
+      size: 36,
       colour: widget.colour,
       onGlassCard: true,
     );
@@ -190,7 +191,7 @@ class _CcCapsuleTileState extends State<CcCapsuleTile> {
               scale: Pressable.small,
               wash: true,
               darken: widget.on,
-              shape: style.disc(44),
+              shape: style.disc(36),
               onHighlight: (_, pressed) {
                 if (pressed != _togglePressed && mounted) {
                   setState(() => _togglePressed = pressed);
@@ -222,11 +223,11 @@ class _CcCapsuleTileState extends State<CcCapsuleTile> {
         opticalSizeHint: CcTileMetrics.row,
         child: Row(
           children: <Widget>[
-            const SizedBox(width: 11),
+            const SizedBox(width: 14),
             leadingDisc,
             Expanded(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(9, 0, 12, 0),
+                padding: const EdgeInsets.fromLTRB(9, 0, 10, 0),
                 child: Row(
                   children: <Widget>[
                     Expanded(
@@ -239,7 +240,7 @@ class _CcCapsuleTileState extends State<CcCapsuleTile> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: BarType.title.copyWith(
-                              fontSize: 13.5,
+                              fontSize: 13,
                               fontWeight: FontWeight.w600,
                               color: theme.colors.textPrimary,
                             ),
@@ -324,7 +325,7 @@ class _CcRoundTileState extends State<CcRoundTile> {
       child: Center(
         child: MacGlyph(
           widget.icon,
-          size: 24,
+          size: 22,
           color: widget.on ? activeInk : theme.colors.textPrimary,
         ),
       ),
@@ -393,7 +394,7 @@ class _CcLargeActionTileState extends State<CcLargeActionTile> {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final floating = KitModPanelScope.of(context).floatingGlass;
-    final radius = style.corner(28);
+    final radius = style.corner(CcTileMetrics.sliderRadius);
     return Pressable(
       onTap: widget.onTap,
       scale: floating ? 1.0 : Pressable.large,
@@ -415,14 +416,14 @@ class _CcLargeActionTileState extends State<CcLargeActionTile> {
         pressed: _pressed,
         opticalSizeHint: CcTileMetrics.row * 2 + 12,
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               MacDisc(
                 icon: widget.icon,
                 on: widget.on,
-                size: 38,
+                size: 36,
                 onGlassCard: true,
               ),
               const Spacer(),
@@ -431,7 +432,7 @@ class _CcLargeActionTileState extends State<CcLargeActionTile> {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: BarType.title.copyWith(
-                  fontSize: 14,
+                  fontSize: 13.5,
                   fontWeight: FontWeight.w600,
                   color: theme.colors.textPrimary,
                 ),
@@ -521,7 +522,7 @@ class _CcSliderTileState extends State<CcSliderTile> {
         pressed: _headerPressed,
         opticalSizeHint: CcTileMetrics.row,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 9, 14, 9),
+          padding: const EdgeInsets.fromLTRB(16, 10, 14, 8),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
@@ -586,7 +587,7 @@ class _CcSliderTileState extends State<CcSliderTile> {
                 leading: widget.leading,
                 trailing: widget.trailing,
                 trailingWidget: widget.trailingWidget,
-                height: 17,
+                height: 16,
                 onActivate: widget.onOpen,
                 onChangeStart: () {
                   setState(() => _dragging = true);

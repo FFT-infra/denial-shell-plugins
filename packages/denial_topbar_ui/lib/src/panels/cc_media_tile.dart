@@ -132,10 +132,10 @@ class _CcMediaTileState extends ConsumerState<CcMediaTile> {
           scale: Pressable.small,
           wash: true,
           darken: true,
-          shape: BorderRadius.circular(style.pill(32)),
+          shape: BorderRadius.circular(style.pill(30)),
           child: SizedBox(
-            width: 36,
-            height: 32,
+            width: 30,
+            height: 30,
             child: BarGlyph(
               icon,
               size: s,
@@ -145,11 +145,11 @@ class _CcMediaTileState extends ConsumerState<CcMediaTile> {
         );
 
     final tile = CcTileSurface(
-      radius: style.corner(28),
+      radius: style.corner(CcTileMetrics.sliderRadius),
       interactive: canExpand,
       opticalSizeHint: CcTileMetrics.row * 2 + 12,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(15, 14, 15, 10),
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
@@ -162,20 +162,20 @@ class _CcMediaTileState extends ConsumerState<CcMediaTile> {
                     artUrl: artUrl,
                     mediaUrl: activePlayer?.mediaUrl ?? '',
                     iconId: iconId,
-                    size: 46,
-                    radius: style.corner(11),
-                    badgeSize: 20,
+                    size: 40,
+                    radius: style.corner(9),
+                    badgeSize: 18,
                   )
                 else
                   Container(
-                    width: 38,
-                    height: 38,
+                    width: 36,
+                    height: 36,
                     decoration: BoxDecoration(
                       color: ink.withValues(alpha: 0.09),
-                      borderRadius: BorderRadius.circular(style.corner(10)),
+                      borderRadius: BorderRadius.circular(style.corner(9)),
                     ),
                     alignment: Alignment.center,
-                    child: BarGlyph(BarIcons.playFill, size: 16, color: ink),
+                    child: BarGlyph(BarIcons.playFill, size: 15, color: ink),
                   ),
                 const Spacer(),
                 if (widget.showPlayerSwitch && _players.length > 1)
@@ -221,13 +221,13 @@ class _CcMediaTileState extends ConsumerState<CcMediaTile> {
                   ),
               ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
             Text(
               has ? title : context.tr('Not Playing'),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: BarType.title.copyWith(
-                fontSize: 13.5,
+                fontSize: 13,
                 fontWeight: FontWeight.w600,
                 color: has ? ink : theme.colors.textSecondary,
               ),
@@ -238,6 +238,7 @@ class _CcMediaTileState extends ConsumerState<CcMediaTile> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: BarType.caption.copyWith(
+                  fontSize: 12,
                   color: theme.colors.textSecondary,
                 ),
               ),
@@ -288,7 +289,7 @@ class _CcMediaTileState extends ConsumerState<CcMediaTile> {
                           ),
                         )
                       : commands.previous,
-                  21,
+                  18,
                 ),
                 control(
                   playing ? BarIcons.pauseFill : BarIcons.playFill,
@@ -302,7 +303,7 @@ class _CcMediaTileState extends ConsumerState<CcMediaTile> {
                           ),
                         )
                       : commands.playPause,
-                  27,
+                  23,
                 ),
                 control(
                   BarIcons.forwardFill,
@@ -316,7 +317,7 @@ class _CcMediaTileState extends ConsumerState<CcMediaTile> {
                           ),
                         )
                       : commands.next,
-                  21,
+                  18,
                 ),
               ],
             ),

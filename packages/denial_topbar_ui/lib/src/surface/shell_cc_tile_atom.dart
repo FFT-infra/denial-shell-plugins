@@ -461,19 +461,19 @@ class ShellCcTileAtom extends ConsumerWidget {
         scale: Pressable.small,
         wash: true,
         darken: true,
-        shape: style.disc(30),
+        shape: style.disc(26),
         child: Container(
-          width: 30,
-          height: 30,
+          width: 26,
+          height: 26,
           decoration: BoxDecoration(
-            borderRadius: style.disc(30),
+            borderRadius: style.disc(26),
             color: whiteDisc
                 ? const Color(0xffffffff)
                 : context.shellTheme.colors.textPrimary.withValues(alpha: 0.14),
           ),
           child: BarGlyph(
             headphones ? BarIcons.headphones : BarIcons.speaker3Fill,
-            size: 15,
+            size: 13.5,
             color: whiteDisc ? style.accent(context.shellTheme) : context.shellTheme.colors.textPrimary,
           ),
         ),

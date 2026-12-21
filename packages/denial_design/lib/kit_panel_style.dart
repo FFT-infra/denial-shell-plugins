@@ -321,7 +321,8 @@ enum KitShellArchetype {
     hyprpanel => 372,
     gnome => 368,
     windows => 360,
-    denial || macos || omarchy || cosmic => 320,
+    omarchy || cosmic => 320,
+    denial || macos => 304,
   };
 
   /// Whether Notification Centre opens as an anchored framed panel rather than

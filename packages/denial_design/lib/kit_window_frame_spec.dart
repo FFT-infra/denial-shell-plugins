@@ -559,10 +559,12 @@ class KitWindowFrameSpec {
     );
   }
 
-  /// macOS Tahoe / Sequoia traffic-light window frame (pixel-exact baseline).
+  /// macOS Tahoe traffic-light window frame (live AppKit NSWindow baseline:
+  /// 32 pt standard titled bar, 14 pt orbs with 9 pt gap and 9 pt concentric
+  /// edge padding: 9 + 14 + 9 = 32 pt).
   static const KitWindowFrameSpec macos = KitWindowFrameSpec(
     id: 'macos',
-    titleBarHeight: 36.0,
+    titleBarHeight: 32.0,
     borderLeft: 1.0,
     borderRight: 1.0,
     borderBottom: 1.0,
@@ -584,7 +586,7 @@ class KitWindowFrameSpec {
     buttonHeight: 32.0,
     buttonRadius: 7.0,
     buttonGap: 9.0,
-    buttonEdgePadding: 11.0,
+    buttonEdgePadding: 9.0,
     showGlyphsOnGroupHoverOnly: true,
     enableQuickTileOnZoom: true,
     darkActive: KitWindowFrameStateColors(
