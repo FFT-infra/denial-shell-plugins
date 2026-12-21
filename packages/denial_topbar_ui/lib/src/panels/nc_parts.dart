@@ -134,9 +134,14 @@ abstract final class NcLook {
   static const Color dialNight = Color(0xff3a3a3c);
   static const Color dialDayInk = Color(0xff1c1c1e);
 
-  /// A widget's own card: opaque, from the theme's surfaces.
+  /// A widget's own card: opaque solid surface matching real macOS
+  /// Notification Centre widgets (crisp `#FFFFFF` in light mode, `#1C1C1E` in
+  /// dark mode), distinct from the translucent Liquid Glass notification cards
+  /// stacked above them.
   static Color widgetFill(ShellThemeData theme) =>
-      theme.colors.surfaceContainer.withValues(alpha: 1);
+      theme.brightness == Brightness.dark
+      ? const Color(0xff1c1c1e)
+      : const Color(0xffffffff);
 
   /// Paper for the calendar: white by day, the deepest surface by night.
   static Color paper(ShellThemeData theme) =>

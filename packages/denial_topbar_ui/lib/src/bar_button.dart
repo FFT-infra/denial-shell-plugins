@@ -19,13 +19,34 @@ import 'bar_ground.dart';
 import 'bar_tokens.dart';
 import 'package:denial_design/kit_typography.dart';
 
+/// Supplies the active menu bar cross-axis thickness (`bodyHeight`, e.g. 30 pt
+/// on macOS) so [BarButton] and status cells keep symmetric inset pills at
+/// any bar height.
+class BarCrossExtentScope extends InheritedWidget {
+  const BarCrossExtentScope({
+    required this.crossExtent,
+    required super.child,
+    super.key,
+  });
+
+  final double crossExtent;
+
+  static double? maybeOf(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<BarCrossExtentScope>()
+      ?.crossExtent;
+
+  @override
+  bool updateShouldNotify(BarCrossExtentScope oldWidget) =>
+      oldWidget.crossExtent != crossExtent;
+}
+
 /// One clickable slot in the menu bar.
 ///
-/// Menu-title pill delegate: the box is 28 logical px high,
-/// the hover plate is `width - 2` × `height - 6` with radius 12, filled
-/// `bpal.hover` (black 0.09 on a light bar, white 0.14 on a dark one). The
-/// plate stays lit while the item's popover is open, which is how macOS shows
-/// which title owns the open menu.
+/// Menu-title pill delegate: the box matches the bar's cross-axis height
+/// (defaulting to 28 logical px), and the active plate is `width - 2` ×
+/// `height - 6` with radius 12, filled `bpal.hover` (black 0.09 on a light
+/// bar, white 0.14 on a dark one). The plate stays lit while the item's
+/// popover is open, which is how macOS shows which title owns the open menu.
 class BarButton extends StatefulWidget {
   const BarButton({
     required this.child,
@@ -35,7 +56,7 @@ class BarButton extends StatefulWidget {
     this.open = false,
     this.secondaryOpen = false,
     this.width,
-    this.height = BarTokens.itemHeight,
+    this.height,
     this.padding = const EdgeInsets.symmetric(
       horizontal: BarTokens.itemPadding,
     ),
@@ -58,7 +79,7 @@ class BarButton extends StatefulWidget {
 
   /// Fixed box width, or null to size to the child.
   final double? width;
-  final double height;
+  final double? height;
   final EdgeInsets padding;
   final double radius;
 
@@ -227,9 +248,13 @@ class _BarButtonState extends State<BarButton> {
     final pillDuration = openOrPressed
         ? Duration.zero
         : KitMotion.duration(context, const Duration(milliseconds: 90));
+    final effectiveHeight =
+        widget.height ??
+        (BarCrossExtentScope.maybeOf(context)?.clamp(24.0, 36.0).toDouble() ??
+            BarTokens.itemHeight);
     Widget content = SizedBox(
       width: widget.width,
-      height: widget.height,
+      height: effectiveHeight,
       child: Center(
         widthFactor: widget.width == null ? 1.0 : null,
         child: AnimatedContainer(
@@ -238,7 +263,7 @@ class _BarButtonState extends State<BarButton> {
           width: widget.width == null
               ? null
               : widget.width! - BarTokens.itemInsetX * 2,
-          height: widget.height - BarTokens.itemInsetY * 2,
+          height: effectiveHeight - BarTokens.itemInsetY * 2,
           padding: widget.width == null ? widget.padding : EdgeInsets.zero,
           alignment: widget.width == null ? null : Alignment.center,
           decoration: BoxDecoration(

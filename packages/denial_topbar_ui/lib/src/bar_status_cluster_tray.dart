@@ -201,6 +201,7 @@ List<TrayFoldEntry> _materializeTrayEntries({
             theme: theme,
             style: style,
             horizontal: horizontal,
+            bodyHeight: crossExtent,
             child: rawWidget,
           ),
         ),
@@ -373,6 +374,7 @@ Widget? buildBarStatusTrayWidget({
           theme: theme,
           style: style,
           horizontal: horizontal,
+          bodyHeight: crossExtent,
           child: foldWidget,
         );
 
@@ -453,6 +455,7 @@ List<Widget> buildBarStatusPillCells({
         theme: theme,
         style: style,
         horizontal: horizontal,
+        bodyHeight: crossExtent,
         child: BarMicStatusItem(
           ink: ink,
           width: horizontal ? 20 : crossExtent,
@@ -466,6 +469,7 @@ List<Widget> buildBarStatusPillCells({
         theme: theme,
         style: style,
         horizontal: horizontal,
+        bodyHeight: crossExtent,
         child: BarRecordingStatusItem(
           ink: ink,
           width: horizontal ? BarTokens.statusCellWidth : crossExtent,
@@ -485,6 +489,7 @@ List<Widget> buildBarStatusPillCells({
               theme: theme,
               style: style,
               horizontal: horizontal,
+              bodyHeight: crossExtent,
               child: Win11QuickSettingsCluster(
                 anchorKey: !settings.showControlCenter
                     ? controlCenterKey
@@ -560,6 +565,7 @@ List<Widget> buildBarStatusPillCells({
               theme: theme,
               style: style,
               horizontal: horizontal,
+              bodyHeight: crossExtent,
               child: byId[id]!,
             ),
           ),

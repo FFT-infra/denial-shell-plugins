@@ -239,7 +239,7 @@ class _ClipboardRichPopoverState extends ConsumerState<ClipboardRichPopover> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
               child: Text(
-                '${filtered.length} · ${clipboardByteSizeLabel(state.totalBytes)}',
+                '${filtered.length} / ${clipboardByteSizeLabel(state.totalBytes)}',
                 style: BarType.caption.copyWith(
                   fontSize: 10.5,
                   color: theme.colors.textTertiary,
@@ -383,7 +383,7 @@ class _ClipboardEntryTile extends ConsumerWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      metaParts.join(' · '),
+                      metaParts.join(' / '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: BarType.caption.copyWith(

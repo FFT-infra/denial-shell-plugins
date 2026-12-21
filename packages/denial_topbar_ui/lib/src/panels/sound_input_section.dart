@@ -1,4 +1,3 @@
-import 'package:denial_design/kit_icons.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_design/kit_typography.dart';
 import 'package:denial_design/mac_kit.dart';
@@ -94,8 +93,8 @@ class SoundInputSection extends ConsumerWidget {
             child: MacSlider(
               value: level,
               enabled: mic != null,
-              leading: silent ? Icons.mic_off_rounded : Icons.mic_rounded,
-              trailing: BarIcons.speaker1Fill,
+              leading: Icons.mic_off_rounded,
+              trailing: Icons.mic_rounded,
               onChanged: (value) {
                 if (micMuted && value > 0.001) controller.setMuted(false);
                 controller.setLevel(value);

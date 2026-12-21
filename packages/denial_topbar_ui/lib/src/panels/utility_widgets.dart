@@ -469,7 +469,7 @@ class _PomodoroWidgetCardState extends ConsumerState<PomodoroWidgetCard> {
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  '$phaseLabel · ${context.tr('Round')} ${_rounds + 1}',
+                  '$phaseLabel (${context.tr('Round')} ${_rounds + 1})',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: BarType.title.copyWith(
@@ -526,23 +526,23 @@ class _PomodoroWidgetCardState extends ConsumerState<PomodoroWidgetCard> {
               ),
             ],
           ),
-          if (widget.size == KitWidgetSize.large) ...<Widget>[
-            const Spacer(),
-            Row(
-              children: <Widget>[
-                for (final (f, b) in _presets) ...<Widget>[
-                  if (f != _presets.first.$1) const SizedBox(width: 6),
-                  Expanded(
-                    child: _PillActionButton(
-                      label: '$f/$b',
-                      active: _focusMinutes == f && _breakMinutes == b,
-                      color: style.accent(theme),
-                      onTap: () => _selectPreset(f, b),
-                    ),
+          const Spacer(),
+          Row(
+            children: <Widget>[
+              for (final (f, b) in _presets) ...<Widget>[
+                if (f != _presets.first.$1) const SizedBox(width: 6),
+                Expanded(
+                  child: _PillActionButton(
+                    label: '$f/$b',
+                    active: _focusMinutes == f && _breakMinutes == b,
+                    color: style.accent(theme),
+                    onTap: () => _selectPreset(f, b),
                   ),
-                ],
+                ),
               ],
-            ),
+            ],
+          ),
+          if (widget.size == KitWidgetSize.large) ...<Widget>[
             const SizedBox(height: 8),
             Row(
               children: <Widget>[
@@ -550,7 +550,7 @@ class _PomodoroWidgetCardState extends ConsumerState<PomodoroWidgetCard> {
                   child: Text(
                     context.tr('Sync with Dynamic Island'),
                     style: BarType.caption.copyWith(
-                      fontSize: 11.5,
+                      fontSize: 12,
                       color: theme.colors.textSecondary,
                     ),
                   ),

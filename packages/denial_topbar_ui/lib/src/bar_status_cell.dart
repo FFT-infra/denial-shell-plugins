@@ -109,7 +109,9 @@ class HyprSplitBadge extends StatelessWidget {
           child: ClipRRect(
             borderRadius: BorderRadius.circular(radius),
             child: Container(
-              height: BarTokens.height - 4,
+              height:
+                  (BarCrossExtentScope.maybeOf(context) ?? BarTokens.height) -
+                  4,
               decoration: BoxDecoration(
                 color: bodyBg,
                 borderRadius: BorderRadius.circular(radius),
@@ -446,6 +448,7 @@ Widget wrapBarStatusCell({
   required KitStyle style,
   required bool horizontal,
   required Widget child,
+  double bodyHeight = BarTokens.height,
 }) {
   if (pill == BarPartPill.none) return child;
   // HyprPanel split status modules already render their own two-tone pastel
@@ -460,7 +463,7 @@ Widget wrapBarStatusCell({
     theme: theme,
     style: style,
     id: id,
-    bodyHeight: BarTokens.height,
+    bodyHeight: bodyHeight,
     horizontal: horizontal,
     compact: true,
     child: child,

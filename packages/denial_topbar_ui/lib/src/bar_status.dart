@@ -11,6 +11,7 @@ import 'package:denial_services/mic_watch.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'bar_button.dart' show BarCrossExtentScope;
 import 'bar_preferences.dart';
 import 'bar_settings.dart';
 import 'bar_status_cell.dart';
@@ -219,6 +220,7 @@ class BarStatusCluster extends ConsumerWidget {
                 theme: theme,
                 style: style,
                 horizontal: horizontal,
+                bodyHeight: crossExtent,
                 child: byId[only]!,
               ),
     ];
@@ -450,12 +452,15 @@ class BarStatusCluster extends ConsumerWidget {
 
     final only = this.only;
     if (only != null) {
-      return _buildSingleOnly(
-        only: only,
-        byId: byId,
-        cellGap: cellGap,
-        theme: theme,
-        style: style,
+      return BarCrossExtentScope(
+        crossExtent: crossExtent,
+        child: _buildSingleOnly(
+          only: only,
+          byId: byId,
+          cellGap: cellGap,
+          theme: theme,
+          style: style,
+        ),
       );
     }
 
@@ -494,24 +499,27 @@ class BarStatusCluster extends ConsumerWidget {
     final surfaceId =
         ShellSurfaceHostScope.maybeOf(context)?.surface.id ?? 'primary';
 
-    return BarStatusDropZone(
-      monitorId: monitorId,
-      surfaceId: surfaceId,
-      horizontal: horizontal,
-      cellGap: cellGap,
-      visibleIds: visibleIds,
-      slotKeys: _collectSlotKeys(),
-      onDropCcTile: (tileId, insertIndex, vis) => ref
-          .read(barSettingsProvider.notifier)
-          .save(
-            (cur) => applyCcTileDropToMenuBar(
-              cur,
-              tileId,
-              insertIndex: insertIndex,
-              visibleStatusIds: vis,
+    return BarCrossExtentScope(
+      crossExtent: crossExtent,
+      child: BarStatusDropZone(
+        monitorId: monitorId,
+        surfaceId: surfaceId,
+        horizontal: horizontal,
+        cellGap: cellGap,
+        visibleIds: visibleIds,
+        slotKeys: _collectSlotKeys(),
+        onDropCcTile: (tileId, insertIndex, vis) => ref
+            .read(barSettingsProvider.notifier)
+            .save(
+              (cur) => applyCcTileDropToMenuBar(
+                cur,
+                tileId,
+                insertIndex: insertIndex,
+                visibleStatusIds: vis,
+              ),
             ),
-          ),
-      children: pillCells,
+        children: pillCells,
+      ),
     );
   }
 }

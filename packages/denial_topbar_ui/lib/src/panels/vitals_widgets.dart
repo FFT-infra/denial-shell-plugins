@@ -241,7 +241,7 @@ class SystemVitalsPopover extends ConsumerWidget {
                         ),
                       ),
                       Text(
-                        '↓ ${SystemTelemetryParsers.formatRate(iface.rxBytesPerSec)} · ↑ ${SystemTelemetryParsers.formatRate(iface.txBytesPerSec)}',
+                        '↓ ${SystemTelemetryParsers.formatRate(iface.rxBytesPerSec)}  ↑ ${SystemTelemetryParsers.formatRate(iface.txBytesPerSec)}',
                         style: BarType.caption.copyWith(
                           fontSize: 10.5,
                           color: theme.colors.textSecondary,
@@ -754,7 +754,7 @@ class BatteryHealthDetails extends ConsumerWidget {
           _DetailRow(
             label: context.tr('Charging Protocol'),
             value: watts != null
-                ? '${protocol.name.toUpperCase()} · $watts W'
+                ? '${protocol.name.toUpperCase()} ($watts W)'
                 : protocol.name.toUpperCase(),
             accentColor: macGreen,
           ),

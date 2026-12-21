@@ -180,7 +180,7 @@ class CaffeinePopover extends ConsumerWidget {
                             ? context.tr('System')
                             : inhibitor.who,
                         detail:
-                            '${inhibitor.why.isEmpty ? inhibitor.what.join(':') : inhibitor.why} · ${inhibitor.mode}',
+                            '${inhibitor.why.isEmpty ? inhibitor.what.join(':') : inhibitor.why} (${inhibitor.mode})',
                       ),
                   ],
                 ),
