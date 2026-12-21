@@ -58,11 +58,11 @@ void main() {
     _expect(cc != null, 'Manifest "$id" missing primaryPanel');
     _expect(nc != null, 'Manifest "$id" missing notificationPanel');
     _expect(
-      cc!.root.children.isNotEmpty || (cc.root.atomId?.isNotEmpty ?? false),
+      cc!.root.children.isNotEmpty || cc.root.atomId.isNotEmpty,
       'Manifest "$id" primaryPanel has empty root',
     );
     _expect(
-      nc!.root.children.isNotEmpty || (nc.root.atomId?.isNotEmpty ?? false),
+      nc!.root.children.isNotEmpty || nc.root.atomId.isNotEmpty,
       'Manifest "$id" notificationPanel has empty root',
     );
     for (final sub in requiredSubpages) {

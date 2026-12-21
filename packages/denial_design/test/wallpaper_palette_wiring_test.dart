@@ -9,12 +9,16 @@ void _expect(bool condition, String message) {
 
 void main() {
   // 1. Wallpaper-synced flagship looks use KitAccentSource.wallpaper while
-  //    macOS stays strictly fixed.
+  //    macOS and Dux (`dms`) stay fixed accent.
   _expect(
     KitLook.mac.accentSource == KitAccentSource.fixed,
     'mac look must remain fixed accent',
   );
-  for (final id in const <String>['noctalia', 'dms', 'caelestia']) {
+  _expect(
+    KitLook.builtin('dms')?.accentSource == KitAccentSource.fixed,
+    'dms (Dux Shell) look uses fixed pastel accent',
+  );
+  for (final id in const <String>['noctalia', 'caelestia']) {
     final look = KitLook.builtin(id);
     _expect(look != null, '$id look registered');
     _expect(

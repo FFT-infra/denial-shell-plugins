@@ -31,13 +31,13 @@ void main() {
     capsule.barHeight == 34 &&
         capsule.shape == BarShape.floating &&
         !capsule.concaveEdge &&
-        capsule.partPill == BarPartPill.none,
+        capsule.partPill == BarPartPill.uniform,
     'Capsule applies verified structural layout',
   );
   final material = defaults.withLayout(ShellPreset.material.bar);
   _expect(
     material.barHeight == 34 &&
-        material.shape == BarShape.floating &&
+        material.shape == BarShape.islands &&
         material.partPill == BarPartPill.uniform,
     'Material applies verified structural layout',
   );

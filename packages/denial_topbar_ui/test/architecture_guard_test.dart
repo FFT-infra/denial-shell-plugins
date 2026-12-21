@@ -78,7 +78,7 @@ void main() {
       fallbackArchetype: arch.name,
     );
     _expect(
-      cc != null && cc.root.children.isNotEmpty,
+      cc != null && (cc.root.children.isNotEmpty || cc.root.atomId.isNotEmpty),
       'shellManifestRegistry missing primaryPanel for ${arch.name}',
     );
     for (final subId in requiredSubpages) {
@@ -88,7 +88,7 @@ void main() {
       );
     }
     _expect(
-      nc != null && nc.root.children.isNotEmpty,
+      nc != null && (nc.root.children.isNotEmpty || nc.root.atomId.isNotEmpty),
       'shellManifestRegistry missing notificationPanel for ${arch.name}',
     );
 

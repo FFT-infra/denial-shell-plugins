@@ -22,6 +22,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'shell_window_color_probe.dart'
     show kitWindowAppRules, kitWindowSampledColors, lookupWindowSampledColor;
+import 'shell_window_frame_gradient_painter.dart';
 import 'shell_window_frame_tiling.dart';
 import 'shell_window_frame_touch.dart';
 import 'shell_window_frame_traffic_orb.dart';
@@ -550,6 +551,7 @@ class _ShellPersonaWindowFrameState
         margins.left <= 2.0 &&
         spec.nineSliceImage.isEmpty &&
         spec.material != KitWindowFrameMaterial.aeroGlass &&
+        palette.borderGradient == null &&
         palette.outerBorderArgb == null &&
         palette.innerBorderArgb == null &&
         (topRadius - bottomRadius).abs() < 0.5;
@@ -574,24 +576,25 @@ class _ShellPersonaWindowFrameState
               child: Stack(
                 fit: StackFit.expand,
                 children: <Widget>[
-                  Positioned(
-                    left: 0.0,
-                    top: 0.0,
-                    right: 0.0,
-                    height: innerBarHeight,
-                    child: _buildTitleBarShell(
-                      context,
-                      frame: frame,
-                      spec: spec,
-                      palette: palette,
-                      accent: accent,
-                      title: title,
-                      frameTopRadius: math.max(0.0, topRadius - margins.left),
-                      smoothVectorFrame: true,
-                      isDark: resolved.isDark,
-                      unifiedSeam: resolved.unifiedSeam,
+                  if (innerBarHeight > 0.5)
+                    Positioned(
+                      left: 0.0,
+                      top: 0.0,
+                      right: 0.0,
+                      height: innerBarHeight,
+                      child: _buildTitleBarShell(
+                        context,
+                        frame: frame,
+                        spec: spec,
+                        palette: palette,
+                        accent: accent,
+                        title: title,
+                        frameTopRadius: math.max(0.0, topRadius - margins.left),
+                        smoothVectorFrame: true,
+                        isDark: resolved.isDark,
+                        unifiedSeam: resolved.unifiedSeam,
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),
@@ -614,24 +617,25 @@ class _ShellPersonaWindowFrameState
           topRadiusOverride: topRadius,
           bottomRadiusOverride: bottomRadius,
         ),
-        Positioned(
-          left: margins.left,
-          top: topBorder,
-          right: margins.right,
-          height: barHeight,
-          child: _buildTitleBarShell(
-            context,
-            frame: frame,
-            spec: spec,
-            palette: palette,
-            accent: accent,
-            title: title,
-            frameTopRadius: topRadius,
-            smoothVectorFrame: false,
-            isDark: resolved.isDark,
-            unifiedSeam: resolved.unifiedSeam,
+        if (barHeight > 0.5)
+          Positioned(
+            left: margins.left,
+            top: topBorder,
+            right: margins.right,
+            height: barHeight,
+            child: _buildTitleBarShell(
+              context,
+              frame: frame,
+              spec: spec,
+              palette: palette,
+              accent: accent,
+              title: title,
+              frameTopRadius: topRadius,
+              smoothVectorFrame: false,
+              isDark: resolved.isDark,
+              unifiedSeam: resolved.unifiedSeam,
+            ),
           ),
-        ),
         if (frame.interactive && !frame.maximized)
           ..._buildWindowResizeZones(_window, margins),
       ],
@@ -1310,7 +1314,7 @@ List<Widget> _buildWindowFrameEdges({
       Positioned.fill(
         child: IgnorePointer(
           child: CustomPaint(
-            painter: _GradientFrameBorderPainter(
+            painter: GradientFrameBorderPainter(
               gradient: palette.borderGradient!,
               left: margins.left,
               top: topBorder > 0.0 ? topBorder : margins.left,
@@ -1397,83 +1401,6 @@ List<Widget> _buildWindowFrameEdges({
     }
   }
   return edges;
-}
-
-/// Gradient frame border ring painted for Niri/Material borderGradient specs.
-class _GradientFrameBorderPainter extends CustomPainter {
-  const _GradientFrameBorderPainter({
-    required this.gradient,
-    required this.left,
-    required this.top,
-    required this.right,
-    required this.bottom,
-    required this.topRadius,
-    required this.bottomRadius,
-  });
-
-  final KitWindowFrameGradient gradient;
-  final double left;
-  final double top;
-  final double right;
-  final double bottom;
-  final double topRadius;
-  final double bottomRadius;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (size.isEmpty || gradient.colors.length < 2) return;
-    final rect = Offset.zero & size;
-    final rad = gradient.angleDeg * math.pi / 180.0;
-    final dx = math.cos(rad);
-    final dy = math.sin(rad);
-    final shader = LinearGradient(
-      begin: Alignment(-dx, -dy),
-      end: Alignment(dx, dy),
-      colors: <Color>[for (final c in gradient.colors) Color(c)],
-      stops: gradient.stops != null &&
-              gradient.stops!.length == gradient.colors.length
-          ? gradient.stops
-          : null,
-    ).createShader(rect);
-
-    final outer = RRect.fromRectAndCorners(
-      rect,
-      topLeft: Radius.circular(topRadius),
-      topRight: Radius.circular(topRadius),
-      bottomLeft: Radius.circular(bottomRadius),
-      bottomRight: Radius.circular(bottomRadius),
-    );
-    final innerRect = Rect.fromLTRB(
-      left.clamp(0.0, size.width * 0.45),
-      top.clamp(0.0, size.height * 0.45),
-      (size.width - right).clamp(size.width * 0.55, size.width),
-      (size.height - bottom).clamp(size.height * 0.55, size.height),
-    );
-    final innerTopR = math.max(0.0, topRadius - math.max(left, top));
-    final innerBotR = math.max(0.0, bottomRadius - math.max(left, bottom));
-    final inner = RRect.fromRectAndCorners(
-      innerRect,
-      topLeft: Radius.circular(innerTopR),
-      topRight: Radius.circular(innerTopR),
-      bottomLeft: Radius.circular(innerBotR),
-      bottomRight: Radius.circular(innerBotR),
-    );
-    final path = Path()
-      ..fillType = PathFillType.evenOdd
-      ..addRRect(outer)
-      ..addRRect(inner);
-    canvas.drawPath(path, Paint()..shader = shader);
-  }
-
-  @override
-  bool shouldRepaint(covariant _GradientFrameBorderPainter old) =>
-      old.gradient != gradient ||
-      old.left != left ||
-      old.top != top ||
-      old.right != right ||
-      old.bottom != bottom ||
-      old.topRadius != topRadius ||
-      old.bottomRadius != bottomRadius;
 }
 
 /// Diagonal specular gloss streaks painted over `aeroGlass` title bars.
