@@ -13,7 +13,7 @@ import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_flutter_sdk/window_frames.dart';
 import 'package:denial_flutter_sdk/window_rules.dart';
 import 'package:denial_module_engine/kit_module_schema.dart'
-    show ShellActionEnvelope, shellActions;
+    show ShellActionEnvelope, ShellNativeExtension, shellActions;
 import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
 import 'package:denial_sdk/composition.dart';
 import 'package:denial_services/caffeine.dart';
@@ -24,6 +24,8 @@ import 'package:denial_topbar_ui/denial_topbar_ui.dart'
 import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'src/native_extension_bootstrap.dart' show bootstrapNativeExtensionsData;
 
 /// Non-interactive lock screen status pill providing live system vitals and
 /// active profile context on desktop outputs.
@@ -376,7 +378,11 @@ final class WindowSwitcherPrev implements ShellAction {
 /// live alongside the active shell persona.
 @Provides(ShellWindowFrame)
 final class DenialShellWindowFrame implements ShellWindowFrame {
-  const DenialShellWindowFrame();
+  const DenialShellWindowFrame({
+    this.nativeExtensions = const <ShellNativeExtension>[],
+  });
+
+  final List<ShellNativeExtension> nativeExtensions;
 
   static const double titleBarHeight = 36.0;
   static const double border = 1.0;
@@ -403,8 +409,10 @@ final class DenialShellWindowFrame implements ShellWindowFrame {
   );
 
   @override
-  Widget build(BuildContext context, {required ShellWindowFrameContext frame}) =>
-      ShellPersonaWindowFrame(frame: frame);
+  Widget build(BuildContext context, {required ShellWindowFrameContext frame}) {
+    bootstrapNativeExtensionsData(nativeExtensions);
+    return ShellPersonaWindowFrame(frame: frame);
+  }
 
   @override
   Widget buildReach(

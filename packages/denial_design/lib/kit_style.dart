@@ -877,6 +877,23 @@ class KitStyleNotifier extends ValueNotifier<KitStyle> {
     _preview = style;
     _applyEffective();
   }
+
+  /// Re-reads the persisted style ID from `kitStore` after compiled native
+  /// plugins register their [KitLook] definitions, recovering from early
+  /// cold-boot fallback to `'mac'` when `kitStyle` initialized before native
+  /// extensions ran.
+  void rehydrateFromStore() {
+    final stored = KitStore.textOf(kitStore.read(), 'style');
+    if (stored == null || stored.isEmpty) return;
+    final resolved = KitStyle.byId(stored);
+    if (resolved.id == _chosen && resolved.look == value.look) return;
+    _chosen = resolved.id;
+    final next = _resolveEffective();
+    if (!identical(next, value)) {
+      value = next;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _rebuildEverything());
+    }
+  }
 }
 
 /// The looks the user made, kept under `looks` in `denial_shell_kit.json`

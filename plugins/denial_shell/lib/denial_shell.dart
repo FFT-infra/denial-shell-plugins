@@ -18,11 +18,10 @@ import 'package:denial_module_engine/kit_module_schema.dart'
         ShellNativeExtension,
         ShellSurfaceLayerSpec,
         registerCoreShellManifests,
-        shellActions,
-        shellNativeExtensions;
+        shellActions;
 import 'package:denial_module_engine/shell_native_ui_extensions.dart'
     show applyCompiledNativeUiExtensions;
-import 'generated_native_extensions.g.dart' show kCompiledNativeExtensions;
+import 'src/native_extension_bootstrap.dart' show bootstrapNativeExtensionsData;
 import 'package:denial_module_engine/manifest_settings_form.dart'
     show bindShellSettingsBlueprintSync;
 import 'package:denial_module_engine/shell_script_runtime.dart'
@@ -61,12 +60,8 @@ void _ensureShellStudioReady(
     registerDockSurfaceAtom();
     registerShellAtoms(services);
     registerDockSettingsPages();
-    shellNativeExtensions.registerAll(kCompiledNativeExtensions);
   }
-  if (injectedExtensions.isNotEmpty) {
-    shellNativeExtensions.registerAll(injectedExtensions);
-  }
-  shellNativeExtensions.applyAll();
+  bootstrapNativeExtensionsData(injectedExtensions);
   applyCompiledNativeUiExtensions(services);
   syncKitDeclarativeModules();
 }
@@ -150,41 +145,65 @@ final class DenialAboveWindowsLayerSurface extends _DeclarativeLayerSurface {
 /// Top edge work-area delegate reading unified `resolveManifestReservations`.
 @Provides(ShellWorkArea)
 final class DenialWorkAreaTop implements ShellWorkArea {
-  const DenialWorkAreaTop();
+  const DenialWorkAreaTop({
+    this.nativeExtensions = const <ShellNativeExtension>[],
+  });
+
+  final List<ShellNativeExtension> nativeExtensions;
 
   @override
-  ShellWorkAreaReservation? reserve(ShellLayoutSettings settings) =>
-      shellManifestWorkArea.reserveEdge(PanelEdge.top, settings);
+  ShellWorkAreaReservation? reserve(ShellLayoutSettings settings) {
+    bootstrapNativeExtensionsData(nativeExtensions);
+    return shellManifestWorkArea.reserveEdge(PanelEdge.top, settings);
+  }
 }
 
 /// Bottom edge work-area delegate reading unified `resolveManifestReservations`.
 @Provides(ShellWorkArea)
 final class DenialWorkAreaBottom implements ShellWorkArea {
-  const DenialWorkAreaBottom();
+  const DenialWorkAreaBottom({
+    this.nativeExtensions = const <ShellNativeExtension>[],
+  });
+
+  final List<ShellNativeExtension> nativeExtensions;
 
   @override
-  ShellWorkAreaReservation? reserve(ShellLayoutSettings settings) =>
-      shellManifestWorkArea.reserveEdge(PanelEdge.bottom, settings);
+  ShellWorkAreaReservation? reserve(ShellLayoutSettings settings) {
+    bootstrapNativeExtensionsData(nativeExtensions);
+    return shellManifestWorkArea.reserveEdge(PanelEdge.bottom, settings);
+  }
 }
 
 /// Left edge work-area delegate reading unified `resolveManifestReservations`.
 @Provides(ShellWorkArea)
 final class DenialWorkAreaLeft implements ShellWorkArea {
-  const DenialWorkAreaLeft();
+  const DenialWorkAreaLeft({
+    this.nativeExtensions = const <ShellNativeExtension>[],
+  });
+
+  final List<ShellNativeExtension> nativeExtensions;
 
   @override
-  ShellWorkAreaReservation? reserve(ShellLayoutSettings settings) =>
-      shellManifestWorkArea.reserveEdge(PanelEdge.left, settings);
+  ShellWorkAreaReservation? reserve(ShellLayoutSettings settings) {
+    bootstrapNativeExtensionsData(nativeExtensions);
+    return shellManifestWorkArea.reserveEdge(PanelEdge.left, settings);
+  }
 }
 
 /// Right edge work-area delegate reading unified `resolveManifestReservations`.
 @Provides(ShellWorkArea)
 final class DenialWorkAreaRight implements ShellWorkArea {
-  const DenialWorkAreaRight();
+  const DenialWorkAreaRight({
+    this.nativeExtensions = const <ShellNativeExtension>[],
+  });
+
+  final List<ShellNativeExtension> nativeExtensions;
 
   @override
-  ShellWorkAreaReservation? reserve(ShellLayoutSettings settings) =>
-      shellManifestWorkArea.reserveEdge(PanelEdge.right, settings);
+  ShellWorkAreaReservation? reserve(ShellLayoutSettings settings) {
+    bootstrapNativeExtensionsData(nativeExtensions);
+    return shellManifestWorkArea.reserveEdge(PanelEdge.right, settings);
+  }
 }
 
 // ── Top Bar & Shell Actions ─────────────────────────────────────────────────

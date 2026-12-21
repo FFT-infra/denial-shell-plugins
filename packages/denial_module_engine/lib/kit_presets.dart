@@ -222,4 +222,17 @@ class KitPresetNotifier extends KitStoredValue<String> {
     kitPresets.value;
     return ShellPreset.byId(KitStore.textOf(kitStore.read(), 'preset')).id;
   }
+
+  /// Re-reads the persisted preset ID from `kitStore` after compiled native
+  /// plugins register their [ShellPreset] definitions, recovering from early
+  /// cold-boot fallback to `'mac'` when `kitPreset` initialized before native
+  /// extensions ran.
+  void rehydrateFromStore() {
+    final stored = KitStore.textOf(kitStore.read(), 'preset');
+    if (stored == null || stored.isEmpty) return;
+    final resolved = ShellPreset.byId(stored).id;
+    if (resolved != value) {
+      previewValue(resolved);
+    }
+  }
 }
