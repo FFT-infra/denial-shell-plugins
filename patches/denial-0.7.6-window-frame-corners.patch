@@ -1,0 +1,255 @@
+diff -ruN a/runtime/packages/denial_flutter_sdk/lib/src/widgets/window_plane.dart b/runtime/packages/denial_flutter_sdk/lib/src/widgets/window_plane.dart
+--- a/runtime/packages/denial_flutter_sdk/lib/src/widgets/window_plane.dart	2026-12-21 17:20:10.281154023 +0800
++++ b/runtime/packages/denial_flutter_sdk/lib/src/widgets/window_plane.dart	2026-12-21 17:20:10.304456164 +0800
+@@ -61,6 +61,7 @@
+     super.key,
+     required WindowPlaneTexture this.texture,
+     this.radius = 0,
++    this.squareTopCorners = false,
+     this.frameWidth = 0,
+     this.frameColor = const Color(0x00000000),
+     this.backdrop,
+@@ -74,6 +75,7 @@
+     super.key,
+     required super.child,
+     this.radius = 0,
++    this.squareTopCorners = false,
+     this.frameWidth = 0,
+     this.frameColor = const Color(0x00000000),
+     this.backdrop,
+@@ -85,6 +87,7 @@
+ 
+   final WindowPlaneTexture? texture;
+   final double radius;
++  final bool squareTopCorners;
+   final double frameWidth;
+   final Color frameColor;
+   final ImageFilterConfig? backdrop;
+@@ -121,6 +124,7 @@
+       markNeedsLayout();
+     } else if (value.texture != previous.texture ||
+         value.radius != previous.radius ||
++        value.squareTopCorners != previous.squareTopCorners ||
+         value.frameColor != previous.frameColor ||
+         value.backdrop != previous.backdrop ||
+         value.materialRegion != previous.materialRegion ||
+@@ -181,6 +185,7 @@
+       ..content = content
+       ..material = material
+       ..radius = config.radius
++      ..squareTopCorners = config.squareTopCorners
+       ..frameColor = config.frameColor
+       ..backdrop = config.backdrop?.resolve(
+         ImageFilterContext(bounds: material ?? content),
+@@ -332,6 +337,8 @@
+   Rect content = Rect.zero;
+   Rect? material;
+   double radius = 0;
++  bool squareTopCorners = false;
++  ui.WindowSurfaceEngineLayer? _windowSurfaceLayer;
+   Color frameColor = const Color(0x00000000);
+   ui.ImageFilter? backdrop;
+   WindowPlaneTexture? texture;
+@@ -343,9 +350,35 @@
+ 
+   @override
+   void addToScene(ui.SceneBuilder builder) {
+-    engineLayer = builder.pushWindowSurface(
+-      bounds,
+-      contentBounds: content,
++    final clipTop = squareTopCorners && radius > 0;
++    final surfaceBounds = clipTop
++        ? Rect.fromLTRB(
++            bounds.left,
++            bounds.top - radius,
++            bounds.right,
++            bounds.bottom,
++          )
++        : bounds;
++    final surfaceContent = clipTop
++        ? Rect.fromLTRB(
++            content.left,
++            content.top - radius,
++            content.right,
++            content.bottom,
++          )
++        : content;
++    if (clipTop) {
++      engineLayer = builder.pushClipRect(
++        content,
++        clipBehavior: ui.Clip.hardEdge,
++        oldLayer: engineLayer is ui.ClipRectEngineLayer
++            ? engineLayer as ui.ClipRectEngineLayer
++            : null,
++      );
++    }
++    _windowSurfaceLayer = builder.pushWindowSurface(
++      surfaceBounds,
++      contentBounds: surfaceContent,
+       materialBounds: material,
+       radius: radius,
+       frameColor: frameColor,
+@@ -359,9 +392,15 @@
+       textureTransform: textureTransform.storage,
+       textureOpacity: texture?.opacity.clamp(0.0, 1.0) ?? 1,
+       filterQuality: filterQuality,
+-      oldLayer: engineLayer as ui.WindowSurfaceEngineLayer?,
++      oldLayer: _windowSurfaceLayer,
+     );
++    if (!clipTop) {
++      engineLayer = _windowSurfaceLayer;
++    }
+     if (texture == null) addChildrenToScene(builder);
+     builder.pop();
++    if (clipTop) {
++      builder.pop();
++    }
+   }
+ }
+diff -ruN a/runtime/plugins/denial_desktop/lib/src/desktop/desktop_window_frame.dart b/runtime/plugins/denial_desktop/lib/src/desktop/desktop_window_frame.dart
+--- a/runtime/plugins/denial_desktop/lib/src/desktop/desktop_window_frame.dart	2026-12-21 17:20:10.283928993 +0800
++++ b/runtime/plugins/denial_desktop/lib/src/desktop/desktop_window_frame.dart	2026-12-21 17:20:10.306078830 +0800
+@@ -111,8 +111,15 @@
+   required bool maximized,
+   required double windowRadius,
+   required EdgeInsets margins,
++  bool keepMaximizedCorners = false,
+ }) {
+   if (!drawsServerFrame) {
++    if (maximized && keepMaximizedCorners && windowRadius > 0.0) {
++      return (
++        outline: windowRadius,
++        content: BorderRadius.circular(windowRadius),
++      );
++    }
+     return (outline: 0.0, content: BorderRadius.zero);
+   }
+   if (frame == null) {
+@@ -121,7 +128,7 @@
+       content: BorderRadius.circular(windowRadius),
+     );
+   }
+-  if (frame is! BuiltInWindowFrame || maximized) {
++  if (maximized && !keepMaximizedCorners) {
+     return (outline: 0.0, content: BorderRadius.zero);
+   }
+   final outline = windowRadius;
+@@ -201,6 +208,7 @@
+       maximized: closing.maximized,
+       windowRadius: theme.windowRadius,
+       margins: closing.frameMargins,
++      keepMaximizedCorners: !closing.window.fullscreen,
+     );
+     final radius = corners.outline;
+     final devicePixelRatio =
+@@ -231,6 +239,10 @@
+       smooth: false,
+       active: false,
+       borderRadius: corners.content,
++      squareTopCorners:
++          drawsServerFrame &&
++          pluginFrame != null &&
++          closing.frameMargins.top > closing.frameMargins.left,
+       borderWidth: border.plane ? border.width : 0,
+       borderColor: border.color,
+     );
+@@ -480,6 +492,7 @@
+       maximized: placement.maximized,
+       windowRadius: theme.windowRadius,
+       margins: drawnMargins,
++      keepMaximizedCorners: !window.fullscreen,
+     );
+     final windowRadius = corners.outline;
+     final border = desktopWindowFrameBorder(
+@@ -638,6 +651,10 @@
+                                 smooth: transformed || resizing,
+                                 active: active && !minimized,
+                                 borderRadius: corners.content,
++                                squareTopCorners:
++                                    drawsServerFrame &&
++                                    pluginFrame != null &&
++                                    drawnMargins.top > drawnMargins.left,
+                                 borderWidth: border.plane ? border.width : 0,
+                                 borderColor: border.color,
+                                 localLayoutSize: window.isLocalFlutter
+@@ -1230,6 +1247,7 @@
+     required this.presentationScale,
+     required this.pixelGridOrigin,
+     required this.radius,
++    this.squareTopCorners = false,
+     required this.frameWidth,
+     required this.frameColor,
+     required this.backdrop,
+@@ -1242,6 +1260,7 @@
+   final Offset pixelGridOrigin;
+ 
+   final double radius;
++  final bool squareTopCorners;
+   final double frameWidth;
+   final Color frameColor;
+   final ImageFilterConfig? backdrop;
+@@ -1257,6 +1276,7 @@
+     required this.smooth,
+     required this.active,
+     required this.borderRadius,
++    this.squareTopCorners = false,
+     this.borderWidth = 0,
+     this.borderColor = const Color(0x00000000),
+     this.localLayoutSize,
+@@ -1271,6 +1291,7 @@
+ 
+   /// The content's corners, which are the window's.
+   final BorderRadius borderRadius;
++  final bool squareTopCorners;
+ 
+   /// The desktop's own border, drawn by the window's plane in a band outside
+   /// the content, from [desktopWindowBorderWidth]; none at zero.
+@@ -1337,6 +1358,7 @@
+     if (window.isLocalFlutter) {
+       return WindowPlane.child(
+         radius: radius,
++        squareTopCorners: squareTopCorners,
+         frameWidth: borderWidth,
+         frameColor: borderColor,
+         backdrop: backdrop,
+@@ -1351,6 +1373,7 @@
+           presentationScale ?? MediaQuery.devicePixelRatioOf(context),
+       pixelGridOrigin: pixelGridOrigin,
+       radius: radius,
++      squareTopCorners: squareTopCorners,
+       frameWidth: borderWidth,
+       frameColor: borderColor,
+       backdrop: backdrop,
+@@ -1425,6 +1448,7 @@
+       return WindowPlane.texture(
+         texture: texture,
+         radius: widget.radius,
++        squareTopCorners: widget.squareTopCorners,
+         frameWidth: widget.frameWidth,
+         frameColor: widget.frameColor,
+         backdrop: widget.backdrop,
+@@ -1461,6 +1485,7 @@
+                   layers.first,
+                 ),
+                 radius: widget.radius,
++                squareTopCorners: widget.squareTopCorners,
+                 frameWidth: widget.frameWidth,
+                 frameColor: widget.frameColor,
+                 filterQuality: filterQuality,
+@@ -1483,6 +1508,7 @@
+         }
+         return WindowPlane.child(
+           radius: widget.radius,
++          squareTopCorners: widget.squareTopCorners,
+           frameWidth: widget.frameWidth,
+           frameColor: widget.frameColor,
+           backdrop: widget.backdrop,
+diff -ruN a/runtime/plugins/denial_desktop/lib/src/features/default_shell/panel_composition.dart b/runtime/plugins/denial_desktop/lib/src/features/default_shell/panel_composition.dart
+--- a/runtime/plugins/denial_desktop/lib/src/features/default_shell/panel_composition.dart	2026-12-21 17:20:10.286571410 +0800
++++ b/runtime/plugins/denial_desktop/lib/src/features/default_shell/panel_composition.dart	2026-12-21 17:20:10.306138148 +0800
+@@ -60,4 +60,4 @@
+     ),
+   );
+   return builtIn ? const BuiltInWindowFrame() : null;
+-});
++}, dependencies: [pluginWindowFrameProvider]);

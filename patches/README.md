@@ -1,8 +1,11 @@
-# Denial 0.7.5 运行时补丁说明
+# Denial 0.7.5 / 0.7.6 运行时补丁说明
 
-本目录保存 `denial-shell-plugins` 在 **Denial 0.7.5** 上启用插件窗口框平滑 4 角 GPU-SDF 圆角与 `Super+W` 最大化保圆角所需的 3 处最小运行时补丁。
+本目录保存 `denial-shell-plugins` 在 **Denial 0.7.6**（兼容 **0.7.5**）上启用插件窗口框平滑 4 角 GPU-SDF 圆角与 `Super+W` 最大化保圆角所需的 3 处最小临时运行时补丁。
 
-## 补丁清单 (`denial-0.7.5-window-frame-corners.patch`)
+## 补丁清单
+
+- `denial-0.7.6-window-frame-corners.patch`（当前主用，适配 `0.7.6` 的 `borderWidth`/`borderColor` 重构与 direct-layers `WindowPlane` 路径）
+- `denial-0.7.5-window-frame-corners.patch`（保留用于 `0.7.5` 主机兼容）
 
 1. `runtime/plugins/denial_desktop/lib/src/features/default_shell/panel_composition.dart`
    - 给 `desktopWindowFrameProvider` 补上 `dependencies: [pluginWindowFrameProvider]`，避免插件提供的 `DenialShellWindowFrame` 在子作用域内被回退成内置 `BuiltInWindowFrame`。

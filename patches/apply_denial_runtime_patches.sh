@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
-# Idempotently applies (or checks / reverts) the Denial 0.7.5 build-kit
-# runtime patches on the current Linux host.
+# Idempotently applies (or checks / reverts) the Denial build-kit runtime
+# patches (0.7.6 or 0.7.5) on the current Linux host.
 #
 # Usage:
 #   ./patches/apply_denial_runtime_patches.sh [--check | --revert] [BUILD_KIT_DIR]
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PATCH_FILE="$SCRIPT_DIR/denial-0.7.5-window-frame-corners.patch"
+PATCH_CANDIDATES=(
+  "$SCRIPT_DIR/denial-0.7.6-window-frame-corners.patch"
+  "$SCRIPT_DIR/denial-0.7.5-window-frame-corners.patch"
+)
 
 MODE="apply"
 KIT_DIR=""
@@ -40,21 +43,46 @@ fi
 echo "Target build-kit: $KIT_DIR"
 cd "$KIT_DIR"
 
+PATCH_FILE=""
+APPLIED=0
+for cand in "${PATCH_CANDIDATES[@]}"; do
+  [[ -f "$cand" ]] || continue
+  if patch -p1 -R --dry-run -s < "$cand" >/dev/null 2>&1; then
+    PATCH_FILE="$cand"
+    APPLIED=1
+    break
+  fi
+done
+if [[ -z "$PATCH_FILE" ]]; then
+  for cand in "${PATCH_CANDIDATES[@]}"; do
+    [[ -f "$cand" ]] || continue
+    if patch -p1 --dry-run -s < "$cand" >/dev/null 2>&1; then
+      PATCH_FILE="$cand"
+      APPLIED=0
+      break
+    fi
+  done
+fi
+
+if [[ -z "$PATCH_FILE" ]]; then
+  echo "STATUS: no bundled patch applies cleanly (Denial runtime version may have changed)." >&2
+  exit 2
+fi
+
+echo "Selected patch: $(basename "$PATCH_FILE")"
+
 case "$MODE" in
   check)
-    if patch -p1 -R --dry-run -s < "$PATCH_FILE" >/dev/null 2>&1; then
+    if [[ "$APPLIED" -eq 1 ]]; then
       echo "STATUS: already applied."
       exit 0
-    elif patch -p1 --dry-run -s < "$PATCH_FILE" >/dev/null 2>&1; then
+    else
       echo "STATUS: clean and ready to apply."
       exit 0
-    else
-      echo "STATUS: patch does not apply cleanly (Denial runtime version may have changed)." >&2
-      exit 2
     fi
     ;;
   revert)
-    if patch -p1 -R --dry-run -s < "$PATCH_FILE" >/dev/null 2>&1; then
+    if [[ "$APPLIED" -eq 1 ]]; then
       patch -p1 -R < "$PATCH_FILE"
       echo "Reverted runtime patch cleanly."
     else
@@ -62,7 +90,7 @@ case "$MODE" in
     fi
     ;;
   apply)
-    if patch -p1 -R --dry-run -s < "$PATCH_FILE" >/dev/null 2>&1; then
+    if [[ "$APPLIED" -eq 1 ]]; then
       echo "Runtime patch is already applied."
       exit 0
     fi
