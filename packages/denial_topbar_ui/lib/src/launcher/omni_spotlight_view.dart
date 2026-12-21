@@ -920,8 +920,13 @@ class _OmniSpotlightViewState extends State<OmniSpotlightView>
       _measuredBodyH = null;
     }
     final targetBodyH = vm.listed ? (_measuredBodyH ?? vm.estimatedBodyH) : 0.0;
+    final viewportW = MediaQuery.sizeOf(context).width;
+    final maxSafeWidth = viewportW > 0
+        ? math.max(320.0, viewportW - 32.0)
+        : OmniSpotlightView.previewWidth;
+    final clampedTargetWidth = math.min(vm.targetWidth, maxSafeWidth);
     _syncShellSprings(
-      targetWidth: vm.targetWidth,
+      targetWidth: clampedTargetWidth,
       targetBodyH: targetBodyH,
       reducedMotion: KitMotion.reduced(context),
     );
@@ -1127,7 +1132,7 @@ class _OmniSpotlightViewState extends State<OmniSpotlightView>
       absorbCtrl: _absorbCtrl,
       layerAnim: layerAnim,
       listed: vm.listed,
-      targetWidth: vm.targetWidth,
+      targetWidth: clampedTargetWidth,
       targetBodyH: targetBodyH,
       cardFill: glass.cardFill,
       cardFloor: glass.cardFloor,
@@ -1227,9 +1232,17 @@ class _OmniSpotlightStage extends StatelessWidget {
       child: AnimatedBuilder(
         animation: springs,
         builder: (context, _) {
-          final currentWidth = widthSpring.value.clamp(
+          final viewportW = MediaQuery.sizeOf(context).width;
+          final maxSafeWidth = viewportW > 0
+              ? math.max(320.0, viewportW - 32.0)
+              : OmniSpotlightView.previewWidth;
+          final minSafeWidth = math.min(
             OmniSpotlightView.baseWidth,
-            OmniSpotlightView.previewWidth,
+            maxSafeWidth,
+          );
+          final currentWidth = widthSpring.value.clamp(
+            minSafeWidth,
+            maxSafeWidth,
           );
           final currentBodyH = heightSpring.value.clamp(
             0.0,

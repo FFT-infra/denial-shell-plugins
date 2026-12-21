@@ -943,6 +943,8 @@ class DesktopPackRuntime {
   void Function(DesktopPackBundle next, DesktopPackBundle? previous)?
   onBeforeActivate;
   void Function(ShellManifest manifest)? onApplySurfaceDefaults;
+  void Function(String packId, {required bool persist})? onActivateScriptPack;
+  void Function({required bool persist})? onDeactivateScriptPack;
 
   Directory? get rootDirectory => _rootDir;
 
@@ -1143,8 +1145,11 @@ class DesktopPackRuntime {
     onApplyLookOverride?.call(pack.look);
     onApplyWindowFrameOverride?.call(effectiveFrame);
     if (effectiveManifest != null) {
+      onDeactivateScriptPack?.call(persist: persist);
       onSetActiveManifest?.call(effectiveManifest, persist: persist);
       onApplySurfaceDefaults?.call(effectiveManifest);
+    } else if (pack.hasScript) {
+      onActivateScriptPack?.call(pack.id, persist: persist);
     }
     onSyncAppThemes?.call(pack);
     if (playStartupSound) {
@@ -1167,6 +1172,7 @@ class DesktopPackRuntime {
       kitStore.put(activePackStoreKey, null);
     }
     if (!hadActive && !clearManifestOverride) return;
+    onDeactivateScriptPack?.call(persist: persist);
     if (clearManifestOverride) {
       onClearActiveManifest?.call(persist: persist);
     }

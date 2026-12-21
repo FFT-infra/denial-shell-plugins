@@ -24,6 +24,8 @@ import 'package:denial_module_engine/shell_preset.dart'
     show ShellPreset, ShellPresetGroup;
 import 'package:denial_module_engine/shell_preset_catalog.dart'
     show kShellPresetDefaultDock, shellPresetBarWith;
+import 'package:denial_module_engine/shell_script_runtime.dart'
+    show shellScriptManager;
 import 'package:denial_module_engine/shell_settings_blueprint.dart'
     show manifestSlotUsesBuiltinAtom;
 import 'package:denial_module_engine/shell_surface_manifest.dart';
@@ -200,6 +202,14 @@ void bindDesktopPackRuntimeHost({
   };
   desktopPackRuntime.onClearActiveManifest = ({required bool persist}) {
     shellManifestRegistry.clearActiveOverride(persist: persist);
+  };
+  desktopPackRuntime.onActivateScriptPack = (packId, {required bool persist}) {
+    unawaited(shellScriptManager.activateShell(packId, persist: persist));
+  };
+  desktopPackRuntime.onDeactivateScriptPack = ({required bool persist}) {
+    if (shellScriptManager.activeShellId != null) {
+      shellScriptManager.deactivateShell(persist: persist);
+    }
   };
   desktopPackRuntime.onBeforeActivate = (next, previous) {
     final curBar = readBarLayout?.call();

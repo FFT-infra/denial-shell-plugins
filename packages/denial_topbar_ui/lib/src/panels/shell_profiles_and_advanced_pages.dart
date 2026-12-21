@@ -42,6 +42,8 @@ import 'package:denial_module_engine/kit_module_schema.dart'
     show KitModHost, KitModSpec, kitModules, shellNativeExtensions;
 import 'package:denial_module_engine/kit_options_ui.dart';
 import 'package:denial_module_engine/kit_presets.dart';
+import 'package:denial_module_engine/shell_native_ui_extensions.dart'
+    show ShellNativeSettingsSections;
 import 'package:denial_module_engine/shell_preset.dart';
 import 'package:denial_module_engine/shell_script_runtime.dart';
 import 'package:denial_services/detached_run.dart';
@@ -286,6 +288,7 @@ class _ShellLauncherShortcutsPageState
 
     return KitSettingsScrollView(
       children: <Widget>[
+        const ShellNativeSettingsSections(hubId: 'launcher'),
         KitSettingsSection(
           title: zh ? '内置全能启动器' : 'Built-in Omni Launcher',
           note: zh
@@ -768,9 +771,10 @@ class _ShellProfilesBackupPageState
             ),
           ],
         ),
-        if (activeTab == 'packs')
-          const DesktopPacksManagerCard()
-        else ...<Widget>[
+        if (activeTab == 'packs') ...<Widget>[
+          const ShellNativeSettingsSections(hubId: 'profiles'),
+          const DesktopPacksManagerCard(),
+        ] else ...<Widget>[
         KitSettingsSection(
           title: zh ? '我的配置档' : 'My Profiles',
           note: zh
@@ -1326,8 +1330,8 @@ class _ShellAdvancedPageState extends ConsumerState<ShellAdvancedPage> {
               KitSettingsRow(
                 label: zh ? '未加载原生扩展' : 'No native extensions loaded',
                 note: zh
-                    ? '在 packages 中实现 ShellNativeExtension 并在启动时注册，即可在此看到。'
-                    : 'Implement ShellNativeExtension in a package and register it at boot to see it here.',
+                    ? '编写独立的 Denial @Plugin() 插件（@Provides(ShellNativeExtension)）并通过 denial-plugins add 安装后，即可在此看到。'
+                    : 'Install a standalone Denial @Plugin() providing ShellNativeExtension via denial-plugins add to see it here.',
                 trailing: const SizedBox.shrink(),
               )
             else ...<Widget>[
@@ -1353,6 +1357,7 @@ class _ShellAdvancedPageState extends ConsumerState<ShellAdvancedPage> {
             ],
           ],
         ),
+        const ShellNativeSettingsSections(hubId: 'advanced'),
         ],
         if (_tab == 'ipc') ...<Widget>[
         _buildHostSystemSettingsSection(context, zh),

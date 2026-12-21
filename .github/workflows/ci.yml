@@ -49,6 +49,20 @@ jobs:
           YAML
             (cd "$d" && flutter pub get)
           done
+      - name: Analyze standalone plugin examples
+        run: |
+          set -eu
+          for d in examples/plugins/*; do
+            [ -f "$d/pubspec.yaml" ] || continue
+            cat > "$d/pubspec_overrides.yaml" <<'YAML'
+          dependency_overrides:
+            denial_flutter_sdk:
+              path: ../../../tools/ci_sdk_stub
+            denial_sdk:
+              path: ../../../tools/ci_denial_sdk_stub
+          YAML
+            (cd "$d" && flutter pub get && dart analyze)
+          done
       - name: Run all pure-Dart package tests
         run: |
           set -eu

@@ -178,13 +178,11 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
       ),
     ];
     final activeTab = tabs.any((t) => t.id == _tab) ? _tab : tabs.first.id;
-    final nativeBarSections = customBarSurface
-        ? shellNativeSettingsSections.buildForHub(
-            context,
-            hubId: 'bar',
-            primaryBar: primaryBar,
-          )
-        : const <Widget>[];
+    final nativeBarSections = shellNativeSettingsSections.buildForHub(
+      context,
+      hubId: 'bar',
+      primaryBar: primaryBar,
+    );
     final showBuiltinBarControls =
         !customBarSurface || kitSettingsBlueprint.showAllUnderlying;
 
@@ -205,16 +203,19 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
             ),
           const ManifestSettingsForm(),
           const ShellBlueprintCustomSections(hubId: 'bar'),
-        ] else if (isTaskbar)
-          KitSettingsBanner(
-            accentTone: true,
-            icon: Icons.info_outline_rounded,
-            message: zh
-                ? '当前桌面方案未启用顶部状态栏。'
-                : 'The active desktop layout hides the top bar by default.',
-            actionLabel: zh ? '显示顶栏' : 'Show Top Bar',
-            onAction: () => shellSurfaceRuntime.setBarMode(KitBarMode.shown),
-          ),
+        ] else ...<Widget>[
+          if (nativeBarSections.isNotEmpty) ...nativeBarSections,
+          if (isTaskbar)
+            KitSettingsBanner(
+              accentTone: true,
+              icon: Icons.info_outline_rounded,
+              message: zh
+                  ? '当前桌面方案未启用顶部状态栏。'
+                  : 'The active desktop layout hides the top bar by default.',
+              actionLabel: zh ? '显示顶栏' : 'Show Top Bar',
+              onAction: () => shellSurfaceRuntime.setBarMode(KitBarMode.shown),
+            ),
+        ],
         if (showBuiltinBarControls) ...<Widget>[
           KitSettingsPageTabs(
             tabs: tabs,

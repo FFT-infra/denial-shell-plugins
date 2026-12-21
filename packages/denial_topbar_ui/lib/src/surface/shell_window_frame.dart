@@ -509,10 +509,8 @@ class _ShellPersonaWindowFrameState
     final theme = context.shellTheme;
     final style = kitStyle.value;
     final spec = style.effectiveWindowFrame;
-    final customFrameBuilder = shellNativeWindowFrames.builderFor(spec.id);
-    if (customFrameBuilder != null) {
-      return customFrameBuilder(context, frame: frame, spec: spec);
-    }
+    final customFrame = _buildCustomNativeWindowFrame(context, frame, spec);
+    if (customFrame != null) return customFrame;
     final accent = style.accent(theme);
     final sampledArgb = lookupWindowSampledColor(_window);
     _lastSampledArgb = sampledArgb;
@@ -1042,6 +1040,26 @@ class _ShellPersonaWindowFrameState
     );
   }
 
+}
+
+Widget? _buildCustomNativeWindowFrame(
+  BuildContext context,
+  ShellWindowFrameContext frame,
+  KitWindowFrameSpec spec,
+) {
+  final entry = shellNativeWindowFrames.entryFor(spec.id);
+  if (entry == null) return null;
+  final child = entry.builder(context, frame: frame, spec: spec);
+  if (!entry.includeDefaultResizeZones || !frame.interactive || frame.maximized) {
+    return child;
+  }
+  return Stack(
+    fit: StackFit.expand,
+    children: <Widget>[
+      Positioned.fill(child: child),
+      ..._buildWindowResizeZones(frame.window, frame.margins),
+    ],
+  );
 }
 
 Widget? _buildWindowNineSliceBackground(KitWindowFrameSpec spec) {

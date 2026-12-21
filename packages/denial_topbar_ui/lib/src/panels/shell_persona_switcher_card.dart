@@ -17,6 +17,8 @@ import 'package:denial_module_engine/desktop_pack_loader.dart'
         deleteDesktopPackDirectory,
         desktopPackRuntime,
         readDesktopPackSlotRecipe;
+import 'package:denial_module_engine/kit_module_schema.dart'
+    show shellNativeExtensions;
 import 'package:denial_module_engine/kit_presets.dart'
     show kitPreset, kitPresets;
 import 'package:denial_module_engine/shell_preset.dart';
@@ -68,6 +70,8 @@ class _ShellPersonaSwitcherCardState
     });
   }
 
+  void _onPresetBuiltinChanged(String _) => _changed();
+
   @override
   void initState() {
     super.initState();
@@ -75,6 +79,8 @@ class _ShellPersonaSwitcherCardState
     kitPresets.addListener(_changed);
     kitStyle.addListener(_changed);
     desktopPackRuntime.addListener(_changed);
+    shellNativeExtensions.addListener(_changed);
+    ShellPreset.addBuiltinChangedListener(_onPresetBuiltinChanged);
   }
 
   @override
@@ -83,6 +89,8 @@ class _ShellPersonaSwitcherCardState
     kitPresets.removeListener(_changed);
     kitStyle.removeListener(_changed);
     desktopPackRuntime.removeListener(_changed);
+    shellNativeExtensions.removeListener(_changed);
+    ShellPreset.removeBuiltinChangedListener(_onPresetBuiltinChanged);
     super.dispose();
   }
 

@@ -321,6 +321,12 @@ class ShellScriptManager {
       }
     }
     if (requestedActiveShell == null &&
+        desktopPackRuntime.activePackId != null &&
+        discoveredById[desktopPackRuntime.activePackId]?.mode ==
+            ScriptPackMode.shell) {
+      requestedActiveShell = desktopPackRuntime.activePackId;
+    }
+    if (requestedActiveShell == null &&
         _registry.activeOverrideId != null &&
         discoveredById[_registry.activeOverrideId]?.mode ==
             ScriptPackMode.shell) {

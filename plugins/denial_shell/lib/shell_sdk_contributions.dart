@@ -15,6 +15,7 @@ import 'package:denial_flutter_sdk/window_rules.dart';
 import 'package:denial_module_engine/kit_module_schema.dart'
     show ShellActionEnvelope, ShellNativeExtension, shellActions;
 import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
+import 'package:denial_module_engine/shell_preset.dart' show ShellPreset;
 import 'package:denial_sdk/composition.dart';
 import 'package:denial_services/caffeine.dart';
 import 'package:denial_services/shell_window_rules_store.dart';
@@ -441,7 +442,11 @@ const ChoiceOption kDenialShellLauncherSkinOption = ChoiceOption(
 /// Surfaces core Denial Shell choices inside Denial's native Settings window.
 @Provides(ShellSettingsPage)
 final class DenialShellHostSettingsPage implements ShellSettingsPage {
-  const DenialShellHostSettingsPage();
+  const DenialShellHostSettingsPage({
+    this.nativeExtensions = const <ShellNativeExtension>[],
+  });
+
+  final List<ShellNativeExtension> nativeExtensions;
 
   @override
   String get id => 'denial_shell.host_settings';
@@ -452,7 +457,20 @@ final class DenialShellHostSettingsPage implements ShellSettingsPage {
 
   @override
   List<SettingsRow> rows(BuildContext context) {
+    bootstrapNativeExtensionsData(nativeExtensions);
     final zh = kitIsChinese(context);
+    final personaChoices = <String, String>{
+      'mac': zh ? 'macOS 液态玻璃' : 'macOS Liquid Glass',
+      'taskbar': zh ? 'Windows 11 任务栏' : 'Windows 11 Taskbar',
+      'gnome': zh ? 'GNOME Adwaita 桌面' : 'GNOME Adwaita',
+      'plasma': zh ? 'KDE Plasma Breeze' : 'KDE Plasma Breeze',
+      'cosmic': zh ? 'COSMIC 桌面' : 'COSMIC Desktop',
+      'omarchy': zh ? 'Omarchy 极简平铺' : 'Omarchy Tiling',
+      'capsule': zh ? '极简悬浮胶囊' : 'Floating Capsule',
+      'material': zh ? '壁纸动态配色' : 'Dynamic Material',
+      for (final preset in ShellPreset.registeredBuiltins)
+        preset.id: preset.label,
+    };
     return <SettingsRow>[
       SettingsRow(
         kDenialShellPersonaOption,
@@ -460,16 +478,7 @@ final class DenialShellHostSettingsPage implements ShellSettingsPage {
         description: zh
             ? '切换顶栏、程序坞/任务栏、窗口标题栏、控制中心与启动器的整体风格'
             : 'Switches top bar, dock/taskbar, window frames, control center, and launcher style together',
-        choices: <String, String>{
-          'mac': zh ? 'macOS 液态玻璃' : 'macOS Liquid Glass',
-          'taskbar': zh ? 'Windows 11 任务栏' : 'Windows 11 Taskbar',
-          'gnome': zh ? 'GNOME Adwaita 桌面' : 'GNOME Adwaita',
-          'plasma': zh ? 'KDE Plasma Breeze' : 'KDE Plasma Breeze',
-          'cosmic': zh ? 'COSMIC 桌面' : 'COSMIC Desktop',
-          'omarchy': zh ? 'Omarchy 极简平铺' : 'Omarchy Tiling',
-          'capsule': zh ? '极简悬浮胶囊' : 'Floating Capsule',
-          'material': zh ? '壁纸动态配色' : 'Dynamic Material',
-        },
+        choices: personaChoices,
       ),
       SettingsRow(
         kDenialShellOmniLauncherOption,

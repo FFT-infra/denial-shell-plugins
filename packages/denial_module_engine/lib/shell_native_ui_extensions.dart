@@ -13,6 +13,7 @@ import 'package:denial_flutter_sdk/window_frames.dart'
     show ShellWindowFrameContext;
 import 'package:flutter/widgets.dart';
 
+import 'kit_presets.dart' show kitPreset;
 import 'mod_atoms.dart';
 import 'shell_native_extensions.dart';
 import 'shell_surface_manifest.dart';
@@ -26,6 +27,12 @@ typedef ShellNativeWindowFrameBuilder =
       required ShellWindowFrameContext frame,
       required KitWindowFrameSpec spec,
     });
+
+/// Registered entry for a custom native window frame builder.
+typedef ShellNativeWindowFrameEntry = ({
+  ShellNativeWindowFrameBuilder builder,
+  bool includeDefaultResizeZones,
+});
 
 /// Custom settings hub section builder registered by a compiled desktop pack.
 /// Return `null` when the section does not apply to the active surface/bar.
@@ -41,27 +48,37 @@ typedef ShellNativeSettingsSectionBuilder =
 class ShellNativeWindowFrameRegistry extends ChangeNotifier {
   ShellNativeWindowFrameRegistry._();
 
-  final Map<String, ShellNativeWindowFrameBuilder> _builders =
-      <String, ShellNativeWindowFrameBuilder>{};
+  final Map<String, ShellNativeWindowFrameEntry> _entries =
+      <String, ShellNativeWindowFrameEntry>{};
 
-  void register(String frameSpecId, ShellNativeWindowFrameBuilder builder) {
+  void register(
+    String frameSpecId,
+    ShellNativeWindowFrameBuilder builder, {
+    bool includeDefaultResizeZones = true,
+  }) {
     final cleanId = frameSpecId.trim();
     if (cleanId.isEmpty) return;
-    _builders[cleanId] = builder;
+    _entries[cleanId] = (
+      builder: builder,
+      includeDefaultResizeZones: includeDefaultResizeZones,
+    );
     notifyListeners();
   }
 
   bool unregister(String frameSpecId) {
-    final removed = _builders.remove(frameSpecId.trim()) != null;
+    final removed = _entries.remove(frameSpecId.trim()) != null;
     if (removed) notifyListeners();
     return removed;
   }
 
+  ShellNativeWindowFrameEntry? entryFor(String frameSpecId) =>
+      _entries[frameSpecId.trim()];
+
   ShellNativeWindowFrameBuilder? builderFor(String frameSpecId) =>
-      _builders[frameSpecId.trim()];
+      _entries[frameSpecId.trim()]?.builder;
 
   void resetForTest() {
-    _builders.clear();
+    _entries.clear();
     notifyListeners();
   }
 }
@@ -137,7 +154,11 @@ class ShellNativeUiContext {
   final ShellServices services;
   final void Function(KitModAtomSpec spec) registerAtom;
   final void Function(Iterable<KitModAtomSpec> specs) registerAtoms;
-  final void Function(String frameSpecId, ShellNativeWindowFrameBuilder builder)
+  final void Function(
+    String frameSpecId,
+    ShellNativeWindowFrameBuilder builder, {
+    bool includeDefaultResizeZones,
+  })
   registerWindowFrameBuilder;
   final void Function(
     String hubId,
@@ -154,8 +175,13 @@ class ShellNativeUiContext {
 
   static void _defaultRegisterWindowFrameBuilder(
     String frameSpecId,
-    ShellNativeWindowFrameBuilder builder,
-  ) => shellNativeWindowFrames.register(frameSpecId, builder);
+    ShellNativeWindowFrameBuilder builder, {
+    bool includeDefaultResizeZones = true,
+  }) => shellNativeWindowFrames.register(
+    frameSpecId,
+    builder,
+    includeDefaultResizeZones: includeDefaultResizeZones,
+  );
 
   static void _defaultRegisterSettingsSection(
     String hubId,
@@ -191,4 +217,57 @@ int applyCompiledNativeUiExtensions(
     applied++;
   }
   return applied;
+}
+
+/// Renders all custom settings sections registered by compiled native
+/// `@Provides(ShellNativeExtension)` plugins for [hubId] (`appearance`, `bar`,
+/// `dock`, `control_center`, `desktop`, `launcher`, `profiles`, `advanced`).
+class ShellNativeSettingsSections extends StatefulWidget {
+  const ShellNativeSettingsSections({required this.hubId, super.key});
+
+  final String hubId;
+
+  @override
+  State<ShellNativeSettingsSections> createState() =>
+      _ShellNativeSettingsSectionsState();
+}
+
+class _ShellNativeSettingsSectionsState
+    extends State<ShellNativeSettingsSections> {
+  void _onChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    shellNativeSettingsSections.addListener(_onChanged);
+    shellManifestRegistry.addListener(_onChanged);
+    kitPreset.addListener(_onChanged);
+  }
+
+  @override
+  void dispose() {
+    shellNativeSettingsSections.removeListener(_onChanged);
+    shellManifestRegistry.removeListener(_onChanged);
+    kitPreset.removeListener(_onChanged);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final activeManifest = shellManifestRegistry.resolveActive(kitPreset.value);
+    final primaryBar = activeManifest?.surfaceBySlot('primaryBar');
+    final sections = shellNativeSettingsSections.buildForHub(
+      context,
+      hubId: widget.hubId,
+      primaryBar: primaryBar,
+    );
+    if (sections.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: sections,
+    );
+  }
 }

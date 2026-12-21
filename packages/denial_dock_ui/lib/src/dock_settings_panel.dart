@@ -26,6 +26,8 @@ import 'package:denial_module_engine/kit_part.dart';
 import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
 import 'package:denial_module_engine/manifest_settings_form.dart'
     show ManifestSettingsForm, ShellBlueprintCustomSections;
+import 'package:denial_module_engine/shell_native_ui_extensions.dart'
+    show ShellNativeSettingsSections;
 import 'package:denial_services/kit_action_registry.dart';
 import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
@@ -396,6 +398,7 @@ class _DockSettingsPanelState extends ConsumerState<DockSettingsPanel> {
         const ManifestSettingsForm(),
         const ShellBlueprintCustomSections(hubId: 'dock'),
       ],
+      const ShellNativeSettingsSections(hubId: 'dock'),
       if (dockDisabled)
         KitSettingsBanner(
           message: _t(

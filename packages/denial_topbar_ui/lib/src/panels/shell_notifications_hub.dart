@@ -17,6 +17,8 @@ import 'package:denial_module_engine/kit_module_schema.dart'
     show KitModBlueprints, KitModHost, KitModSpec, kitModules;
 import 'package:denial_module_engine/kit_tiles.dart'
     show KitTileSize, KitTileSpec, kitTileRegistry;
+import 'package:denial_module_engine/shell_native_ui_extensions.dart'
+    show ShellNativeSettingsSections;
 import 'package:denial_services/notification_history_store.dart';
 import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
@@ -344,6 +346,7 @@ class _ShellNotificationsHubPageState
     return KitSettingsScrollView(
       key: const ValueKey<String>('cc-tiles'),
       children: <Widget>[
+        const ShellNativeSettingsSections(hubId: 'control_center'),
         KitSettingsAnchor(
           anchorId: 'control_center.tiles',
           child: Padding(

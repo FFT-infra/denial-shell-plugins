@@ -159,6 +159,7 @@ class KitSettingsHubDrilldown extends StatelessWidget {
     required this.onBackToRoot,
     this.hero,
     this.rootTitle,
+    this.footer,
     super.key,
   });
 
@@ -172,6 +173,10 @@ class KitSettingsHubDrilldown extends StatelessWidget {
   /// Heading above the entry rows on the root page; [hubTitle] by default so
   /// a hero can introduce the same subject without repeating its name.
   final String? rootTitle;
+
+  /// Optional widget placed below the root entry section (e.g. plugin-contributed
+  /// settings sections).
+  final Widget? footer;
 
   @override
   Widget build(BuildContext context) {
@@ -261,6 +266,7 @@ class KitSettingsHubDrilldown extends StatelessWidget {
                 ),
             ],
           ),
+          if (footer != null) footer!,
         ],
       );
     } else {

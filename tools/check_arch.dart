@@ -179,6 +179,7 @@ void main(List<String> args) {
   _checkPureDartTests(repoRoot, packages, errors);
   _checkDocsSync(repoRoot, packages, errors);
   _checkDesktopPacks(repoRoot, errors);
+  _checkExamplePlugins(repoRoot, errors);
   _checkNoMiddleDotInDocsAndComments(repoRoot, errors);
   _checkOrphanSrcFiles(repoRoot, packages, warnings);
   _checkFileSizes(repoRoot, packages, warnings);
@@ -997,6 +998,63 @@ void _checkDesktopPacks(Directory root, List<String> errors) {
     if (generatedSrc.isNotEmpty && !generatedSrc.contains("id: '$id'")) {
       errors.add(
         'Desktop Pack sync violation: shells/$id is missing from builtin_shell_packs.g.dart (run sync_builtin_shells.dart).',
+      );
+    }
+  }
+}
+
+void _checkExamplePlugins(Directory root, List<String> errors) {
+  final exDir = Directory('${root.path}/examples/plugins');
+  if (!exDir.existsSync()) return;
+  const forbiddenDeps = <String>{
+    'denial_topbar_ui',
+    'denial_dock_ui',
+    'denial_shell',
+  };
+  final entries =
+      exDir.listSync(followLinks: false).whereType<Directory>().toList()
+        ..sort((a, b) => a.path.compareTo(b.path));
+  for (final dir in entries) {
+    final name = dir.uri.pathSegments.where((s) => s.isNotEmpty).last;
+    if (name.startsWith('.')) continue;
+    final pubspec = File('${dir.path}/pubspec.yaml');
+    if (!pubspec.existsSync()) {
+      errors.add('Example plugin missing pubspec.yaml: examples/plugins/$name');
+      continue;
+    }
+    final text = pubspec.readAsStringSync();
+    if (!RegExp(r'^version:\s*0\.0\.0\s*$', multiLine: true).hasMatch(text)) {
+      errors.add(
+        'Example plugin version must be pinned to 0.0.0: examples/plugins/$name/pubspec.yaml',
+      );
+    }
+    if (!RegExp(r'^denial_plugin:\s*$', multiLine: true).hasMatch(text)) {
+      errors.add(
+        'Example plugin missing denial_plugin manifest section: examples/plugins/$name/pubspec.yaml',
+      );
+    }
+    for (final dep in forbiddenDeps) {
+      if (RegExp('^\\s*$dep:\\s*', multiLine: true).hasMatch(text)) {
+        errors.add(
+          'Example plugin boundary violation: examples/plugins/$name/pubspec.yaml must not depend on $dep (L1-L3 only).',
+        );
+      }
+    }
+    final libDir = Directory('${dir.path}/lib');
+    var hasPluginMarker = false;
+    if (libDir.existsSync()) {
+      for (final f in libDir.listSync(recursive: true, followLinks: false)) {
+        if (f is! File || !f.path.endsWith('.dart')) continue;
+        final src = f.readAsStringSync();
+        if (src.contains('@Plugin()') && src.contains('@Provides(')) {
+          hasPluginMarker = true;
+          break;
+        }
+      }
+    }
+    if (!hasPluginMarker) {
+      errors.add(
+        'Example plugin missing @Plugin() + @Provides(...) entrypoint: examples/plugins/$name/lib/',
       );
     }
   }

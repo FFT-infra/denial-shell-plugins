@@ -12,6 +12,8 @@ import 'package:denial_module_engine/kit_module_schema.dart'
 import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
 import 'package:denial_module_engine/manifest_settings_form.dart'
     show ManifestSettingsForm, ShellBlueprintCustomSections;
+import 'package:denial_module_engine/shell_native_ui_extensions.dart'
+    show ShellNativeSettingsSections;
 import 'package:denial_module_engine/shell_preset.dart';
 import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
@@ -201,6 +203,7 @@ class _ShellAppearanceHubPageState
             hubId: 'appearance',
             tabId: 'presets',
           ),
+          const ShellNativeSettingsSections(hubId: 'appearance'),
           const ShellPaletteQuickPickerCard(),
         ] else if (activeTab == 'wallpaper') ...<Widget>[
           const ShellAppearanceWallpaperTab(),
