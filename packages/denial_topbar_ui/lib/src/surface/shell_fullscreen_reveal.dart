@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
-import 'package:denial_design/kit_layer.dart' show kitOpenPanel, kitSceneRect;
+import 'package:denial_design/kit_layer.dart'
+    show forceCloseKitLayer, kitOpenPanel, kitSceneRect;
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_design/kit_typography.dart';
 import 'package:denial_design/kit_window_app_rules.dart';
@@ -697,7 +698,7 @@ class _ShellFullscreenTopRevealState
     _tileStripHovered = false;
     final close = _closeTilePopover;
     _closeTilePopover = null;
-    close?.call();
+    (close ?? () => forceCloseKitLayer(_tilePopoverKey))();
   }
 
   void _scheduleTileStripClose() {
@@ -764,7 +765,7 @@ class _ShellFullscreenTopRevealState
     _touchScrub.updatePointer(null);
     final close = _closeTouchCapsule;
     _closeTouchCapsule = null;
-    close?.call();
+    (close ?? () => forceCloseKitLayer(_touchCapsuleKey))();
   }
 
   void _runTouchAction(DenialWindow win, TrafficLightTouchAction action) {

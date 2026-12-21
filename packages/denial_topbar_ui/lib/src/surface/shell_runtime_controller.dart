@@ -8,6 +8,7 @@ import 'package:denial_design/kit_layer.dart'
         closeAllKitDialogs,
         closeKitDialog,
         closeKitPanel,
+        forceCloseKitLayer,
         kitOpenPanel,
         showKitDialog,
         showKitLayer;
@@ -204,7 +205,7 @@ class _ShellRuntimeControllerState
         ),
       );
     } else {
-      closeKitDialog(key);
+      _closeKitDialogOrForce(key);
     }
   }
 
@@ -214,9 +215,9 @@ class _ShellRuntimeControllerState
     if (!_dragGhostLayerOpen) return;
     final key = '$_dragGhostLayerKey:$_monitorId';
     _dragGhostLayerOpen = false;
-    closeKitDialog(key);
+    _closeKitDialogOrForce(key);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_dragGhostLayerOpen) closeKitDialog(key);
+      if (!_dragGhostLayerOpen) _closeKitDialogOrForce(key);
     });
   }
 
@@ -955,7 +956,7 @@ class _ShellRuntimeControllerState
     _dragGhostCloseTimer?.cancel();
     _dragGhostCloseTimer = null;
     if (_dragGhostLayerOpen) {
-      closeKitDialog('$_dragGhostLayerKey:$_monitorId');
+      _closeKitDialogOrForce('$_dragGhostLayerKey:$_monitorId');
       _dragGhostLayerOpen = false;
     }
     _dataBusBridge?.dispose();
@@ -1011,7 +1012,7 @@ class _ShellRuntimeControllerState
       _nightLightScheduleTimer = null;
     }
     kitDesktopEditMode.removeListener(_onDesktopEditModeChanged);
-    closeKitDialog('$_desktopEditLayerKey:$_monitorId');
+    _closeKitDialogOrForce('$_desktopEditLayerKey:$_monitorId');
     _requests?.cancel();
     shellSurfaceRuntime.trayState().removeListener(_onTraySearchSignal);
     kitGlassBatterySaver.removeListener(_onChanged);
@@ -1089,4 +1090,8 @@ class _ShellRuntimeControllerState
       controlCenterAnchorKey: hooks?.controlCenterKey,
     );
   }
+}
+
+void _closeKitDialogOrForce(String key) {
+  if (!closeKitDialog(key)) forceCloseKitLayer(key);
 }

@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:io' show File;
 import 'dart:math' as math;
 
-import 'package:denial_design/kit_layer.dart' show kitSceneRect;
+import 'package:denial_design/kit_layer.dart'
+    show forceCloseKitLayer, kitSceneRect;
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_design/kit_typography.dart';
 import 'package:denial_design/kit_window_app_rules.dart';
@@ -181,7 +182,7 @@ class _ShellPersonaWindowFrameState
     _tileStripHovered = false;
     final close = _closeTilePopover;
     _closeTilePopover = null;
-    close?.call();
+    (close ?? () => forceCloseKitLayer(_tilePopoverKey))();
   }
 
   void _openTouchTrafficCapsule({
@@ -237,7 +238,7 @@ class _ShellPersonaWindowFrameState
     _touchScrub.updatePointer(null);
     final close = _closeTouchCapsule;
     _closeTouchCapsule = null;
-    close?.call();
+    (close ?? () => forceCloseKitLayer(_touchCapsuleKey))();
   }
 
   void _executeTouchAction(TrafficLightTouchAction action) {

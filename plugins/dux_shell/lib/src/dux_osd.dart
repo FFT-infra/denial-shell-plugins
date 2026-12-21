@@ -2,12 +2,8 @@ import 'dart:async';
 
 import 'package:denial_design/kit_icons.dart' show BarGlyph, BarIcons, KitIcons;
 import 'package:denial_design/kit_l10n.dart' show kitIsChinese;
-import 'package:denial_design/kit_style.dart' show KitThemed;
-import 'package:denial_flutter_sdk/input.dart'
-    show ShellKeyboardPolicy, ShellPointerPolicy;
+import 'package:denial_flutter_sdk/input.dart' show ShellInputRegion;
 import 'package:denial_flutter_sdk/models.dart' show DesktopNotification;
-import 'package:denial_flutter_sdk/popups.dart'
-    show ShellDismissPolicy, shellPopupControllerProvider;
 import 'package:denial_flutter_sdk/services.dart' show ShellServices;
 import 'package:denial_flutter_sdk/state.dart'
     show
@@ -54,9 +50,10 @@ class _DuxOsdPayload {
 /// Interactive floating capsule OSD (`atomId: 'osd.capsule'`, alias `'dux.osd'`)
 /// plus desktop top-right notification toast banner queue (`Notifications/Popup`).
 ///
-/// Uses `ShellPointerPolicy.childBounds` so background clicks pass directly to
-/// desktop windows while hovering, dragging, scrolling, or clicking the OSD
-/// capsule or notification banners works natively.
+/// Renders directly inside `ShellLayerHost` (`aboveWindows`) with tight
+/// per-capsule [ShellInputRegion]s instead of `ShellPopupHost`, so the desktop,
+/// top bar, and dock stay 100% clickable while OSDs or toasts are visible and
+/// unmounting `DuxOsdHost` can never leak an invisible full-screen barrier.
 class DuxOsdHost extends ConsumerStatefulWidget {
   const DuxOsdHost({
     required this.services,
@@ -72,24 +69,20 @@ class DuxOsdHost extends ConsumerStatefulWidget {
 }
 
 class _DuxOsdHostState extends ConsumerState<DuxOsdHost> {
-  static const String _osdPopupKey = 'dux.osd.capsule';
-  static const String _toastPopupKey = 'dux.notifications.toasts';
-
-  static final ValueNotifier<_DuxOsdPayload?> _payload =
+  final ValueNotifier<_DuxOsdPayload?> _payload =
       ValueNotifier<_DuxOsdPayload?>(null);
-  static final ValueNotifier<bool> _osdExpanded = ValueNotifier<bool>(false);
-  static Timer? _osdHideTimer;
-  static bool _osdHovered = false;
+  final ValueNotifier<bool> _osdExpanded = ValueNotifier<bool>(false);
+  Timer? _osdHideTimer;
+  bool _osdHovered = false;
 
-  static final ValueNotifier<List<DesktopNotification>> _toasts =
+  final ValueNotifier<List<DesktopNotification>> _toasts =
       ValueNotifier<List<DesktopNotification>>(const <DesktopNotification>[]);
   static final Set<int> _seenNotificationIds = <int>{};
-  static final Map<int, Timer> _toastTimers = <int, Timer>{};
-  static final Set<int> _hoveredToastIds = <int>{};
+  final Map<int, Timer> _toastTimers = <int, Timer>{};
+  final Set<int> _hoveredToastIds = <int>{};
 
-  late final IslandLevelGate _brightnessGate = IslandLevelGate(
-    born: DateTime.now(),
-  );
+  final DateTime _born = DateTime.now();
+  late final IslandLevelGate _brightnessGate = IslandLevelGate(born: _born);
   double? _lastVol;
   double? _lastMicLevel;
   bool? _lastMuted;
@@ -99,19 +92,22 @@ class _DuxOsdHostState extends ConsumerState<DuxOsdHost> {
   String? _lastPowerProfile;
   String? _lastMediaTitle;
 
+  bool get _pastStartup =>
+      DateTime.now().difference(_born) >= const Duration(seconds: 2);
+
   @override
   void initState() {
     super.initState();
     final monitorId = widget.environment.output.monitorId;
     _lastVol = ref.read(widget.services.volume);
-    _lastMuted = ref.read(audioLevelStateProvider).value?.muted ?? false;
+    _lastMuted = ref.read(audioLevelStateProvider).value?.muted;
     final initialBrightness =
         ref.read(displayBrightnessProvider).levels[monitorId] ??
         ref.read(displaySoftwareDimmingProvider).levels[monitorId];
-    _brightnessGate.feed(initialBrightness, DateTime.now());
+    _brightnessGate.feed(initialBrightness, _born);
     _lastDnd = ref.read(desktopNotificationsProvider).doNotDisturb;
     _lastCaffeine = ref.read(caffeineProvider).active;
-    _lastMicMuted = ref.read(microphonesProvider)?.muted ?? false;
+    _lastMicMuted = ref.read(microphonesProvider)?.muted;
     _lastMicLevel = ref.read(microphonesProvider)?.level;
     _lastPowerProfile = ref.read(desktopPowerModesProvider).systemProfile;
     _lastMediaTitle = ref.read(widget.services.media).value?.title;
@@ -124,14 +120,14 @@ class _DuxOsdHostState extends ConsumerState<DuxOsdHost> {
   void dispose() {
     _osdHideTimer?.cancel();
     _osdHideTimer = null;
-    _osdExpanded.value = false;
-    _payload.value = null;
     for (final timer in _toastTimers.values) {
       timer.cancel();
     }
     _toastTimers.clear();
     _hoveredToastIds.clear();
-    _toasts.value = const <DesktopNotification>[];
+    _payload.dispose();
+    _osdExpanded.dispose();
+    _toasts.dispose();
     super.dispose();
   }
 
@@ -143,125 +139,28 @@ class _DuxOsdHostState extends ConsumerState<DuxOsdHost> {
 
   void _closeOsd() {
     _osdHideTimer?.cancel();
+    _osdHideTimer = null;
+    if (!mounted) return;
     _osdExpanded.value = false;
     _payload.value = null;
-    if (!mounted) return;
-    for (final p in ref.read(shellPopupControllerProvider)) {
-      if (p.keyName == _osdPopupKey) {
-        ref.read(shellPopupControllerProvider.notifier).close(p.id);
-      }
-    }
   }
 
   void _showOsd(_DuxOsdPayload next) {
+    if (!mounted) return;
     _payload.value = next;
-    final controller = ref.read(shellPopupControllerProvider.notifier);
-    final open = ref
-        .read(shellPopupControllerProvider)
-        .any((p) => p.keyName == _osdPopupKey);
-    if (!open) {
-      controller.show(
-        keyName: _osdPopupKey,
-        debugLabel: 'Interactive Capsule OSD',
-        dismissPolicy: ShellDismissPolicy.none,
-        transitionDuration: Duration.zero,
-        barrierColor: const Color(0x00000000),
-        pointerPolicy: ShellPointerPolicy.childBounds,
-        keyboardPolicy: ShellKeyboardPolicy.none,
-        builder: (context, popup) => KitThemed(
-          child: ValueListenableBuilder<_DuxOsdPayload?>(
-            valueListenable: _payload,
-            builder: (ctx, data, _) {
-              if (data == null) return const SizedBox.shrink();
-              return _InteractiveOsdCapsule(
-                payload: data,
-                services: widget.services,
-                output: widget.environment.output,
-                expandedListenable: _osdExpanded,
-                onHoverChanged: (hover) {
-                  _osdHovered = hover;
-                  if (hover) {
-                    _osdHideTimer?.cancel();
-                  } else {
-                    _scheduleOsdHide();
-                  }
-                },
-                onToggleExpanded: () {
-                  _osdExpanded.value = !_osdExpanded.value;
-                  if (_osdExpanded.value) {
-                    _osdHideTimer?.cancel();
-                  } else {
-                    _scheduleOsdHide();
-                  }
-                },
-                onInteraction: _scheduleOsdHide,
-              );
-            },
-          ),
-        ),
-      );
-    }
     _scheduleOsdHide();
   }
 
   // ── Live Desktop Notification Banner Toast Queue ──────────────────────────
 
   void _enqueueToast(DesktopNotification note) {
+    if (!mounted) return;
     final next = <DesktopNotification>[
       note,
       ..._toasts.value.where((n) => n.id != note.id),
     ].take(3).toList(growable: false);
     _toasts.value = next;
     _armToastTimer(note.id);
-
-    final controller = ref.read(shellPopupControllerProvider.notifier);
-    final open = ref
-        .read(shellPopupControllerProvider)
-        .any((p) => p.keyName == _toastPopupKey);
-    if (!open) {
-      controller.show(
-        keyName: _toastPopupKey,
-        debugLabel: 'Dux Notification Banners',
-        dismissPolicy: ShellDismissPolicy.none,
-        transitionDuration: Duration.zero,
-        barrierColor: const Color(0x00000000),
-        pointerPolicy: ShellPointerPolicy.childBounds,
-        keyboardPolicy: ShellKeyboardPolicy.none,
-        builder: (context, popup) => KitThemed(
-          child: ValueListenableBuilder<List<DesktopNotification>>(
-            valueListenable: _toasts,
-            builder: (ctx, items, _) {
-              if (items.isEmpty) return const SizedBox.shrink();
-              return _DuxNotificationBannerStack(
-                items: items,
-                onDismiss: _dismissToast,
-                onHoverChanged: (id, hovering) {
-                  if (hovering) {
-                    _hoveredToastIds.add(id);
-                    _toastTimers[id]?.cancel();
-                  } else {
-                    _hoveredToastIds.remove(id);
-                    _armToastTimer(id);
-                  }
-                },
-                onAction: (id, actionKey) {
-                  ref
-                      .read(desktopNotificationsProvider.notifier)
-                      .invokeAction(id, actionKey);
-                  _dismissToast(id);
-                },
-                onTapBody: (id) {
-                  ref
-                      .read(desktopNotificationsProvider.notifier)
-                      .invokeDefaultAction(id);
-                  _dismissToast(id);
-                },
-              );
-            },
-          ),
-        ),
-      );
-    }
   }
 
   void _armToastTimer(int id) {
@@ -275,15 +174,9 @@ class _DuxOsdHostState extends ConsumerState<DuxOsdHost> {
   void _dismissToast(int id) {
     _toastTimers.remove(id)?.cancel();
     _hoveredToastIds.remove(id);
+    if (!mounted) return;
     final remaining = _toasts.value.where((n) => n.id != id).toList(growable: false);
     _toasts.value = remaining;
-    if (remaining.isEmpty && mounted) {
-      for (final p in ref.read(shellPopupControllerProvider)) {
-        if (p.keyName == _toastPopupKey) {
-          ref.read(shellPopupControllerProvider.notifier).close(p.id);
-        }
-      }
-    }
   }
 
   @override
@@ -313,7 +206,10 @@ class _DuxOsdHostState extends ConsumerState<DuxOsdHost> {
     ref.listen<bool?>(
       audioLevelStateProvider.select((s) => s.value?.muted),
       (prev, next) {
-        if (next != null && _lastMuted != null && next != _lastMuted) {
+        if (next != null &&
+            _lastMuted != null &&
+            next != _lastMuted &&
+            _pastStartup) {
           final vol = ref.read(widget.services.volume);
           _showOsd(
             _DuxOsdPayload(
@@ -427,7 +323,10 @@ class _DuxOsdHostState extends ConsumerState<DuxOsdHost> {
     ref.listen<bool?>(
       microphonesProvider.select((s) => s?.muted),
       (prev, next) {
-        if (next != null && _lastMicMuted != null && next != _lastMicMuted) {
+        if (next != null &&
+            _lastMicMuted != null &&
+            next != _lastMicMuted &&
+            _pastStartup) {
           _showOsd(
             _DuxOsdPayload(
               kind: _DuxOsdKind.status,
@@ -445,6 +344,7 @@ class _DuxOsdHostState extends ConsumerState<DuxOsdHost> {
       (prev, next) {
         if (next != null &&
             _lastMicLevel != null &&
+            _pastStartup &&
             (next - _lastMicLevel!).abs() > 0.015) {
           final muted = ref.read(microphonesProvider)?.muted ?? false;
           _showOsd(
@@ -465,7 +365,8 @@ class _DuxOsdHostState extends ConsumerState<DuxOsdHost> {
       (prev, next) {
         if (next != null &&
             _lastPowerProfile != null &&
-            next != _lastPowerProfile) {
+            next != _lastPowerProfile &&
+            _pastStartup) {
           final label = switch (next) {
             PowerProfile.powerSave => 'Power Saver',
             PowerProfile.performance => 'Performance',
@@ -490,7 +391,8 @@ class _DuxOsdHostState extends ConsumerState<DuxOsdHost> {
         if (title.isNotEmpty &&
             _lastMediaTitle != null &&
             _lastMediaTitle!.isNotEmpty &&
-            title != _lastMediaTitle) {
+            title != _lastMediaTitle &&
+            _pastStartup) {
           _showOsd(
             _DuxOsdPayload(
               kind: _DuxOsdKind.status,
@@ -519,7 +421,75 @@ class _DuxOsdHostState extends ConsumerState<DuxOsdHost> {
       }
     });
 
-    return const SizedBox.shrink();
+    return _buildOverlayStack();
+  }
+
+  Widget _buildOverlayStack() {
+    return Stack(
+      fit: StackFit.expand,
+      children: <Widget>[
+        ValueListenableBuilder<_DuxOsdPayload?>(
+          valueListenable: _payload,
+          builder: (ctx, data, _) {
+            if (data == null) return const SizedBox.shrink();
+            return _InteractiveOsdCapsule(
+              payload: data,
+              services: widget.services,
+              output: widget.environment.output,
+              expandedListenable: _osdExpanded,
+              onHoverChanged: (hover) {
+                _osdHovered = hover;
+                if (hover) {
+                  _osdHideTimer?.cancel();
+                } else {
+                  _scheduleOsdHide();
+                }
+              },
+              onToggleExpanded: () {
+                _osdExpanded.value = !_osdExpanded.value;
+                if (_osdExpanded.value) {
+                  _osdHideTimer?.cancel();
+                } else {
+                  _scheduleOsdHide();
+                }
+              },
+              onInteraction: _scheduleOsdHide,
+            );
+          },
+        ),
+        ValueListenableBuilder<List<DesktopNotification>>(
+          valueListenable: _toasts,
+          builder: (ctx, items, _) {
+            if (items.isEmpty) return const SizedBox.shrink();
+            return _DuxNotificationBannerStack(
+              items: items,
+              onDismiss: _dismissToast,
+              onHoverChanged: (id, hovering) {
+                if (hovering) {
+                  _hoveredToastIds.add(id);
+                  _toastTimers[id]?.cancel();
+                } else {
+                  _hoveredToastIds.remove(id);
+                  _armToastTimer(id);
+                }
+              },
+              onAction: (id, actionKey) {
+                ref
+                    .read(desktopNotificationsProvider.notifier)
+                    .invokeAction(id, actionKey);
+                _dismissToast(id);
+              },
+              onTapBody: (id) {
+                ref
+                    .read(desktopNotificationsProvider.notifier)
+                    .invokeDefaultAction(id);
+                _dismissToast(id);
+              },
+            );
+          },
+        ),
+      ],
+    );
   }
 }
 
@@ -573,9 +543,11 @@ class _InteractiveOsdCapsuleState extends ConsumerState<_InteractiveOsdCapsule> 
       alignment: Alignment.topCenter,
       child: Padding(
         padding: const EdgeInsets.only(top: 52),
-        child: MouseRegion(
-          onEnter: (_) => widget.onHoverChanged(true),
-          onExit: (_) => widget.onHoverChanged(false),
+        child: ShellInputRegion(
+          debugLabel: 'dux.osd.capsule',
+          child: MouseRegion(
+            onEnter: (_) => widget.onHoverChanged(true),
+            onExit: (_) => widget.onHoverChanged(false),
           child: Listener(
             onPointerSignal: (signal) {
               if (v != null &&
@@ -777,6 +749,7 @@ class _InteractiveOsdCapsuleState extends ConsumerState<_InteractiveOsdCapsule> 
             ),
           ),
         ),
+      ),
       ),
     );
   }
@@ -1009,22 +982,25 @@ class _DuxNotificationBannerStack extends StatelessWidget {
       alignment: Alignment.topRight,
       child: Padding(
         padding: const EdgeInsets.only(top: 48, right: 10),
-        child: SizedBox(
-          width: 340,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              for (final note in items)
-                _DuxBannerToastCard(
-                  key: ValueKey<int>(note.id),
-                  note: note,
-                  onDismiss: () => onDismiss(note.id),
-                  onHoverChanged: (h) => onHoverChanged(note.id, h),
-                  onAction: (k) => onAction(note.id, k),
-                  onTap: () => onTapBody(note.id),
-                ),
-            ],
+        child: ShellInputRegion(
+          debugLabel: 'dux.notifications.toasts',
+          child: SizedBox(
+            width: 340,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                for (final note in items)
+                  _DuxBannerToastCard(
+                    key: ValueKey<int>(note.id),
+                    note: note,
+                    onDismiss: () => onDismiss(note.id),
+                    onHoverChanged: (h) => onHoverChanged(note.id, h),
+                    onAction: (k) => onAction(note.id, k),
+                    onTap: () => onTapBody(note.id),
+                  ),
+              ],
+            ),
           ),
         ),
       ),

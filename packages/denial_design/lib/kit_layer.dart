@@ -110,6 +110,8 @@ void unregisterKitPressTarget(String key, {bool secondary = false}) {
 _KitLayerState? _currentPanel;
 final Map<int, _KitLayerState> _currentPanelByMonitor = <int, _KitLayerState>{};
 final Map<String, _KitLayerState> _openDialogs = <String, _KitLayerState>{};
+final Map<String, ({ShellPopupController controller, int id})>
+_kitPopupHandlesByKey = <String, ({ShellPopupController controller, int id})>{};
 
 String? _lastOutsideDismissedPanelId;
 int? _lastOutsideDismissedMonitorId;
@@ -393,6 +395,12 @@ void showKitLayer({
     resolvedMonitorId ??= layout.mainOutput?.monitorId;
   }
   final controller = ref.read(shellPopupControllerProvider.notifier);
+  final prevHandle = _kitPopupHandlesByKey.remove(keyName);
+  if (prevHandle != null) {
+    try {
+      prevHandle.controller.completeClose(prevHandle.id);
+    } catch (_) {}
+  }
   for (final popup in ref.read(shellPopupControllerProvider)) {
     // Use completeClose so popups replaced before their first frame (e.g. while
     // outputs are powered off) do not remain stuck with closing=true forever.
@@ -409,7 +417,8 @@ void showKitLayer({
       scrim == null &&
       !trackDialog &&
       (passthrough || useOutsidePressScope);
-  controller.show(
+  late final ShellPopupHandle handle;
+  handle = controller.show(
     keyName: keyName,
     debugLabel: debugLabel ?? 'Shell ${panelId ?? keyName}',
     dismissPolicy: ShellDismissPolicy.none,
@@ -441,11 +450,20 @@ void showKitLayer({
         contentEndsClose: contentEndsClose,
         scrim: scrim,
         near: near,
-        onClosed: popup.close,
+        onClosed: () {
+          if (_kitPopupHandlesByKey[keyName]?.id == popup.id) {
+            _kitPopupHandlesByKey.remove(keyName);
+          }
+          // _KitLayerHost already completed its own exit animation and
+          // transitionDuration is Duration.zero, so completeClose immediately
+          // avoids leaving an invisible opaque barrier in ShellPopupHost.
+          controller.completeClose(popup.id);
+        },
         builder: builder,
       ),
     ),
   );
+  _kitPopupHandlesByKey[keyName] = (controller: controller, id: handle.id);
 }
 
 class _KitLayerHost extends StatefulWidget {
@@ -803,6 +821,15 @@ class _KitLayerState extends State<_KitLayerHost>
     }
     _closeGuard?.cancel();
     _release();
+    if (!_closed) {
+      _closed = true;
+      final onClosed = widget.onClosed;
+      Timer.run(() {
+        try {
+          onClosed();
+        } catch (_) {}
+      });
+    }
     _panelScope.dispose();
     _controller.dispose();
     super.dispose();
@@ -1098,6 +1125,24 @@ bool closeKitDialog(String keyName) {
   final current = _openDialogs[keyName];
   if (current == null) return false;
   current.dismiss();
+  return true;
+}
+
+/// Immediately removes any [showKitLayer] entry registered under [keyName]
+/// from `ShellPopupHost` without requiring a live `WidgetRef`, making it safe
+/// to call from `State.dispose()` or timer fallbacks.
+bool forceCloseKitLayer(String keyName) {
+  final dialog = _openDialogs.remove(keyName);
+  dialog?._closeGuard?.cancel();
+  dialog?._release();
+  if (dialog != null) dialog._closed = true;
+  final entry = _kitPopupHandlesByKey.remove(keyName);
+  if (entry == null) return dialog != null;
+  Timer.run(() {
+    try {
+      entry.controller.completeClose(entry.id);
+    } catch (_) {}
+  });
   return true;
 }
 

@@ -4,7 +4,8 @@ import 'dart:math' as math;
 import 'package:denial_design/glass_card.dart';
 import 'package:denial_design/kit_controls.dart' show KitSegmentOption;
 import 'package:denial_design/kit_l10n.dart';
-import 'package:denial_design/kit_layer.dart' show closeKitDialog, showKitLayer;
+import 'package:denial_design/kit_layer.dart'
+    show closeKitDialog, forceCloseKitLayer, showKitLayer;
 import 'package:denial_design/kit_pressable.dart';
 import 'package:denial_design/kit_settings_ui.dart';
 import 'package:denial_design/kit_style.dart';
@@ -45,6 +46,18 @@ class _ShellVisualDisplaysTabState
     2.0,
   ];
   Timer? _identifyTimer;
+  final Set<String> _identifyKeys = <String>{};
+
+  void _clearIdentifyOverlays() {
+    _identifyTimer?.cancel();
+    _identifyTimer = null;
+    for (final key in _identifyKeys.toList()) {
+      if (!closeKitDialog(key)) {
+        forceCloseKitLayer(key);
+      }
+    }
+    _identifyKeys.clear();
+  }
 
   @override
   void initState() {
@@ -58,15 +71,16 @@ class _ShellVisualDisplaysTabState
 
   @override
   void dispose() {
-    _identifyTimer?.cancel();
+    _clearIdentifyOverlays();
     super.dispose();
   }
 
   void _identifyOutputs(List<DenialOutput> outputs) {
-    _identifyTimer?.cancel();
+    _clearIdentifyOverlays();
     for (var i = 0; i < outputs.length; i++) {
       final o = outputs[i];
       final key = 'display-identify-${o.name}';
+      _identifyKeys.add(key);
       final center = Offset(
         o.x + o.logicalWidth / 2,
         o.y + o.logicalHeight / 2,
@@ -78,6 +92,7 @@ class _ShellVisualDisplaysTabState
         near: center,
         dismissOnOutsideTap: false,
         passthrough: true,
+        trackDialog: true,
         builder: (_, _) => Center(
           child: GlassCard(
             radius: 18,
@@ -110,11 +125,7 @@ class _ShellVisualDisplaysTabState
         ),
       );
     }
-    _identifyTimer = Timer(const Duration(seconds: 3), () {
-      for (final o in outputs) {
-        closeKitDialog('display-identify-${o.name}');
-      }
-    });
+    _identifyTimer = Timer(const Duration(seconds: 3), _clearIdentifyOverlays);
   }
 
   @override

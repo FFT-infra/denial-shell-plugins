@@ -9,7 +9,6 @@ import 'package:denial_design/kit_style.dart';
 import 'package:denial_design/kit_typography.dart';
 import 'package:denial_flutter_sdk/input.dart';
 import 'package:denial_flutter_sdk/models.dart';
-import 'package:denial_flutter_sdk/popups.dart';
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/theme.dart';
@@ -19,13 +18,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 const String kFluentTaskbarPreviewLayerKey = 'fluent_taskbar_preview';
 
 /// Closes any currently visible Windows 11 taskbar hover preview overlay.
-void closeFluentTaskbarPreview(WidgetRef ref) {
-  final controller = ref.read(shellPopupControllerProvider.notifier);
-  for (final popup in ref.read(shellPopupControllerProvider)) {
-    if (popup.keyName == kFluentTaskbarPreviewLayerKey) {
-      controller.close(popup.id);
-    }
-  }
+///
+/// Safe to call from `State.dispose()` without touching a `WidgetRef`.
+void closeFluentTaskbarPreview([WidgetRef? ref]) {
+  forceCloseKitLayer(kFluentTaskbarPreviewLayerKey);
 }
 
 /// Opens a passthrough Windows 11 live hover window preview strip above

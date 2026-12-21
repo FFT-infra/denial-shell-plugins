@@ -55,8 +55,10 @@ void main() {
             'panel.tile_grid_2d' &&
         manifest.surfaceBySlot('notificationPanel')?.root.atomId ==
             'panel.notifications_grouped' &&
-        manifest.surfaceBySlot('primaryOsd')?.root.atomId == 'osd.capsule',
-    'Dux manifest wires bar.pills, panel.tile_grid_2d, panel.notifications_grouped, and osd.capsule',
+        manifest.surfaceBySlot('primaryOsd')?.root.atomId == 'osd.capsule' &&
+        manifest.surfaceBySlot('primaryOsd')?.placement.anchor ==
+            ShellSurfaceAnchor.fullScreen,
+    'Dux manifest wires bar.pills, panel.tile_grid_2d, panel.notifications_grouped, and fullScreen osd.capsule',
   );
   _expect(
     shellManifestRegistry.resolve('dux_shell')?.id == 'dux',

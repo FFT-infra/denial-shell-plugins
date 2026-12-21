@@ -215,9 +215,7 @@ final ShellManifest duxShellManifest = ShellManifest(
       layer: ShellSurfaceLayerSpec.aboveWindows,
       outputs: const ShellOutputSelector(scope: ShellOutputScope.active),
       placement: const ShellSurfacePlacementSpec.anchor(
-        anchor: ShellSurfaceAnchor.topCenter,
-        width: 1,
-        maxHeight: 1,
+        anchor: ShellSurfaceAnchor.fullScreen,
       ),
       lifecycle: const ShellSurfaceLifecycleSpec(
         clickThrough: true,

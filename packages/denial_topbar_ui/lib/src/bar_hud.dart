@@ -3,17 +3,16 @@ import 'dart:math' as math;
 
 import 'package:denial_flutter_sdk/input.dart';
 import 'package:denial_flutter_sdk/panels.dart';
-import 'package:denial_flutter_sdk/popups.dart';
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/state.dart';
-import 'package:denial_flutter_sdk/surfaces.dart' show ShellScaleViewport;
+import 'package:denial_flutter_sdk/surfaces.dart'
+    show ShellScaleViewport, ShellSurfaceEnvironment;
 import 'package:denial_flutter_sdk/system_services.dart' show AudioLevelState;
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_design/kit_controls.dart' show KitSlider;
 import 'package:denial_design/kit_glass.dart' show KitGlass, kitMaterialOf;
 import 'package:denial_design/kit_l10n.dart' show kitIsChinese;
-import 'package:denial_design/kit_layer.dart'
-    show kitOpenPanel, kitOutputAt, kitSceneRect;
+import 'package:denial_design/kit_layer.dart' show kitOpenPanel, kitSceneRect;
 import 'package:denial_design/kit_material.dart';
 import 'package:denial_design/kit_motion.dart';
 import 'package:denial_design/kit_springs.dart';
@@ -40,8 +39,6 @@ import 'package:denial_design/mac_kit.dart' show macGreen, macOrange;
 import 'panels/popovers.dart'
     show audioLevelStateProvider, outputDeviceIcon, outputDeviceLabel;
 import 'surface/display_brightness_helper.dart';
-
-const String _barHudKeyName = 'denial_topbar.hud';
 
 /// Kind of fallback macOS Tahoe top-right HUD capsule.
 enum BarHudKind { volume, brightness, charging, status }
@@ -85,16 +82,17 @@ class BarHudSnapshot {
 
 /// Shared overlay controller for the macOS 26 Tahoe top-right HUD capsule.
 ///
-/// The popup itself uses `ShellPointerPolicy.none` so the rest of the desktop
-/// stays 100% click-through; only the HUD capsule and its top-left `×` button
-/// claim a [ShellInputRegion] so hovering pauses dismissal, reveals the slider
-/// knob and close button, and allows live dragging/scrolling.
+/// Rendered directly inside `ShellLayerHost` (`aboveWindows`) via
+/// [BarHudOverlayHost] instead of `ShellPopupHost`, so the desktop, top bar,
+/// and dock stay clickable while the HUD is visible and unmounting can never
+/// leak an invisible full-screen barrier.
 class BarHudHost {
   BarHudHost._();
 
   static final ValueNotifier<BarHudSnapshot?> snapshot =
       ValueNotifier<BarHudSnapshot?>(null);
   static final ValueNotifier<bool> visible = ValueNotifier<bool>(false);
+  static final ValueNotifier<bool> mounted = ValueNotifier<bool>(false);
 
   /// Active HUD kind while visible and un-dissolving, driving the menu bar
   /// icon's translucent rounded capsule pill wash (`open: true`). Clears at the
@@ -129,11 +127,9 @@ class BarHudHost {
   static Timer? _holdTimer;
   static Timer? _closeTimer;
   static Timer? _morphTimer;
-  static bool _mounted = false;
   static bool _hovered = false;
   static bool _dragging = false;
   static Duration _lastHold = const Duration(milliseconds: 2000);
-  static WidgetRef? _activeRef;
 
   /// Shows or updates the macOS 26 Tahoe HUD capsule anchored beneath
   /// [anchorRect] (falling back to the top-right status edge).
@@ -146,7 +142,6 @@ class BarHudHost {
     Rect? anchorRect,
     int? targetMonitorId,
   }) {
-    _activeRef = ref;
     _lastHold = hold;
     _holdTimer?.cancel();
     _closeTimer?.cancel();
@@ -161,32 +156,7 @@ class BarHudHost {
     activeKind.value = next.kind;
     morphKind.value = next.kind;
     visible.value = true;
-
-    final controller = ref.read(shellPopupControllerProvider.notifier);
-    final alreadyOpen = ref
-        .read(shellPopupControllerProvider)
-        .any((p) => p.keyName == _barHudKeyName);
-    if (!_mounted || !alreadyOpen) {
-      _mounted = true;
-      for (final popup in ref.read(shellPopupControllerProvider)) {
-        if (popup.keyName == _barHudKeyName) controller.close(popup.id);
-      }
-      controller.show(
-        keyName: _barHudKeyName,
-        debugLabel: 'Topbar HUD',
-        dismissPolicy: ShellDismissPolicy.none,
-        transitionDuration: Duration.zero,
-        barrierColor: Colors.transparent,
-        pointerPolicy: ShellPointerPolicy.none,
-        keyboardPolicy: ShellKeyboardPolicy.none,
-        builder: (context, popup) => KitThemed(
-          child: _BarHudLayer(
-            onExited: () => _finishClose(popup.close),
-            onDismissTap: () => dismiss(ref),
-          ),
-        ),
-      );
-    }
+    mounted.value = true;
 
     if (!_hovered && !_dragging) {
       _scheduleHide(hold);
@@ -260,21 +230,14 @@ class BarHudHost {
       _closeTimer?.cancel();
       _closeTimer = Timer(const Duration(milliseconds: 420), () {
         if (!visible.value) {
-          _mounted = false;
-          final ref = _activeRef;
-          if (ref != null) {
-            final controller = ref.read(shellPopupControllerProvider.notifier);
-            for (final popup in ref.read(shellPopupControllerProvider)) {
-              if (popup.keyName == _barHudKeyName) controller.close(popup.id);
-            }
-          }
+          mounted.value = false;
         }
       });
     });
   }
 
   /// Dismisses any active top-right HUD immediately.
-  static void dismiss(WidgetRef ref) {
+  static void dismiss([WidgetRef? ref]) {
     _holdTimer?.cancel();
     _closeTimer?.cancel();
     _morphTimer?.cancel();
@@ -283,21 +246,62 @@ class BarHudHost {
     activeKind.value = null;
     morphKind.value = null;
     visible.value = false;
-    _mounted = false;
-    final controller = ref.read(shellPopupControllerProvider.notifier);
-    for (final popup in ref.read(shellPopupControllerProvider)) {
-      if (popup.keyName == _barHudKeyName) controller.close(popup.id);
-    }
+    mounted.value = false;
   }
 
-  static void _finishClose(VoidCallback closePopup) {
+  static void _finishClose() {
     if (visible.value) return;
     _closeTimer?.cancel();
     _hovered = false;
     _dragging = false;
     activeKind.value = null;
-    _mounted = false;
-    closePopup();
+    mounted.value = false;
+  }
+}
+
+/// Non-blocking `aboveWindows` overlay host for [BarHudHost].
+class BarHudOverlayHost extends StatelessWidget {
+  const BarHudOverlayHost({
+    required this.environment,
+    required this.isActiveOutput,
+    super.key,
+  });
+
+  final ShellSurfaceEnvironment environment;
+  final bool isActiveOutput;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: BarHudHost.mounted,
+      builder: (context, isMounted, _) {
+        if (!isMounted) return const SizedBox.shrink();
+        return ValueListenableBuilder<
+          ({
+            PanelEdge side,
+            double barHeight,
+            Rect? anchorRect,
+            int? targetMonitorId,
+          })
+        >(
+          valueListenable: BarHudHost.placement,
+          builder: (context, place, _) {
+            final targetId = place.targetMonitorId;
+            final matches = targetId != null
+                ? environment.output.monitorId == targetId
+                : isActiveOutput;
+            if (!matches) return const SizedBox.shrink();
+            return _BarHudLayer(
+              outputRect: environment.output.logicalRect,
+              baseScale: environment.shellScale,
+              place: place,
+              onExited: BarHudHost._finishClose,
+              onDismissTap: BarHudHost.dismiss,
+            );
+          },
+        );
+      },
+    );
   }
 }
 
@@ -358,6 +362,10 @@ class _BarHudWatcherState extends ConsumerState<BarHudWatcher> {
   void dispose() {
     _keyboardBusSub?.cancel();
     _keyboardBusSub = null;
+    final targetId = BarHudHost.placement.value.targetMonitorId;
+    if (targetId == null || targetId == widget.monitorId) {
+      BarHudHost.dismiss();
+    }
     super.dispose();
   }
 
@@ -904,20 +912,32 @@ KitMaterial _hudFloatingMaterial(BuildContext context) {
   );
 }
 
-class _BarHudLayer extends ConsumerStatefulWidget {
+class _BarHudLayer extends StatefulWidget {
   const _BarHudLayer({
+    required this.outputRect,
+    required this.baseScale,
+    required this.place,
     required this.onExited,
     required this.onDismissTap,
   });
 
+  final Rect outputRect;
+  final double baseScale;
+  final ({
+    PanelEdge side,
+    double barHeight,
+    Rect? anchorRect,
+    int? targetMonitorId,
+  })
+  place;
   final VoidCallback onExited;
   final VoidCallback onDismissTap;
 
   @override
-  ConsumerState<_BarHudLayer> createState() => _BarHudLayerState();
+  State<_BarHudLayer> createState() => _BarHudLayerState();
 }
 
-class _BarHudLayerState extends ConsumerState<_BarHudLayer>
+class _BarHudLayerState extends State<_BarHudLayer>
     with TickerProviderStateMixin {
   // Asymmetric macOS 26 Tahoe motion measured from 60fps reference capture:
   // - Enter: Liquid Glass droplet blooms directly out of the lit menu bar icon
@@ -1022,81 +1042,43 @@ class _BarHudLayerState extends ConsumerState<_BarHudLayer>
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<
-      ({
-        PanelEdge side,
-        double barHeight,
-        Rect? anchorRect,
-        int? targetMonitorId,
-      })
-    >(
-      valueListenable: BarHudHost.placement,
-      builder: (context, place, _) {
-        final layout = ref.watch(displayLayoutProvider);
-        Offset? near = place.anchorRect?.center;
-        if (near == null && place.targetMonitorId != null && layout != null) {
-          for (final o in layout.outputs) {
-            if (o.monitorId == place.targetMonitorId) {
-              near = o.logicalRect.center;
-              break;
-            }
-          }
-        }
-        final (:rect, :scale) = kitOutputAt(
-          layout,
-          near,
-          Offset.zero & MediaQuery.sizeOf(context),
-        );
-        return ValueListenableBuilder<double?>(
-          valueListenable: kitShellScale,
-          builder: (context, override, _) {
-            final effectiveScale = resolveKitScale(scale, override);
-            final localAnchor = place.anchorRect == null
-                ? null
-                : Rect.fromLTWH(
-                    (place.anchorRect!.left - rect.left) / effectiveScale,
-                    (place.anchorRect!.top - rect.top) / effectiveScale,
-                    place.anchorRect!.width / effectiveScale,
-                    place.anchorRect!.height / effectiveScale,
-                  );
-            final body = ValueListenableBuilder<BarHudSnapshot?>(
-              valueListenable: BarHudHost.snapshot,
-              builder: (context, snap, _) {
-                if (snap == null) return const SizedBox.shrink();
-                return _placeHud(
-                  side: place.side,
-                  barHeight: place.barHeight,
-                  anchor: localAnchor,
-                  sceneWidth: rect.width / effectiveScale,
-                  snap: snap,
-                );
-              },
-            );
-            final scaled = KitScaleScope(
-              effectiveScale: effectiveScale,
-              child: body,
-            );
-            return Stack(
-              fit: StackFit.expand,
-              children: <Widget>[
-                Positioned.fromRect(
-                  rect: rect,
-                  child: (effectiveScale - 1.0).abs() <= 1e-4
-                      ? MediaQuery(
-                          data: MediaQuery.of(context).copyWith(
-                            size: rect.size,
-                          ),
-                          child: scaled,
-                        )
-                      : ShellScaleViewport(
-                          scale: effectiveScale,
-                          child: scaled,
-                        ),
-                ),
-              ],
+    final rect = widget.outputRect;
+    final place = widget.place;
+    return ValueListenableBuilder<double?>(
+      valueListenable: kitShellScale,
+      builder: (context, override, _) {
+        final effectiveScale = resolveKitScale(widget.baseScale, override);
+        final localAnchor = place.anchorRect == null
+            ? null
+            : Rect.fromLTWH(
+                (place.anchorRect!.left - rect.left) / effectiveScale,
+                (place.anchorRect!.top - rect.top) / effectiveScale,
+                place.anchorRect!.width / effectiveScale,
+                place.anchorRect!.height / effectiveScale,
+              );
+        final body = ValueListenableBuilder<BarHudSnapshot?>(
+          valueListenable: BarHudHost.snapshot,
+          builder: (context, snap, _) {
+            if (snap == null) return const SizedBox.shrink();
+            return _placeHud(
+              side: place.side,
+              barHeight: place.barHeight,
+              anchor: localAnchor,
+              sceneWidth: rect.width / effectiveScale,
+              snap: snap,
             );
           },
         );
+        final scaled = KitScaleScope(
+          effectiveScale: effectiveScale,
+          child: body,
+        );
+        return (effectiveScale - 1.0).abs() <= 1e-4
+            ? MediaQuery(
+                data: MediaQuery.of(context).copyWith(size: rect.size),
+                child: scaled,
+              )
+            : ShellScaleViewport(scale: effectiveScale, child: scaled);
       },
     );
   }

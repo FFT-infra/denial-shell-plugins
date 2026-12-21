@@ -38,6 +38,7 @@ import 'package:denial_services/kit_action_registry.dart' show kitActions;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../bar_hud.dart' show BarHudOverlayHost;
 import '../bar_preferences.dart' show barSettingsProvider;
 import '../bar_settings.dart' show BarSettings, BarSide;
 import '../bar_tokens.dart';
@@ -564,6 +565,16 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
         !(surface.root.kind == KitModNodeKind.atom &&
             (surface.root.atomId == 'osd.host' ||
                 surface.root.atomId == 'osd.watcher'))) {
+      if (surface.placement.mode == ShellPlacementMode.anchor &&
+          surface.placement.anchor == ShellSurfaceAnchor.fullScreen) {
+        return _buildFullScreenOsdSurface(
+          surface: surface,
+          env: env,
+          services: widget.services,
+          workArea: workArea,
+          manifestDataSources: manifestDataSources,
+        );
+      }
       final base = ShellRect(
         left: 0,
         top: 0,
@@ -871,34 +882,12 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
             services: widget.services,
           ),
         ),
-      if (widget.layer == ShellSurfaceLayerSpec.aboveWindows &&
-          !env.locked &&
-          !env.wallpaperSelectorVisible &&
-          !env.fullscreen)
-        Positioned.fill(
-          child: StageManagerOverlay(
-            monitorId: env.output.monitorId,
-            outputRect: env.output.logicalRect,
-            services: widget.services,
-          ),
-        ),
-      if (widget.layer == ShellSurfaceLayerSpec.aboveWindows &&
-          !env.locked &&
-          !env.fullscreen)
-        Positioned.fill(
-          child: ScreenCornersOverlay(
-            outputName: env.output.name,
-            monitorId: env.output.monitorId,
-            isPrimary: env.isMainOutput,
-            isActive: isActiveOverlayTarget,
-          ),
-        ),
-      if (widget.layer == ShellSurfaceLayerSpec.aboveWindows &&
-          isActiveOverlayTarget &&
-          !env.locked)
-        ..._buildActiveAboveWindowsOverlays(
+      if (widget.layer == ShellSurfaceLayerSpec.aboveWindows && !env.locked)
+        ..._buildOutputAboveWindowsOverlays(
           env: env,
           services: widget.services,
+          isActiveOutput: isActiveOverlayTarget,
+          showActiveOverlays: isActiveOverlayTarget,
           topBarHeight: resolveFullscreenMenuBarHeight(
             manifest: manifest,
             env: env,
@@ -1060,6 +1049,72 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
     ];
   }
 }
+
+Widget _buildFullScreenOsdSurface({
+  required ShellSurfaceSpec surface,
+  required ShellSurfaceEnvironment env,
+  required ShellServices services,
+  required ShellRect workArea,
+  required List<KitModDataSource> manifestDataSources,
+}) => Positioned.fill(
+  child: ShellSurfaceHostScope(
+    surface: surface,
+    environment: env,
+    services: services,
+    edgeOffset: 0,
+    workArea: workArea,
+    child: KitModPanelScope(
+      callbacks: KitModPanelCallbacks(
+        surfaceId: surface.id,
+        output: env.output,
+      ),
+      child: KitModRenderer(
+        key: ValueKey<String>('${env.output.name}:${surface.id}'),
+        spec: surface.toModSpec(manifestDataSources: manifestDataSources),
+        host: KitModHost.widget,
+        interactive: true,
+      ),
+    ),
+  ),
+);
+
+List<Widget> _buildOutputAboveWindowsOverlays({
+  required ShellSurfaceEnvironment env,
+  required ShellServices services,
+  required bool isActiveOutput,
+  required bool showActiveOverlays,
+  required double topBarHeight,
+}) => <Widget>[
+  if (!env.wallpaperSelectorVisible && !env.fullscreen)
+    Positioned.fill(
+      child: StageManagerOverlay(
+        monitorId: env.output.monitorId,
+        outputRect: env.output.logicalRect,
+        services: services,
+      ),
+    ),
+  if (!env.fullscreen)
+    Positioned.fill(
+      child: ScreenCornersOverlay(
+        outputName: env.output.name,
+        monitorId: env.output.monitorId,
+        isPrimary: env.isMainOutput,
+        isActive: isActiveOutput,
+      ),
+    ),
+  Positioned.fill(
+    child: BarHudOverlayHost(
+      environment: env,
+      isActiveOutput: isActiveOutput,
+    ),
+  ),
+  if (showActiveOverlays)
+    ..._buildActiveAboveWindowsOverlays(
+      env: env,
+      services: services,
+      topBarHeight: topBarHeight,
+    ),
+];
 
 List<Widget> _buildActiveAboveWindowsOverlays({
   required ShellSurfaceEnvironment env,

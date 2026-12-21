@@ -97,7 +97,7 @@ class _FluentTaskbarSurfaceState extends ConsumerState<FluentTaskbarSurface> {
     _hoverOpenTimer?.cancel();
     _hoverCloseTimer?.cancel();
     if (_previewAppId != null) {
-      closeFluentTaskbarPreview(ref);
+      closeFluentTaskbarPreview();
     }
     if (_crossTargetKey != null) {
       shellCrossSurfaceDragBus.unregisterTarget(_crossTargetKey!);
