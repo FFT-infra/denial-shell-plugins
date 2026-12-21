@@ -650,7 +650,8 @@ class _ShellPersonaWindowFrameState
     required bool isDark,
     required bool unifiedSeam,
   }) {
-    final topRadius = frame.maximized
+    final keepMaximizedCorners = spec.cornerRadiusTop > 0.0;
+    final topRadius = (frame.maximized && !keepMaximizedCorners)
         ? 0.0
         : (smoothVectorFrame
               ? frameTopRadius
@@ -1271,10 +1272,11 @@ List<Widget> _buildWindowFrameEdges({
       ? Color(palette.outerBorderArgb!)
       : null;
   final isAero = spec.material == KitWindowFrameMaterial.aeroGlass;
-  final topRadius = maximized
+  final keepMaximizedCorners = spec.cornerRadiusTop > 0.0;
+  final topRadius = (maximized && !keepMaximizedCorners)
       ? 0.0
       : (topRadiusOverride ?? spec.cornerRadiusTop);
-  final bottomRadius = maximized
+  final bottomRadius = (maximized && !keepMaximizedCorners)
       ? 0.0
       : (bottomRadiusOverride ?? spec.cornerRadiusBottom);
 
