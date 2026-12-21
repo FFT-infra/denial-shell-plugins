@@ -12,18 +12,19 @@ void _expect(bool condition, String message) {
 }
 
 void main() {
-  // 1. Exactly 8 curated flagship profiles shipped, macOS Liquid Glass first.
+  // 1. Core ships macOS Liquid Glass as the sole built-in default preset;
+  //    additional styles register dynamically via ShellPreset.registerBuiltin.
   _expect(
-    ShellPreset.all.length == 8 &&
-        ShellPreset.all.map((p) => p.id).toList().join(',') ==
-            'mac,taskbar,gnome,plasma,cosmic,omarchy,capsule,material',
-    'expected exact 8 flagship profiles: ${ShellPreset.all.map((p) => p.id).toList()}',
+    ShellPreset.all.length == 1 && ShellPreset.all.first.id == 'mac',
+    'expected core preset [mac], got: ${ShellPreset.all.map((p) => p.id).toList()}',
   );
-  _expect(ShellPreset.references.isEmpty, 'reference cosplay shelf retired');
   _expect(ShellPreset.byId(null) == ShellPreset.mac, 'null falls back to mac');
-  _expect(ShellPreset.byId('unknown_id') == ShellPreset.mac, 'unknown falls back to mac');
+  _expect(
+    ShellPreset.byId('unknown_id') == ShellPreset.mac,
+    'unknown falls back to mac',
+  );
 
-  // 2. Every retired legacy preset migrates smoothly to one of the 8 profiles.
+  // 2. Mac-family legacy preset IDs migrate cleanly to mac.
   const expectedMigrations = <String, String>{
     'denial': 'mac',
     'macos': 'mac',
@@ -33,13 +34,6 @@ void main() {
     'tablet': 'mac',
     'blank': 'mac',
     'cutefish': 'mac',
-    'noctalia': 'capsule',
-    'caelestia': 'capsule',
-    'hyprpanel': 'capsule',
-    'axshell': 'capsule',
-    'clavis': 'capsule',
-    'dms': 'material',
-    'windows': 'taskbar',
   };
   for (final entry in expectedMigrations.entries) {
     _expect(
@@ -48,27 +42,46 @@ void main() {
     );
   }
 
-  // 3. Manifest registry registers the 8 flagship manifests and resolves aliases.
+  // 3. Manifest registry registers mac and mac-family aliases, plus accepts
+  //    dynamically registered plugin manifests.
   registerCoreShellManifests();
-  for (final id in const <String>[
-    'mac',
-    'taskbar',
-    'gnome',
-    'plasma',
-    'cosmic',
-    'omarchy',
-    'capsule',
-    'material',
-  ]) {
-    final m = shellManifestRegistry.resolveActive(id);
-    _expect(m != null && m.id == id, 'manifest $id resolves cleanly');
-  }
+  final mac = shellManifestRegistry.resolveActive('mac');
+  _expect(mac != null && mac.id == 'mac', 'manifest mac resolves cleanly');
   for (final entry in expectedMigrations.entries) {
     final m = shellManifestRegistry.resolveActive(entry.key);
     _expect(
       m != null && m.id == entry.value,
       'legacy manifest alias ${entry.key} resolves to ${entry.value}',
     );
+  }
+
+  // Dynamic plugin preset & manifest registration.
+  final syntheticPreset = ShellPreset(
+    id: 'synthetic_pack',
+    label: 'Synthetic Pack',
+    look: 'mac',
+    bar: ShellPreset.mac.bar,
+    dock: ShellPreset.mac.dock,
+  );
+  final syntheticManifest = const ShellManifest(
+    id: 'synthetic_pack',
+    look: 'mac',
+    fallbackManifestId: 'mac',
+  );
+  ShellPreset.registerBuiltin(syntheticPreset);
+  shellManifestRegistry.registerBuiltin(syntheticManifest);
+  try {
+    _expect(
+      ShellPreset.byId('synthetic_pack').id == 'synthetic_pack',
+      'dynamically registered preset resolves via byId',
+    );
+    _expect(
+      shellManifestRegistry.resolveActive('synthetic_pack')?.id ==
+          'synthetic_pack',
+      'dynamically registered manifest resolves via resolveActive',
+    );
+  } finally {
+    ShellPreset.unregisterBuiltin('synthetic_pack');
   }
 
   // 4. Parenthesized boolean expressions & operator precedence in mod_eval.

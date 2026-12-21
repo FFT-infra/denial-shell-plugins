@@ -23,6 +23,9 @@
 ```sh
 denial-plugins remove denial_top_bar
 denial-plugins add https://github.com/FFT-infra/denial-shell-plugins.git --path plugins/denial_shell
+# 可选桌面包插件（按需安装）：
+denial-plugins add https://github.com/FFT-infra/denial-shell-plugins.git --path plugins/denial_classic_shells
+denial-plugins add https://github.com/FFT-infra/denial-shell-plugins.git --path plugins/dux_shell
 denial-plugins apply
 ```
 

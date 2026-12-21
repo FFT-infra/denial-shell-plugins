@@ -37,6 +37,7 @@ class ShellPreset {
   const ShellPreset({
     required this.id,
     required this.label,
+    this.zhLabel,
     required this.look,
     required this.bar,
     this.dock = kShellPresetDefaultDock,
@@ -48,6 +49,10 @@ class ShellPreset {
 
   final String id;
   final String label;
+
+  /// Optional localized Chinese display label supplied by built-in or plugin
+  /// presets so UI pickers avoid hardcoded ID-to-name tables.
+  final String? zhLabel;
   final ShellPresetGroup group;
 
   /// The id of a look of the kit.
@@ -93,79 +98,13 @@ class ShellPreset {
     dockVisible: true,
   );
 
-  /// Curated Profile 2: Minimal Floating Capsule.
-  static final ShellPreset capsule = kPresetCapsule;
+  /// The sole core built-in default preset shipped by Denial Shell.
+  /// Additional desktop styles register dynamically via `@Plugin()` native
+  /// extensions calling [registerBuiltin].
+  static final List<ShellPreset> all = <ShellPreset>[mac];
 
-  /// Curated Profile 3: Dynamic Material (Wallpaper HCT).
-  static final ShellPreset material = kPresetMaterial;
-
-  /// Curated Profile 5: Omarchy (keyboard-first monochrome tiling bar).
-  static final ShellPreset omarchy = kPresetOmarchy;
-
-  /// Curated Profile 6: GNOME Shell Adwaita.
-  static final ShellPreset gnome = kPresetGnome;
-
-  /// Curated Profile 7: KDE Plasma 6 Breeze.
-  static final ShellPreset plasma = kPresetPlasma;
-
-  /// Curated Profile 8: Pop!_OS COSMIC Desktop.
-  static final ShellPreset cosmic = kPresetCosmic;
-
-  /// Curated Profile 4: Compact 48px bottom taskbar with centered Start,
-  /// Search pill, Task View, apps, overflow tray chevron, quick settings pill,
-  /// and 2-line stacked clock.
-  static final ShellPreset taskbar = ShellPreset(
-    id: 'taskbar',
-    label: 'Compact Taskbar',
-    look: 'windows',
-    barMode: 'hidden',
-    dockVisible: true,
-    bar: shellPresetBarWith(const <String, Object?>{
-      'collapseItems': true,
-      'trayFold': 'popover',
-      'trayChevronStyle': 'autoEdge',
-      'trayPopoutOnAttention': true,
-    }),
-    dock: const <String, Object?>{
-      'leading': <String>[
-        'taskbar.widgets_button',
-        'dock.flex',
-        'dock.launcher',
-        'taskbar.search_pill',
-        'taskbar.task_view',
-      ],
-      'trailing': <String>[
-        'status.tray',
-        'taskbar.ime',
-        'taskbar.quick_pill',
-        'taskbar.clock_stacked',
-        'taskbar.show_desktop',
-      ],
-      'shape': 'bar',
-      'align': 'center',
-      'visibility': 'always',
-      'showMinimizedWindows': false,
-    },
-  );
-
-  /// Retired reference shelf kept empty (all profiles are first-class curated
-  /// presets in [all]).
-  static final List<ShellPreset> references = const <ShellPreset>[];
-
-  /// The 8 curated flagship profiles shipped by Denial Shell.
-  static final List<ShellPreset> all = <ShellPreset>[
-    mac,
-    taskbar,
-    gnome,
-    plasma,
-    cosmic,
-    omarchy,
-    capsule,
-    material,
-  ];
-
-  /// Legacy preset IDs retired from [all] mapped cleanly to their closest
-  /// curated flagship successor so saved configurations keep resolving.
+  /// Legacy preset IDs retired from [all] mapped to the core `mac` default
+  /// so saved configurations keep resolving cleanly.
   static const Map<String, String> legacyAliases = <String, String>{
     'macos': 'mac',
     'denial': 'mac',
@@ -175,13 +114,6 @@ class ShellPreset {
     'tablet': 'mac',
     'blank': 'mac',
     'cutefish': 'mac',
-    'noctalia': 'capsule',
-    'caelestia': 'capsule',
-    'hyprpanel': 'capsule',
-    'axshell': 'capsule',
-    'clavis': 'capsule',
-    'dms': 'material',
-    'windows': 'taskbar',
   };
 
   /// Built-in presets registered at boot by compiled native extensions.
@@ -343,6 +275,7 @@ class ShellPreset {
   Map<String, Object?> toJson() => <String, Object?>{
     'id': id,
     'label': label,
+    'zhLabel': ?zhLabel,
     'look': look,
     'barMode': barMode,
     'dockVisible': ?dockVisible,
@@ -356,10 +289,17 @@ class ShellPreset {
     if (json is! Map) return null;
     final ownId = json['id'];
     final label = json['label'];
+    final zhRaw = json['zhLabel'];
     final look = json['look'];
     final mode = json['barMode'];
     final dockShown = json['dockVisible'];
     final name = label is String ? label.trim() : '';
+    final zhTrimmed = zhRaw is String ? zhRaw.trim() : '';
+    final zhName = zhTrimmed.isEmpty
+        ? null
+        : (zhTrimmed.length > _longestName
+              ? zhTrimmed.substring(0, _longestName)
+              : zhTrimmed);
     return ShellPreset(
       id: id ?? (ownId is String && ownId.isNotEmpty ? ownId : 'preset'),
       label: name.isEmpty
@@ -367,6 +307,7 @@ class ShellPreset {
           : name.length > _longestName
           ? name.substring(0, _longestName)
           : name,
+      zhLabel: zhName,
       look: look is String && look.isNotEmpty ? look : 'denial',
       barMode: barModes.contains(mode) ? mode as String : 'shown',
       dockVisible: dockShown is bool ? dockShown : null,
@@ -398,21 +339,42 @@ class ShellPreset {
     ]);
   }
 
-  ShellPreset renamed({
+  ShellPreset copyWith({
     String? id,
     String? label,
+    String? zhLabel,
     String? look,
+    Map<String, Object?>? bar,
+    Map<String, Object?>? dock,
+    String? barMode,
+    bool? dockVisible,
+    ShellPresetGroup? group,
     ShellSettingsBlueprint? settingsBlueprint,
   }) => ShellPreset(
     id: id ?? this.id,
     label: label ?? this.label,
+    zhLabel: zhLabel ?? this.zhLabel,
     look: look ?? this.look,
-    bar: bar,
-    dock: dock,
-    barMode: barMode,
-    dockVisible: dockVisible,
-    group: group,
+    bar: bar ?? this.bar,
+    dock: dock ?? this.dock,
+    barMode: barMode ?? this.barMode,
+    dockVisible: dockVisible ?? this.dockVisible,
+    group: group ?? this.group,
     settingsBlueprint: settingsBlueprint ?? this.settingsBlueprint,
+  );
+
+  ShellPreset renamed({
+    String? id,
+    String? label,
+    String? zhLabel,
+    String? look,
+    ShellSettingsBlueprint? settingsBlueprint,
+  }) => copyWith(
+    id: id,
+    label: label,
+    zhLabel: zhLabel,
+    look: look,
+    settingsBlueprint: settingsBlueprint,
   );
 
   bool matches({
@@ -512,30 +474,13 @@ class ShellPreset {
       if (cleaned.length <= 1) return const <String, Object?>{};
       return cleaned;
     }
-    final legacy = group == ShellPresetGroup.user
-        ? const <String, Object?>{}
-        : (kShellPresetLegacyDefaults[id] ?? const <String, Object?>{});
-    final legacyBar = legacy['bar'] is Map
-        ? legacy['bar']! as Map
-        : const <Object?, Object?>{};
-    final legacyDock = legacy['dock'] is Map
-        ? legacy['dock']! as Map
-        : const <Object?, Object?>{};
-
-    bool isLegacyScalar(String key, Object? value) =>
-        legacy.containsKey(key) && kitJsonSame(legacy[key], value);
-
     final out = <String, Object?>{};
     final savedLook = memory['look'];
-    if (savedLook is String &&
-        savedLook != look &&
-        !isLegacyScalar('look', savedLook)) {
+    if (savedLook is String && savedLook != look) {
       out['look'] = savedLook;
     }
     final savedMode = memory['barMode'];
-    if (savedMode is String &&
-        savedMode != barMode &&
-        !isLegacyScalar('barMode', savedMode)) {
+    if (savedMode is String && savedMode != barMode) {
       out['barMode'] = savedMode;
     }
     final savedDockShown = memory['dockVisible'];
@@ -550,10 +495,6 @@ class ShellPreset {
         final value = savedBar[entry.key];
         if (!_kin(entry.value, value)) continue;
         if (kitJsonSame(entry.value, value)) continue;
-        if (legacyBar.containsKey(entry.key) &&
-            kitJsonSame(legacyBar[entry.key], value)) {
-          continue;
-        }
         barDiff[entry.key] = value;
       }
       if (barDiff.isNotEmpty) out['bar'] = barDiff;
@@ -566,10 +507,6 @@ class ShellPreset {
         final value = savedDock[entry.key];
         if (!_kin(entry.value, value)) continue;
         if (kitJsonSame(entry.value, value)) continue;
-        if (legacyDock.containsKey(entry.key) &&
-            kitJsonSame(legacyDock[entry.key], value)) {
-          continue;
-        }
         dockDiff[entry.key] = value;
       }
       if (dockDiff.isNotEmpty) out['dock'] = dockDiff;

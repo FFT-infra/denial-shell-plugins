@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:denial_module_engine/kit_module_schema.dart';
-import 'package:denial_module_engine/kit_options.dart';
 import 'package:denial_module_engine/shell_preset.dart';
 
 void _expect(bool ok, String what) {
@@ -9,21 +8,35 @@ void _expect(bool ok, String what) {
 }
 
 void main() {
-  // 1. taskbarShellManifest ships with authentic settingsBlueprint
-  final winBp = taskbarShellManifest.settingsBlueprint;
-  _expect(winBp != null && !winBp.isEmpty, 'taskbarShellManifest has settingsBlueprint');
+  // 1. Core macShellManifest ships with authentic settingsBlueprint.
+  final macBp = macShellManifest.settingsBlueprint;
+  _expect(macBp != null && !macBp.isEmpty, 'macShellManifest has settingsBlueprint');
   _expect(
-    !winBp!.isHubVisible('bar', showAllUnderlying: false) &&
+    macBp!.overrideFor('bar')?.zhTitle == '菜单栏与灵动岛' &&
+        macBp.overrideFor('dock')?.zhTitle == '程序坞',
+    'mac blueprint preserves macOS bilingual naming',
+  );
+
+  // 2. Synthetic taskbar manifest blueprint behavior & ShellManifestGuard round-trip.
+  final syntheticTaskbar = ShellManifest(
+    id: 'taskbar_synth',
+    look: 'windows',
+    fallbackManifestId: 'mac',
+    settingsBlueprint: kWindowsSettingsBlueprint,
+  );
+  final winBp = syntheticTaskbar.settingsBlueprint!;
+  _expect(
+    !winBp.isHubVisible('bar', showAllUnderlying: false) &&
         winBp.isHubVisible('bar', showAllUnderlying: true),
-    'Taskbar hides redundant bar hub by default while keeping it searchable/revealable',
+    'Taskbar blueprint hides redundant bar hub by default while keeping it revealable',
   );
   _expect(
     !winBp.isTabVisible('bar', 'island', showAllUnderlying: false),
-    'Taskbar hides Dynamic Island tab by default',
+    'Taskbar blueprint hides Dynamic Island tab by default',
   );
   _expect(
     winBp.overrideFor('dock')?.zhTitle == '任务栏与开始菜单',
-    'Taskbar adapts dock to 任务栏与开始菜单',
+    'Taskbar blueprint adapts dock to 任务栏与开始菜单',
   );
   _expect(
     !winBp.isSectionVisible(
@@ -31,7 +44,7 @@ void main() {
       'waveMagnification',
       showAllUnderlying: false,
     ),
-    'Taskbar folds waveMagnification by default',
+    'Taskbar blueprint folds waveMagnification by default',
   );
   _expect(
     winBp.isTabVisible('bar', 'island', showAllUnderlying: true) &&
@@ -43,9 +56,8 @@ void main() {
     'showAllUnderlying reveals Taskbar hidden tabs & sections',
   );
 
-  // 2. ShellManifest + ShellManifestGuard round-trip preserves settingsBlueprint
   final guardRes = ShellManifestGuard.parseJsonString(
-    taskbarShellManifest.toJsonString(),
+    syntheticTaskbar.toJsonString(),
     resolveFallback: (_) => null,
   );
   _expect(
@@ -57,26 +69,9 @@ void main() {
     'ShellManifestGuard preserves settingsBlueprint on JSON round-trip',
   );
 
-  // 3. QuickJS-ng validateScriptShellManifest preserves & bounds settings.defineLayout
-  const pack = ScriptPackMeta(
-    id: 'my_custom_shell',
-    name: 'My Custom Shell',
-    zhName: '我的定制风格',
-    mode: ScriptPackMode.shell,
-    directoryPath: '/tmp/my_custom_shell',
-    entryFilePath: '/tmp/my_custom_shell/index.js',
-  );
-  final scriptOut = <String, Object?>{
-    'id': 'my_custom_shell',
-    'surfaces': <Object?>[
-      <String, Object?>{
-        'id': 'bar.main',
-        'role': 'bar',
-        'root': <String, Object?>{'id': 'root', 'kind': 'row'},
-      },
-    ],
-  };
-  final scriptBp = <String, Object?>{
+  // 3. sanitizeScriptSettingsBlueprint preserves & bounds customSections to 24.
+  final diags = <String>[];
+  final parsedBp = sanitizeScriptSettingsBlueprint(<String, Object?>{
     'hubOverrides': <String, Object?>{
       'bar': <String, Object?>{
         'title': 'Ribbon',
@@ -88,24 +83,16 @@ void main() {
       for (var i = 0; i < 30; i++)
         <String, Object?>{'id': 's_$i', 'hubId': 'bar', 'title': 'Sec $i'},
     ],
-  };
-  final validated = validateScriptShellManifest(
-    rawOutput: scriptOut,
-    pack: pack,
-    settingsSchema: const <KitPartOption>[],
-    settingsBlueprint: scriptBp,
-    resolveFallback: (_) => null,
-  );
-  _expect(validated.error == null && validated.manifest != null, 'script manifest validates');
-  final parsedBp = validated.manifest!.settingsBlueprint;
+  }, diags);
   _expect(
     parsedBp != null &&
         parsedBp.overrideFor('bar')?.zhTitle == '功能栏' &&
-        parsedBp.customSections.length == 24,
-    'script settings.defineLayout blueprint preserved and bounded to 24 customSections',
+        parsedBp.customSections.length == 24 &&
+        diags.isNotEmpty,
+    'blueprint sanitizer bounds customSections to 24 entries',
   );
 
-  // 4. ShellPreset + ShellPresetFile round-trip preserves user settingsBlueprint
+  // 4. ShellPreset + ShellPresetFile round-trip preserves user settingsBlueprint.
   final userPreset = ShellPreset.fromJson(<String, Object?>{
     'id': 'preset-custom-1',
     'label': '极简办公',
@@ -126,9 +113,9 @@ void main() {
     'ShellPresetFile preserves settingsBlueprint on disk/clipboard round-trip',
   );
 
-  // 5. Merge manifest + user preset blueprint cleanly
+  // 5. Merge manifest + user preset blueprint cleanly.
   final merged = resolveEffectiveSettingsBlueprint(
-    manifest: taskbarShellManifest,
+    manifest: syntheticTaskbar,
     preset: userPreset.renamed(
       settingsBlueprint: const ShellSettingsBlueprint(
         hubOverrides: <String, ShellSettingsHubOverride>{

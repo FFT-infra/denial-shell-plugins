@@ -46,6 +46,20 @@ void main() {
       'built-in look "${look.id}" declares an explicit pure-data windowFrame',
     );
   }
+  const dynamicFramedLook = KitLook(
+    id: 'plugin-framed-look',
+    label: 'Plugin Framed',
+    windowFrame: KitWindowFrameSpec.capsule,
+  );
+  KitLook.registerBuiltin(dynamicFramedLook);
+  try {
+    _expect(
+      KitLook.builtin('plugin-framed-look')?.windowFrame?.id == 'capsule',
+      'dynamically registered plugin look keeps its explicit windowFrame',
+    );
+  } finally {
+    KitLook.unregisterBuiltin('plugin-framed-look');
+  }
 
   // 3. Active vs inactive palette discipline.
   const accent = 0xFF7AA2F7;

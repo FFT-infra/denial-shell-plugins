@@ -2,7 +2,7 @@
 ///
 /// Allows compiled Dart sub-packages (native Flutter Widgets, `.frag` shaders,
 /// custom `ShellPreset`, `KitLook`, and `ShellManifest` contributions) to
-/// register cleanly alongside the QuickJS + `surfaces.json` hot-reload pipeline.
+/// register cleanly via Denial's `@Plugin()` composition pipeline.
 library;
 
 import 'dart:io';
@@ -264,7 +264,7 @@ denial_plugin:
 @Plugin()
 library;
 
-import 'package:denial_module_engine/shell_native_extensions.dart';
+import 'package:denial_module_engine/shell_pack_sdk.dart';
 import 'package:denial_sdk/composition.dart';
 
 @Provides(ShellNativeExtension)

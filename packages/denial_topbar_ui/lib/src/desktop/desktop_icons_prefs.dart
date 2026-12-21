@@ -386,14 +386,14 @@ DesktopIconsPresetPolicy effectiveDesktopIconsPolicy(String presetId) =>
     );
 
 /// Resolves preset-appropriate outer corner radius for desktop modal dialogs
-/// (Get Info, Open With, Tags, Delete Immediately).
+/// (Get Info, Open With, Tags, Delete Immediately) from the active look's
+/// `chrome.desktopIconCornerRadius` when declared.
 double desktopDialogRadiusForPreset(String presetId, {double base = 18}) {
-  return switch (effectiveDesktopIconsPolicy(presetId).presetId) {
-    'omarchy' => 2.0,
-    'taskbar' => 8.0,
-    'material' => base > 16.0 ? 16.0 : base,
-    _ => base,
-  };
+  final chromeRadius = kitStyle.value.chrome.desktopIconCornerRadius;
+  if (chromeRadius != null) {
+    return chromeRadius > base ? base : chromeRadius;
+  }
+  return base;
 }
 
 ({double gapX, double gapY}) effectiveDesktopGridGap(String presetId) {

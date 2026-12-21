@@ -99,14 +99,10 @@ void main() {
       .toList();
   _expect(references.isEmpty, 'reference cosplay presets retired');
   _expect(
-    ShellPreset.all.length == 8 &&
+    ShellPreset.all.length == 1 &&
         ShellPreset.all.first == ShellPreset.mac &&
-        ShellPreset.taskbar.group == ShellPresetGroup.builtin &&
-        ShellPreset.gnome.group == ShellPresetGroup.builtin &&
-        ShellPreset.plasma.group == ShellPresetGroup.builtin &&
-        ShellPreset.cosmic.group == ShellPresetGroup.builtin &&
-        ShellPreset.omarchy.group == ShellPresetGroup.builtin,
-    '8 flagship presets ship with mac first and gnome/plasma/cosmic/taskbar/omarchy built-in',
+        ShellPreset.mac.group == ShellPresetGroup.builtin,
+    'core ships mac as sole default built-in preset',
   );
 
   // A preset from anywhere is put right, never thrown on.
@@ -147,7 +143,7 @@ void main() {
       'corners': <String, Object?>{'scale': 1.4},
     },
   });
-  final saved = ShellPreset.capsule.renamed(
+  final saved = ShellPreset.mac.renamed(
     id: 'preset-1',
     label: 'Work',
     look: mine.id,
@@ -216,17 +212,26 @@ void main() {
 
   // A look stops setting a dock value when the key is written as null, and
   // the store keeps that.
-  final plasma = KitLook.builtin('plasma')!;
-  _expect(plasma.dock['iconSize'] == 38, 'the reference sets an icon size');
-  final freed = plasma.change(<String, Object?>{
+  final customBase = const KitLook(
+    id: 'custom-base',
+    label: 'Custom Base',
+    dock: <String, Object?>{'iconSize': 38, 'radius': 14},
+  );
+  _expect(customBase.dock['iconSize'] == 38, 'the base sets an icon size');
+  final freed = customBase.change(<String, Object?>{
     'id': 'look-2',
-    'base': 'plasma',
+    'base': 'custom-base',
     'dock': <String, Object?>{'iconSize': null, 'radius': 'round'},
   });
   _expect(!freed.dock.containsKey('iconSize'), 'null drops the key');
   _expect(freed.dock['radius'] == 14, 'a wrong kind keeps the base value');
-  final kept = jsonDecode(jsonEncode(freed.toStored()));
-  _expect(KitLook.stored('look-2', kept) == freed, 'and the store keeps it');
+  KitLook.registerBuiltin(customBase);
+  try {
+    final kept = jsonDecode(jsonEncode(freed.toStored()));
+    _expect(KitLook.stored('look-2', kept) == freed, 'and the store keeps it');
+  } finally {
+    KitLook.unregisterBuiltin('custom-base');
+  }
 
   // The store: a file from before looks and presets is read as it is and
   // gains them at the next write; a file from a newer build is not written.

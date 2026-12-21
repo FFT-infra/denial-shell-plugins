@@ -1,5 +1,4 @@
 import 'package:denial_module_engine/mod_schema.dart';
-import 'package:denial_module_engine/shell_script_runtime.dart';
 
 void _expect(bool cond, String msg) {
   if (!cond) throw StateError('mod_canvas_and_input_test failed: $msg');
@@ -16,7 +15,7 @@ void _testNodeRoundTrip() {
     'shortcuts': <Object?>[
       <String, Object?>{
         'keys': 'Ctrl+K',
-        'action': <String, Object?>{'id': 'script.demo.focus'},
+        'action': <String, Object?>{'id': 'panel.demo.focus'},
       },
     ],
     'contextMenu': <Object?>[
@@ -60,7 +59,7 @@ void _testNodeRoundTrip() {
         'placeholder': 'Type command...',
         'value': 'abc',
         'autofocus': true,
-        'onSubmit': <String, Object?>{'id': 'script.demo.run'},
+        'onSubmit': <String, Object?>{'id': 'panel.demo.run'},
       },
       <String, Object?>{
         'id': 'num_txt',
@@ -83,7 +82,7 @@ void _testNodeRoundTrip() {
   _expect(parsed.children[0].kind == KitModNodeKind.canvas, 'parses canvas child');
   _expect(parsed.children[0].commands.length == 4, 'parses canvas commands');
   _expect(parsed.children[1].placeholder == 'Type command...', 'parses placeholder');
-  _expect(parsed.children[1].onSubmit?.envelope?.id == 'script.demo.run', 'parses onSubmit');
+  _expect(parsed.children[1].onSubmit?.envelope?.id == 'panel.demo.run', 'parses onSubmit');
   _expect(parsed.children[2].tabularFigures, 'parses tabularFigures');
   _expect(parsed.children[2].letterSpacing == 0.8, 'parses letterSpacing');
   _expect(parsed.children[2].maxLines == 1, 'parses maxLines');
@@ -93,7 +92,7 @@ void _testNodeRoundTrip() {
   _expect(roundTrip.shortcuts.first.keys == 'Ctrl+K', 'round-trips shortcut');
 }
 
-void _testCanvasCapAndPermissionSanitizer() {
+void _testCanvasCap() {
   final badCmds = parseCanvasCommands(<Object?>[
     <String, Object?>{'kind': 'circle', 'x': double.nan, 'y': 10, 'r': 5},
     <String, Object?>{'kind': 'line', 'x1': 0, 'y1': double.infinity, 'x2': 10, 'y2': 10},
@@ -104,54 +103,10 @@ void _testCanvasCapAndPermissionSanitizer() {
     badCmds.length == kMaxCanvasCommands,
     'drops NaN/Infinity commands and caps at $kMaxCanvasCommands',
   );
-
-  final diags = <String>[];
-  final tree = KitModNode.fromJson(<String, Object?>{
-    'id': 'panel_root',
-    'kind': 'column',
-    'onHoverEnter': <String, Object?>{'id': 'state.set'},
-    'onHoverExit': <String, Object?>{'id': 'system.exec'},
-    'shortcuts': <Object?>[
-      <String, Object?>{
-        'keys': 'Ctrl+1',
-        'action': <String, Object?>{'id': 'script.demo.safe'},
-      },
-      <String, Object?>{
-        'keys': 'Ctrl+2',
-        'action': <String, Object?>{'id': 'power.shutdown'},
-      },
-    ],
-    'contextMenu': <Object?>[
-      <String, Object?>{
-        'label': 'Ok',
-        'action': <String, Object?>{'id': 'weather.refresh'},
-      },
-      <String, Object?>{
-        'label': 'Danger',
-        'action': <String, Object?>{'id': 'power.reboot'},
-      },
-    ],
-  });
-
-  final cleaned = sanitizeScriptModNode(
-    tree,
-    const <String>{},
-    diags,
-    ownerPackId: 'demo',
-  );
-  _expect(cleaned.onHoverEnter != null, 'keeps safe onHoverEnter');
-  _expect(cleaned.onHoverExit == null, 'strips unpermitted onHoverExit');
-  _expect(cleaned.shortcuts.length == 1, 'strips unpermitted shortcut action');
-  _expect(
-    cleaned.contextMenu[0].action != null &&
-        cleaned.contextMenu[1].action == null,
-    'strips unpermitted action inside contextMenu entry',
-  );
-  _expect(diags.isNotEmpty, 'records permission sanitization diagnostics');
 }
 
 void main() {
   _testNodeRoundTrip();
-  _testCanvasCapAndPermissionSanitizer();
+  _testCanvasCap();
   print('mod_canvas_and_input_test: ALL PASSED');
 }

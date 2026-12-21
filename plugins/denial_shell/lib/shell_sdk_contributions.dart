@@ -460,16 +460,11 @@ final class DenialShellHostSettingsPage implements ShellSettingsPage {
     bootstrapNativeExtensionsData(nativeExtensions);
     final zh = kitIsChinese(context);
     final personaChoices = <String, String>{
-      'mac': zh ? 'macOS 液态玻璃' : 'macOS Liquid Glass',
-      'taskbar': zh ? 'Windows 11 任务栏' : 'Windows 11 Taskbar',
-      'gnome': zh ? 'GNOME Adwaita 桌面' : 'GNOME Adwaita',
-      'plasma': zh ? 'KDE Plasma Breeze' : 'KDE Plasma Breeze',
-      'cosmic': zh ? 'COSMIC 桌面' : 'COSMIC Desktop',
-      'omarchy': zh ? 'Omarchy 极简平铺' : 'Omarchy Tiling',
-      'capsule': zh ? '极简悬浮胶囊' : 'Floating Capsule',
-      'material': zh ? '壁纸动态配色' : 'Dynamic Material',
+      ShellPreset.mac.id: zh
+          ? (ShellPreset.mac.zhLabel ?? 'macOS 液态玻璃')
+          : ShellPreset.mac.label,
       for (final preset in ShellPreset.registeredBuiltins)
-        preset.id: preset.label,
+        preset.id: zh ? (preset.zhLabel ?? preset.label) : preset.label,
     };
     return <SettingsRow>[
       SettingsRow(

@@ -2,24 +2,14 @@
 /// manifest definitions for the standalone `dux_shell` native desktop pack.
 library;
 
-import 'package:denial_design/kit_look.dart';
-import 'package:denial_design/kit_material.dart';
-import 'package:denial_design/kit_palette.dart';
-import 'package:denial_module_engine/mod_schema.dart';
-import 'package:denial_module_engine/shell_manifest_chrome.dart';
-import 'package:denial_module_engine/shell_manifest_subpages.dart';
-import 'package:denial_module_engine/shell_preset.dart';
-import 'package:denial_module_engine/shell_preset_catalog.dart'
-    show shellPresetBarWith;
-import 'package:denial_module_engine/shell_settings_blueprint.dart';
-import 'package:denial_module_engine/shell_surface_manifest.dart';
+import 'package:denial_module_engine/shell_pack_sdk.dart';
 
 /// Dux Shell window frame spec: borderless Niri tiling frame with 5px
 /// yellow-to-cyan gradient focus ring.
 const KitWindowFrameSpec kDuxWindowFrameSpec = KitWindowFrameSpec.niri;
 
 /// Dux Shell look (`id: 'dux'`): dark frosted M3 surfaces, pastel accent,
-/// `KitSettingsSkin.dux`, and Niri gradient focus window chrome.
+/// `KitSettingsSkin.tonalPill`, and Niri gradient focus window chrome.
 const KitLook kDuxLook = KitLook(
   id: 'dux',
   label: 'Dux Shell',
@@ -33,7 +23,7 @@ const KitLook kDuxLook = KitLook(
   archetype: KitShellArchetype.dms,
   windowFrame: kDuxWindowFrameSpec,
   chrome: KitChromeSpec(
-    settingsSkin: KitSettingsSkin.dux,
+    settingsSkin: KitSettingsSkin.tonalPill,
     tintedTitles: true,
     m3Surface: true,
     rowCorner: 14.0,
@@ -46,6 +36,7 @@ const KitLook kDuxLook = KitLook(
     contextMenuStyle: 'capsule',
     launcherSkin: 'material',
     desktopIconsPolicy: 'material',
+    desktopIconCornerRadius: 16.0,
   ),
   materials: KitMaterials.dms,
   shadow: 0.6,

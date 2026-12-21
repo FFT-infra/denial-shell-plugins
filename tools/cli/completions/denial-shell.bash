@@ -49,7 +49,7 @@ _denial_shell_completions() {
       fi
       ;;
     subscribe)
-      COMPREPLY=( $(compgen -W "* workspaces windows media appearance notifications scripts bus.calendar bus.storage" -- "$cur") )
+      COMPREPLY=( $(compgen -W "* workspaces windows media appearance notifications bus.calendar bus.storage" -- "$cur") )
       ;;
     config)
       if [[ ${COMP_CWORD} -eq 2 ]]; then
@@ -58,7 +58,7 @@ _denial_shell_completions() {
       ;;
     pack)
       if [[ ${COMP_CWORD} -eq 2 ]]; then
-        COMPREPLY=( $(compgen -W "list status enable disable reload activate deactivate" -- "$cur") )
+        COMPREPLY=( $(compgen -W "list status activate deactivate reload" -- "$cur") )
       fi
       ;;
     palette)

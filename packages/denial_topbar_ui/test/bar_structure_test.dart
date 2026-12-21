@@ -26,19 +26,40 @@ void main() {
   _expect(fromJson.islandNotch, 'parses islandNotch');
 
   final defaults = BarSettings.defaults;
-  final capsule = defaults.withLayout(ShellPreset.capsule.bar);
+  final capsuleFixture = ShellPreset(
+    id: 'capsule',
+    label: 'Capsule',
+    look: 'mac',
+    bar: <String, Object?>{
+      'barHeight': 34,
+      'shape': 'floating',
+      'concaveEdge': false,
+      'partPill': 'uniform',
+    },
+  );
+  final materialFixture = ShellPreset(
+    id: 'material',
+    label: 'Material',
+    look: 'mac',
+    bar: <String, Object?>{
+      'barHeight': 34,
+      'shape': 'floating',
+      'partPill': 'uniform',
+    },
+  );
+  final capsule = defaults.withLayout(capsuleFixture.bar);
   _expect(
     capsule.barHeight == 34 &&
         capsule.shape == BarShape.floating &&
         !capsule.concaveEdge &&
         capsule.partPill == BarPartPill.uniform,
-    'Capsule applies verified structural layout',
+    'Capsule fixture applies verified structural layout',
   );
-  final material = defaults.withLayout(ShellPreset.material.bar);
+  final material = defaults.withLayout(materialFixture.bar);
   _expect(
     material.barHeight == 34 &&
         material.shape == BarShape.floating &&
         material.partPill == BarPartPill.uniform,
-    'Material applies verified structural layout',
+    'Material fixture applies verified structural layout',
   );
 }

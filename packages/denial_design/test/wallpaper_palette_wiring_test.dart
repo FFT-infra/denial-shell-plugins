@@ -8,19 +8,28 @@ void _expect(bool condition, String message) {
 }
 
 void main() {
-  // 1. Wallpaper-synced flagship looks use KitAccentSource.wallpaper while
-  //    macOS stays strictly fixed.
+  // 1. Dynamically registered wallpaper-synced looks follow live wallpaper HCT
+  //    palette while built-in macOS stays strictly fixed.
   _expect(
     KitLook.mac.accentSource == KitAccentSource.fixed,
     'mac look must remain fixed accent',
   );
-  for (final id in const <String>['noctalia', 'dms', 'caelestia']) {
-    final look = KitLook.builtin(id);
-    _expect(look != null, '$id look registered');
+  const dynamicWallpaperLook = KitLook(
+    id: 'wallpaper-sync-plugin',
+    label: 'Wallpaper Sync Plugin',
+    accentSource: KitAccentSource.wallpaper,
+    palette: KitPalette.midnight,
+  );
+  KitLook.registerBuiltin(dynamicWallpaperLook);
+  try {
+    final look = KitLook.builtin('wallpaper-sync-plugin');
+    _expect(look != null, 'dynamic wallpaper look registered');
     _expect(
       look!.accentSource == KitAccentSource.wallpaper,
-      '$id look must follow live wallpaper HCT palette',
+      'dynamic wallpaper look must follow live wallpaper HCT palette',
     );
+  } finally {
+    KitLook.unregisterBuiltin('wallpaper-sync-plugin');
   }
 
   // 2. Reactive KitWallpaperPaletteSlot updates and notifies listeners once per

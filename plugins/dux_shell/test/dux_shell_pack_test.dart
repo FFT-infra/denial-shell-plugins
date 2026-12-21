@@ -38,8 +38,8 @@ void main() {
     'Dux registers 3-stop Niri gradient focus border',
   );
   _expect(
-    KitLook.builtin('dux')?.chrome?.settingsSkin == KitSettingsSkin.dux,
-    'Dux registers look with KitSettingsSkin.dux',
+    KitLook.builtin('dux')?.chrome?.settingsSkin == KitSettingsSkin.tonalPill,
+    'Dux registers look with KitSettingsSkin.tonalPill',
   );
   _expect(
     ShellPreset.byId('dux').id == 'dux' &&

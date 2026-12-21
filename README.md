@@ -23,6 +23,9 @@ Unified modular desktop shell plugin for [Denial](https://github.com/denialwm/de
 ```sh
 denial-plugins remove denial_top_bar
 denial-plugins add https://github.com/FFT-infra/denial-shell-plugins.git --path plugins/denial_shell
+# Optional desktop pack plugins (install only what you want):
+denial-plugins add https://github.com/FFT-infra/denial-shell-plugins.git --path plugins/denial_classic_shells
+denial-plugins add https://github.com/FFT-infra/denial-shell-plugins.git --path plugins/dux_shell
 denial-plugins apply
 ```
 

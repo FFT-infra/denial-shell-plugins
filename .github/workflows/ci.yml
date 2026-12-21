@@ -25,7 +25,7 @@ jobs:
           dart tools/check_arch.dart --strict
           dart tools/check_arch_test.dart
 
-  pure-dart-package-tests:
+  package-and-plugin-checks:
     runs-on: ubuntu-latest
     needs: arch-and-tooling-checks
     steps:
@@ -35,10 +35,10 @@ jobs:
           channel: stable
           flutter-version: '3.47.5'
           cache: true
-      - name: Resolve package dependencies with CI SDK stub
+      - name: Resolve dependencies with CI SDK stubs
         run: |
           set -eu
-          for d in packages/* plugins/dux_shell; do
+          for d in packages/* plugins/*; do
             [ -f "$d/pubspec.yaml" ] || continue
             cat > "$d/pubspec_overrides.yaml" <<'YAML'
           dependency_overrides:
@@ -47,11 +47,9 @@ jobs:
             denial_sdk:
               path: ../../tools/ci_denial_sdk_stub
           YAML
+            echo "== PUB GET $d"
             (cd "$d" && flutter pub get)
           done
-      - name: Analyze standalone plugin examples
-        run: |
-          set -eu
           for d in examples/plugins/*; do
             [ -f "$d/pubspec.yaml" ] || continue
             cat > "$d/pubspec_overrides.yaml" <<'YAML'
@@ -61,13 +59,33 @@ jobs:
             denial_sdk:
               path: ../../../tools/ci_denial_sdk_stub
           YAML
-            (cd "$d" && flutter pub get && dart analyze)
+            echo "== PUB GET $d"
+            (cd "$d" && flutter pub get)
           done
-      - name: Run all pure-Dart package tests
+      - name: Analyze standalone plugins and examples
+        run: |
+          set -eu
+          analyzed=0
+          for d in plugins/* examples/plugins/*; do
+            [ -f "$d/pubspec.yaml" ] || continue
+            if awk '/^[[:space:]]*denial_flutter_sdk:/{f=1} END{exit !f}' "$d/pubspec.yaml"; then
+              echo "== SKIP ANALYZE $d (uses full denial_flutter_sdk)"
+              continue
+            fi
+            echo "== ANALYZE $d"
+            (cd "$d" && dart analyze)
+            analyzed=$((analyzed + 1))
+          done
+          echo "Standalone plugins and examples analyzed: $analyzed"
+          if [ "$analyzed" -lt 2 ]; then
+            echo "ERROR: expected >= 2 analyzed standalone plugins/examples, ran $analyzed" >&2
+            exit 1
+          fi
+      - name: Run all pure-Dart package and plugin tests
         run: |
           set -eu
           passed=0
-          for d in packages/* plugins/dux_shell; do
+          for d in packages/* plugins/* examples/plugins/*; do
             [ -d "$d/test" ] || continue
             for t in "$d"/test/*_test.dart; do
               [ -f "$t" ] || continue
@@ -82,7 +100,7 @@ jobs:
               passed=$((passed + 1))
             done
           done
-          echo "Pure-Dart package tests passed: $passed"
+          echo "Pure-Dart package and plugin tests passed: $passed"
           if [ "$passed" -lt 180 ]; then
             echo "ERROR: expected >= 180 pure-Dart tests, ran $passed" >&2
             exit 1

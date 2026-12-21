@@ -31,21 +31,13 @@ void main() {
 
   const allIds = <String>[
     'mac',
-    'taskbar',
-    'omarchy',
-    'capsule',
-    'material',
   ];
 
-  // 1. All 5 curated flagship manifests have editable tileGrid in primaryPanel + settingsBlueprint.
+  // 1. Core mac manifest has editable tileGrid in primaryPanel + settingsBlueprint.
   final expectedSkins = <String, CcTileVisualSkin>{
     'mac': CcTileVisualSkin.liquidGlass,
-    'taskbar': CcTileVisualSkin.fluent,
-    'omarchy': CcTileVisualSkin.terminal,
-    'capsule': CcTileVisualSkin.noctalia,
-    'material': CcTileVisualSkin.bento,
   };
-  final expectedCols = <String, int>{'taskbar': 3};
+  final expectedCols = <String, int>{};
 
   for (final id in allIds) {
     final manifest = shellManifestRegistry.resolve(id);
@@ -129,22 +121,10 @@ void main() {
         mac.settingsBlueprint!.overrideFor('dock')?.zhTitle == '程序坞',
     'mac blueprint preserves island tab and macOS bilingual naming',
   );
-
-  for (final hiddenIslandId in const <String>[
-    'taskbar',
-    'gnome',
-    'plasma',
-    'cosmic',
-    'omarchy',
-    'material',
-    'capsule',
-  ]) {
-    final bp = shellManifestRegistry.resolve(hiddenIslandId)!.settingsBlueprint!;
-    _expect(
-      !bp.isTabVisible('bar', 'island'),
-      '"$hiddenIslandId" blueprint hides island tab by default',
-    );
-  }
+  _expect(
+    !kWindowsSettingsBlueprint.isTabVisible('bar', 'island'),
+    'taskbar blueprint hides island tab by default',
+  );
 
   // 2. CcTilePagePartition multi-page splitting & mutations.
   final baseOrder = <String>[

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:denial_design/kit_store.dart';
 import 'package:denial_module_engine/shell_preset.dart';
+import 'package:denial_module_engine/shell_preset_catalog.dart';
 
 void _expect(bool ok, String what) {
   if (!ok) throw StateError(what);
@@ -17,7 +18,7 @@ void main() {
   _expect(ids.length == ShellPreset.all.length, 'preset ids are unique');
   _expect(ShellPreset.byId('nope') == ShellPreset.mac, 'unknown falls back to mac');
   _expect(ShellPreset.byId(null) == ShellPreset.mac, 'missing falls back to mac');
-  _expect(ShellPreset.byId('capsule') == ShellPreset.capsule, 'found by id');
+  _expect(ShellPreset.byId('mac') == ShellPreset.mac, 'found by id');
   final keys = ShellPreset.mac.bar.keys.toSet();
   for (final preset in ShellPreset.all) {
     _expect(
@@ -48,30 +49,51 @@ void main() {
         macDock['align'] == 'packed',
     'the default macOS dock is floating and packed',
   );
-  _expect(ShellPreset.taskbar.barMode == 'hidden', 'a taskbar has no bar');
-  _expect(
-    ShellPreset.taskbar.dock['shape'] == 'bar' &&
-        ShellPreset.taskbar.dock['visibility'] == 'always',
-    'a taskbar lies on its edge and stays',
+  final synthTaskbar = ShellPreset(
+    id: 'synth_taskbar',
+    label: 'Synthetic Taskbar',
+    look: 'mac',
+    barMode: 'hidden',
+    dockVisible: true,
+    bar: shellPresetBarWith(const <String, Object?>{
+      'collapseItems': true,
+      'trayFold': 'popover',
+    }),
+    dock: const <String, Object?>{
+      'leading': <String>['taskbar.widgets_button', 'dock.launcher'],
+      'trailing': <String>['status.tray', 'taskbar.clock_stacked'],
+      'shape': 'bar',
+      'align': 'center',
+      'visibility': 'always',
+      'showMinimizedWindows': false,
+    },
+  );
+  final synthCapsule = ShellPreset(
+    id: 'synth_capsule',
+    label: 'Synthetic Capsule',
+    look: 'noctalia',
+    dockVisible: false,
+    bar: shellPresetBarWith(const <String, Object?>{
+      'shape': 'floating',
+      'barHeight': 34,
+      'partPill': 'uniform',
+      'trayFold': 'hover',
+      'end': <String>['vitals', 'status'],
+    }),
+    dock: const <String, Object?>{
+      'leading': <String>[],
+      'trailing': <String>['dock.stacks', 'dock.trash'],
+      'shape': 'floating',
+      'align': 'packed',
+      'visibility': 'always',
+      'showMinimizedWindows': false,
+    },
   );
 
-  // Authentic default tray collapse style per curated profile.
-  const expectedTrayFolds = <String, String>{
-    'mac': 'inline',
-    'taskbar': 'popover',
-    'gnome': 'labeledDrawer',
-    'plasma': 'labeledDrawer',
-    'cosmic': 'labeledDrawer',
-    'omarchy': 'hover',
-    'capsule': 'hover',
-    'material': 'hover',
-  };
-  for (final preset in ShellPreset.all) {
-    _expect(
-      preset.bar['trayFold'] == expectedTrayFolds[preset.id],
-      '${preset.id} defaults trayFold to ${expectedTrayFolds[preset.id]}',
-    );
-  }
+  _expect(
+    ShellPreset.mac.bar['trayFold'] == 'inline',
+    'mac defaults trayFold to inline',
+  );
   final parsedFold = ShellPreset.fromJson(<String, Object?>{
     'id': 'fold-check',
     'label': 'Fold Check',
@@ -94,7 +116,7 @@ void main() {
   );
 
   // The dock and the bar mode count only when they are given.
-  final task = ShellPreset.taskbar;
+  final task = synthTaskbar;
   final taskBar = Map<String, Object?>.of(task.bar);
   _expect(task.matches(look: task.look, bar: taskBar), 'no dock, no bar mode');
   _expect(
@@ -131,7 +153,7 @@ void main() {
   );
 
   // Matching: the look and the preset's own keys decide, by value.
-  final preset = ShellPreset.capsule;
+  final preset = synthCapsule;
   final bar = Map<String, Object?>.of(preset.bar);
   _expect(preset.matches(look: preset.look, bar: bar), 'own data matches');
   _expect(!preset.matches(look: 'denial', bar: bar), 'another look differs');
@@ -297,34 +319,14 @@ void main() {
       _expect(clean.isEmpty, '${preset.id} stores nothing when unchanged');
     }
 
-    // Legacy snapshot migration (pre-diff): keeps user's real edits and drops
-    // keys that merely matched old (668cd0d) or current shipped defaults.
-    final legacyCapsule = <String, Object?>{
-      'barMode': 'shown',
-      'bar': <String, Object?>{
-        'shape': 'strip', // old default -> should migrate to floating
-        'barHeight': null, // old default -> should migrate to 34
-        'partGap': 14, // real user edit -> MUST survive!
-      },
-      'dock': <String, Object?>{'align': 'center'}, // real user edit -> MUST survive!
-    };
-    final migrated = ShellPreset.capsule.recall(legacyCapsule);
-    _expect(
-      migrated.look == ShellPreset.capsule.look &&
-          migrated.bar['shape'] == ShellPreset.capsule.bar['shape'] &&
-          migrated.bar['barHeight'] == ShellPreset.capsule.bar['barHeight'] &&
-          migrated.bar['partGap'] == 14 &&
-          migrated.dock['align'] == 'center',
-      'legacy snapshot drops obsolete defaults while preserving genuine user edits',
-    );
     // Diff memory only stores changed keys, so future shipped default updates
     // flow automatically to untouched keys.
-    final diffMemory = ShellPreset.capsule.remember(
-      look: ShellPreset.capsule.look,
-      barMode: ShellPreset.capsule.barMode,
-      bar: <String, Object?>{...ShellPreset.capsule.bar, 'partGap': 12},
-      dock: ShellPreset.capsule.dock,
-      dockVisible: ShellPreset.capsule.dockVisible,
+    final diffMemory = synthCapsule.remember(
+      look: synthCapsule.look,
+      barMode: synthCapsule.barMode,
+      bar: <String, Object?>{...synthCapsule.bar, 'partGap': 12},
+      dock: synthCapsule.dock,
+      dockVisible: synthCapsule.dockVisible,
     );
     _expect(
       diffMemory['diff'] == true &&
@@ -341,17 +343,18 @@ void main() {
       'bar': ShellPreset.mac.bar,
       'dock': ShellPreset.mac.dock,
     })!;
-    final keptUser = userPreset.recall(legacyCapsule);
+    final keptUser = userPreset.recall(<String, Object?>{
+      'barMode': 'shown',
+      'bar': <String, Object?>{'partGap': 14},
+      'dock': <String, Object?>{'align': 'center'},
+    });
     _expect(
       keptUser.bar['partGap'] == 14 && keptUser.dock['align'] == 'center',
       'user preset legacy memory is preserved',
     );
     _expect(
-      ShellPreset.mac.dock['showMinimizedWindows'] == true &&
-          ShellPreset.taskbar.dock['showMinimizedWindows'] == false &&
-          ShellPreset.capsule.dock['showMinimizedWindows'] == false &&
-          ShellPreset.material.dock['showMinimizedWindows'] == false,
-      'showMinimizedWindows defaults true for mac and false for non-mac profiles',
+      ShellPreset.mac.dock['showMinimizedWindows'] == true,
+      'showMinimizedWindows defaults true for mac',
     );
 
     // Proof that starting from a clean blank/minimal preset and editing only
@@ -422,10 +425,8 @@ void main() {
     // Preset lineup, legacy aliases, and macOS flagship invariant.
     final builtin = ShellPreset.inGroup(ShellPresetGroup.builtin).toList();
     _expect(
-      builtin.length == 8 &&
-          builtin.first == ShellPreset.mac &&
-          ShellPreset.references.isEmpty,
-      '8 curated flagship profiles ship with macOS Liquid Glass first',
+      builtin.length == 1 && builtin.first == ShellPreset.mac,
+      'core ships macOS Liquid Glass as the sole default built-in preset',
     );
     for (final entry in ShellPreset.legacyAliases.entries) {
       _expect(
@@ -447,7 +448,7 @@ void main() {
       barMode: 'shown',
       dockVisible: true,
       bar: ShellPreset.mac.bar,
-      dock: ShellPreset.taskbar.dock,
+      dock: synthTaskbar.dock,
     );
     _expect(
       !poisonedRemember.containsKey('dock'),

@@ -1,7 +1,7 @@
 /// Preset-adaptive visual language and spacing density for the Settings window.
 ///
 /// Adapts surfaces, radii, borders, sidebar selection grammar, and default
-/// spacing density to the active desktop preset (`macOS`, `Dux / Material`,
+/// spacing density to the active desktop preset (`macOS`, `Tonal Pill / Material`,
 /// `Windows Fluent`, `Omarchy`) while allowing the user to override spacing
 /// density (`auto`, `spacious`, `standard`, `compact`).
 library;
@@ -13,7 +13,7 @@ import 'kit_store.dart';
 import 'kit_style.dart';
 
 /// Visual grammar adopted by the Settings window to match the active preset.
-enum KitSettingsVisualStyle { macos, dux, fluent, omarchy }
+enum KitSettingsVisualStyle { macos, tonalPill, fluent, omarchy }
 
 /// Vertical rhythm shared by every Settings row and section card.
 @immutable
@@ -136,7 +136,7 @@ class KitSettingsThemePalette {
       switch (skin) {
         KitSettingsSkin.omarchy => KitSettingsVisualStyle.omarchy,
         KitSettingsSkin.fluent => KitSettingsVisualStyle.fluent,
-        KitSettingsSkin.dux => KitSettingsVisualStyle.dux,
+        KitSettingsSkin.tonalPill => KitSettingsVisualStyle.tonalPill,
         KitSettingsSkin.macos => KitSettingsVisualStyle.macos,
       };
 
@@ -146,7 +146,7 @@ class KitSettingsThemePalette {
   static KitSettingsDensity _defaultDensityFor(KitSettingsVisualStyle style) =>
       switch (style) {
         KitSettingsVisualStyle.omarchy => KitSettingsDensity.compact,
-        KitSettingsVisualStyle.dux => KitSettingsDensity.spacious,
+        KitSettingsVisualStyle.tonalPill => KitSettingsDensity.spacious,
         KitSettingsVisualStyle.fluent ||
         KitSettingsVisualStyle.macos => KitSettingsDensity.standard,
       };
@@ -168,13 +168,13 @@ class KitSettingsThemePalette {
     final double cardR = switch (visualStyle) {
       KitSettingsVisualStyle.omarchy => 0.0,
       KitSettingsVisualStyle.fluent => r(8),
-      KitSettingsVisualStyle.dux => r(14),
+      KitSettingsVisualStyle.tonalPill => r(14),
       KitSettingsVisualStyle.macos => r(13),
     };
     final double ctrlR = switch (visualStyle) {
       KitSettingsVisualStyle.omarchy => 0.0,
       KitSettingsVisualStyle.fluent => r(6),
-      KitSettingsVisualStyle.dux => r(10),
+      KitSettingsVisualStyle.tonalPill => r(10),
       KitSettingsVisualStyle.macos => r(9),
     };
 
@@ -202,7 +202,7 @@ class KitSettingsThemePalette {
           cardRadius: cardR,
           controlRadius: ctrlR,
         ),
-        KitSettingsVisualStyle.dux => KitSettingsThemePalette(
+        KitSettingsVisualStyle.tonalPill => KitSettingsThemePalette(
           visualStyle: visualStyle,
           density: density,
           isDark: true,
@@ -294,7 +294,7 @@ class KitSettingsThemePalette {
         cardRadius: cardR,
         controlRadius: ctrlR,
       ),
-      KitSettingsVisualStyle.dux => KitSettingsThemePalette(
+      KitSettingsVisualStyle.tonalPill => KitSettingsThemePalette(
         visualStyle: visualStyle,
         density: density,
         isDark: false,

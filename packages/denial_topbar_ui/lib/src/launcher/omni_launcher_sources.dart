@@ -15,8 +15,6 @@ import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/wallpaper.dart';
 import 'package:denial_module_engine/kit_module_schema.dart'
     show shellSurfaceInstances;
-import 'package:denial_module_engine/shell_script_runtime.dart'
-    show ScriptLauncherItem, shellScriptManager;
 import 'package:denial_services/detached_run.dart';
 import 'package:denial_services/kit_action_registry.dart';
 import 'package:flutter/widgets.dart';
@@ -375,7 +373,6 @@ List<OmniLauncherEntry> collectSyncOmniEntries({
   required bool rawStartsWithEquals,
   required Set<String> pinnedDockApps,
   List<WallpaperCandidate> cachedWallpapers = const <WallpaperCandidate>[],
-  List<ScriptLauncherItem> cachedScripts = const <ScriptLauncherItem>[],
   List<OmniLauncherEntry> cachedFiles = const <OmniLauncherEntry>[],
 }) {
   final zh = kitIsChinese(context);
@@ -685,29 +682,7 @@ List<OmniLauncherEntry> collectSyncOmniEntries({
     }
   }
 
-  // 7. QuickJS Script Launcher Items
-  if (wants(OmniLauncherMode.scripts)) {
-    for (final item in cachedScripts) {
-      final entry = OmniLauncherEntry(
-        id: 'script:${item.packId}:${item.id}',
-        mode: OmniLauncherMode.scripts,
-        title: item.name,
-        subtitle: item.subtitle.isNotEmpty
-            ? '${item.subtitle} (${item.packId})'
-            : item.packId,
-        badge: zh ? '脚本' : 'Script',
-        iconName: item.iconName,
-        searchableText: '${item.packId} ${item.id} ${item.subtitle}',
-        scriptPackId: item.packId,
-        scriptItemId: item.id,
-        metadata: <String, Object?>{'scriptItem': item},
-      );
-      final score = shellOmniFrecency.scoreEntry(needle, entry, nowMs: nowMs);
-      if (score > 0) out.add(entry.copyWith(score: score));
-    }
-  }
-
-  // 8. Files (already fetched asynchronously via `fd`)
+  // 7. Files (already fetched asynchronously via `fd`)
   if (wants(OmniLauncherMode.files)) {
     for (final fileEntry in cachedFiles) {
       final score = shellOmniFrecency.scoreEntry(
@@ -749,17 +724,5 @@ Future<List<WallpaperCandidate>> queryOmniWallpapers(
     return page.items;
   } on Object {
     return const <WallpaperCandidate>[];
-  }
-}
-
-/// Queries QuickJS script packs implementing `launcherSource`.
-Future<List<ScriptLauncherItem>> queryOmniScriptEntries(String needle) async {
-  if (!shellScriptManager.hasLauncherSources) {
-    return const <ScriptLauncherItem>[];
-  }
-  try {
-    return await shellScriptManager.queryLauncherSources(needle);
-  } on Object {
-    return const <ScriptLauncherItem>[];
   }
 }

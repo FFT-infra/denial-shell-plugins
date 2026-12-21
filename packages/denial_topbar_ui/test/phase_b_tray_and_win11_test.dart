@@ -1,9 +1,10 @@
 import 'dart:io';
 
 import 'package:denial_design/kit_panel_style.dart';
-import 'package:denial_module_engine/desktop_shell_manifests.dart';
+import 'package:denial_module_engine/mod_node.dart';
 import 'package:denial_module_engine/preset_dock_menu_packs.dart';
 import 'package:denial_module_engine/shell_preset.dart';
+import 'package:denial_module_engine/shell_surface_manifest.dart';
 import 'package:denial_topbar_ui/src/bar_settings.dart';
 import 'package:denial_topbar_ui/src/panels/fluent_winx_menu_spec.dart';
 
@@ -178,12 +179,22 @@ void main() {
     'BarSettings JSON round-trips trayFold, trayChevronStyle, and trayPopoutOnAttention',
   );
 
-  final winApplied = BarSettings.defaults.withLayout(ShellPreset.taskbar.bar);
+  final taskbarFixture = ShellPreset(
+    id: 'taskbar',
+    label: 'Taskbar Fixture',
+    look: 'mac',
+    bar: <String, Object?>{
+      'trayFold': 'popover',
+      'trayChevronStyle': 'autoEdge',
+      'trayPopoutOnAttention': true,
+    },
+  );
+  final winApplied = BarSettings.defaults.withLayout(taskbarFixture.bar);
   _expect(
     winApplied.trayFold == BarTrayFold.popover &&
         winApplied.trayChevronStyle == BarTrayChevronStyle.autoEdge &&
         winApplied.trayPopoutOnAttention == true,
-    'ShellPreset.taskbar layout configures popover + autoEdge + attention popout',
+    'Taskbar fixture layout configures popover + autoEdge + attention popout',
   );
   final macRestored = winApplied.withLayout(ShellPreset.mac.bar);
   _expect(
@@ -314,12 +325,28 @@ void main() {
         ),
     'Win+X power submenu contains Lock, Sleep, Restart, and Shut down',
   );
-  final winxSurface = taskbarShellManifest.surfaceBySlot('launcherContextMenu');
+  final winxManifestFixture = ShellManifest(
+    id: 'taskbar',
+    name: 'Taskbar Fixture',
+    surfaces: const <ShellSurfaceSpec>[
+      ShellSurfaceSpec(
+        id: 'windows.winx_menu',
+        slot: 'launcherContextMenu',
+        role: ShellSurfaceRole.panel,
+        root: KitModNode(
+          id: 'winx_root',
+          kind: KitModNodeKind.atom,
+          atomId: 'start.winx_menu',
+        ),
+      ),
+    ],
+  );
+  final winxSurface = winxManifestFixture.surfaceBySlot('launcherContextMenu');
   _expect(
     winxSurface != null &&
         winxSurface.id == 'windows.winx_menu' &&
         winxSurface.root.atomId == 'start.winx_menu',
-    'taskbarShellManifest registers windows.winx_menu on launcherContextMenu slot',
+    'taskbar manifest fixture registers windows.winx_menu on launcherContextMenu slot',
   );
 
   if (exitCode == 0) {

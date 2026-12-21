@@ -1,9 +1,9 @@
 import 'dart:io';
 
 import 'package:denial_design/kit_look.dart';
-import 'package:denial_design/kit_look_refs.dart';
 import 'package:denial_design/kit_material.dart';
 import 'package:denial_module_engine/shell_preset.dart';
+import 'package:denial_module_engine/shell_preset_catalog.dart';
 
 void _expect(bool cond, String msg) {
   if (!cond) throw StateError('FAIL: $msg');
@@ -27,125 +27,186 @@ void main() {
         '${look.id} has distinct dark and light text colours',
       );
     }
-    // Every material table produces valid dark & light tiers.
     for (final tier in KitTier.values) {
       final pair = look.materials.tier(tier);
       _expect(pair.dark.solid > 0 && pair.light.solid > 0, '${look.id} $tier solid');
     }
   }
 
-  // 2. Full preset round-trip: cycle from Mac through every shipped profile
-  //    and back to Mac without leaving stale keys or diff bloat.
-  final start = ShellPreset.mac;
-  var curLook = start.look;
-  var curBarMode = start.barMode;
-  var curBar = Map<String, Object?>.of(start.bar);
-  var curDock = Map<String, Object?>.of(start.dock);
-  var curDockVis = start.dockVisible ?? true;
+  // 2. Full preset round-trip: cycle across mac + dynamically registered plugin
+  //    presets and back to mac without leaving stale keys or diff bloat.
+  final pluginMaterial = ShellPreset(
+    id: 'plugin_material',
+    label: 'Plugin Material',
+    look: 'mac',
+    dockVisible: true,
+    bar: shellPresetBarWith(const <String, Object?>{
+      'shape': 'floating',
+      'barHeight': 34,
+      'trayFold': 'hover',
+    }),
+    dock: const <String, Object?>{
+      'leading': <String>['dock.launcher'],
+      'trailing': <String>['dock.stacks', 'dock.trash'],
+      'shape': 'floating',
+      'align': 'packed',
+      'visibility': 'always',
+      'showMinimizedWindows': false,
+    },
+  );
+  final pluginTaskbar = ShellPreset(
+    id: 'plugin_taskbar',
+    label: 'Plugin Taskbar',
+    look: 'mac',
+    barMode: 'hidden',
+    dockVisible: true,
+    bar: shellPresetBarWith(const <String, Object?>{
+      'collapseItems': true,
+      'trayFold': 'popover',
+    }),
+    dock: const <String, Object?>{
+      'leading': <String>['taskbar.widgets_button', 'dock.launcher'],
+      'trailing': <String>['status.tray', 'taskbar.clock_stacked'],
+      'shape': 'bar',
+      'align': 'center',
+      'visibility': 'always',
+      'showMinimizedWindows': false,
+    },
+  );
+  final pluginCapsule = ShellPreset(
+    id: 'plugin_capsule',
+    label: 'Plugin Capsule',
+    look: 'mac',
+    dockVisible: false,
+    bar: shellPresetBarWith(const <String, Object?>{
+      'shape': 'floating',
+      'barHeight': 34,
+      'partPill': 'uniform',
+    }),
+    dock: const <String, Object?>{
+      'leading': <String>[],
+      'trailing': <String>['dock.stacks', 'dock.trash'],
+      'shape': 'floating',
+      'align': 'packed',
+      'visibility': 'always',
+      'showMinimizedWindows': false,
+    },
+  );
 
-  void apply(ShellPreset p) {
-    curLook = p.look;
-    curBarMode = p.barMode;
-    curBar = Map<String, Object?>.of(p.bar);
-    curDock = Map<String, Object?>.of(p.dock);
-    if (p.dockVisible != null) curDockVis = p.dockVisible!;
-  }
+  ShellPreset.registerBuiltin(pluginMaterial);
+  ShellPreset.registerBuiltin(pluginTaskbar);
+  ShellPreset.registerBuiltin(pluginCapsule);
+  try {
+    final start = ShellPreset.mac;
+    var curLook = start.look;
+    var curBarMode = start.barMode;
+    var curBar = Map<String, Object?>.of(start.bar);
+    var curDock = Map<String, Object?>.of(start.dock);
+    var curDockVis = start.dockVisible ?? true;
 
-  for (final preset in ShellPreset.all) {
-    apply(preset);
+    void apply(ShellPreset p) {
+      curLook = p.look;
+      curBarMode = p.barMode;
+      curBar = Map<String, Object?>.of(p.bar);
+      curDock = Map<String, Object?>.of(p.dock);
+      if (p.dockVisible != null) curDockVis = p.dockVisible!;
+    }
+
+    for (final preset in ShellPreset.everything) {
+      apply(preset);
+      _expect(
+        preset.matches(
+          look: curLook,
+          bar: curBar,
+          dock: curDock,
+          barMode: curBarMode,
+          dockVisible: curDockVis,
+        ),
+        'preset ${preset.id} matches after apply',
+      );
+      final mem = preset.remember(
+        look: curLook,
+        barMode: curBarMode,
+        bar: curBar,
+        dock: curDock,
+        dockVisible: curDockVis,
+      );
+      _expect(mem.isEmpty, 'preset ${preset.id} produces empty diff when unmodified');
+    }
+    apply(start);
     _expect(
-      preset.matches(
+      start.matches(
         look: curLook,
         bar: curBar,
         dock: curDock,
         barMode: curBarMode,
         dockVisible: curDockVis,
-      ),
-      'preset ${preset.id} matches after apply',
+      ) && curDockVis == true,
+      'round-trip back to Mac restores dockVisible and matches cleanly',
     );
-    final mem = preset.remember(
-      look: curLook,
-      barMode: curBarMode,
-      bar: curBar,
-      dock: curDock,
-      dockVisible: curDockVis,
-    );
-    _expect(mem.isEmpty, 'preset ${preset.id} produces empty diff when unmodified');
-  }
-  apply(start);
-  _expect(
-    start.matches(
-      look: curLook,
-      bar: curBar,
-      dock: curDock,
-      barMode: curBarMode,
-      dockVisible: curDockVis,
-    ) && curDockVis == true,
-    'round-trip back to Mac restores dockVisible and matches cleanly',
-  );
 
-  // 2b. Real user edit A -> B -> C -> A ring (including dock switch + bar key):
-  final memory = <String, Object?>{};
-  var active = ShellPreset.mac;
-  var uLook = active.look;
-  var uBarMode = active.barMode;
-  var uBar = Map<String, Object?>.of(active.bar);
-  var uDock = Map<String, Object?>.of(active.dock);
-  var uDockVis = active.dockVisible ?? true;
+    // 2b. Real user edit A -> B -> C -> A ring (including dock switch + bar key):
+    final memory = <String, Object?>{};
+    var active = ShellPreset.mac;
+    var uLook = active.look;
+    var uBarMode = active.barMode;
+    var uBar = Map<String, Object?>.of(active.bar);
+    var uDock = Map<String, Object?>.of(active.dock);
+    var uDockVis = active.dockVisible ?? true;
 
-  void switchTo(ShellPreset next) {
-    final diff = active.remember(
-      look: uLook,
-      barMode: uBarMode,
-      bar: uBar,
-      dock: uDock,
-      dockVisible: uDockVis,
-      before: memory[active.id],
-    );
-    if (diff.isEmpty) {
-      memory.remove(active.id);
-    } else {
-      memory[active.id] = diff;
+    void switchTo(ShellPreset next) {
+      final diff = active.remember(
+        look: uLook,
+        barMode: uBarMode,
+        bar: uBar,
+        dock: uDock,
+        dockVisible: uDockVis,
+        before: memory[active.id],
+      );
+      if (diff.isEmpty) {
+        memory.remove(active.id);
+      } else {
+        memory[active.id] = diff;
+      }
+      final recalled = next.recall(memory[next.id]);
+      active = next;
+      uLook = recalled.look;
+      uBarMode = recalled.barMode;
+      uBar = Map<String, Object?>.of(recalled.bar);
+      uDock = Map<String, Object?>.of(recalled.dock);
+      if (recalled.dockVisible != null) uDockVis = recalled.dockVisible!;
     }
-    final recalled = next.recall(memory[next.id]);
-    active = next;
-    uLook = recalled.look;
-    uBarMode = recalled.barMode;
-    uBar = Map<String, Object?>.of(recalled.bar);
-    uDock = Map<String, Object?>.of(recalled.dock);
-    if (recalled.dockVisible != null) uDockVis = recalled.dockVisible!;
+
+    // Edit Mac: turn dock OFF and change groundOpacity.
+    uDockVis = false;
+    uBar['groundOpacity'] = 0.77;
+    switchTo(pluginMaterial);
+    _expect(uDockVis == true, 'switching to pluginMaterial turns dock on');
+    switchTo(pluginTaskbar);
+    _expect(
+      uDock['showMinimizedWindows'] == false,
+      'pluginTaskbar defaults showMinimizedWindows to false',
+    );
+    uDock['showMinimizedWindows'] = true;
+    switchTo(pluginCapsule);
+    _expect(uDockVis == false, 'switching to pluginCapsule turns dock off');
+    switchTo(pluginTaskbar);
+    _expect(
+      uDock['showMinimizedWindows'] == true,
+      'user override of showMinimizedWindows survives preset switch round-trip',
+    );
+    switchTo(ShellPreset.mac);
+    _expect(
+      uDockVis == false && uBar['groundOpacity'] == 0.77,
+      'A->B->C->A ring preserves custom dockVisible and bar edits on Mac',
+    );
+  } finally {
+    ShellPreset.unregisterBuiltin('plugin_material');
+    ShellPreset.unregisterBuiltin('plugin_taskbar');
+    ShellPreset.unregisterBuiltin('plugin_capsule');
   }
 
-  // Edit Mac: turn dock OFF and change groundOpacity.
-  uDockVis = false;
-  uBar['groundOpacity'] = 0.77;
-  switchTo(ShellPreset.material);
-  _expect(uDockVis == true, 'switching to material turns dock on');
-  switchTo(ShellPreset.taskbar);
-  _expect(
-    uDock['showMinimizedWindows'] == false,
-    'taskbar profile defaults showMinimizedWindows to false',
-  );
-  uDock['showMinimizedWindows'] = true;
-  switchTo(ShellPreset.capsule);
-  _expect(uDockVis == false, 'switching to capsule turns dock off');
-  switchTo(ShellPreset.taskbar);
-  _expect(
-    uDock['showMinimizedWindows'] == true,
-    'user override of showMinimizedWindows survives preset switch round-trip',
-  );
-  switchTo(ShellPreset.mac);
-  _expect(
-    uDockVis == false && uBar['groundOpacity'] == 0.77,
-    'A->B->C->A ring preserves custom dockVisible and bar edits on Mac',
-  );
-
-  // 3. Legacy alias migration resolves cleanly to curated profiles.
-  _expect(ShellPreset.byId('caelestia').id == 'capsule', 'caelestia migrates to capsule');
-  _expect(ShellPreset.byId('windows').id == 'taskbar', 'windows migrates to taskbar');
-  _expect(ShellPreset.byId('dms').id == 'material', 'dms migrates to material');
-
-  // 4. KitGlassPreset serialization & macOS default look check.
+  // 3. KitGlassPreset serialization & macOS default look check.
   for (final gp in KitGlassPreset.values) {
     _expect(KitGlassPreset.tryParse(gp.name) == gp, 'glass preset ${gp.name} round-trips');
   }
@@ -156,28 +217,13 @@ void main() {
         !KitLook.mac.ccShowPowerRow,
     'KitLook.mac preserves authentic Apple Blue controls and menu row pills',
   );
-
-  // 5. All reference looks carry non-default per-family material tables and
-  // explicit data-driven archetypes that round-trip through JSON.
-  for (final look in kitReferenceLooks) {
-    _expect(
-      !identical(look.materials, KitMaterials.shell),
-      'reference look ${look.id} uses its own dedicated KitMaterials table',
-    );
-    final roundTripped = KitLook.fromJson(look.toJson());
-    _expect(
-      roundTripped.archetype == look.archetype &&
-          look.archetype != KitShellArchetype.denial,
-      'reference look ${look.id} preserves explicit archetype ${look.archetype}',
-    );
-  }
   final customMac = KitLook.mac.change(<String, Object?>{'id': 'user-mac-clone'});
   _expect(
     customMac.archetype == KitShellArchetype.macos,
     'custom look cloned from mac retains macos archetype via data field',
   );
 
-  // 6. Portable preset bundle round-trip with arbitrary extension payloads.
+  // 4. Portable preset bundle round-trip with arbitrary extension payloads.
   final bundledExtras = <String, Object?>{
     'customBarModules': <Object?>[
       <String, Object?>{'id': 'custom.ip', 'label': 'IP', 'command': 'ip -br a'},
@@ -228,6 +274,6 @@ void main() {
   );
 
   if (exitCode == 0) {
-    stdout.writeln('All Batch 6 preset round-trip & light/dark tests passed.');
+    stdout.writeln('All preset round-trip & light/dark tests passed.');
   }
 }

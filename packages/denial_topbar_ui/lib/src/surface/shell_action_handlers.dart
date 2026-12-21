@@ -596,25 +596,17 @@ class ShellActionHandlersHost {
       if (!isMounted()) return ShellActionResult.error('unmounted');
       final id = env.stringParam('manifestId', fallbackToArg: true);
       if (id == null) return ShellActionResult.error('missing manifestId');
-      if (shellScriptManager.hasShellPack(id)) {
-        final ok = await shellScriptManager.activateShell(id);
-        return ok
-            ? ShellActionResult.ok(<String, Object?>{'manifestId': id})
-            : ShellActionResult.error('failed activating script shell: $id');
-      }
       final preset = ShellPreset.everything
           .where((p) => p.id == id)
           .firstOrNull;
       if (preset == null) {
         final custom = shellManifestRegistry.resolve(id);
         if (custom != null) {
-          shellScriptManager.deactivateShell();
           shellManifestRegistry.setActiveOverride(custom, persist: false);
           return ShellActionResult.ok(<String, Object?>{'manifestId': id});
         }
         return ShellActionResult.error('unknown manifest/preset: $id');
       }
-      shellScriptManager.deactivateShell();
       hooks.applyPreset(preset);
       return ShellActionResult.okResult;
     });

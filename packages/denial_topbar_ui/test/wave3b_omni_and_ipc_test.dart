@@ -2,8 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:denial_design/kit_store.dart';
-import 'package:denial_module_engine/shell_script_runtime.dart'
-    show ShellScriptManager;
+import 'package:denial_module_engine/shell_native_extensions.dart'
+    show ShellNativeExtensionRegistry;
 import 'package:denial_services/notification_history_store.dart';
 import 'package:denial_services/removable_storage_service.dart';
 import 'package:denial_services/shell_data_bus.dart';
@@ -263,16 +263,27 @@ Future<void> _testPureIpcHandlers(Directory tmpDir) async {
     'list element key removed while preserving sibling keys: $barsAfter',
   );
 
-  // Pack IPC handler against isolated temp manager.
-  final packDir = Directory('${tmpDir.path}/scripts')..createSync();
-  final manager = ShellScriptManager(rootDirectory: packDir);
-  final packList = await handlePureIpcPackCommand(<String>['list'], manager);
-  _expectEq(packList, '[]', 'empty pack list');
-  final missingEnable = await handlePureIpcPackCommand(
-    <String>['enable', 'nonexistent'],
-    manager,
+  // Pack IPC handler against isolated native extension registry.
+  final registry = ShellNativeExtensionRegistry();
+  final packList = await handlePureIpcPackCommand(<String>['list'], registry);
+  _expectEq(packList, '[]', 'empty native pack list');
+  final packStatus = await handlePureIpcPackCommand(
+    <String>['status'],
+    registry,
   );
-  _expect(missingEnable.startsWith('err:'), 'missing pack enable returns err');
+  _expectEq(
+    (jsonDecode(packStatus) as Map<String, Object?>)['nativePackCount'],
+    0,
+    'empty native pack status count',
+  );
+  final mutateReply = await handlePureIpcPackCommand(
+    <String>['enable', 'nonexistent'],
+    registry,
+  );
+  _expect(
+    mutateReply.startsWith('err:'),
+    'unsupported pack subcommand returns err',
+  );
 
   // Palette IPC handler.
   final palOk = await handlePureIpcPaletteCommand(

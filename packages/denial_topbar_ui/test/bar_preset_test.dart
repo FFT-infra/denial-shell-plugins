@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:denial_module_engine/shell_preset.dart';
+import 'package:denial_module_engine/shell_preset_catalog.dart'
+    show shellPresetBarWith;
 import 'package:denial_topbar_ui/src/bar_settings.dart';
 
 void _expect(bool condition, String message) {
@@ -96,7 +98,62 @@ void main() {
         macRestored.workspacePlacement == BarWorkspacePlacement.leading,
     'macOS flagship profile brings the island back with leading workspaces',
   );
-  final capsule = defaults.withLayout(ShellPreset.capsule.bar);
+  // Inline test presets representing floating capsule & pill-segmented layouts
+  // (extracted desktop packs register dynamically via @Plugin() extensions).
+  final capsulePreset = ShellPreset(
+    id: 'capsule',
+    label: 'Capsule',
+    look: 'mac',
+    bar: shellPresetBarWith(const <String, Object?>{
+      'shape': 'floating',
+      'ground': 'glass',
+      'groundOpacity': 0.72,
+      'groundTint': 'panel',
+      'barHeight': 34,
+      'edgeMargin': 6,
+      'endInset': 24,
+      'contentPadding': 10,
+      'partGap': 6,
+      'partPill': 'uniform',
+      'concaveEdge': false,
+      'cornerRadius': 16,
+      'workspaceStyle': 'dots',
+      'workspacePlacement': 'leading',
+      'trayFold': 'hover',
+      'systemMenuIcon': 'spark',
+      'start': <String>['system', 'workspaces', 'app'],
+      'center': <String>['clock'],
+      'end': <String>['vitals', 'status'],
+    }),
+  );
+  final materialPreset = ShellPreset(
+    id: 'material',
+    label: 'Material',
+    look: 'mac',
+    bar: shellPresetBarWith(const <String, Object?>{
+      'shape': 'floating',
+      'ground': 'plate',
+      'groundOpacity': 0.82,
+      'groundTint': 'panel',
+      'barHeight': 34,
+      'edgeMargin': 6,
+      'endInset': 10,
+      'contentPadding': 8,
+      'partGap': 6,
+      'partPill': 'uniform',
+      'concaveEdge': false,
+      'cornerRadius': 16,
+      'workspaceStyle': 'dots',
+      'workspacePlacement': 'leading',
+      'trayFold': 'hover',
+      'systemMenuIcon': 'grid',
+      'start': <String>['system', 'workspaces'],
+      'center': <String>[],
+      'end': <String>['status', 'clock'],
+    }),
+  );
+
+  final capsule = defaults.withLayout(capsulePreset.bar);
   _expect(
     capsule.shape == BarShape.floating &&
         capsule.ground == BarGround.glass &&
@@ -106,20 +163,20 @@ void main() {
         capsule.zones.start.join(',') == 'system,workspaces,app' &&
         capsule.zones.center.join(',') == 'clock' &&
         capsule.zones.end.join(',') == 'vitals,status',
-    'Capsule is a frosted floating capsule bar with app title and vitals',
+    'Capsule fixture applies frosted floating capsule bar with app title and vitals',
   );
-  final material = defaults.withLayout(ShellPreset.material.bar);
+  final material = defaults.withLayout(materialPreset.bar);
   _expect(
     material.shape == BarShape.floating &&
         material.cornerRadius == 16 &&
         material.partPill == BarPartPill.uniform &&
         material.zones.start.join(',') == 'system,workspaces',
-    'Dynamic Material (material) is a floating pill-segmented bar',
+    'Material fixture applies floating pill-segmented bar',
   );
 
   // Any change afterwards shows.
-  bool modified(BarSettings settings) => !ShellPreset.capsule.matches(
-    look: ShellPreset.capsule.look,
+  bool modified(BarSettings settings) => !capsulePreset.matches(
+    look: capsulePreset.look,
     bar: settings.layoutJson(),
   );
   _expect(!modified(capsule), 'fresh');

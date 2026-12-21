@@ -3,14 +3,12 @@ import 'dart:convert';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/settings.dart' show shellSettingsProvider;
 import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
-import 'package:denial_module_engine/shell_script_runtime.dart'
-    show shellScriptManager;
 import 'package:denial_services/kit_ipc.dart';
 import 'package:denial_services/shell_data_bus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Zero-Idle IPC event streamer bridging `ShellDataBus`, appearance, and
-/// script-pack updates to connected `KitIpcServer` `subscribe` clients.
+/// Zero-Idle IPC event streamer bridging `ShellDataBus` and appearance updates
+/// to connected `KitIpcServer` `subscribe` clients.
 ///
 /// Holds zero bus or provider subscriptions when `subscriberCount == 0`.
 class ShellIpcEventBridge {
@@ -87,10 +85,8 @@ class ShellIpcEventBridge {
     );
     kitPreset.addListener(_publishAppearance);
     kitStyle.addListener(_publishAppearance);
-    shellScriptManager.addListener(_publishScripts);
     _onBusChanged();
     _publishAppearance();
-    _publishScripts();
   }
 
   void _detach() {
@@ -102,7 +98,6 @@ class ShellIpcEventBridge {
     _darkSub = null;
     kitPreset.removeListener(_publishAppearance);
     kitStyle.removeListener(_publishAppearance);
-    shellScriptManager.removeListener(_publishScripts);
     _lastJson.clear();
   }
 
@@ -144,10 +139,5 @@ class ShellIpcEventBridge {
       'dark': dark,
       'surfaceMode': kitStyle.value.surfaceMode.name,
     });
-  }
-
-  void _publishScripts() {
-    if (_disposed || !_attached || !isMounted()) return;
-    _emitIfChanged('script', shellScriptManager.statusSummary());
   }
 }

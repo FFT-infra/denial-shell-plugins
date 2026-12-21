@@ -79,7 +79,7 @@ class _ShellPresetBuilderCardState
   String _windowFrameId = 'macos';
 
   // Slot 5: Visual / Look / Geometry
-  String _lookId = 'gnome';
+  String _lookId = 'mac';
   String _cornerStyle = 'rounded'; // rounded | moderate | sharp
 
   Map<String, Object?> _extraBarDefaults = const <String, Object?>{};
@@ -123,15 +123,10 @@ class _ShellPresetBuilderCardState
     _dockExtras.clear();
     _panelFamily = 'mac';
     _windowFrameId = 'macos';
-    _lookId = 'gnome';
+    _lookId = 'mac';
     _cornerStyle = 'rounded';
     _extraBarDefaults = const <String, Object?>{};
     _extraDockDefaults = const <String, Object?>{};
-  }
-
-  void _loadGnomeStarter() {
-    _loadFromPreset(ShellPreset.gnome, setName: false);
-    if (_nameCtrl.text.trim().isEmpty) _nameCtrl.text = 'GNOME';
   }
 
   void _loadFromCurrent() {
@@ -341,7 +336,7 @@ class _ShellPresetBuilderCardState
         'cornerRadius': 6.0,
     });
     final dockJson = <String, Object?>{
-      ...(isTaskbar ? ShellPreset.taskbar.dock : kShellPresetDefaultDock),
+      ...kShellPresetDefaultDock,
       'position': recipe.dockEdge,
       'shape': isTaskbar ? 'bar' : 'floating',
       'leading': recipe.dockLeading,
@@ -444,26 +439,13 @@ class _ShellPresetBuilderCardState
                 selected: false,
                 onTap: () => setState(_loadFromCurrent),
               ),
-              KitSettingsChip(
-                label: 'GNOME',
-                selected: false,
-                onTap: () => setState(_loadGnomeStarter),
-              ),
-              KitSettingsChip(
-                label: 'macOS',
-                selected: false,
-                onTap: () => setState(() => _loadFromPreset(ShellPreset.mac, setName: false)),
-              ),
-              KitSettingsChip(
-                label: 'Windows 11',
-                selected: false,
-                onTap: () => setState(() => _loadFromPreset(ShellPreset.taskbar, setName: false)),
-              ),
-              KitSettingsChip(
-                label: 'Omarchy',
-                selected: false,
-                onTap: () => setState(() => _loadFromPreset(ShellPreset.omarchy, setName: false)),
-              ),
+              for (final starter in ShellPreset.everything)
+                KitSettingsChip(
+                  label: zh ? (starter.zhLabel ?? starter.label) : starter.label,
+                  selected: false,
+                  onTap: () =>
+                      setState(() => _loadFromPreset(starter, setName: false)),
+                ),
             ],
           ),
         ),

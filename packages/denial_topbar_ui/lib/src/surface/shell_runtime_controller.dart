@@ -880,7 +880,6 @@ class _ShellRuntimeControllerState
         ref: ref,
         isMounted: () => mounted,
       )..start();
-      unawaited(shellScriptManager.start(owner: this));
       startDebugRemote();
       debugCommand.addListener(_onDebug);
       NightLight.ensureHydrated();
@@ -1006,7 +1005,6 @@ class _ShellRuntimeControllerState
       KitHaptics.register(null);
       unawaited(CuaAtSpiServer.instance.stop(owner: this));
       unawaited(KitIpcServer.instance.stop(owner: this));
-      unawaited(shellScriptManager.stop(owner: this));
       debugCommand.removeListener(_onDebug);
       NightLight.schedule.removeListener(_syncNightLightSchedule);
       _nightLightScheduleTimer?.cancel();

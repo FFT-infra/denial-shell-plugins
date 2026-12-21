@@ -395,6 +395,188 @@ void main() {
     },
   );
 
+  for (final retired in const <String>[
+    'shells/demo/pack.json',
+    'examples/shells/demo/index.js',
+    'tools/build_qjs.sh',
+    'docs/script-sdk/README.md',
+    'packages/denial_module_engine/lib/src/script/runtime.dart',
+    'packages/denial_module_engine/lib/shell_script_runtime.dart',
+    'packages/denial_module_engine/lib/script_packs_cards.dart',
+    'packages/denial_module_engine/lib/desktop_shell_manifests.dart',
+    'packages/denial_module_engine/lib/src/builtin_shell_packs.g.dart',
+    'packages/denial_module_engine/tool/sync_builtin_shells.dart',
+  ]) {
+    _assertFailsWith(guardScript, 'Retired path $retired', 'Retired remnant', (
+      r,
+    ) {
+      _write(r, retired, '// retired\n');
+    });
+  }
+
+  // Valid standalone plugin under plugins/*_shell must pass --strict.
+  final pluginClean = Directory.systemTemp.createTempSync('check_arch_pack_');
+  try {
+    _createCleanFixture(pluginClean);
+    _write(
+      pluginClean,
+      'ARCHITECTURE.md',
+      'denial_design denial_services denial_module_engine '
+          'denial_topbar_ui denial_dock_ui denial_shell aurora_shell\n',
+    );
+    _write(
+      pluginClean,
+      'plugins/aurora_shell/pubspec.yaml',
+      'name: aurora_shell\n'
+          'version: 0.0.0\n'
+          'dependencies:\n'
+          '  denial_design:\n'
+          '    path: ../../packages/denial_design\n'
+          '  denial_module_engine:\n'
+          '    path: ../../packages/denial_module_engine\n'
+          '  denial_sdk: "0.0.0"\n'
+          'denial_plugin:\n'
+          '  schema: 1\n'
+          '  name: Aurora Shell\n'
+          '  provides:\n'
+          '    - contract: package:denial_module_engine/shell_native_extensions.dart#ShellNativeExtension\n',
+    );
+    _write(
+      pluginClean,
+      'plugins/aurora_shell/lib/aurora_shell.dart',
+      '@Plugin()\n'
+          'library;\n'
+          '@Provides(ShellNativeExtension)\n'
+          'final class AuroraShellExt {}\n',
+    );
+    final res = _runGuard(pluginClean, guardScript, strict: true);
+    _expect(
+      res.exitCode == 0,
+      'Valid standalone plugin should pass --strict, got:\n${res.stdout}\n${res.stderr}',
+    );
+  } finally {
+    pluginClean.deleteSync(recursive: true);
+  }
+
+  void writeBaseStandalone(
+    Directory r,
+    String relDir,
+    String name, {
+    String extraDeps = '',
+    String contractLine =
+        '    - contract: package:denial_module_engine/shell_native_extensions.dart#ShellNativeExtension\n',
+    String libSource =
+        '@Plugin()\nlibrary;\n@Provides(ShellNativeExtension)\nfinal class E {}\n',
+  }) {
+    _write(
+      r,
+      'ARCHITECTURE.md',
+      'denial_design denial_services denial_module_engine '
+          'denial_topbar_ui denial_dock_ui denial_shell $name\n',
+    );
+    _write(
+      r,
+      '$relDir/pubspec.yaml',
+      'name: $name\n'
+          'version: 0.0.0\n'
+          'dependencies:\n'
+          '  denial_module_engine:\n'
+          '    path: ../../packages/denial_module_engine\n'
+          '$extraDeps'
+          'denial_plugin:\n'
+          '  schema: 1\n'
+          '  name: $name\n'
+          '  provides:\n'
+          '$contractLine',
+    );
+    _write(r, '$relDir/lib/$name.dart', libSource);
+  }
+
+  _assertFailsWith(
+    guardScript,
+    'Standalone plugin missing ShellNativeExtension contract',
+    'must declare ShellNativeExtension contract',
+    (r) => writeBaseStandalone(
+      r,
+      'plugins/no_contract_shell',
+      'no_contract_shell',
+      contractLine:
+          '    - contract: package:denial_flutter_sdk/surfaces.dart#ShellSurface\n',
+    ),
+  );
+
+  _assertFailsWith(
+    guardScript,
+    'Standalone plugin depends on denial_topbar_ui',
+    'Standalone plugin boundary violation',
+    (r) => writeBaseStandalone(
+      r,
+      'plugins/bad_dep_shell',
+      'bad_dep_shell',
+      extraDeps:
+          '  denial_topbar_ui:\n    path: ../../packages/denial_topbar_ui\n',
+    ),
+  );
+
+  _assertFailsWith(
+    guardScript,
+    'Standalone plugin imports denial_dock_ui',
+    'Standalone plugin boundary violation',
+    (r) => writeBaseStandalone(
+      r,
+      'plugins/bad_import_shell',
+      'bad_import_shell',
+      libSource:
+          '@Plugin()\n'
+          'library;\n'
+          "import 'package:denial_dock_ui/dock.dart';\n"
+          '@Provides(ShellNativeExtension)\n'
+          'final class E {}\n',
+    ),
+  );
+
+  _assertFailsWith(
+    guardScript,
+    'Standalone plugin missing @Plugin/@Provides',
+    'missing @Plugin() + @Provides(...)',
+    (r) => writeBaseStandalone(
+      r,
+      'plugins/no_marker_shell',
+      'no_marker_shell',
+      libSource: 'final class E {}\n',
+    ),
+  );
+
+  _assertFailsWith(
+    guardScript,
+    'Example plugin depends on denial_shell',
+    'Standalone plugin boundary violation',
+    (r) => writeBaseStandalone(
+      r,
+      'examples/plugins/bad_ex_shell',
+      'bad_ex_shell',
+      extraDeps:
+          '  denial_shell:\n    path: ../../../plugins/denial_shell\n',
+    ),
+  );
+
+  _assertFailsWith(
+    guardScript,
+    'Example plugin raw Process call',
+    'Subprocess violation',
+    (r) => writeBaseStandalone(
+      r,
+      'examples/plugins/proc_ex_shell',
+      'proc_ex_shell',
+      libSource:
+          '@Plugin()\n'
+          'library;\n'
+          "import 'dart:io';\n"
+          '@Provides(ShellNativeExtension)\n'
+          "final class E { void f() { Process.runSync('ls', []); } }\n",
+    ),
+  );
+
   void assertWarnsAndStrictFails(
     String name,
     String expectedSubstring,
@@ -479,6 +661,6 @@ void main() {
   }
 
   stdout.writeln(
-    'PASS: all 24 negative + 2 clean/exempt guard tests verified non-vacuous.',
+    'PASS: all 41 negative + 3 clean/exempt/plugin guard tests verified non-vacuous.',
   );
 }

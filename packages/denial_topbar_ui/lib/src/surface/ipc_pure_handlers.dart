@@ -6,8 +6,10 @@ library;
 import 'dart:convert';
 
 import 'package:denial_design/kit_store.dart';
-import 'package:denial_module_engine/shell_script_runtime.dart'
-    show ShellScriptManager;
+import 'package:denial_module_engine/desktop_pack_loader.dart'
+    show DesktopPackRuntime;
+import 'package:denial_module_engine/shell_native_extensions.dart'
+    show ShellNativeExtensionRegistry;
 import 'package:denial_services/removable_storage_service.dart';
 import 'package:denial_services/shell_ipc_config_ops.dart';
 
@@ -157,53 +159,94 @@ String handlePureIpcConfigCommand(
   }
 }
 
-/// Handles `pack <list|status|enable|disable|reload|activate|deactivate> [id]`.
+/// Handles `pack <list|status|activate|deactivate|reload> [id]` against the
+/// pure-JSON [DesktopPackRuntime] and compiled [ShellNativeExtensionRegistry].
 Future<String> handlePureIpcPackCommand(
   List<String> args,
-  ShellScriptManager manager,
-) async {
+  ShellNativeExtensionRegistry nativeRegistry, {
+  DesktopPackRuntime? packRuntime,
+}) async {
   final sub = args.isEmpty ? 'list' : args.first.trim().toLowerCase();
+  final extensions = nativeRegistry.extensions;
+  final userPacks = packRuntime?.fullPacks ?? const [];
   switch (sub) {
     case 'status':
-      return jsonEncode(manager.statusSnapshot());
+      return jsonEncode(<String, Object?>{
+        'activePackId': packRuntime?.activePackId,
+        'userPackCount': userPacks.length,
+        'nativePackCount': extensions.length,
+        'shaderAssets': nativeRegistry.shaderAssets.length,
+        'nativePacks': <Map<String, Object?>>[
+          for (final ext in extensions)
+            <String, Object?>{
+              'id': ext.id,
+              'name': ext.name,
+              'version': ext.version,
+              'priority': ext.priority,
+              'shaderAssets': ext.shaderAssets.length,
+            },
+        ],
+        'userPacks': <Map<String, Object?>>[
+          for (final p in userPacks)
+            <String, Object?>{
+              'id': p.id,
+              'name': p.name,
+              'active': packRuntime?.activePackId == p.id,
+              'hasErrors': p.hasErrors,
+            },
+        ],
+      });
     case 'list':
-      final discovered = manager.discoveredPacks();
       return jsonEncode(<Map<String, Object?>>[
-        for (final p in discovered)
+        for (final ext in extensions)
+          <String, Object?>{
+            'id': ext.id,
+            'name': ext.name,
+            'kind': 'native',
+            'version': ext.version,
+            'priority': ext.priority,
+            'shaderAssets': ext.shaderAssets.length,
+          },
+        for (final p in userPacks)
           <String, Object?>{
             'id': p.id,
             'name': p.name,
-            'mainFile': p.mainFile,
-            'mode': p.mode.name,
-            'enabled': p.enabled,
-            'active': manager.activeShellId == p.id,
-            'hasLauncher': p.contributions.launcherSource,
+            'kind': 'json',
+            'active': packRuntime?.activePackId == p.id,
+            'hasErrors': p.hasErrors,
           },
       ]);
-    case 'enable':
-    case 'disable':
+    case 'activate':
+      if (packRuntime == null) return 'err: desktopPackRuntime unavailable';
       final id = args.length > 1 ? args[1].trim() : '';
       if (id.isEmpty) return 'err: missing pack id';
-      final ok = await manager.setPackEnabled(id, sub == 'enable');
-      return ok ? 'ok: $sub $id' : 'err: pack $id not found';
-    case 'reload':
-      final id = args.length > 1 ? args[1].trim() : '';
-      if (id.isEmpty) {
-        await manager.reloadAll();
-        return 'ok: reloaded all';
-      }
-      await manager.reloadPack(id);
-      return 'ok: reloaded $id';
-    case 'activate':
-      final id = args.length > 1 ? args[1].trim() : '';
-      if (id.isEmpty) return 'err: missing shell pack id';
-      final ok = await manager.activateShell(id);
-      return ok ? 'ok: activated $id' : 'err: failed activating $id';
+      final pack = packRuntime.byId(id);
+      if (pack == null) return 'err: pack $id not found';
+      packRuntime.activate(pack, persist: true);
+      return 'ok: activated $id';
     case 'deactivate':
-      manager.deactivateShell();
+      if (packRuntime == null) return 'err: desktopPackRuntime unavailable';
+      packRuntime.deactivate(persist: true, clearManifestOverride: true);
       return 'ok: deactivated';
+    case 'reload':
+      if (packRuntime == null) return 'err: desktopPackRuntime unavailable';
+      final root = packRuntime.rootDirectory;
+      if (root == null || !root.existsSync()) return 'ok: reloaded 0';
+      final activeBefore = packRuntime.activePackId;
+      packRuntime.scanAndRegister(root, restoreActive: false);
+      if (activeBefore != null) {
+        final refreshed = packRuntime.byId(activeBefore);
+        if (refreshed != null) {
+          packRuntime.activate(
+            refreshed,
+            persist: false,
+            playStartupSound: false,
+          );
+        }
+      }
+      return 'ok: reloaded ${packRuntime.fullPacks.length}';
     default:
-      return 'err: usage: pack <list|status|enable|disable|reload|activate|deactivate> [id]';
+      return 'err: usage: pack <list|status|activate <id>|deactivate|reload>';
   }
 }
 

@@ -7,6 +7,8 @@ import 'package:denial_design/kit_layer.dart' show closeKitPanel, kitOpenPanel;
 import 'package:denial_design/kit_store.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/settings.dart' show shellSettingsProvider;
+import 'package:denial_module_engine/desktop_pack_loader.dart'
+    show desktopPackRuntime;
 import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
 import 'package:denial_module_engine/shell_preset.dart';
@@ -42,7 +44,11 @@ Future<String?> dispatchExtraIpcCommand(
     case 'config':
       return _handleConfig(cmd, ref);
     case 'pack':
-      return handlePureIpcPackCommand(cmd.args, shellScriptManager);
+      return handlePureIpcPackCommand(
+        cmd.args,
+        shellNativeExtensions,
+        packRuntime: desktopPackRuntime,
+      );
     case 'palette':
       return handlePureIpcPaletteCommand(
         cmd.args,

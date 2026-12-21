@@ -38,7 +38,6 @@ denial_plugin:
       count: 4
     - contract: package:denial_flutter_sdk/actions.dart#ShellAction
       count: 45
-    - contract: package:denial_flutter_sdk/launcher.dart#ShellLauncherSource
     - contract: package:denial_flutter_sdk/lock_screen.dart#ShellLockWidget
     - contract: package:denial_flutter_sdk/dashboard.dart#ShellDashboardCard
     - contract: package:denial_flutter_sdk/dashboard.dart#ShellQuickTile

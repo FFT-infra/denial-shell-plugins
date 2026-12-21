@@ -125,22 +125,17 @@ void applyShellPreset(WidgetRef ref, ShellPreset preset, {bool fresh = false}) {
   }
   kitStore.put('presets', effectiveMemory);
   final next = preset.recall(effectiveMemory[preset.id]);
-  if (shellScriptManager.tryOn.isActive) {
-    shellScriptManager.tryOn.dispose();
-  }
   // If the user created a directory override pack under shells/<preset.id>/,
   // activate that user override directly through the unified folder runtime.
   final userBuiltinOverride = desktopPackRuntime.userOverrideForBuiltin(
     preset.id,
   );
   if (userBuiltinOverride != null) {
-    shellScriptManager.deactivateShell(persist: true);
     kitPreset.value = preset.id;
     desktopPackRuntime.activate(userBuiltinOverride, persist: true);
     return;
   }
   desktopPackRuntime.deactivate(persist: true, clearManifestOverride: true);
-  shellScriptManager.deactivateShell(persist: true);
   shellManifestRegistry.clearActiveOverride(persist: true);
   final beforeSnapshot = ShellPersonaSnapshot(
     presetId: kitPreset.value,

@@ -1,5 +1,5 @@
 /// Pure-Dart partial tree & surface patching utilities (`manifest.patch` and
-/// `surface.patch`) enabling QuickJS / Luau scripts and IPC callers to mutate
+/// `surface.patch`) enabling native extensions and IPC callers to mutate
 /// individual properties or node subtrees without rewriting full manifests.
 library;
 

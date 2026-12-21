@@ -182,8 +182,8 @@ ShellSettingsBlueprint resolveEffectiveSettingsBlueprint({
   return merged;
 }
 
-/// Validates and bounds a raw `settingsBlueprint` payload emitted by a
-/// QuickJS-ng pack (`settings.defineLayout(blueprint)` or `manifest.settingsBlueprint`).
+/// Validates and bounds a raw `settingsBlueprint` payload (e.g. from imported
+/// manifests or extensions).
 ShellSettingsBlueprint? sanitizeScriptSettingsBlueprint(
   Object? raw,
   List<String> diagnostics,

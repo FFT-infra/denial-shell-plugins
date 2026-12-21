@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:denial_design/kit_look.dart';
-import 'package:denial_design/kit_look_refs.dart';
 import 'package:denial_design/kit_palette.dart';
 import 'package:denial_module_engine/shell_preset.dart';
 
@@ -95,26 +94,15 @@ void main() {
     }
   }
 
-  // Shipped looks follow system dark/light switching by default, except
-  // `niri` which intentionally defaults to dark mode.
+  // Core built-in looks follow system dark/light switching by default.
   for (final look in KitLook.builtins) {
-    final expected = look.id == 'niri'
-        ? KitAppearance.dark
-        : KitAppearance.system;
     _expect(
-      look.appearance == expected,
-      '${look.id} appearance should be $expected (got ${look.appearance})',
+      look.appearance == KitAppearance.system,
+      '${look.id} appearance should be KitAppearance.system (got ${look.appearance})',
     );
   }
-  for (final look in kitReferenceLooks) {
-    _expect(!look.scaleCorners, '${look.id} keeps reference corner geometry');
-  }
   _expect(
-    ShellPreset.taskbar.dockVisible == true &&
-        ShellPreset.mac.dockVisible == true &&
-        ShellPreset.omarchy.dockVisible == false &&
-        ShellPreset.material.dockVisible == true &&
-        ShellPreset.capsule.dockVisible == false,
-    'dockVisible matches the 5 curated flagship profiles',
+    ShellPreset.mac.dockVisible == true,
+    'core mac preset enables dock by default',
   );
 }

@@ -19,7 +19,6 @@ export 'kit_l10n.dart';
 export 'kit_layer.dart';
 export 'kit_look.dart';
 export 'kit_look_motion.dart';
-export 'kit_look_refs.dart';
 export 'kit_material.dart';
 export 'kit_monitor_overrides.dart';
 export 'kit_morph.dart';

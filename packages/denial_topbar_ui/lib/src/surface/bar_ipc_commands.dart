@@ -112,7 +112,7 @@ class BarIpcCommandDispatcher {
     if (!isMounted()) return 'err: unmounted';
     switch (cmd.verb) {
       case 'help':
-        return 'commands: action <id> [arg|json] | bus [topic|demands] | config <get|set|list|reset> ... | pack <list|status|enable|disable|reload|activate|deactivate> [id] | palette <export|restore> | usb <list|eject> [dev] | launcher [mode|toggle] [query] | wallpaper next | ui <snapshot|act|status> [json] | windows <list|activate|close|minimize|place|maximize|fullscreen|restore> [...] | manifest <set <json>|reset> | script <status|list|activate <id>|deactivate|reload [id]> | preset <id> | editmode [on|off|toggle|bar|dock] | panel <cc|nc|wifi|bt|volume|battery|clipboard|settings|about|tray|close> | settings <page> [tab] | focus <anchorId> [page] | theme <dark|light|toggle> | dock <on|off|toggle> | glassfrost <0..1> | glasssurface ... | hook <trigger> | list-actions | status';
+        return 'commands: action <id> [arg|json] | bus [topic|demands] | config <get|set|list|reset> ... | pack <list|status|activate|deactivate|reload> [id] | palette <export|restore> | usb <list|eject> [dev] | launcher [mode|toggle] [query] | wallpaper next | ui <snapshot|act|status> [json] | windows <list|activate|close|minimize|place|maximize|fullscreen|restore> [...] | manifest <set <json>|reset> | preset <id> | editmode [on|off|toggle|bar|dock] | panel <cc|nc|wifi|bt|volume|battery|clipboard|settings|about|tray|close> | settings <page> [tab] | focus <anchorId> [page] | theme <dark|light|toggle> | dock <on|off|toggle> | glassfrost <0..1> | glasssurface ... | hook <trigger> | list-actions | status';
       case 'ui':
         return CuaUiBridge.handleUiCommand(cmd);
       case 'windows':
@@ -218,8 +218,6 @@ class BarIpcCommandDispatcher {
         return _handleBus(cmd);
       case 'manifest':
         return _handleManifest(cmd);
-      case 'script':
-        return _handleScript(cmd);
       case 'status':
         return jsonEncode(<String, Object?>{
           'preset': kitPreset.value,
@@ -231,7 +229,8 @@ class BarIpcCommandDispatcher {
           'glassFrost': kitGlassFrost.value,
           'activeHooks': kitEventHooks.value.where((r) => r.enabled).length,
           'busActiveTopics': shellDataBus.activeTopics.toList()..sort(),
-          'scriptRuntime': shellScriptManager.statusSummary(),
+          'nativePacks': shellNativeExtensions.extensions.length,
+          'activePack': desktopPackRuntime.activePackId,
         });
       case 'theme-palette':
         final arg = cmd.args.isNotEmpty ? cmd.args.first.trim().toLowerCase() : '';
@@ -402,7 +401,6 @@ class BarIpcCommandDispatcher {
     final lower = trimmed.toLowerCase();
     if (lower == 'manifest reset' ||
         (cmd.args.isNotEmpty && cmd.args.first == 'reset')) {
-      shellScriptManager.deactivateShell();
       shellManifestRegistry.clearAllOverrides(persist: true);
       final restoreId = _preOverridePreset;
       _preOverridePreset = null;
@@ -433,68 +431,6 @@ class BarIpcCommandDispatcher {
       return 'ok: ${manifest.id} (${manifest.surfaces.length} surfaces)';
     }
     return 'err: usage: manifest set <json> | manifest reset';
-  }
-
-  Future<String> _handleScript(KitIpcCommand cmd) async {
-    final sub = cmd.args.isEmpty ? 'status' : cmd.args.first.trim().toLowerCase();
-    switch (sub) {
-      case 'status':
-      case 'list':
-        return jsonEncode(shellScriptManager.statusSnapshot());
-      case 'deactivate':
-        shellScriptManager.deactivateShell();
-        return 'ok';
-      case 'activate':
-        final id = cmd.args.length > 1 ? cmd.args[1].trim() : '';
-        if (id.isEmpty) return 'err: missing script shell id';
-        final ok = await shellScriptManager.activateShell(id);
-        return ok ? 'ok: $id' : 'err: failed activating script shell $id';
-      case 'tryon':
-        final id = cmd.args.length > 1 ? cmd.args[1].trim() : '';
-        if (id.isEmpty) return 'err: missing script shell id';
-        final ok = await shellScriptManager.activateShellWithTryOn(
-          id,
-          previousPresetId: kitPreset.value,
-        );
-        return ok ? 'ok: tryon $id' : 'err: failed try-on $id';
-      case 'keep':
-        shellScriptManager.tryOn.confirmKeep();
-        return 'ok';
-      case 'revert':
-        await shellScriptManager.tryOn.revertNow();
-        return 'ok';
-      case 'reload':
-        final id = cmd.args.length > 1 ? cmd.args[1].trim() : '';
-        final root = kitStore.file?.parent;
-        if (root != null && root.existsSync()) {
-          final activeBefore = desktopPackRuntime.activePackId;
-          desktopPackRuntime.scanAndRegister(root, restoreActive: false);
-          if (activeBefore != null) {
-            final refreshed = desktopPackRuntime.byId(activeBefore);
-            if (refreshed != null) {
-              desktopPackRuntime.activate(
-                refreshed,
-                persist: false,
-                playStartupSound: false,
-              );
-            }
-          }
-        }
-        if (id.isEmpty) {
-          await shellScriptManager.reloadAll();
-        } else {
-          await shellScriptManager.reloadPack(id);
-        }
-        return jsonEncode(shellScriptManager.statusSnapshot());
-      case 'launcher':
-        final query = cmd.args.length > 1 ? cmd.args.sublist(1).join(' ') : '';
-        final items = await shellScriptManager.searchLauncher(query);
-        return jsonEncode(<Map<String, Object?>>[
-          for (final item in items) item.toJson(),
-        ]);
-      default:
-        return 'err: usage: script <status|list|activate <id>|tryon <id>|keep|revert|deactivate|reload [id]|launcher [q]>';
-    }
   }
 
   void runCommandWords(List<String> words) {
@@ -616,7 +552,6 @@ class BarIpcCommandDispatcher {
             }
           }
           if (pack != null) {
-            shellScriptManager.deactivateShell();
             desktopPackRuntime.activate(pack, persist: true);
             break;
           }

@@ -66,7 +66,6 @@ import 'shell_desktop_widgets_store.dart';
 import 'shell_manifest_work_area.dart';
 import 'shell_runtime_controller.dart';
 import 'shell_toast_host.dart';
-import 'shell_try_on_banner.dart';
 
 PanelEdge _panelEdgeFromSurfaceEdge(ShellSurfaceEdge edge) => switch (edge) {
   ShellSurfaceEdge.top => PanelEdge.top,
@@ -1077,7 +1076,6 @@ List<Widget> _buildActiveAboveWindowsOverlays({
   const ScreenshotFloatingCardHost(),
   const ShellImeCandidateOverlay(),
   const ShellImeSwitchHudOverlay(),
-  const ShellTryOnBanner(),
   WindowSwitcherOverlayHost(services: services),
 ];
 

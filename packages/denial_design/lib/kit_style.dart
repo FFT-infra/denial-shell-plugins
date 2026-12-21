@@ -76,14 +76,12 @@ class KitStyle {
   static const KitStyle soft = KitStyle(KitLook.soft);
   static const KitStyle terminal = KitStyle(KitLook.terminal);
 
-  /// The looks the shell has always had, which a short row of choices can
-  /// hold.
-  static const List<KitStyle> presets = <KitStyle>[denial, mac, soft, terminal];
+  /// The core shipped look(s), which a short row of choices can hold.
+  static const List<KitStyle> presets = <KitStyle>[mac];
 
-  /// Every look that ships.
+  /// Every look that ships in core.
   static final List<KitStyle> builtins = List<KitStyle>.unmodifiable(<KitStyle>[
-    ...presets,
-    for (final look in KitLook.builtins.skip(presets.length)) KitStyle(look),
+    for (final look in KitLook.builtins) KitStyle(look),
   ]);
 
   /// Shipped looks merged with compiled native extension looks.
@@ -95,7 +93,7 @@ class KitStyle {
   static List<KitStyle> get user => kitLooks.value;
 
   /// The look called [id], among those that ship, compiled native looks, and
-  /// those the user made; Denial for any other.
+  /// those the user made; macOS for any other.
   static KitStyle byId(String? id) {
     final nativeOrBuiltin = KitLook.builtin(id);
     if (nativeOrBuiltin != null) {
@@ -107,7 +105,7 @@ class KitStyle {
     for (final style in kitLooks.value) {
       if (style.id == id) return style;
     }
-    return denial;
+    return mac;
   }
 
   /// The look's values.
@@ -192,6 +190,10 @@ class KitStyle {
   /// bar plate, island motion) resolved from [look.chrome] or legacy archetype.
   KitChromeSpec get chrome =>
       look.chrome ?? KitChromeSpec.forArchetype(look.archetype);
+
+  /// Optional preset-driven corner radius for desktop icon tiles (`null` uses
+  /// the desktop icons default).
+  double? get desktopIconCornerRadius => chrome.desktopIconCornerRadius;
 
   /// Whether dot-style workspace indicators expand the active dot into a wide
   /// horizontal pill.

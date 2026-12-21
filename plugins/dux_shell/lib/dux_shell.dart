@@ -7,12 +7,7 @@
 @Plugin()
 library;
 
-import 'package:denial_module_engine/mod_atoms.dart'
-    show KitModAtomSpec, KitModPanelScope;
-import 'package:denial_module_engine/shell_native_extensions.dart';
-import 'package:denial_module_engine/shell_native_ui_extensions.dart';
-import 'package:denial_module_engine/shell_surface_host_scope.dart'
-    show ShellSurfaceHostScope;
+import 'package:denial_module_engine/shell_pack_ui_sdk.dart';
 import 'package:denial_sdk/composition.dart';
 import 'package:flutter/widgets.dart';
 

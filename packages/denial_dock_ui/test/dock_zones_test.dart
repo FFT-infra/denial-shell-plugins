@@ -169,11 +169,21 @@ Future<void> main() async {
     }
   }
   // A dock changed afterwards no longer matches.
-  final afterTaskbar = defaults.withLayout(ShellPreset.taskbar.dock);
+  final taskbarFixture = ShellPreset(
+    id: 'taskbar',
+    label: 'Taskbar Fixture',
+    look: 'soft',
+    bar: ShellPreset.mac.bar,
+    dock: const <String, Object?>{
+      'shape': 'bar',
+      'visibility': 'always',
+    },
+  );
+  final afterTaskbar = defaults.withLayout(taskbarFixture.dock);
   _expect(
-    !ShellPreset.taskbar.matches(
+    !taskbarFixture.matches(
       look: 'soft',
-      bar: ShellPreset.taskbar.bar,
+      bar: taskbarFixture.bar,
       dock: afterTaskbar
           .copyWith(visibility: DockVisibilityMode.smart)
           .layoutJson('soft'),

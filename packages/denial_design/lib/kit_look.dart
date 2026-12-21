@@ -11,7 +11,6 @@ import 'dart:convert';
 
 import 'kit_chrome_spec.dart';
 import 'kit_look_motion.dart';
-import 'kit_look_refs.dart';
 import 'kit_material.dart';
 import 'kit_palette.dart';
 import 'kit_panel_style.dart';
@@ -491,64 +490,12 @@ class KitLook {
     dockKin: 'terminal',
   );
 
-  /// Omarchy: flagship Tokyo Night tiling palette (instant hot-switch across
-  /// all 10 official Omarchy palettes), fixed-width JetBrainsMono, 0-radius
-  /// geometry, crisp 2px border, subtle 0.97 zoom+fade, zero shadow.
-  static const KitLook omarchy = KitLook(
-    id: 'omarchy',
-    label: 'Omarchy style',
-    palette: KitPalette.tokyoNight,
-    accentSource: KitAccentSource.palette,
-    fontFamily: 'JetBrainsMono',
-    fontPackage: 'denial_flutter_sdk',
-    fontScale: 0.93,
-    scaleCorners: false,
-    cornerScale: 0,
-    borderWidth: 2,
-    borderTone: KitBorderTone.hairline,
-    opaque: true,
-    panelStyle: KitPanelStyle.anchored,
-    archetype: KitShellArchetype.omarchy,
-    windowFrame: KitWindowFrameSpec.omarchy,
-    materials: KitMaterials.omarchy,
-    shadow: 0,
-    accentMenuRows: false,
-    entry: KitPanelEntry.zoom,
-    beadWidth: 0.97,
-    beadHeight: 0.97,
-    panelGrow: KitSpringTuning(760, 1),
-    panelShrink: KitSpringTuning(1100, 1),
-    pressTuning: KitSpringTuning(900, 1),
-    switchTuning: KitSpringTuning(900, 1),
-    pace: 1.25,
-    dockKin: 'terminal',
-    dock: <String, Object?>{
-      'radius': 0,
-      'indicator': 'none',
-      'iconSize': 36,
-      'gap': 3,
-      'magnify': true,
-      'magnifyAmount': 0.15,
-      'opacity': 0,
-      'border': false,
-    },
-  );
+  /// The core look(s) shipped directly inside `denial_design`.
+  static const List<KitLook> core = <KitLook>[mac];
 
-  /// The looks the shell has always had.
-  static const List<KitLook> core = <KitLook>[
-    denial,
-    mac,
-    soft,
-    terminal,
-    omarchy,
-  ];
-
-  /// Every look that ships: the shell's own, then the ones made after
-  /// other shells.
-  static const List<KitLook> builtins = <KitLook>[
-    ...core,
-    ...kitReferenceLooks,
-  ];
+  /// Every look that ships in core. Additional desktop pack looks register
+  /// dynamically at runtime via [registerBuiltin].
+  static const List<KitLook> builtins = core;
 
   static final List<KitLook> _registeredLooks = <KitLook>[];
   static final List<void Function(String id)> _builtinChangedListeners =
@@ -612,6 +559,10 @@ class KitLook {
     }
     return null;
   }
+
+  /// Resolves [id] against registered plugin looks and core built-ins,
+  /// falling back to [mac] when unknown or uninstalled.
+  static KitLook byId(String? id) => builtin(id) ?? mac;
 
   /// The dock presets a look may take after.
   static const List<String> dockKins = <String>[
@@ -1103,11 +1054,12 @@ class KitLook {
         ..remove('base');
 
   /// A look the user made, from how the store holds it: `base` names a look
-  /// that ships and `set` holds the overrides. An unknown base is Denial.
+  /// that ships and `set` holds the overrides. An unknown base falls back to
+  /// [mac].
   static KitLook stored(String id, Object? entry) {
     final map = _map(entry);
     final under = builtin(map['base'] is String ? map['base'] as String : null)
-        ?? denial;
+        ?? mac;
     final label = map['label'];
     return fromJson(<String, Object?>{
       ...kitJsonMerge(under.toJson(), _map(map['set'])),
@@ -1119,7 +1071,7 @@ class KitLook {
 
   /// This look as the store holds one the user made.
   Map<String, Object?> toStored() {
-    final under = builtin(base) ?? denial;
+    final under = builtin(base) ?? mac;
     return <String, Object?>{
       'label': label,
       'base': under.id,

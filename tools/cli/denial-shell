@@ -30,8 +30,8 @@ Commands:
   config set <path> <value>           Set a dotted configuration value
   config list [prefix]                List configuration keys
   config reset <path>                 Reset a dotted configuration value
-  pack <list|status|enable|disable|reload|activate|deactivate> [id]
-                                      Manage shell packs and script plugins
+  pack <list|status|activate|deactivate|reload> [id]
+                                      List native packs and manage pure-JSON user styles
   palette <export|restore>            Export app theme palettes or restore last backup
   usb <list|eject> [device]           List removable USB drives or safely eject one
   hook <trigger>                      Fire event hook rules for trigger
@@ -93,7 +93,7 @@ case "$SUBCMD" in
   status|list-actions)
     IPC_LINE="$SUBCMD"
     ;;
-  action|preset|theme|bus|hook|manifest|script)
+  action|preset|theme|bus|hook|manifest)
     IPC_LINE="$(build_line "$SUBCMD" "$@")"
     ;;
   panel)
@@ -146,19 +146,19 @@ case "$SUBCMD" in
     IPC_LINE="$(build_line "config" "$@")"
     ;;
   pack)
-    if [ "$#" -lt 1 ]; then
-      echo "err: usage: denial-shell pack <list|status|enable|disable|reload|activate|deactivate> [id]" >&2
-      exit 2
+    if [ "$#" -eq 0 ]; then
+      IPC_LINE="pack list"
+    else
+      case "$1" in
+        list|status|activate|deactivate|reload)
+          ;;
+        *)
+          echo "err: unknown pack subcommand: $1 (manage native packs via denial-plugins add/remove/apply)" >&2
+          exit 2
+          ;;
+      esac
+      IPC_LINE="$(build_line "pack" "$@")"
     fi
-    case "$1" in
-      list|status|enable|disable|reload|activate|deactivate)
-        ;;
-      *)
-        echo "err: unknown pack subcommand: $1" >&2
-        exit 2
-        ;;
-    esac
-    IPC_LINE="$(build_line "pack" "$@")"
     ;;
   palette)
     if [ "$#" -lt 1 ]; then

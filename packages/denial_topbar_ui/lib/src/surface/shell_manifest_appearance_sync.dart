@@ -4,9 +4,9 @@ import 'package:denial_module_engine/desktop_pack_loader.dart'
 import 'package:denial_module_engine/shell_surface_manifest.dart';
 
 /// Applies ephemeral `look`, `appearance`, and `defaults` overrides when a
-/// custom, directory-pack, or JS `mode: "shell"` [ShellManifest] becomes
-/// active, without mutating persisted user look settings, and restores cleanly
-/// when deactivated.
+/// custom or pure-JSON directory-pack [ShellManifest] becomes active, without
+/// mutating persisted user look settings, and restores cleanly when
+/// deactivated.
 class ShellManifestAppearanceSync {
   String? _appliedSignature;
   bool _hasTransientOverride = false;

@@ -16,7 +16,39 @@ Map<String, dynamic> _disk(KitLook look) =>
 void main() {
   // Every look that ships reads back as itself, from its own JSON alone:
   // nothing is filled in from the look it is read over.
-  _expect(KitLook.builtins.length >= 4, 'the four looks ship');
+  // Core ships only the default macOS look; additional looks register
+  // dynamically via KitLook.registerBuiltin.
+  _expect(
+    KitLook.builtins.length == 1 && KitLook.builtins.single == KitLook.mac,
+    'only the default macOS look ships in core',
+  );
+  _expect(
+    KitLook.byId('uninstalled-pack-look') == KitLook.mac,
+    'KitLook.byId falls back to macOS for unknown or uninstalled looks',
+  );
+  const dynamicLook = KitLook(
+    id: 'plugin-test-look',
+    label: 'Plugin Test Look',
+    palette: KitPalette.nord,
+    accentSource: KitAccentSource.palette,
+    windowFrame: KitWindowFrameSpec.capsule,
+  );
+  KitLook.registerBuiltin(dynamicLook);
+  try {
+    _expect(
+      KitLook.builtin('plugin-test-look') == dynamicLook &&
+          KitLook.byId('plugin-test-look') == dynamicLook &&
+          KitLook.allBuiltins.any((l) => l.id == 'plugin-test-look'),
+      'dynamically registered plugin look resolves through builtin, byId, and allBuiltins',
+    );
+  } finally {
+    KitLook.unregisterBuiltin('plugin-test-look');
+  }
+  _expect(
+    KitLook.builtin('plugin-test-look') == null &&
+        KitLook.allBuiltins.length == 1,
+    'unregistered plugin look is removed cleanly',
+  );
   final ids = <String>{for (final look in KitLook.builtins) look.id};
   _expect(ids.length == KitLook.builtins.length, 'no two looks share an id');
   for (final look in KitLook.builtins) {
@@ -299,10 +331,10 @@ void main() {
   // A stored look with a missing or unknown base, or no overrides at all.
   _expect(
     KitLook.stored('x', const <String, Object?>{'base': 'gone'}).base ==
-            'denial' &&
-        KitLook.stored('x', null).liquid &&
+            'mac' &&
+        KitLook.stored('x', null).base == 'mac' &&
         KitLook.stored('x', 'junk').label == 'x',
-    'a stored look that cannot be read is Denial under its id',
+    'a stored look with an unknown base falls back to macOS under its id',
   );
   // An explicit null is a value: a blur that follows the shell again.
   final loose = mine.change(<String, Object?>{
@@ -388,5 +420,60 @@ void main() {
         resetTokens.ncPlacement == null &&
         resetTokens.islandSkinMode == null,
     'explicit null clears panel/island token overrides back to Auto',
+  );
+
+  // Settings skin parsing keeps backwards compatibility with legacy 'dux'.
+  _expect(
+    KitSettingsSkin.parse('tonalPill') == KitSettingsSkin.tonalPill &&
+        KitSettingsSkin.parse('dux') == KitSettingsSkin.tonalPill,
+    'KitSettingsSkin.parse maps both tonalPill and legacy dux to tonalPill',
+  );
+  _expect(
+    KitChromeSpec.fromJson(const <String, Object?>{
+          'settingsSkin': 'dux',
+        })?.settingsSkin ==
+        KitSettingsSkin.tonalPill,
+    'KitChromeSpec.fromJson maps legacy dux settingsSkin to tonalPill',
+  );
+
+  // Data-driven desktopIconCornerRadius defaults, round-trip, and null clear.
+  _expect(
+    KitChromeSpec.forArchetype(KitShellArchetype.omarchy)
+                .desktopIconCornerRadius ==
+            2.0 &&
+        KitChromeSpec.forArchetype(KitShellArchetype.windows)
+                .desktopIconCornerRadius ==
+            8.0 &&
+        KitChromeSpec.forArchetype(KitShellArchetype.material)
+                .desktopIconCornerRadius ==
+            16.0 &&
+        KitChromeSpec.forArchetype(KitShellArchetype.dms)
+                .desktopIconCornerRadius ==
+            16.0 &&
+        KitChromeSpec.forArchetype(KitShellArchetype.macos)
+                .desktopIconCornerRadius ==
+            null,
+    'forArchetype sets expected desktopIconCornerRadius defaults',
+  );
+  final iconRadiusSpec = KitChromeSpec.forArchetype(KitShellArchetype.windows);
+  final iconRadiusRoundTrip = KitChromeSpec.fromJson(iconRadiusSpec.toJson())!;
+  _expect(
+    iconRadiusRoundTrip.desktopIconCornerRadius == 8.0,
+    'desktopIconCornerRadius round-trips through JSON',
+  );
+  final iconRadiusClamped = KitChromeSpec.fromJson(const <String, Object?>{
+    'desktopIconCornerRadius': 999,
+  })!;
+  _expect(
+    iconRadiusClamped.desktopIconCornerRadius == 48.0,
+    'desktopIconCornerRadius clamps to [0, 48]',
+  );
+  final iconRadiusCleared = KitChromeSpec.fromJson(
+    const <String, Object?>{'desktopIconCornerRadius': null},
+    fallback: iconRadiusSpec,
+  )!;
+  _expect(
+    iconRadiusCleared.desktopIconCornerRadius == null,
+    'explicit null clears desktopIconCornerRadius',
   );
 }

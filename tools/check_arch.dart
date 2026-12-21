@@ -3,11 +3,13 @@
 // Pure Dart (zero external dependencies). Run from repo root:
 //   dart tools/check_arch.dart
 //   dart tools/check_arch.dart --strict   (fails on oversized file warnings too)
-import 'dart:convert';
 import 'dart:io';
 
 /// Strict package dependency layers (lower number = lower layer).
 /// A package at layer N may only depend on packages at layer < N.
+/// Standalone desktop pack plugins under `plugins/*` (other than `denial_shell`)
+/// and `examples/plugins/*` are resolved dynamically as Layer 5 with stricter
+/// L1-L3 dependency boundaries enforced by [_checkStandalonePlugins].
 const Map<String, int> _layerRank = <String, int>{
   'denial_design': 1,
   'denial_services': 2,
@@ -15,7 +17,15 @@ const Map<String, int> _layerRank = <String, int>{
   'denial_topbar_ui': 4,
   'denial_dock_ui': 4,
   'denial_shell': 5,
-  'dux_shell': 5,
+};
+
+const String _shellNativeExtensionContract =
+    'package:denial_module_engine/shell_native_extensions.dart#ShellNativeExtension';
+
+const Set<String> _forbiddenStandalonePluginDeps = <String>{
+  'denial_topbar_ui',
+  'denial_dock_ui',
+  'denial_shell',
 };
 
 /// Only `denial_services/lib/detached_run.dart` may call `Process.*` directly.
@@ -103,6 +113,16 @@ final List<String> _retiredRelativePaths = <String>[
   'native_packs',
   'tools/sync_native_packs.dart',
   'plugins/denial_shell/lib/generated_native_extensions.g.dart',
+  'shells',
+  'examples/shells',
+  'tools/build_qjs.sh',
+  'docs/script-sdk',
+  'packages/denial_module_engine/lib/src/script',
+  'packages/denial_module_engine/lib/shell_script_runtime.dart',
+  'packages/denial_module_engine/lib/script_packs_cards.dart',
+  'packages/denial_module_engine/lib/desktop_shell_manifests.dart',
+  'packages/denial_module_engine/lib/src/builtin_shell_packs.g.dart',
+  'packages/denial_module_engine/tool/sync_builtin_shells.dart',
 ];
 
 /// Preset data / manifest tables in `denial_module_engine` that legitimately
@@ -112,7 +132,6 @@ const Set<String> _presetDataManifestFiles = <String>{
   'packages/denial_module_engine/lib/kit_presets.dart',
   'packages/denial_module_engine/lib/core_shell_manifests.dart',
   'packages/denial_module_engine/lib/mac_shell_manifest.dart',
-  'packages/denial_module_engine/lib/desktop_shell_manifests.dart',
   'packages/denial_module_engine/lib/preset_dock_menu_packs.dart',
   'packages/denial_module_engine/lib/preset_popover_packs.dart',
 };
@@ -169,20 +188,21 @@ void main(List<String> args) {
       'No packages/plugins discovered (refusing vacuously empty run).',
     );
   }
+  final examplePlugins = _discoverExamplePlugins(repoRoot);
+  final allDartUnits = <String, Directory>{...packages, ...examplePlugins};
   _checkPubspecVersions(repoRoot, packages, errors);
   _checkLayerDependencies(repoRoot, packages, errors);
-  _checkRawProcessCalls(repoRoot, packages, errors);
-  _checkStagecraftComposeBan(repoRoot, packages, errors);
-  _checkBackdropFilterSafety(repoRoot, packages, errors);
-  _checkRefReadInDispose(repoRoot, packages, errors);
-  _checkConditionalTransformScale(repoRoot, packages, errors);
+  _checkRawProcessCalls(repoRoot, allDartUnits, errors);
+  _checkStagecraftComposeBan(repoRoot, allDartUnits, errors);
+  _checkBackdropFilterSafety(repoRoot, allDartUnits, errors);
+  _checkRefReadInDispose(repoRoot, allDartUnits, errors);
+  _checkConditionalTransformScale(repoRoot, allDartUnits, errors);
   _checkPureDartTests(repoRoot, packages, errors);
   _checkDocsSync(repoRoot, packages, errors);
-  _checkDesktopPacks(repoRoot, errors);
-  _checkExamplePlugins(repoRoot, errors);
+  _checkStandalonePlugins(repoRoot, packages, examplePlugins, errors);
   _checkNoMiddleDotInDocsAndComments(repoRoot, errors);
-  _checkOrphanSrcFiles(repoRoot, packages, warnings);
-  _checkFileSizes(repoRoot, packages, warnings);
+  _checkOrphanSrcFiles(repoRoot, allDartUnits, warnings);
+  _checkFileSizes(repoRoot, allDartUnits, warnings);
 
   stdout.writeln('=== Denial Architecture Guard ===');
   stdout.writeln(
@@ -559,6 +579,51 @@ void _checkPubspecVersions(
   }
 }
 
+String _normPath(String path) {
+  final p = Uri.file(path).normalizePath().toFilePath();
+  return p.length > 1 && p.endsWith(Platform.pathSeparator)
+      ? p.substring(0, p.length - 1)
+      : p;
+}
+
+String _dirName(Directory dir) =>
+    dir.uri.pathSegments.where((s) => s.isNotEmpty).last;
+
+bool _isStandalonePluginDir(Directory root, Directory pkgDir) {
+  final parentNorm = _normPath(pkgDir.parent.path);
+  final pluginsNorm = _normPath('${root.path}/plugins');
+  final examplesNorm = _normPath('${root.path}/examples/plugins');
+  final name = _dirName(pkgDir);
+  if (parentNorm == pluginsNorm && name != 'denial_shell') return true;
+  return parentNorm == examplesNorm;
+}
+
+int? _resolveLayerRank(Directory root, String pkgName, Directory pkgDir) {
+  final explicit = _layerRank[pkgName];
+  if (explicit != null) return explicit;
+  if (_isStandalonePluginDir(root, pkgDir)) return 5;
+  return null;
+}
+
+Map<String, Directory> _discoverExamplePlugins(Directory root) {
+  final found = <String, Directory>{};
+  final exDir = Directory('${root.path}/examples/plugins');
+  if (!exDir.existsSync()) return found;
+  for (final entity in exDir.listSync(followLinks: false)) {
+    if (entity is! Directory) continue;
+    final name = _dirName(entity);
+    if (name.startsWith('.')) continue;
+    final pubspec = File('${entity.path}/pubspec.yaml');
+    if (!pubspec.existsSync()) continue;
+    final nameMatch = RegExp(
+      r'^name:\s*([a-z0-9_]+)\s*$',
+      multiLine: true,
+    ).firstMatch(pubspec.readAsStringSync());
+    found[nameMatch?.group(1) ?? name] = entity;
+  }
+  return found;
+}
+
 void _checkLayerDependencies(
   Directory root,
   Map<String, Directory> packages,
@@ -567,7 +632,7 @@ void _checkLayerDependencies(
   for (final entry in packages.entries) {
     final pkgName = entry.key;
     final pkgDir = entry.value;
-    final pkgRank = _layerRank[pkgName];
+    final pkgRank = _resolveLayerRank(root, pkgName, pkgDir);
     if (pkgRank == null) {
       errors.add('Package "$pkgName" is not registered in _layerRank.');
       continue;
@@ -586,7 +651,12 @@ void _checkLayerDependencies(
           if (!packages.containsKey(targetPkg)) continue;
           if (targetPkg == pkgName) continue;
 
-          final targetRank = _layerRank[targetPkg]!;
+          final targetRank = _resolveLayerRank(
+            root,
+            targetPkg,
+            packages[targetPkg]!,
+          );
+          if (targetRank == null) continue;
           if (targetRank >= pkgRank) {
             errors.add(
               'Layer violation: $relPath ($pkgName, L$pkgRank) imports '
@@ -881,180 +951,145 @@ void _checkNoMiddleDotInDocsAndComments(Directory root, List<String> errors) {
   }
 }
 
-void _checkDesktopPacks(Directory root, List<String> errors) {
-  final shellsDir = Directory('${root.path}/shells');
-  if (!shellsDir.existsSync()) return;
+String _stripYamlComments(String source) {
+  final out = StringBuffer();
+  for (final line in source.split('\n')) {
+    var inSq = false;
+    var inDq = false;
+    var cut = line.length;
+    for (var i = 0; i < line.length; i++) {
+      final ch = line[i];
+      if (ch == "'" && !inDq) {
+        inSq = !inSq;
+      } else if (ch == '"' && !inSq) {
+        inDq = !inDq;
+      } else if (ch == '#' &&
+          !inSq &&
+          !inDq &&
+          (i == 0 || line[i - 1] == ' ' || line[i - 1] == '\t')) {
+        cut = i;
+        break;
+      }
+    }
+    out.writeln(line.substring(0, cut));
+  }
+  return out.toString();
+}
 
-  final registeredAtoms = <String>{};
-  final atomIdRe = RegExp(
-    r'''KitModAtomSpec\s*\([^)]*?\bid\s*:\s*['"]([^'"]+)['"]''',
-    dotAll: true,
-  );
-  final helperAtomRe = RegExp(
-    r'''(?:_atom|_toggleAtom|_sliderAtom|atomSpec)\s*\(\s*['"]([^'"]+)['"]''',
-  );
-  final pkgDir = Directory('${root.path}/packages');
-  if (pkgDir.existsSync()) {
-    for (final e in pkgDir.listSync(recursive: true, followLinks: false)) {
-      if (e is! File || !e.path.endsWith('.dart')) continue;
-      final src = e.readAsStringSync();
-      if (!src.contains('KitModAtomSpec') && !src.contains('atomSpec')) continue;
-      for (final m in atomIdRe.allMatches(src)) {
-        registeredAtoms.add(m.group(1)!);
-      }
-      for (final m in helperAtomRe.allMatches(src)) {
-        registeredAtoms.add(m.group(1)!);
-      }
+void _checkStandalonePlugins(
+  Directory root,
+  Map<String, Directory> packages,
+  Map<String, Directory> examplePlugins,
+  List<String> errors,
+) {
+  final standaloneDirs = <Directory>[];
+  for (final group in const <String>['plugins', 'examples/plugins']) {
+    final groupDir = Directory('${root.path}/$group');
+    if (!groupDir.existsSync()) continue;
+    final entries =
+        groupDir.listSync(followLinks: false).whereType<Directory>().toList()
+          ..sort((a, b) => a.path.compareTo(b.path));
+    for (final dir in entries) {
+      final name = _dirName(dir);
+      if (name.startsWith('.')) continue;
+      if (group == 'plugins' && name == 'denial_shell') continue;
+      standaloneDirs.add(dir);
     }
   }
 
-  final generatedFile = File(
-    '${root.path}/packages/denial_module_engine/lib/src/builtin_shell_packs.g.dart',
-  );
-  final generatedSrc = generatedFile.existsSync()
-      ? generatedFile.readAsStringSync()
-      : '';
-
-  const requiredFiles = <String>[
-    'pack.json',
-    'look.json',
-    'window_frame.json',
-    'manifest.json',
-  ];
-
-  void collectAtomIds(Object? node, Set<String> out) {
-    if (node is Map) {
-      final raw = node['atomId'];
-      if (raw is String && raw.isNotEmpty) out.add(raw);
-      for (final v in node.values) {
-        collectAtomIds(v, out);
-      }
-    } else if (node is List) {
-      for (final v in node) {
-        collectAtomIds(v, out);
-      }
+  for (final dir in standaloneDirs) {
+    final relDir = _normPath(dir.path).substring(_normPath(root.path).length + 1);
+    final pubspec = File('${dir.path}/pubspec.yaml');
+    if (!pubspec.existsSync()) {
+      errors.add('Standalone plugin missing pubspec.yaml: $relDir');
+      continue;
     }
-  }
-
-  final packDirs =
-      shellsDir
-          .listSync(followLinks: false)
-          .whereType<Directory>()
-          .toList()
-        ..sort((a, b) => a.path.compareTo(b.path));
-
-  for (final dir in packDirs) {
-    final id = dir.uri.pathSegments.where((s) => s.isNotEmpty).last;
-    if (id.startsWith('.')) continue;
-
-    final parsed = <String, Map<String, Object?>>{};
-    for (final fileName in requiredFiles) {
-      final f = File('${dir.path}/$fileName');
-      if (!f.existsSync()) {
-        errors.add('Desktop Pack contract violation: shells/$id/$fileName missing.');
-        continue;
-      }
-      try {
-        final decoded = jsonDecode(f.readAsStringSync());
-        if (decoded is! Map) {
-          errors.add(
-            'Desktop Pack contract violation: shells/$id/$fileName must decode to a JSON object.',
-          );
-          continue;
-        }
-        parsed[fileName] = Map<String, Object?>.from(decoded);
-      } on Object catch (err) {
-        errors.add(
-          'Desktop Pack contract violation: shells/$id/$fileName invalid JSON ($err).',
-        );
-      }
-    }
-
-    final packJson = parsed['pack.json'];
-    if (packJson != null && packJson['id'] != id) {
+    final rawPubspec = pubspec.readAsStringSync();
+    final pubspecNoComments = _stripYamlComments(rawPubspec);
+    if (!RegExp(
+      r'^version:\s*0\.0\.0\s*$',
+      multiLine: true,
+    ).hasMatch(pubspecNoComments)) {
       errors.add(
-        'Desktop Pack contract violation: shells/$id/pack.json id "${packJson['id']}" != "$id".',
+        'Standalone plugin version must be pinned to 0.0.0: $relDir/pubspec.yaml',
       );
     }
-    final manifestJson = parsed['manifest.json'];
-    if (manifestJson != null) {
-      if (manifestJson['id'] != id) {
+    if (!RegExp(
+      r'^denial_plugin:\s*$',
+      multiLine: true,
+    ).hasMatch(pubspecNoComments)) {
+      errors.add(
+        'Standalone plugin missing denial_plugin manifest section: $relDir/pubspec.yaml',
+      );
+    }
+    if (!pubspecNoComments.contains(_shellNativeExtensionContract)) {
+      errors.add(
+        'Standalone plugin must declare ShellNativeExtension contract '
+        '($_shellNativeExtensionContract): $relDir/pubspec.yaml',
+      );
+    }
+    for (final dep in _forbiddenStandalonePluginDeps) {
+      if (RegExp('^\\s*$dep:\\s*', multiLine: true).hasMatch(pubspecNoComments)) {
         errors.add(
-          'Desktop Pack contract violation: shells/$id/manifest.json id "${manifestJson['id']}" != "$id".',
+          'Standalone plugin boundary violation: $relDir/pubspec.yaml must not depend on $dep (L1-L3 only).',
         );
       }
-      if (registeredAtoms.isNotEmpty) {
-        final usedAtoms = <String>{};
-        collectAtomIds(manifestJson, usedAtoms);
-        for (final atomId in usedAtoms) {
-          if (!registeredAtoms.contains(atomId)) {
+    }
+
+    final pkgNameMatch = RegExp(
+      r'^name:\s*([a-z0-9_]+)\s*$',
+      multiLine: true,
+    ).firstMatch(pubspecNoComments);
+    final pkgName = pkgNameMatch?.group(1) ?? _dirName(dir);
+    final isExample = examplePlugins.containsKey(pkgName);
+
+    final libDir = Directory('${dir.path}/lib');
+    var hasPluginMarker = false;
+    for (final sub in const <String>['lib', 'test']) {
+      final subDir = Directory('${dir.path}/$sub');
+      if (!subDir.existsSync()) continue;
+      for (final f in subDir.listSync(recursive: true, followLinks: false)) {
+        if (f is! File || !f.path.endsWith('.dart')) continue;
+        final rawSrc = f.readAsStringSync();
+        final cleanSrc = _stripDartComments(rawSrc);
+        if (sub == 'lib' &&
+            cleanSrc.contains('@Plugin()') &&
+            cleanSrc.contains('@Provides(')) {
+          hasPluginMarker = true;
+        }
+        final relFile = _rel(root, f);
+        for (final match in _dartImportRe.allMatches(cleanSrc)) {
+          final targetPkg = match.group(1)!;
+          final targetPath = match.group(2)!;
+          if (targetPkg == pkgName) continue;
+          if (_forbiddenStandalonePluginDeps.contains(targetPkg)) {
             errors.add(
-              'Desktop Pack contract violation: shells/$id/manifest.json references unregistered atomId "$atomId".',
+              'Standalone plugin boundary violation: $relFile imports '
+              'package:$targetPkg/$targetPath (L1-L3 only).',
+            );
+            continue;
+          }
+          final targetDir = packages[targetPkg];
+          if (targetDir == null) continue;
+          final targetRank = _resolveLayerRank(root, targetPkg, targetDir);
+          if (targetRank != null && targetRank >= 4) {
+            errors.add(
+              'Standalone plugin boundary violation: $relFile imports '
+              'package:$targetPkg/$targetPath (L$targetRank; L1-L3 only).',
+            );
+          }
+          if (isExample && targetPath.startsWith('src/')) {
+            errors.add(
+              'Encapsulation violation: $relFile imports internal '
+              'package:$targetPkg/$targetPath.',
             );
           }
         }
       }
     }
-    if (generatedSrc.isNotEmpty && !generatedSrc.contains("id: '$id'")) {
+    if (!libDir.existsSync() || !hasPluginMarker) {
       errors.add(
-        'Desktop Pack sync violation: shells/$id is missing from builtin_shell_packs.g.dart (run sync_builtin_shells.dart).',
-      );
-    }
-  }
-}
-
-void _checkExamplePlugins(Directory root, List<String> errors) {
-  final exDir = Directory('${root.path}/examples/plugins');
-  if (!exDir.existsSync()) return;
-  const forbiddenDeps = <String>{
-    'denial_topbar_ui',
-    'denial_dock_ui',
-    'denial_shell',
-  };
-  final entries =
-      exDir.listSync(followLinks: false).whereType<Directory>().toList()
-        ..sort((a, b) => a.path.compareTo(b.path));
-  for (final dir in entries) {
-    final name = dir.uri.pathSegments.where((s) => s.isNotEmpty).last;
-    if (name.startsWith('.')) continue;
-    final pubspec = File('${dir.path}/pubspec.yaml');
-    if (!pubspec.existsSync()) {
-      errors.add('Example plugin missing pubspec.yaml: examples/plugins/$name');
-      continue;
-    }
-    final text = pubspec.readAsStringSync();
-    if (!RegExp(r'^version:\s*0\.0\.0\s*$', multiLine: true).hasMatch(text)) {
-      errors.add(
-        'Example plugin version must be pinned to 0.0.0: examples/plugins/$name/pubspec.yaml',
-      );
-    }
-    if (!RegExp(r'^denial_plugin:\s*$', multiLine: true).hasMatch(text)) {
-      errors.add(
-        'Example plugin missing denial_plugin manifest section: examples/plugins/$name/pubspec.yaml',
-      );
-    }
-    for (final dep in forbiddenDeps) {
-      if (RegExp('^\\s*$dep:\\s*', multiLine: true).hasMatch(text)) {
-        errors.add(
-          'Example plugin boundary violation: examples/plugins/$name/pubspec.yaml must not depend on $dep (L1-L3 only).',
-        );
-      }
-    }
-    final libDir = Directory('${dir.path}/lib');
-    var hasPluginMarker = false;
-    if (libDir.existsSync()) {
-      for (final f in libDir.listSync(recursive: true, followLinks: false)) {
-        if (f is! File || !f.path.endsWith('.dart')) continue;
-        final src = f.readAsStringSync();
-        if (src.contains('@Plugin()') && src.contains('@Provides(')) {
-          hasPluginMarker = true;
-          break;
-        }
-      }
-    }
-    if (!hasPluginMarker) {
-      errors.add(
-        'Example plugin missing @Plugin() + @Provides(...) entrypoint: examples/plugins/$name/lib/',
+        'Standalone plugin missing @Plugin() + @Provides(...) entrypoint: $relDir/lib/',
       );
     }
   }

@@ -22,15 +22,38 @@ KitModNode? _findControlsGrid(KitModNode node) {
 void main() {
   registerCoreShellManifests();
 
+  const synthScrollId = 'synth_scroll_cc';
+  final synthScrollManifest = ShellManifest(
+    id: synthScrollId,
+    fallbackManifestId: 'mac',
+    surfaces: const <ShellSurfaceSpec>[
+      ShellSurfaceSpec(
+        id: 'synth.quick_settings',
+        slot: 'primaryPanel',
+        role: ShellSurfaceRole.panel,
+        root: KitModNode(
+          id: 'synth_qs_grid',
+          kind: KitModNodeKind.tileGrid,
+          columns: 3,
+          atomOptions: <String, Object?>{
+            'binding': 'controls',
+            'layoutScope': 'synth_scroll_cc',
+            'paginated': false,
+            'maxGridHeight': 240.0,
+          },
+        ),
+      ),
+    ],
+  );
+  shellManifestRegistry.registerBuiltin(synthScrollManifest);
+
   const allManifestIds = <String>[
     'mac',
-    'taskbar',
-    'omarchy',
-    'capsule',
-    'material',
+    synthScrollId,
   ];
 
-  // 1. All 5 flagship shell profiles have paginated: true and 5 distinct layoutScopes.
+  // 1. Core mac manifest enables pagination and synthetic scrollable manifest
+  //    opts into vertical scroll without pagination dots; layoutScopes are unique.
   final scopes = <String>{};
   for (final id in allManifestIds) {
     final manifest = shellManifestRegistry.resolveActive(id);
@@ -39,13 +62,13 @@ void main() {
     _expect(cc != null, 'manifest $id has primaryPanel');
     final grid = _findControlsGrid(cc!.root);
     _expect(grid != null, 'manifest $id primaryPanel has controls grid');
-    if (id == 'taskbar') {
-      // Windows 11 24H2 Quick Settings uses smooth vertical scrolling without
+    if (id == synthScrollId) {
+      // Scrollable Quick Settings uses smooth vertical scrolling without
       // pagination dots.
       _expect(
         grid!.atomOptions['paginated'] != true &&
             (grid.atomOptions['maxGridHeight'] as num? ?? 0) > 0,
-        'manifest taskbar CC grid uses Win11 24H2 vertical scroll without pagination dots',
+        'manifest $id CC grid uses vertical scroll without pagination dots',
       );
     } else {
       _expect(
@@ -57,10 +80,10 @@ void main() {
     _expect(scope.isNotEmpty, 'manifest $id CC grid has non-empty layoutScope');
     _expect(
       scopes.add(scope),
-      'manifest $id layoutScope "$scope" is unique across all 5 flagship profiles',
+      'manifest $id layoutScope "$scope" is unique across checked profiles',
     );
   }
-  _expect(scopes.length == 5, 'expected 5 distinct layoutScopes');
+  _expect(scopes.length == 2, 'expected 2 distinct layoutScopes');
 
   // 2. KitWidgetRegistry includes lyrics, spectrum, and media/cpu option schemas.
   final reg = KitWidgetRegistry();

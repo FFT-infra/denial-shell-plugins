@@ -17,6 +17,8 @@ import 'package:denial_design/kit_settings.dart'
     show closeKitSettings, openKitSettingsPage;
 import 'package:denial_design/kit_settings_undo.dart';
 import 'package:denial_design/kit_style.dart';
+import 'package:denial_module_engine/kit_module_schema.dart'
+    show shellManifestRegistry;
 import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
 import 'package:denial_services/night_light.dart';
 import 'package:denial_services/shell_action_envelope.dart';
@@ -856,59 +858,61 @@ void registerShellSettingSchemaEntries() {
         ),
       ),
     ),
-    KitSettingsIntent(
-      id: 'intent.persona_windows',
-      title: 'Switch Desktop Persona to Windows 11 Taskbar',
-      zhTitle: '切换为 Windows 11 任务栏桌面人格',
-      subtitle: 'Bottom 48px taskbar, Start menu, Win+X, and Fluent caption frames',
-      zhSubtitle: '底部 48px 任务栏、开始菜单、Win+X 与 Fluent 标题栏',
-      iconName: 'rectangle.dock',
-      featured: true,
-      sectionId: 'appearance',
-      phrases: const <String>[
-        'windows',
-        'win11',
-        'taskbar',
-        '任务栏',
-        '开始菜单',
-        'fluent',
-      ],
-      onExecute: () => unawaited(
-        shellActions.dispatch(
-          const ShellActionEnvelope(
-            id: 'shell.apply_manifest',
-            params: <String, Object?>{'manifestId': 'taskbar'},
+    if (shellManifestRegistry.resolve('taskbar') != null)
+      KitSettingsIntent(
+        id: 'intent.persona_windows',
+        title: 'Switch Desktop Persona to Windows 11 Taskbar',
+        zhTitle: '切换为 Windows 11 任务栏桌面人格',
+        subtitle: 'Bottom 48px taskbar, Start menu, Win+X, and Fluent caption frames',
+        zhSubtitle: '底部 48px 任务栏、开始菜单、Win+X 与 Fluent 标题栏',
+        iconName: 'rectangle.dock',
+        featured: true,
+        sectionId: 'appearance',
+        phrases: const <String>[
+          'windows',
+          'win11',
+          'taskbar',
+          '任务栏',
+          '开始菜单',
+          'fluent',
+        ],
+        onExecute: () => unawaited(
+          shellActions.dispatch(
+            const ShellActionEnvelope(
+              id: 'shell.apply_manifest',
+              params: <String, Object?>{'manifestId': 'taskbar'},
+            ),
           ),
         ),
       ),
-    ),
-    KitSettingsIntent(
-      id: 'intent.persona_omarchy',
-      title: 'Switch Desktop Persona to Omarchy Tiling',
-      zhTitle: '切换为 Omarchy 极简平铺桌面人格',
-      subtitle: 'Sharp 26px monochrome bar, terminal launcher, and accent tiling frame',
-      zhSubtitle: '26px 高对比极简顶栏、终端风启动器与高亮平铺窗口框',
-      iconName: 'terminal',
-      featured: true,
-      sectionId: 'appearance',
-      phrases: const <String>[
-        'omarchy',
-        'tiling',
-        'waybar',
-        '极简',
-        '平铺',
-        '键盘',
-        '终端',
-      ],
-      onExecute: () => unawaited(
-        shellActions.dispatch(
-          const ShellActionEnvelope(
-            id: 'shell.apply_manifest',
-            params: <String, Object?>{'manifestId': 'omarchy'},
+    if (shellManifestRegistry.resolve('omarchy') != null)
+      KitSettingsIntent(
+        id: 'intent.persona_omarchy',
+        title: 'Switch Desktop Persona to Omarchy Tiling',
+        zhTitle: '切换为 Omarchy 极简平铺桌面人格',
+        subtitle: 'Sharp 26px monochrome bar, terminal launcher, and accent tiling frame',
+        zhSubtitle: '26px 高对比极简顶栏、终端风启动器与高亮平铺窗口框',
+        iconName: 'terminal',
+        featured: true,
+        sectionId: 'appearance',
+        phrases: const <String>[
+          'omarchy',
+          'tiling',
+          'waybar',
+          '极简',
+          '平铺',
+          '键盘',
+          '终端',
+        ],
+        onExecute: () => unawaited(
+          shellActions.dispatch(
+            const ShellActionEnvelope(
+              id: 'shell.apply_manifest',
+              params: <String, Object?>{'manifestId': 'omarchy'},
+            ),
           ),
         ),
       ),
-    ),
     KitSettingsIntent(
       id: 'intent.reset_all',
       title: 'Reset All Customized Settings (Undoable)',

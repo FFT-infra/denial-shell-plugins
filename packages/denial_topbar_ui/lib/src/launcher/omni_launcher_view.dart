@@ -70,7 +70,6 @@ class _OmniLauncherViewState extends ConsumerState<OmniLauncherView> {
 
   Set<String> _pinnedDockApps = const <String>{};
   List<WallpaperCandidate> _wallpapers = const <WallpaperCandidate>[];
-  List<ScriptLauncherItem> _scripts = const <ScriptLauncherItem>[];
   List<OmniLauncherEntry> _files = const <OmniLauncherEntry>[];
   String? _lastFilePreviewPath;
   OmniFilePreviewData? _filePreview;
@@ -86,7 +85,6 @@ class _OmniLauncherViewState extends ConsumerState<OmniLauncherView> {
   bool? _cachedZh;
   Set<String>? _cachedPinned;
   List<WallpaperCandidate>? _cachedWallpapers;
-  List<ScriptLauncherItem>? _cachedScripts;
   List<OmniLauncherEntry>? _cachedFiles;
 
   @override
@@ -185,13 +183,8 @@ class _OmniLauncherViewState extends ConsumerState<OmniLauncherView> {
         (pq.effectiveMode == OmniLauncherMode.all &&
             shellSpotlightPrefs.isSearchSourceEnabled('wallpaper') &&
             (_isWallpaperKeyword(pq.needle) || pq.needle.isEmpty));
-    final needScripts =
-        shellScriptManager.hasLauncherSources &&
-        (pq.effectiveMode == OmniLauncherMode.scripts ||
-            (pq.effectiveMode == OmniLauncherMode.all &&
-                shellSpotlightPrefs.isSearchSourceEnabled('scripts')));
 
-    if (!needFiles && !needWallpapers && !needScripts) {
+    if (!needFiles && !needWallpapers) {
       if (_files.isNotEmpty || _searchingAsync) {
         setState(() {
           _files = const <OmniLauncherEntry>[];
@@ -214,17 +207,11 @@ class _OmniLauncherViewState extends ConsumerState<OmniLauncherView> {
             : Future<List<WallpaperCandidate>>.value(
                 const <WallpaperCandidate>[],
               ),
-        needScripts
-            ? queryOmniScriptEntries(pq.needle)
-            : Future<List<ScriptLauncherItem>>.value(
-                const <ScriptLauncherItem>[],
-              ),
       ]);
       if (!mounted || gen != _asyncGen) return;
       setState(() {
         _files = futures[0] as List<OmniLauncherEntry>;
         _wallpapers = futures[1] as List<WallpaperCandidate>;
-        _scripts = futures[2] as List<ScriptLauncherItem>;
         _searchingAsync = false;
       });
     }());
@@ -363,11 +350,6 @@ class _OmniLauncherViewState extends ConsumerState<OmniLauncherView> {
           );
         }
       case OmniLauncherMode.scripts:
-        final rawItem = entry.metadata['scriptItem'];
-        if (rawItem is ScriptLauncherItem) {
-          unawaited(shellScriptManager.activateLauncherItem(rawItem));
-        }
-        _closeLauncher();
       case OmniLauncherMode.all:
         _closeLauncher();
     }
@@ -625,7 +607,6 @@ class _OmniLauncherViewState extends ConsumerState<OmniLauncherView> {
         identical(_cachedRecents, recentsVal) &&
         identical(_cachedPinned, _pinnedDockApps) &&
         identical(_cachedWallpapers, _wallpapers) &&
-        identical(_cachedScripts, _scripts) &&
         identical(_cachedFiles, _files);
     final entries = cacheHit
         ? _cachedEntries!
@@ -638,7 +619,6 @@ class _OmniLauncherViewState extends ConsumerState<OmniLauncherView> {
             rawStartsWithEquals: pq.rawEquals,
             pinnedDockApps: _pinnedDockApps,
             cachedWallpapers: _wallpapers,
-            cachedScripts: _scripts,
             cachedFiles: _files,
           ));
     if (!cacheHit) {
@@ -652,7 +632,6 @@ class _OmniLauncherViewState extends ConsumerState<OmniLauncherView> {
       _cachedRecents = recentsVal;
       _cachedPinned = _pinnedDockApps;
       _cachedWallpapers = _wallpapers;
-      _cachedScripts = _scripts;
       _cachedFiles = _files;
     }
     if (skin == OmniLauncherSkin.spotlight) {

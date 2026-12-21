@@ -205,20 +205,13 @@ class DesktopPackSlotRecipe {
     final dockLeading = strList(preset.dock['leading']);
     final dockTrailing = strList(preset.dock['trailing']);
 
-    final lookObj = KitLook.builtin(preset.look) ?? KitLook.mac;
-    final wfId = switch (preset.id) {
-      'mac' => 'macos',
-      'taskbar' || 'plasma' => 'windows',
-      'omarchy' => 'omarchy',
-      'material' => 'material',
-      'gnome' || 'cosmic' || 'capsule' => 'capsule',
-      _ => KitWindowFrameSpec.forArchetype(lookObj.archetype).id,
-    };
-    final panelFamily = switch (preset.id) {
-      'taskbar' || 'gnome' || 'plasma' || 'omarchy' || 'capsule' || 'material' =>
-        preset.id,
-      _ => 'mac',
-    };
+    final lookObj = KitLook.byId(preset.look);
+    final wfId =
+        lookObj.windowFrame?.id ??
+        KitWindowFrameSpec.forArchetype(lookObj.archetype).id;
+    final panelFamily = shellManifestRegistry.resolve(preset.id) != null
+        ? preset.id
+        : 'mac';
     final cr = (preset.bar['cornerRadius'] as num?)?.toDouble() ?? 14.0;
     final cornerStyle = cr <= 1.0
         ? 'sharp'
@@ -311,8 +304,8 @@ class DesktopPackSlotRecipe {
 }
 
 /// Reads the persisted [DesktopPackSlotRecipe] stored inside [pack]'s
-/// `pack.json -> "composer"` metadata (or embedded metadata for built-in
-/// single-folder packs), if this pack carries a 5-slot Desktop Composer recipe.
+/// `pack.json -> "composer"` metadata, if this pack carries a 5-slot Desktop
+/// Composer recipe.
 DesktopPackSlotRecipe? readDesktopPackSlotRecipe(DesktopPackBundle pack) {
   if (pack.composerMetadata != null) {
     return DesktopPackSlotRecipe.fromJson(pack.composerMetadata);
@@ -331,16 +324,8 @@ DesktopPackSlotRecipe? readDesktopPackSlotRecipe(DesktopPackBundle pack) {
   return null;
 }
 
-ShellManifest _canonicalPanelSource(String family) => switch (family) {
-  'taskbar' || 'windows' => taskbarShellManifest,
-  'gnome' => gnomeShellManifest,
-  'plasma' => plasmaShellManifest,
-  'cosmic' => cosmicShellManifest,
-  'omarchy' => omarchyShellManifest,
-  'capsule' => capsuleShellManifest,
-  'material' => materialShellManifest,
-  _ => macShellManifest,
-};
+ShellManifest _canonicalPanelSource(String family) =>
+    shellManifestRegistry.resolve(family) ?? macShellManifest;
 
 ShellSettingsBlueprint _composeSettingsBlueprint(
   DesktopPackSlotRecipe recipe,
@@ -442,7 +427,7 @@ DesktopPackBundle composeDesktopPackFromRecipe({
       : displayName;
 
   // 1. Visual Look + Window Frame
-  final baseLook = KitLook.builtin(recipe.lookId) ?? KitLook.mac;
+  final baseLook = KitLook.byId(recipe.lookId);
   final wf = _resolveWindowFrameRecipe(
     recipe.windowFrameId,
     baseLook,
@@ -549,8 +534,15 @@ DesktopPackBundle composeDesktopPackFromRecipe({
       'cornerRadius': 6.0,
   });
 
+  final baseDock = isTaskbar
+      ? (ShellPreset.registeredBuiltins
+                .where((p) => p.id == 'taskbar')
+                .firstOrNull
+                ?.dock ??
+            kShellPresetDefaultDock)
+      : kShellPresetDefaultDock;
   final dockDefaults = <String, Object?>{
-    ...(isTaskbar ? ShellPreset.taskbar.dock : kShellPresetDefaultDock),
+    ...baseDock,
     ...recipe.extraDockDefaults,
     'position': recipe.dockEdge,
     'shape': isTaskbar ? 'bar' : 'floating',

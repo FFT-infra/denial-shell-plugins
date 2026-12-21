@@ -259,7 +259,7 @@ class KitSettingsSidebarItem extends StatelessWidget {
     final vs = p.visualStyle;
     final radius = switch (vs) {
       KitSettingsVisualStyle.omarchy => 0.0,
-      KitSettingsVisualStyle.dux => 999.0,
+      KitSettingsVisualStyle.tonalPill => 999.0,
       KitSettingsVisualStyle.fluent => p.controlRadius,
       KitSettingsVisualStyle.macos => p.controlRadius + 1,
     };
@@ -268,7 +268,7 @@ class KitSettingsSidebarItem extends StatelessWidget {
         ? (p.density == KitSettingsDensity.compact ? 31.0 : 35.0)
         : 46.0;
     final selectedBg = switch (vs) {
-      KitSettingsVisualStyle.dux => p.accent.withValues(alpha: 0.14),
+      KitSettingsVisualStyle.tonalPill => p.accent.withValues(alpha: 0.14),
       KitSettingsVisualStyle.fluent => p.textPrimary.withValues(
         alpha: p.isDark ? 0.09 : 0.065,
       ),
@@ -280,7 +280,7 @@ class KitSettingsSidebarItem extends StatelessWidget {
     final activeIconColor = vs == KitSettingsVisualStyle.macos
         ? p.accent
         : (vs == KitSettingsVisualStyle.fluent ? p.accent : p.accent);
-    final activeTextColor = vs == KitSettingsVisualStyle.dux
+    final activeTextColor = vs == KitSettingsVisualStyle.tonalPill
         ? p.accent
         : p.textPrimary;
 
@@ -395,10 +395,10 @@ class KitSettingsPageTabs extends StatelessWidget {
     final vs = p.visualStyle;
     final outerR = vs == KitSettingsVisualStyle.omarchy
         ? 0.0
-        : (vs == KitSettingsVisualStyle.dux ? 999.0 : p.controlRadius + 2);
+        : (vs == KitSettingsVisualStyle.tonalPill ? 999.0 : p.controlRadius + 2);
     final itemR = vs == KitSettingsVisualStyle.omarchy
         ? 0.0
-        : (vs == KitSettingsVisualStyle.dux ? 999.0 : p.controlRadius);
+        : (vs == KitSettingsVisualStyle.tonalPill ? 999.0 : p.controlRadius);
 
     return Padding(
       padding: EdgeInsets.only(bottom: p.sectionGap),
@@ -426,14 +426,14 @@ class KitSettingsPageTabs extends StatelessWidget {
                     ),
                     decoration: BoxDecoration(
                       color: tab.id == activeId
-                          ? (vs == KitSettingsVisualStyle.dux
+                          ? (vs == KitSettingsVisualStyle.tonalPill
                                 ? p.accent.withValues(alpha: 0.16)
                                 : p.cardBg)
                           : const Color(0x00000000),
                       borderRadius: BorderRadius.circular(itemR),
                       boxShadow: tab.id == activeId &&
                               !p.isDark &&
-                              vs != KitSettingsVisualStyle.dux &&
+                              vs != KitSettingsVisualStyle.tonalPill &&
                               vs != KitSettingsVisualStyle.omarchy
                           ? const <BoxShadow>[
                               BoxShadow(
@@ -453,7 +453,7 @@ class KitSettingsPageTabs extends StatelessWidget {
                             ? FontWeight.w600
                             : FontWeight.w500,
                         tab.id == activeId
-                            ? (vs == KitSettingsVisualStyle.dux
+                            ? (vs == KitSettingsVisualStyle.tonalPill
                                   ? p.accent
                                   : p.textPrimary)
                             : p.textSecondary,

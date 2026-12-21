@@ -94,17 +94,8 @@ class _ShellPersonaSwitcherCardState
     super.dispose();
   }
 
-  String _shortLabel(ShellPreset preset, bool zh) => switch (preset.id) {
-    'mac' => 'macOS',
-    'taskbar' => 'Windows 11',
-    'gnome' => 'GNOME',
-    'plasma' => 'KDE Plasma',
-    'cosmic' => 'COSMIC',
-    'omarchy' => 'Omarchy',
-    'capsule' => 'Noctalia',
-    'material' => zh ? '动态配色' : 'Material',
-    _ => preset.label,
-  };
+  String _shortLabel(ShellPreset preset, bool zh) =>
+      zh ? (preset.zhLabel ?? preset.label) : preset.label;
 
   List<ShellPreset> _builtinPresets() {
     final byId = <String, ShellPreset>{
@@ -674,33 +665,25 @@ class _MiniDesktopSpec {
 
     final dockKind = !dockVisible
         ? _MiniDockKind.none
-        : preset.id == 'taskbar'
-        ? _MiniDockKind.win11Centered
-        : preset.id == 'plasma'
-        ? _MiniDockKind.kdeLeftPanel
         : isTaskbar
-        ? _MiniDockKind.win11Centered
-        : preset.id == 'gnome'
+        ? (preset.dock['position'] == 'left'
+              ? _MiniDockKind.kdeLeftPanel
+              : _MiniDockKind.win11Centered)
+        : preset.dock['position'] == 'left'
         ? _MiniDockKind.gnomeDash
-        : preset.id == 'cosmic'
-        ? _MiniDockKind.cosmicDock
-        : preset.id == 'material'
-        ? _MiniDockKind.materialPill
-        : _MiniDockKind.macFloating;
+        : (preset.bar['partPill'] == 'uniform'
+              ? _MiniDockKind.materialPill
+              : _MiniDockKind.macFloating);
 
     final windowKind = frameSpec.material == KitWindowFrameMaterial.aeroGlass
         ? _MiniWindowKind.win7Aero
         : frameSpec.darkActive.borderGradient != null
         ? _MiniWindowKind.niriGradient
-        : preset.id == 'omarchy'
+        : sharp
         ? _MiniWindowKind.omarchyTiled
-        : preset.id == 'cosmic'
-        ? _MiniWindowKind.cosmicAccent
-        : preset.id == 'plasma'
-        ? _MiniWindowKind.plasmaBreeze
         : frameSpec.buttonStyle == KitWindowButtonStyle.trafficLights
         ? _MiniWindowKind.macTraffic
-        : preset.id == 'taskbar'
+        : isTaskbar
         ? _MiniWindowKind.win11Fluent
         : _MiniWindowKind.standard;
 

@@ -29,13 +29,10 @@ void _collectUniqueIds(KitModNode node, Set<String> seen, String label) {
 void main() {
   registerCoreShellManifests();
 
-  // 1. Core v1 manifests round-trip cleanly with unique IDs, aligned subpages,
+  // 1. Core v1 manifest round-trips cleanly with unique IDs, aligned subpages,
   //    schemaVersion, fallbackManifestId, and zero duplicate header/footer.
   for (final manifest in <ShellManifest>[
     macShellManifest,
-    capsuleShellManifest,
-    materialShellManifest,
-    taskbarShellManifest,
   ]) {
     _expect(
       manifest.schemaVersion == kSupportedShellManifestSchemaVersion,
@@ -120,11 +117,13 @@ void main() {
     'malformed JSON falls back to mac and flags quarantine',
   );
 
+  final syntheticFallback = const ShellManifest(id: 'custom_fallback');
+  shellManifestRegistry.registerBuiltin(syntheticFallback);
   final futureVer = ShellManifestGuard.parseJsonString(
     jsonEncode(<String, Object?>{
       'schemaVersion': 99,
       'id': 'future.shell',
-      'fallbackManifestId': 'material',
+      'fallbackManifestId': 'custom_fallback',
       'surfaces': const <Object?>[],
     }),
     resolveFallback: (id) => shellManifestRegistry.resolve(id),
@@ -133,7 +132,7 @@ void main() {
     futureVer.usedFallback &&
         futureVer.shouldQuarantineSource &&
         futureVer.sourceSchemaVersion == 99 &&
-        futureVer.manifest?.id == 'material',
+        futureVer.manifest?.id == 'custom_fallback',
     'unsupported schemaVersion > 1 falls back to fallbackManifestId',
   );
 

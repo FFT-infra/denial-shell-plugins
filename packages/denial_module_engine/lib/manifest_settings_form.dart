@@ -19,7 +19,7 @@ import 'shell_preset.dart';
 import 'src/manifest_settings_rows.dart';
 
 /// Auto-rendered declarative configuration section built from a
-/// `ShellManifest.settingsSchema` or script pack `settings.define(schema)`,
+/// `ShellManifest.settingsSchema` or extension settings schema,
 /// exposing user-editable toggles, sliders, choices, and text options without
 /// custom Flutter UI.
 class ManifestSettingsForm extends StatefulWidget {
@@ -77,29 +77,17 @@ class _ExtensionSettingsFormsListState
     final schemas = shellManifestRegistry.extensionSettingsSchemas;
     if (schemas.isEmpty) return const SizedBox.shrink();
     final ids = schemas.keys.toList()..sort();
-    final discovered = <String, ScriptPackMeta>{
-      for (final p in shellScriptManager.discoveredPacks()) p.id: p,
-    };
-    final zh = kitIsChinese(context);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         for (final extId in ids)
           if (schemas[extId]!.isNotEmpty)
-            Builder(
-              builder: (_) {
-                final pack = discovered[extId];
-                final title = pack == null
-                    ? extId
-                    : (zh && pack.zhName.isNotEmpty ? pack.zhName : pack.name);
-                return ManifestSettingsForm(
-                  key: ValueKey<String>('ext_form_$extId'),
-                  manifestId: extId,
-                  schema: schemas[extId],
-                  titleOverride: title,
-                );
-              },
+            ManifestSettingsForm(
+              key: ValueKey<String>('ext_form_$extId'),
+              manifestId: extId,
+              schema: schemas[extId],
+              titleOverride: extId,
             ),
       ],
     );
@@ -461,8 +449,8 @@ class _ManifestTextOptionRowState extends State<_ManifestTextOptionRow> {
 bool _blueprintSyncBound = false;
 
 /// Recomputes and publishes the active [ShellSettingsBlueprint] from the
-/// active manifest (built-in, directory pack, or JS pack) merged with the
-/// active user preset and auto-derived slot adaptations.
+/// active manifest (built-in, plugin, or user pure-JSON pack) merged with the
+/// active preset and auto-derived slot adaptations.
 void syncShellSettingsBlueprint() {
   final activeId = kitPreset.value;
   final activePack = desktopPackRuntime.activePack;
@@ -482,9 +470,9 @@ void syncShellSettingsBlueprint() {
   kitSettingsBlueprint.setBlueprint(bp);
 }
 
-/// Idempotently binds listeners so preset switches, external desktop pack
-/// activations, slot overrides, and custom preset edits immediately update the
-/// adaptive Settings window layout.
+/// Idempotently binds listeners so preset switches, user desktop pack
+/// activations, slot overrides, manifest updates, and custom preset edits
+/// immediately update the adaptive Settings window layout.
 void bindShellSettingsBlueprintSync() {
   if (!_blueprintSyncBound) {
     _blueprintSyncBound = true;
@@ -493,7 +481,6 @@ void bindShellSettingsBlueprintSync() {
     shellManifestRegistry.addListener(syncShellSettingsBlueprint);
     desktopPackRuntime.addListener(syncShellSettingsBlueprint);
     desktopSlotOverrides.addListener(syncShellSettingsBlueprint);
-    shellScriptManager.addListener(syncShellSettingsBlueprint);
   }
   syncShellSettingsBlueprint();
 }

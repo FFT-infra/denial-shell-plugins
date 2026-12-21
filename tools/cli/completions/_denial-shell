@@ -22,7 +22,7 @@ _denial_shell() {
     'bus:Query ShellDataBus topics or demands'
     'subscribe:Stream persistent JSON-line events'
     'config:Get, set, or list configuration values'
-    'pack:Manage shell packs and script plugins'
+    'pack:List native packs and manage pure-JSON user styles'
     'palette:Export app palettes or restore backup'
     'usb:List or safely eject removable USB drives'
     'hook:Fire event hook rules for trigger'
@@ -60,7 +60,7 @@ _denial_shell() {
           _values 'bus topic' demands workspaces windows media lyrics audio privacy network bluetooth battery power display tray notifications telemetry weather calendar storage palette clipboard wallpaper time shell script
           ;;
         subscribe)
-          _values 'event topic' '*' workspaces windows media appearance notifications scripts bus.calendar bus.storage
+          _values 'event topic' '*' workspaces windows media appearance notifications bus.calendar bus.storage
           ;;
         config)
           if [[ $CURRENT -eq 2 ]]; then
@@ -69,7 +69,7 @@ _denial_shell() {
           ;;
         pack)
           if [[ $CURRENT -eq 2 ]]; then
-            _values 'pack subcommand' list status enable disable reload activate deactivate
+            _values 'pack subcommand' list status activate deactivate reload
           fi
           ;;
         palette)

@@ -3,8 +3,8 @@
 /// islands, desktop layers, OSDs, and screen corners).
 ///
 /// Kept 100% pure-data and JSON-serializable (zero Flutter callbacks or Widget
-/// references) so native plugins, user `~/.config/denial/` manifests, and
-/// future QuickJS / Luau script layers share one clean contract.
+/// references) so native plugins and user `~/.config/denial/` manifests share
+/// one clean contract.
 library;
 
 import 'dart:math' as math;

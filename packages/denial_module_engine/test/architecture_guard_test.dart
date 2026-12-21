@@ -45,20 +45,19 @@ void main() {
         'custom CC archetype ${arch.name} must not report floating mode',
       );
     }
-    _expect(
-      KitLook.builtins.any((look) => look.archetype == arch),
-      'KitLook.builtins missing a look for archetype ${arch.name}',
-    );
-    _expect(
-      ShellPreset.legacyAliases.containsKey(arch.name) ||
-          ShellPreset.all.any(
-            (preset) =>
-                preset.id == arch.name ||
-                KitLook.builtin(preset.look)?.archetype == arch,
-          ),
-      'ShellPreset.all or legacyAliases missing a preset for archetype ${arch.name}',
-    );
   }
+  _expect(
+    KitLook.builtins.any((look) => look.archetype == KitShellArchetype.macos),
+    'KitLook.builtins must include a macos look',
+  );
+  _expect(
+    ShellPreset.all.any(
+      (preset) =>
+          preset.id == 'mac' &&
+          KitLook.builtin(preset.look)?.archetype == KitShellArchetype.macos,
+    ),
+    'ShellPreset.all must include the core mac preset',
+  );
   _expect(
     !KitShellArchetype.macos.usesCustomControlCenter &&
         !KitShellArchetype.denial.usesCustomControlCenter,

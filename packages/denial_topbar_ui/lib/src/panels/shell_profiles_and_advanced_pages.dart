@@ -4,9 +4,8 @@
 ///   menus + shortcuts.
 /// - `ShellProfilesBackupPage`: 4 curated flagship profiles + single-file JSON
 ///   profile export/import/diff preview + modified settings inspector & reset.
-/// - `ShellAdvancedPage`: Quiet QuickJS Custom Scripts folder (`~/.config/denial/plugins/`),
-///   Live Unix-socket IPC, Event Hooks, and Host `denial-settings` deep links
-///   (zero fake plugin store, zero visual node IDE).
+/// - `ShellAdvancedPage`: Native extensions, declarative modules, Live
+///   Unix-socket IPC, Event Hooks, and Host `denial-settings` deep links.
 library;
 
 import 'dart:async';
@@ -45,7 +44,6 @@ import 'package:denial_module_engine/kit_presets.dart';
 import 'package:denial_module_engine/shell_native_ui_extensions.dart'
     show ShellNativeSettingsSections;
 import 'package:denial_module_engine/shell_preset.dart';
-import 'package:denial_module_engine/shell_script_runtime.dart';
 import 'package:denial_services/detached_run.dart';
 import 'package:denial_services/kit_ipc.dart' show kitIpcSocketPath;
 import 'package:denial_services/kit_system_settings.dart';
@@ -58,7 +56,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../bar_preferences.dart';
 import '../bar_settings.dart';
-import 'desktop_packs_manager_card.dart';
+import 'installed_desktop_packs_card.dart';
 import '../launcher/omni_launcher_models.dart'
     show
         OmniLauncherMode,
@@ -80,17 +78,10 @@ Directory _pluginsRootDir() =>
     kitStore.file?.parent ?? Directory.systemTemp;
 
 /// Human name of a curated preset; user presets keep their own label.
-String _profileTitle(String id, bool zh) => switch (id) {
-  'mac' => zh ? 'macOS 液态玻璃（旗舰默认）' : 'macOS Liquid Glass (Flagship)',
-  'taskbar' => zh ? 'Windows 11 任务栏' : 'Windows 11 Taskbar',
-  'gnome' => zh ? 'GNOME Adwaita 桌面' : 'GNOME Adwaita',
-  'plasma' => zh ? 'KDE Plasma Breeze' : 'KDE Plasma Breeze',
-  'cosmic' => zh ? 'COSMIC 桌面' : 'COSMIC Desktop',
-  'omarchy' => zh ? 'Omarchy 极简平铺' : 'Omarchy Tiling',
-  'capsule' => zh ? '极简悬浮胶囊' : 'Floating Capsule',
-  'material' => zh ? '壁纸动态配色（Material）' : 'Dynamic Material',
-  _ => ShellPreset.byId(id).label,
-};
+String _profileTitle(String id, bool zh) {
+  final preset = ShellPreset.byId(id);
+  return zh ? (preset.zhLabel ?? preset.label) : preset.label;
+}
 
 String _activeShellDisplayName(bool zh) =>
     desktopPackRuntime.activeDisplayName(zh: zh) ??
@@ -761,7 +752,7 @@ class _ShellProfilesBackupPageState
           tabs: <KitSettingsPageTab>[
             KitSettingsPageTab(
               id: 'packs',
-              label: zh ? '风格目录与混搭' : 'Styles & Slot Mix',
+              label: zh ? '已安装桌面包' : 'Desktop Packs',
               icon: Icons.extension_outlined,
             ),
             KitSettingsPageTab(
@@ -773,7 +764,7 @@ class _ShellProfilesBackupPageState
         ),
         if (activeTab == 'packs') ...<Widget>[
           const ShellNativeSettingsSections(hubId: 'profiles'),
-          const DesktopPacksManagerCard(),
+          const InstalledDesktopPacksCard(),
         ] else ...<Widget>[
         KitSettingsSection(
           title: zh ? '我的配置档' : 'My Profiles',
@@ -1097,7 +1088,7 @@ class ShellAdvancedPage extends ConsumerStatefulWidget {
 }
 
 class _ShellAdvancedPageState extends ConsumerState<ShellAdvancedPage> {
-  String _tab = 'scripts';
+  String _tab = 'extensions';
 
   void _onChanged() {
     if (mounted) setState(() {});
@@ -1106,18 +1097,16 @@ class _ShellAdvancedPageState extends ConsumerState<ShellAdvancedPage> {
   @override
   void initState() {
     super.initState();
-    shellScriptManager.addListener(_onChanged);
-    desktopPackRuntime.addListener(_onChanged);
     kitModules.addListener(_onChanged);
     shellNativeExtensions.addListener(_onChanged);
+    desktopPackRuntime.addListener(_onChanged);
   }
 
   @override
   void dispose() {
-    shellScriptManager.removeListener(_onChanged);
-    desktopPackRuntime.removeListener(_onChanged);
     kitModules.removeListener(_onChanged);
     shellNativeExtensions.removeListener(_onChanged);
+    desktopPackRuntime.removeListener(_onChanged);
     super.dispose();
   }
 
@@ -1136,9 +1125,6 @@ class _ShellAdvancedPageState extends ConsumerState<ShellAdvancedPage> {
   Widget build(BuildContext context) {
     final zh = kitIsChinese(context);
     final p = KitSettingsThemePalette.of(context);
-    final packs = shellScriptManager.discoveredPacks();
-    final qjsProbe = QjsLibraryLocator.locate();
-    final scriptsDir = _pluginsRootDir().path;
     final modules = <KitModSpec>[
       for (final spec in kitModules.all)
         if (!spec.id.startsWith('blueprint.')) spec,
@@ -1153,9 +1139,9 @@ class _ShellAdvancedPageState extends ConsumerState<ShellAdvancedPage> {
           onSelected: (next) => setState(() => _tab = next),
           tabs: <KitSettingsPageTab>[
             KitSettingsPageTab(
-              id: 'scripts',
-              label: zh ? '脚本与扩展' : 'Scripts & Modules',
-              icon: Icons.code_rounded,
+              id: 'extensions',
+              label: zh ? '原生扩展与模块' : 'Extensions & Modules',
+              icon: Icons.extension_rounded,
             ),
             KitSettingsPageTab(
               id: 'ipc',
@@ -1169,106 +1155,7 @@ class _ShellAdvancedPageState extends ConsumerState<ShellAdvancedPage> {
             ),
           ],
         ),
-        if (_tab == 'scripts') ...<Widget>[
-        if (packs.isEmpty)
-          Padding(
-            padding: EdgeInsets.only(bottom: p.sectionGap),
-            child: KitSettingsEmptyState(
-              icon: Icons.code_rounded,
-              title: qjsProbe.found
-                  ? (zh ? '尚未放置自定义脚本小组件' : 'No Custom Scripts Installed')
-                  : (zh ? '脚本引擎动态库尚未安装' : 'QuickJS Script Engine Not Built Yet'),
-              subtitle: qjsProbe.found
-                  ? (zh
-                        ? '将轻量 JS 小组件或数据源放入 $scriptsDir/extensions/ 即可自动热加载。'
-                        : 'Drop JS widget or service scripts into $scriptsDir/extensions/ for automatic hot reload.')
-                  : (zh
-                        ? '仅在使用自定义 JS 脚本包时才需要编译一次 libdenial_qjs.so（不影响原生桌面壳功能）。'
-                        : 'Only needed if you run custom JS script packs (native shell works fully without it). Run sh tools/build_qjs.sh once to enable.'),
-              primaryLabel: zh ? '打开脚本目录' : 'Open Scripts Folder',
-              onPrimaryTap: () {
-                try {
-                  Directory(scriptsDir).createSync(recursive: true);
-                } on Object {
-                  // Best-effort folder creation before opening.
-                }
-                unawaited(
-                  spawnDetachedFireAndForget('xdg-open', <String>[scriptsDir]),
-                );
-              },
-              secondaryLabel: qjsProbe.found
-                  ? (zh ? '重新扫描' : 'Rescan')
-                  : (zh ? '复制编译命令' : 'Copy Build Command'),
-              onSecondaryTap: () {
-                if (qjsProbe.found) {
-                  unawaited(shellScriptManager.reloadAll());
-                } else {
-                  Clipboard.setData(
-                    const ClipboardData(
-                      text:
-                          'git clone https://github.com/FFT-infra/denial-shell-plugins.git && cd denial-shell-plugins && sh tools/build_qjs.sh',
-                    ),
-                  );
-                }
-              },
-            ),
-          )
-        else
-          KitSettingsSection(
-            title: zh ? '自定义脚本小组件目录（高级）' : 'Custom Scripts Folder (Advanced)',
-            note: zh
-                ? '已加载 ${packs.length} 个脚本包，QuickJS 引擎：${qjsProbe.found ? "就绪" : "未安装动态库"}。'
-                : '${packs.length} script pack(s) discovered; QuickJS: ${qjsProbe.found ? "ready" : "library missing"}.',
-            children: <Widget>[
-              KitSettingsRow(
-                label: zh ? '脚本目录与重载' : 'Scripts Directory & Reload',
-                note: scriptsDir,
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    KitSettingsButton(
-                      label: zh ? '重载' : 'Reload',
-                      icon: Icons.refresh_rounded,
-                      onTap: () => unawaited(shellScriptManager.reloadAll()),
-                    ),
-                    const SizedBox(width: 8),
-                    KitSettingsButton(
-                      label: zh ? '打开目录' : 'Open Folder',
-                      icon: Icons.folder_open_rounded,
-                      onTap: () {
-                        try {
-                          Directory(scriptsDir).createSync(recursive: true);
-                        } on Object {
-                          // Best-effort folder creation before opening.
-                        }
-                        unawaited(
-                          spawnDetachedFireAndForget('xdg-open', <String>[
-                            scriptsDir,
-                          ]),
-                        );
-                      },
-                    ),
-                  ],
-                ),
-              ),
-              for (final pack in packs)
-                KitSettingsRow(
-                  label: zh && pack.zhName.isNotEmpty ? pack.zhName : pack.name,
-                  note: '${pack.id} (${pack.mode.name})',
-                  trailing: KitSwitch(
-                    value: pack.enabled,
-                    onChanged: (next) {
-                      setScriptPackEnabled(
-                        rootDirectory: _pluginsRootDir(),
-                        packId: pack.id,
-                        enabled: next,
-                      );
-                      unawaited(shellScriptManager.reloadAll());
-                    },
-                  ),
-                ),
-            ],
-          ),
+        if (_tab == 'extensions') ...<Widget>[
         KitSettingsSection(
           title: zh ? '自定义磁贴与小组件' : 'Custom Tiles & Widgets',
           note: zh
@@ -1284,8 +1171,8 @@ class _ShellAdvancedPageState extends ConsumerState<ShellAdvancedPage> {
               KitSettingsRow(
                 label: zh ? '还没有自定义模块' : 'No custom modules yet',
                 note: zh
-                    ? '在控制中心页新建自定义磁贴，或放入脚本包。'
-                    : 'Create a custom tile on the Control Center page, or install a script pack.',
+                    ? '在控制中心页新建自定义磁贴，或安装原生扩展插件。'
+                    : 'Create a custom tile on the Control Center page, or install a native extension plugin.',
                 trailing: const SizedBox.shrink(),
               )
             else

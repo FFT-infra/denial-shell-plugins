@@ -69,11 +69,11 @@ enum KitWorkspaceChromeStyle {
   }
 }
 
-/// Settings window visual style token (`macos`, `fluent`, `dux`, `omarchy`).
+/// Settings window visual style token (`macos`, `fluent`, `tonalPill`, `omarchy`).
 enum KitSettingsSkin {
   macos,
   fluent,
-  dux,
+  tonalPill,
   omarchy;
 
   static KitSettingsSkin parse(
@@ -81,6 +81,8 @@ enum KitSettingsSkin {
     KitSettingsSkin fallback = KitSettingsSkin.macos,
   }) {
     if (raw is String) {
+      // Backwards compatibility with persisted settings using the old name.
+      if (raw == 'dux') return KitSettingsSkin.tonalPill;
       for (final item in values) {
         if (item.name == raw) return item;
       }
@@ -133,6 +135,7 @@ class KitChromeSpec {
     this.contextMenuStyle = 'desktop',
     this.launcherSkin = 'spotlight',
     this.desktopIconsPolicy = 'mac',
+    this.desktopIconCornerRadius,
   });
 
   final KitSettingsSkin settingsSkin;
@@ -178,6 +181,7 @@ class KitChromeSpec {
   final String contextMenuStyle;
   final String launcherSkin;
   final String desktopIconsPolicy;
+  final double? desktopIconCornerRadius;
 
   /// Canonical pure-data chrome table for each legacy [KitShellArchetype].
   static KitChromeSpec forArchetype(KitShellArchetype arch) => switch (arch) {
@@ -232,6 +236,7 @@ class KitChromeSpec {
       contextMenuStyle: 'taskbar',
       launcherSkin: 'fluent',
       desktopIconsPolicy: 'taskbar',
+      desktopIconCornerRadius: 8.0,
     ),
     KitShellArchetype.plasma => const KitChromeSpec(
       settingsSkin: KitSettingsSkin.fluent,
@@ -272,9 +277,10 @@ class KitChromeSpec {
       contextMenuStyle: 'omarchy',
       launcherSkin: 'terminal',
       desktopIconsPolicy: 'omarchy',
+      desktopIconCornerRadius: 2.0,
     ),
     KitShellArchetype.gnome => const KitChromeSpec(
-      settingsSkin: KitSettingsSkin.dux,
+      settingsSkin: KitSettingsSkin.tonalPill,
       rowCorner: 12.0,
       sliderTrackHeight: 4.0,
       sliderKnobDiameter: 16.0,
@@ -294,7 +300,7 @@ class KitChromeSpec {
       desktopIconsPolicy: 'capsule',
     ),
     KitShellArchetype.cosmic => const KitChromeSpec(
-      settingsSkin: KitSettingsSkin.dux,
+      settingsSkin: KitSettingsSkin.tonalPill,
       discCorner: 6.0,
       rowCorner: 8.0,
       sliderTrackHeight: 4.0,
@@ -315,7 +321,7 @@ class KitChromeSpec {
       desktopIconsPolicy: 'capsule',
     ),
     KitShellArchetype.hyprpanel => const KitChromeSpec(
-      settingsSkin: KitSettingsSkin.dux,
+      settingsSkin: KitSettingsSkin.tonalPill,
       tintedTitles: true,
       discCorner: 7.0,
       rowCorner: 6.0,
@@ -336,7 +342,7 @@ class KitChromeSpec {
     KitShellArchetype.material ||
     KitShellArchetype.caelestia ||
     KitShellArchetype.axshell => KitChromeSpec(
-      settingsSkin: KitSettingsSkin.dux,
+      settingsSkin: KitSettingsSkin.tonalPill,
       m3Surface: true,
       discCorner: arch == KitShellArchetype.axshell ? null : 11.0,
       rowCorner: 14.0,
@@ -361,11 +367,12 @@ class KitChromeSpec {
       desktopIconsPolicy: arch == KitShellArchetype.material
           ? 'material'
           : 'capsule',
+      desktopIconCornerRadius: arch == KitShellArchetype.material ? 16.0 : null,
     ),
     KitShellArchetype.noctalia ||
     KitShellArchetype.clavis ||
     KitShellArchetype.dms => KitChromeSpec(
-      settingsSkin: KitSettingsSkin.dux,
+      settingsSkin: KitSettingsSkin.tonalPill,
       rowCorner: 12.0,
       dockTerminology: KitDockTerminology.dock,
       dockMenuHasTail: false,
@@ -380,6 +387,7 @@ class KitChromeSpec {
       desktopIconsPolicy: arch == KitShellArchetype.dms
           ? 'material'
           : 'capsule',
+      desktopIconCornerRadius: arch == KitShellArchetype.dms ? 16.0 : null,
     ),
     KitShellArchetype.cutefish => const KitChromeSpec(
       settingsSkin: KitSettingsSkin.macos,
@@ -439,6 +447,7 @@ class KitChromeSpec {
     'contextMenuStyle': contextMenuStyle,
     'launcherSkin': launcherSkin,
     'desktopIconsPolicy': desktopIconsPolicy,
+    'desktopIconCornerRadius': desktopIconCornerRadius,
   };
 
   static KitChromeSpec? fromJson(
@@ -545,6 +554,14 @@ class KitChromeSpec {
                   (raw['desktopIconsPolicy'] as String).trim().isNotEmpty
               ? (raw['desktopIconsPolicy'] as String).trim().toLowerCase()
               : b.desktopIconsPolicy,
+      desktopIconCornerRadius: raw.containsKey('desktopIconCornerRadius')
+          ? (raw['desktopIconCornerRadius'] is num &&
+                    (raw['desktopIconCornerRadius'] as num).isFinite
+                ? (raw['desktopIconCornerRadius'] as num)
+                      .toDouble()
+                      .clamp(0.0, 48.0)
+                : null)
+          : b.desktopIconCornerRadius,
     );
   }
 }

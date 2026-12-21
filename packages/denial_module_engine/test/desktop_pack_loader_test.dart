@@ -3,12 +3,12 @@ import 'dart:io';
 
 import 'package:denial_design/kit_look.dart';
 import 'package:denial_design/kit_window_frame_spec.dart';
+import 'package:denial_module_engine/core_shell_manifests.dart';
 import 'package:denial_module_engine/desktop_pack_loader.dart';
-import 'package:denial_module_engine/mac_shell_manifest.dart';
+import 'package:denial_module_engine/mod_schema.dart';
 import 'package:denial_module_engine/shell_preset.dart';
 import 'package:denial_module_engine/shell_settings_blueprint.dart';
 import 'package:denial_module_engine/shell_surface_manifest.dart';
-import 'package:denial_module_engine/src/builtin_shell_packs.g.dart';
 import 'package:denial_services/shell_ui_sounds.dart';
 
 void _expect(bool condition, String message) {
@@ -16,9 +16,10 @@ void _expect(bool condition, String message) {
 }
 
 void main() {
+  registerCoreShellManifests();
   final root = Directory.systemTemp.createTempSync('denial_desktop_pack_test_');
   try {
-    // 1. Author a 100% pure-JSON Windows 7 Aero desktop pack (ZERO Dart, ZERO JS).
+    // 1. Author a 100% pure-JSON Windows 7 Aero desktop pack (zero Dart, zero JS).
     final win7Dir = Directory('${root.path}/shells/win7-aero')
       ..createSync(recursive: true);
     Directory('${win7Dir.path}/sounds').createSync();
@@ -52,7 +53,7 @@ void main() {
       jsonEncode(<String, Object?>{
         'id': 'win7-aero',
         'label': 'Windows 7 Aero',
-        'base': 'windows',
+        'base': 'mac',
         'chrome': <String, Object?>{
           'settingsSkin': 'fluent',
           'dockTerminology': 'taskbar',
@@ -119,7 +120,6 @@ void main() {
     final win7 = scan.byId('win7-aero');
     _expect(win7 != null, 'discovers pure-JSON Windows 7 Aero pack');
     _expect(!win7!.hasErrors, 'valid Win7 Aero pack has 0 diagnostics');
-    _expect(!win7.hasScript, 'pure-JSON pack requires zero JS');
     _expect(
       win7.windowFrame?.material == KitWindowFrameMaterial.aeroGlass &&
           win7.windowFrame?.closeButtonWidth == 48.0,
@@ -137,6 +137,15 @@ void main() {
           )?.endsWith('startup.wav') ==
           true,
       'resolves pack-local startup.wav sound cue',
+    );
+    final autoBp = resolveEffectiveSettingsBlueprint(
+      manifest: win7.manifest,
+      look: win7.look,
+    );
+    _expect(
+      autoBp.hubOverrides['bar']?.hidden == true &&
+          autoBp.hubOverrides['dock']?.zhTitle == '任务栏',
+      'resolveEffectiveSettingsBlueprint auto-hides disabled bar and adapts taskbar terminology',
     );
 
     final broken = scan.byId('broken-frame');
@@ -207,15 +216,9 @@ void main() {
     KitWindowFrameSpec? appliedFrame;
     String? appliedSounds;
     String? appliedManifestId;
-    rt1.onApplyLookOverride = (l) {
-      appliedLook = l;
-    };
-    rt1.onApplyWindowFrameOverride = (f) {
-      appliedFrame = f;
-    };
-    rt1.onApplySoundsDir = (s) {
-      appliedSounds = s;
-    };
+    rt1.onApplyLookOverride = (l) => appliedLook = l;
+    rt1.onApplyWindowFrameOverride = (f) => appliedFrame = f;
+    rt1.onApplySoundsDir = (s) => appliedSounds = s;
     rt1.onSetActiveManifest = (m, {required bool persist}) {
       appliedManifestId = m.id;
     };
@@ -236,16 +239,12 @@ void main() {
       'DesktopPackRuntime activates look, windowFrame, sounds, and manifest cleanly',
     );
 
-    // Cold-start restore on a brand-new runtime instance from persisted store key.
+    // Cold-start restore on a fresh runtime instance from persisted store key.
     final rt2 = DesktopPackRuntime();
     KitLook? restoredLook;
     KitWindowFrameSpec? restoredFrame;
-    rt2.onApplyLookOverride = (l) {
-      restoredLook = l;
-    };
-    rt2.onApplyWindowFrameOverride = (f) {
-      restoredFrame = f;
-    };
+    rt2.onApplyLookOverride = (l) => restoredLook = l;
+    rt2.onApplyWindowFrameOverride = (f) => restoredFrame = f;
     rt2.scanAndRegister(root, restoreActive: true);
     _expect(
       rt2.activePackId == 'win7-aero' &&
@@ -262,71 +261,7 @@ void main() {
       'DesktopPackRuntime deactivate clears persisted state and host overrides',
     );
 
-    // 7. Verify the shipped pure-JSON examples/shells/win7_aero pack loads with
-    //    zero diagnostics and complete Aero window frame + look + manifest specs.
-    final examplesDir = Directory('../../examples');
-    if (Directory('${examplesDir.path}/shells/win7_aero').existsSync()) {
-      final exampleScan = discoverDesktopPacks(examplesDir);
-      final shippedWin7 = exampleScan.byId('win7_aero');
-      _expect(
-        shippedWin7 != null &&
-            !shippedWin7.hasErrors &&
-            !shippedWin7.hasScript,
-        'shipped examples/shells/win7_aero pack loads cleanly with zero JS and zero errors',
-      );
-      _expect(
-        shippedWin7!.windowFrame?.material == KitWindowFrameMaterial.aeroGlass &&
-            shippedWin7.windowFrame?.buttonStyle == KitWindowButtonStyle.aero &&
-            shippedWin7.windowFrame?.darkActive.barGradient != null &&
-            shippedWin7.windowFrame?.lightActive.closeBgArgb != null,
-        'shipped win7_aero window_frame.json parses Aero Glass gradient and red close button',
-      );
-      _expect(
-        shippedWin7.look?.id == 'win7_aero' &&
-            shippedWin7.look?.windowFrame?.id == 'win7_aero',
-        'shipped win7_aero look.json links window_frame.json automatically',
-      );
-      _expect(
-        shippedWin7.manifest?.surfaceBySlot('primaryBar') == null &&
-            shippedWin7.manifest?.surfaceById('win7.bar.hidden')?.enabled ==
-                false &&
-            shippedWin7.manifest
-                    ?.surfaceBySlot('primaryDock')
-                    ?.placement
-                    .thickness ==
-                46.0 &&
-            shippedWin7.manifest
-                    ?.surfaceBySlot('primaryDock')
-                    ?.placement
-                    .reserveThickness ==
-                40.0,
-        'shipped win7_aero manifest.json disables top bar and configures 46px/40px protruding taskbar',
-      );
-      _expect(
-        shippedWin7.manifest!.settingsSchema.length == 3 &&
-            shippedWin7.look!.effectiveChrome.contextMenuStyle == 'taskbar' &&
-            shippedWin7.look!.effectiveChrome.launcherSkin == 'fluent' &&
-            shippedWin7.look!.effectiveChrome.desktopIconsPolicy == 'taskbar',
-        'shipped win7_aero declares 3 pure-JSON settingsSchema toggles and full chrome interaction tokens',
-      );
-      final autoBp = resolveEffectiveSettingsBlueprint(
-        manifest: shippedWin7.manifest,
-        look: shippedWin7.look,
-      );
-      _expect(
-        autoBp.hubOverrides['bar']?.hidden == true &&
-            autoBp.hubOverrides['dock']?.zhTitle == '任务栏' &&
-            !manifestSlotUsesBuiltinAtom(
-              shippedWin7.manifest,
-              'primaryDock',
-              'dock.surface',
-            ),
-        'resolveEffectiveSettingsBlueprint auto-hides disabled bar and adapts custom taskbar terminology for external packs',
-      );
-    }
-
-    // 8. 5-slot Orthogonal Composer: reproduce built-in macOS 1:1 from scratch
-    //    into a self-contained directory pack with zero fallback to 'mac'.
+    // 7. 5-slot Orthogonal Composer: reproduce core macOS 1:1 from scratch.
     final myMacRecipe = DesktopPackSlotRecipe.fromBuiltinPreset(
       ShellPreset.mac,
       id: 'my_mac',
@@ -340,7 +275,6 @@ void main() {
     _expect(
       myMacPack.id == 'my_mac' &&
           !myMacPack.hasErrors &&
-          !myMacPack.hasScript &&
           myMacPack.windowFrame?.buttonStyle ==
               KitWindowButtonStyle.trafficLights &&
           myMacPack.windowFrame?.buttonSide == KitWindowCaptionSide.left,
@@ -362,7 +296,7 @@ void main() {
           ((myMacPack.manifest?.defaults['dock'] as Map?)?['trailing'] as List?)
                   ?.contains('dock.trash') ==
               true,
-      'composed my_mac pack matches built-in macOS bar (28px wallpaperAdaptive), blueprint (菜单栏与灵动岛), CC (64px dead zone), and dock defaults 1:1',
+      'composed my_mac pack matches core macOS bar, blueprint, CC, and dock defaults 1:1',
     );
     final roundTrippedRecipe = readDesktopPackSlotRecipe(myMacPack);
     _expect(
@@ -373,39 +307,84 @@ void main() {
       'composed pack persists and reloads its 5-slot composer recipe verbatim',
     );
 
-    // 9. Orthogonal mix-and-match: macOS top bar + Windows taskbar + Omarchy
-    //    Control Center + Win7 Aero Glass window frame + GNOME look.
-    final hybridPack = composeDesktopPackFromRecipe(
-      rootDirectory: root,
-      recipe: const DesktopPackSlotRecipe(
-        id: 'hybrid_aero',
-        name: 'Hybrid Aero',
-        barEdge: 'top',
-        barShape: 'strip',
-        includeIsland: true,
-        barStart: <String>['system', 'workspaces'],
-        barCenter: <String>['island'],
-        barEnd: <String>['status', 'clock'],
-        dockKind: 'taskbar',
-        dockEdge: 'bottom',
-        dockLeading: <String>['dock.launcher', 'taskbar.search_pill'],
-        dockTrailing: <String>['status.tray', 'taskbar.clock_stacked'],
-        panelFamily: 'omarchy',
-        windowFrameId: 'aero',
-        lookId: 'gnome',
-      ),
+    // 8. Orthogonal mix-and-match with a dynamically registered plugin panel
+    //    manifest + look + Aero Glass window frame.
+    const synthPluginId = 'synth_omarchy';
+    final synthManifest = const ShellManifest(
+      id: synthPluginId,
+      look: synthPluginId,
+      surfaces: <ShellSurfaceSpec>[
+        ShellSurfaceSpec(
+          id: 'synth.panel',
+          slot: 'primaryPanel',
+          role: ShellSurfaceRole.panel,
+          chrome: ShellSurfaceChromeSpec(cornerRadius: 0.0),
+          root: KitModNode(id: 'sp_root', kind: KitModNodeKind.column),
+        ),
+      ],
     );
-    _expect(
-      !hybridPack.hasErrors &&
-          hybridPack.windowFrame?.material == KitWindowFrameMaterial.aeroGlass &&
-          hybridPack.manifest?.surfaceBySlot('primaryPanel')?.chrome.cornerRadius ==
-              0.0 &&
-          hybridPack.manifest?.surfaceBySlot('primaryBar') != null &&
-          hybridPack.manifest?.surfaceBySlot('primaryDock') != null,
-      'orthogonal 5-slot composition mixes independent bar, taskbar, panel, Aero frame, and look cleanly',
+    final synthLook = const KitLook(
+      id: synthPluginId,
+      label: 'Synth Omarchy',
     );
+    final synthPreset = ShellPreset(
+      id: synthPluginId,
+      label: 'Synth Omarchy',
+      zhLabel: '合成极简',
+      look: synthPluginId,
+      bar: ShellPreset.mac.bar,
+      dock: ShellPreset.mac.dock,
+    );
+    shellManifestRegistry.registerBuiltin(synthManifest);
+    KitLook.registerBuiltin(synthLook);
+    ShellPreset.registerBuiltin(synthPreset);
+    try {
+      final presetJson = synthPreset.toJson();
+      _expect(
+        presetJson['zhLabel'] == '合成极简' &&
+            ShellPreset.fromJson(presetJson)?.zhLabel == '合成极简',
+        'ShellPreset zhLabel round-trips through JSON',
+      );
+      final pluginRecipe = DesktopPackSlotRecipe.fromBuiltinPreset(synthPreset);
+      _expect(
+        pluginRecipe.panelFamily == synthPluginId,
+        'fromBuiltinPreset resolves registered plugin panelFamily dynamically',
+      );
+      final hybridPack = composeDesktopPackFromRecipe(
+        rootDirectory: root,
+        recipe: const DesktopPackSlotRecipe(
+          id: 'hybrid_aero',
+          name: 'Hybrid Aero',
+          barEdge: 'top',
+          barShape: 'strip',
+          includeIsland: true,
+          barStart: <String>['system', 'workspaces'],
+          barCenter: <String>['island'],
+          barEnd: <String>['status', 'clock'],
+          dockKind: 'taskbar',
+          dockEdge: 'bottom',
+          dockLeading: <String>['dock.launcher', 'taskbar.search_pill'],
+          dockTrailing: <String>['status.tray', 'taskbar.clock_stacked'],
+          panelFamily: synthPluginId,
+          windowFrameId: 'aero',
+          lookId: synthPluginId,
+        ),
+      );
+      _expect(
+        !hybridPack.hasErrors &&
+            hybridPack.windowFrame?.material == KitWindowFrameMaterial.aeroGlass &&
+            hybridPack.manifest?.surfaceBySlot('primaryPanel')?.chrome.cornerRadius ==
+                0.0 &&
+            hybridPack.manifest?.surfaceBySlot('primaryBar') != null &&
+            hybridPack.manifest?.surfaceBySlot('primaryDock') != null,
+        'orthogonal composition mixes bar, taskbar, plugin panel, Aero frame, and plugin look',
+      );
+    } finally {
+      ShellPreset.unregisterBuiltin(synthPluginId);
+      KitLook.unregisterBuiltin(synthPluginId);
+    }
 
-    // 10. Legacy userPresets auto-migration into standard directory packs.
+    // 9. Legacy userPresets auto-migration into standard directory packs.
     final legacyUser = ShellPreset(
       id: 'user_legacy_1',
       label: 'Legacy Style 1',
@@ -429,124 +408,14 @@ void main() {
       'legacy userPresets migrate cleanly into self-contained directory desktop packs',
     );
 
-    // 11. All 8 official single-folder styles (`repo/shells/<id>/`) parse
-    //     through the exact same pure-JSON pipeline, stay canonically in sync
-    //     with the embedded bundle, ship explicit chrome tokens, distinct
-    //     window frames, and support user-layer override + restore.
-    final builtinPacks = loadBuiltinDesktopPacks();
-    _expect(
-      builtinPacks.length == 8 &&
-          builtinPacks.every(
-            (p) =>
-                p.isBuiltin &&
-                !p.hasErrors &&
-                !p.hasScript &&
-                p.look != null &&
-                p.look!.chrome != null &&
-                p.windowFrame != null &&
-                p.manifest != null &&
-                readDesktopPackSlotRecipe(p) != null,
-          ),
-      'all 8 embedded official single-folder styles parse cleanly with explicit chrome, zero errors, and full 5-slot recipes',
-    );
-    final materialPack = builtinPacks.firstWhere((p) => p.id == 'material');
-    _expect(
-      materialPack.windowFrame?.id == 'material' &&
-          materialPack.look?.accentSource == KitAccentSource.wallpaper &&
-          materialPack.manifest?.defaults['dockVisible'] == true &&
-          (materialPack.manifest?.surfaceBySlot('primaryPanel')?.subpages.length ??
-                  0) >=
-              13,
-      'Dynamic Material (material) conforms to pure-JSON Desktop Pack Spec with wallpaper HCT accent, material window frame, dock enabled, and 13+ CC subpages',
-    );
-    // Copy-and-customize portability contract: copying shells/material/*.json
-    // and editing ONLY JSON window_frame.json produces a distinct customized
-    // Desktop Pack with zero Dart edits.
-    final shellsMaterialDir = Directory('../../shells/material');
-    if (shellsMaterialDir.existsSync()) {
-      final customManifestMap =
-          jsonDecode(
-                File('${shellsMaterialDir.path}/manifest.json').readAsStringSync(),
-              )
-              as Map<String, Object?>;
-      customManifestMap['id'] = 'my_custom_material';
-      final customFrameMap =
-          jsonDecode(
-                File(
-                  '${shellsMaterialDir.path}/window_frame.json',
-                ).readAsStringSync(),
-              )
-              as Map<String, Object?>;
-      customFrameMap['titleBarHeight'] = 28.0;
-      customFrameMap['borders'] = <String, Object?>{
-        'left': 3.0,
-        'top': 3.0,
-        'right': 3.0,
-        'bottom': 3.0,
-      };
-      final customPackMap =
-          jsonDecode(
-                File('${shellsMaterialDir.path}/pack.json').readAsStringSync(),
-              )
-              as Map<String, Object?>;
-      customPackMap['id'] = 'my_custom_material';
-      final customPack = parseDesktopPackFromJsonStrings(
-        fallbackId: 'my_custom_material',
-        packJson: jsonEncode(customPackMap),
-        lookJson: File('${shellsMaterialDir.path}/look.json').readAsStringSync(),
-        windowFrameJson: jsonEncode(customFrameMap),
-        manifestJson: jsonEncode(customManifestMap),
-      )!;
-      _expect(
-        !customPack.hasErrors &&
-            customPack.windowFrame?.titleBarHeight == 28.0 &&
-            customPack.windowFrame?.borderLeft == 3.0,
-        'Copied shells/material/ Desktop Pack customizes window_frame.json cleanly with zero Dart edits',
-      );
-    }
-    _expect(
-      builtinPacks.firstWhere((p) => p.id == 'plasma').windowFrame?.id ==
-              'breeze' &&
-          builtinPacks.firstWhere((p) => p.id == 'gnome').windowFrame?.id ==
-              'adwaita' &&
-          builtinPacks.firstWhere((p) => p.id == 'cosmic').windowFrame?.id ==
-              'cosmic',
-      'plasma, gnome, and cosmic ship distinct authentic window frames (breeze, adwaita, cosmic)',
-    );
-
-    final repoShellsDir = Directory('../../shells');
-    if (repoShellsDir.existsSync()) {
-      for (final embedded in kBuiltinShellPackFiles) {
-        final onDiskDir = Directory('${repoShellsDir.path}/${embedded.id}');
-        _expect(
-          onDiskDir.existsSync(),
-          'repo/shells/${embedded.id} exists on disk',
-        );
-        String canon(String path) =>
-            jsonEncode(jsonDecode(File(path).readAsStringSync()));
-        _expect(
-          canon('${onDiskDir.path}/pack.json') == embedded.packJson &&
-              canon('${onDiskDir.path}/look.json') == embedded.lookJson &&
-              canon('${onDiskDir.path}/window_frame.json') ==
-                  embedded.windowFrameJson &&
-              canon('${onDiskDir.path}/manifest.json') == embedded.manifestJson,
-          'repo/shells/${embedded.id} matches embedded kBuiltinShellPackFiles canonically',
-        );
-      }
-    }
-
-    // Verify user directory pack with same ID (`mac`) overrides the read-only
-    // official `mac` style cleanly, and deleting it restores official `mac`.
+    // 10. User directory pack shells/mac/ overlays core mac cleanly, and
+    //     deleting it restores clean non-overridden state.
     final overrideRoot = Directory('${root.path}/override_test')..createSync();
     final rtOverride = DesktopPackRuntime();
-    final registeredBuiltins = <String>[];
-    rtOverride.onRegisterBuiltinManifest = (m) => registeredBuiltins.add(m.id);
     rtOverride.scanAndRegister(overrideRoot, restoreActive: false);
     _expect(
-      registeredBuiltins.length == 8 &&
-          rtOverride.builtinById('mac')?.isBuiltin == true &&
-          rtOverride.userOverrideForBuiltin('mac') == null,
-      'DesktopPackRuntime registers all 8 official single-folder styles on boot',
+      rtOverride.userOverrideForBuiltin('mac') == null,
+      'clean root has no user override for mac',
     );
 
     composeDesktopPackFromRecipe(
@@ -566,14 +435,16 @@ void main() {
           macOverride.overridesBuiltin &&
           !macOverride.isBuiltin &&
           macOverride.zhName == '我的 macOS 覆盖版',
-      'user directory pack shells/mac/ cleanly overlays official mac style',
+      'user directory pack shells/mac/ cleanly flags overridesBuiltin',
     );
-    deleteDesktopPackDirectory(macOverride!);
+    _expect(
+      deleteDesktopPackDirectory(macOverride!),
+      'deleteDesktopPackDirectory removes user pack cleanly',
+    );
     rtOverride.scanAndRegister(overrideRoot, restoreActive: false);
     _expect(
-      rtOverride.userOverrideForBuiltin('mac') == null &&
-          rtOverride.builtinPacks.firstWhere((p) => p.id == 'mac').isBuiltin,
-      'deleting user override cleanly restores read-only official mac style',
+      rtOverride.userOverrideForBuiltin('mac') == null,
+      'deleting user override clears overridesBuiltin',
     );
 
     stdout.writeln('All desktop_pack_loader_test cases passed.');

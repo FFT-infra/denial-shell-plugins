@@ -3,8 +3,7 @@
 /// app-theme (`GTK3`/`GTK4`/`Qt6`) backup/restore coordinator.
 ///
 /// A desktop pack directory under `<root>/shells/<id>/` (or `<root>/slots/<id>/`)
-/// can be 100% declarative JSON (zero Dart, zero JS required) while optionally
-/// shipping `index.js` / `script.js` as a QuickJS escape hatch:
+/// is 100% pure declarative JSON (zero Dart, zero JS):
 ///   pack.json (or package.json)
 ///   look.json
 ///   window_frame.json
@@ -19,7 +18,6 @@ import 'package:denial_design/kit_look.dart';
 import 'package:denial_design/kit_store.dart' show kitStore;
 
 import 'shell_surface_manifest.dart';
-import 'src/builtin_shell_packs.g.dart';
 
 export 'desktop_pack_composer.dart';
 
@@ -67,9 +65,9 @@ class DesktopPackAppThemes {
 }
 
 /// Fully parsed directory-based desktop pack (full shell pack or single-slot
-/// module pack). Both built-in official styles (`repo/shells/<id>/`) and user
-/// directory styles (`~/.config/denial/plugins/shells/<id>/`) produce this
-/// exact same record through the same JSON parsing pipeline.
+/// module pack). User directory styles under
+/// `~/.config/denial/plugins/shells/<id>/` produce this pure-data record
+/// through the JSON parsing pipeline.
 class DesktopPackBundle {
   const DesktopPackBundle({
     required this.id,
@@ -87,7 +85,6 @@ class DesktopPackBundle {
     this.look,
     this.windowFrame,
     this.manifest,
-    this.scriptEntryPath,
     this.fontsDirPath,
     this.soundsDirPath,
     this.assetsDirPath,
@@ -101,11 +98,11 @@ class DesktopPackBundle {
   final String directoryPath;
   final bool isSlotPack;
 
-  /// True for read-only official styles embedded from `repo/shells/<id>/`.
+  /// True for read-only built-in packs if supplied programmatically.
   final bool isBuiltin;
 
-  /// True when a user directory pack shares its ID with an official style and
-  /// cleanly overlays it (deleting the user folder restores the official style).
+  /// True when a user directory pack shares its ID with a registered core or
+  /// plugin manifest and cleanly overlays it.
   final bool overridesBuiltin;
 
   final String description;
@@ -116,7 +113,6 @@ class DesktopPackBundle {
   final KitLook? look;
   final KitWindowFrameSpec? windowFrame;
   final ShellManifest? manifest;
-  final String? scriptEntryPath;
   final String? fontsDirPath;
   final String? soundsDirPath;
   final String? assetsDirPath;
@@ -124,7 +120,6 @@ class DesktopPackBundle {
   final List<DesktopPackDiagnostic> diagnostics;
 
   bool get hasErrors => diagnostics.isNotEmpty;
-  bool get hasScript => scriptEntryPath != null;
 
   DesktopPackBundle copyWith({
     bool? isBuiltin,
@@ -145,7 +140,6 @@ class DesktopPackBundle {
     look: look,
     windowFrame: windowFrame,
     manifest: manifest,
-    scriptEntryPath: scriptEntryPath,
     fontsDirPath: fontsDirPath,
     soundsDirPath: soundsDirPath,
     assetsDirPath: assetsDirPath,
@@ -208,10 +202,9 @@ Object? _decodeJsonString(
   }
 }
 
-/// Parses a desktop style bundle from raw JSON strings (`pack.json`,
-/// `look.json`, `window_frame.json`, `manifest.json`) using the exact same
-/// validation and fault-isolation pipeline for both embedded official folders
-/// (`repo/shells/<id>/`) and on-disk user folders.
+/// Parses a pure-data desktop style bundle from raw JSON strings (`pack.json`,
+/// `look.json`, `window_frame.json`, `manifest.json`) with per-slot fault
+/// isolation.
 DesktopPackBundle? parseDesktopPackFromJsonStrings({
   required String fallbackId,
   String directoryPath = '',
@@ -221,7 +214,6 @@ DesktopPackBundle? parseDesktopPackFromJsonStrings({
   String? lookJson,
   String? windowFrameJson,
   String? manifestJson,
-  String? scriptEntryPath,
   String? fontsDirPath,
   String? soundsDirPath,
   String? assetsDirPath,
@@ -342,7 +334,7 @@ DesktopPackBundle? parseDesktopPackFromJsonStrings({
     );
     if (decoded is Map) {
       final baseName = decoded['base'] is String ? decoded['base'] as String : null;
-      final baseLook = KitLook.builtin(baseName) ?? KitLook.denial;
+      final baseLook = KitLook.byId(baseName);
       final merged = <String, Object?>{
         for (final e in decoded.entries)
           if (e.key is String) e.key as String: e.value,
@@ -411,7 +403,6 @@ DesktopPackBundle? parseDesktopPackFromJsonStrings({
       look != null ||
       windowFrame != null ||
       manifest != null ||
-      scriptEntryPath != null ||
       appThemes.hasAny;
   if (!hasAnything) return null;
 
@@ -431,7 +422,6 @@ DesktopPackBundle? parseDesktopPackFromJsonStrings({
     look: look,
     windowFrame: windowFrame ?? manifest?.windowFrame ?? look?.windowFrame,
     manifest: manifest,
-    scriptEntryPath: scriptEntryPath,
     fontsDirPath: fontsDirPath,
     soundsDirPath: soundsDirPath,
     assetsDirPath: assetsDirPath,
@@ -459,31 +449,6 @@ DesktopPackBundle? loadDesktopPackDirectory(
   final lookJson = readOptional('look.json');
   final manifestJson = readOptional('manifest.json');
 
-  String? mainEntry;
-  if (packJson != null) {
-    try {
-      final decoded = jsonDecode(packJson);
-      if (decoded is Map && decoded['main'] is String) {
-        mainEntry = decoded['main'] as String;
-      }
-    } on Object {
-      // Malformed metadata is reported cleanly by parseDesktopPackFromJsonStrings.
-    }
-  }
-
-  String? scriptEntry;
-  for (final cand in <String>[
-    if (mainEntry != null) mainEntry,
-    'script.js',
-    'index.js',
-  ]) {
-    final f = File('${dir.path}/$cand');
-    if (f.existsSync()) {
-      scriptEntry = f.path;
-      break;
-    }
-  }
-
   String? dirIfExists(String name) {
     final d = Directory('${dir.path}/$name');
     return d.existsSync() ? d.path : null;
@@ -510,7 +475,6 @@ DesktopPackBundle? loadDesktopPackDirectory(
     lookJson: lookJson,
     windowFrameJson: wfJson,
     manifestJson: manifestJson,
-    scriptEntryPath: scriptEntry,
     fontsDirPath: dirIfExists('fonts'),
     soundsDirPath: dirIfExists('sounds'),
     assetsDirPath: dirIfExists('assets'),
@@ -691,27 +655,8 @@ class DesktopSlotOverrideRegistry {
 final DesktopSlotOverrideRegistry desktopSlotOverrides =
     DesktopSlotOverrideRegistry();
 
-/// Parses all 8 embedded official single-folder desktop styles
-/// (`repo/shells/<id>/`) through the exact same pure-JSON pipeline as user
-/// directory styles under `~/.config/denial/plugins/shells/<id>/`.
-List<DesktopPackBundle> loadBuiltinDesktopPacks() {
-  final out = <DesktopPackBundle>[];
-  for (final files in kBuiltinShellPackFiles) {
-    final parsed = parseDesktopPackFromJsonStrings(
-      fallbackId: files.id,
-      isBuiltin: true,
-      packJson: files.packJson,
-      lookJson: files.lookJson,
-      windowFrameJson: files.windowFrameJson,
-      manifestJson: files.manifestJson,
-    );
-    if (parsed != null) out.add(parsed);
-  }
-  return List<DesktopPackBundle>.unmodifiable(out);
-}
-
-/// Clones any built-in or active [ShellManifest] + [KitLook] into a complete,
-/// pure-JSON hot-editable desktop pack directory under
+/// Clones any core, plugin, or active [ShellManifest] + [KitLook] into a
+/// complete, pure-JSON desktop pack directory under
 /// `<rootDirectory>/shells/<packId>/` (`pack.json`, `look.json`,
 /// `window_frame.json`, `manifest.json`).
 DesktopPackBundle clonePresetToDesktopPack({
@@ -753,13 +698,10 @@ DesktopPackBundle clonePresetToDesktopPack({
       look.windowFrame ??
       KitWindowFrameSpec.forArchetype(look.archetype);
 
-  final effectiveComposer =
-      composerMetadata ??
-      desktopPackRuntime.builtinById(manifest.id)?.composerMetadata;
-  final clonedComposer = effectiveComposer == null
+  final clonedComposer = composerMetadata == null
       ? null
       : <String, Object?>{
-          ...effectiveComposer,
+          ...composerMetadata,
           'id': packId,
           'name': name,
           'zhName': zhName,
@@ -911,15 +853,12 @@ class DesktopAppThemeLinker {
   }
 }
 
-/// Pure-Dart unified runtime coordinator for directory-based Desktop Packs
-/// (`<root>/shells/<id>/` and `<root>/slots/<id>/`), giving external pure-JSON
-/// packs 100% activation, `look.json`, `window_frame.json`, `fonts/`, `sounds/`,
-/// and cold-start persistence parity with built-in presets.
+/// Pure-Dart unified runtime coordinator for user directory-based pure-JSON
+/// Desktop Packs (`<root>/shells/<id>/` and `<root>/slots/<id>/`).
 class DesktopPackRuntime {
   static const String activePackStoreKey = 'activeDesktopPackId';
 
   final List<void Function()> _listeners = <void Function()>[];
-  List<DesktopPackBundle> _builtinPacks = const <DesktopPackBundle>[];
   List<DesktopPackBundle> _packs = const <DesktopPackBundle>[];
   List<DesktopPackDiagnostic> _diagnostics = const <DesktopPackDiagnostic>[];
   Directory? _rootDir;
@@ -930,7 +869,6 @@ class DesktopPackRuntime {
   void Function(ShellManifest manifest, {required bool persist})?
   onSetActiveManifest;
   void Function(ShellManifest manifest)? onRegisterManifest;
-  void Function(ShellManifest manifest)? onRegisterBuiltinManifest;
   void Function({required bool persist})? onClearActiveManifest;
   void Function(KitLook? look)? onApplyLookOverride;
   void Function(KitWindowFrameSpec? frame)? onApplyWindowFrameOverride;
@@ -943,25 +881,11 @@ class DesktopPackRuntime {
   void Function(DesktopPackBundle next, DesktopPackBundle? previous)?
   onBeforeActivate;
   void Function(ShellManifest manifest)? onApplySurfaceDefaults;
-  void Function(String packId, {required bool persist})? onActivateScriptPack;
-  void Function({required bool persist})? onDeactivateScriptPack;
 
   Directory? get rootDirectory => _rootDir;
 
-  /// All 8 embedded read-only official single-folder desktop styles
-  /// (`repo/shells/<id>/`), transparently replaced when a user directory pack
-  /// with the same ID exists under `<root>/shells/<id>/`.
-  List<DesktopPackBundle> get builtinPacks {
-    if (_builtinPacks.isEmpty) {
-      _builtinPacks = loadBuiltinDesktopPacks();
-    }
-    return List<DesktopPackBundle>.unmodifiable(<DesktopPackBundle>[
-      for (final b in _builtinPacks)
-        userOverrideForBuiltin(b.id) ?? b,
-    ]);
-  }
-
-  /// User-authored directory packs discovered under `<root>/shells/` & `<root>/slots/`.
+  /// User-authored pure-JSON directory packs discovered under
+  /// `<root>/shells/` and `<root>/slots/`.
   List<DesktopPackBundle> get packs => _packs;
   List<DesktopPackBundle> get fullPacks => _packs
       .where((p) => !p.isSlotPack)
@@ -970,17 +894,9 @@ class DesktopPackRuntime {
       .where((p) => p.isSlotPack)
       .toList(growable: false);
 
-  /// Unified view of all official + user desktop styles (user layer overrides
-  /// same-ID official styles).
-  List<DesktopPackBundle> get allPacks {
-    final merged = <String, DesktopPackBundle>{
-      for (final b in builtinPacks) b.id: b,
-    };
-    for (final p in _packs) {
-      merged[p.id] = p;
-    }
-    return List<DesktopPackBundle>.unmodifiable(merged.values);
-  }
+  /// Unified view of discovered user desktop packs.
+  List<DesktopPackBundle> get allPacks =>
+      List<DesktopPackBundle>.unmodifiable(_packs);
 
   List<DesktopPackDiagnostic> get diagnostics => _diagnostics;
   String? get activePackId => _activePackId;
@@ -988,28 +904,15 @@ class DesktopPackRuntime {
       _activePackId == null ? null : byId(_activePackId!);
 
   /// Localized display label of the currently active external desktop pack, or
-  /// null when a built-in preset is active.
+  /// null when a built-in or plugin preset is active.
   String? activeDisplayName({required bool zh}) {
     final p = activePack;
     if (p == null) return null;
     return zh && p.zhName.isNotEmpty ? p.zhName : p.name;
   }
 
-  /// Returns the raw read-only official single-folder pack for [id], if any.
-  DesktopPackBundle? builtinById(String id) {
-    final clean = id.trim();
-    if (clean.isEmpty) return null;
-    if (_builtinPacks.isEmpty) {
-      _builtinPacks = loadBuiltinDesktopPacks();
-    }
-    for (final b in _builtinPacks) {
-      if (b.id == clean) return b;
-    }
-    return null;
-  }
-
-  /// Returns a user directory pack that overrides the official style [id], if
-  /// the user created `<root>/shells/<id>/`.
+  /// Returns a user directory pack that overrides a registered core/plugin
+  /// style [id], if the user created `<root>/shells/<id>/`.
   DesktopPackBundle? userOverrideForBuiltin(String id) {
     final clean = id.trim();
     if (clean.isEmpty) return null;
@@ -1019,35 +922,14 @@ class DesktopPackRuntime {
     return null;
   }
 
-  /// Looks up a user directory pack by [id] (falling back to official packs
-  /// only when [includeBuiltin] is true).
-  DesktopPackBundle? byId(String id, {bool includeBuiltin = false}) {
+  /// Looks up a user directory pack by [id].
+  DesktopPackBundle? byId(String id) {
     final clean = id.trim();
     if (clean.isEmpty) return null;
     for (final p in _packs) {
       if (p.id == clean) return p;
     }
-    if (includeBuiltin) {
-      return builtinById(clean);
-    }
     return null;
-  }
-
-  /// Loads all 8 embedded official single-folder desktop styles through the
-  /// exact same JSON parser as user directory packs and registers their looks
-  /// and manifests into the unified runtime registries.
-  List<DesktopPackBundle> loadBuiltinPacks() {
-    _builtinPacks = loadBuiltinDesktopPacks();
-    for (final pack in _builtinPacks) {
-      if (pack.look != null) {
-        KitLook.registerBuiltin(pack.look!, replace: true);
-      }
-      final effectiveManifest = _effectiveManifestFor(pack);
-      if (effectiveManifest != null) {
-        onRegisterBuiltinManifest?.call(effectiveManifest);
-      }
-    }
-    return _builtinPacks;
   }
 
   void addListener(void Function() listener) {
@@ -1062,22 +944,18 @@ class DesktopPackRuntime {
     }
   }
 
-  /// Scans [rootDir], registers every discovered pack's `look.json`, slot
-  /// contributions, and `manifest.json`, and restores the previously active
-  /// external pack across restarts when [restoreActive] is true.
+  /// Scans [rootDir], registers every discovered pure-JSON pack's `look.json`,
+  /// slot contributions, and `manifest.json`, and restores the previously
+  /// active user pack across restarts when [restoreActive] is true.
   DesktopPackScanResult scanAndRegister(
     Directory rootDir, {
     bool restoreActive = true,
   }) {
     _rootDir = rootDir;
-    if (_builtinPacks.isEmpty) {
-      loadBuiltinPacks();
-    }
-    final builtinIds = <String>{for (final b in _builtinPacks) b.id};
     final scan = discoverDesktopPacks(rootDir);
     _packs = List<DesktopPackBundle>.unmodifiable(<DesktopPackBundle>[
       for (final p in scan.packs)
-        (!p.isSlotPack && builtinIds.contains(p.id))
+        (!p.isSlotPack && shellManifestRegistry.resolve(p.id) != null)
             ? p.copyWith(isBuiltin: false, overridesBuiltin: true)
             : p,
     ]);
@@ -1088,14 +966,14 @@ class DesktopPackRuntime {
         KitLook.registerBuiltin(pack.look!, replace: true);
       }
       final effectiveManifest = _effectiveManifestFor(pack);
-      if (!pack.hasScript && effectiveManifest != null) {
+      if (effectiveManifest != null) {
         onRegisterManifest?.call(effectiveManifest);
       }
     }
 
     desktopSlotOverrides
       ..loadPersistedOverrides()
-      ..registerPacks(allPacks);
+      ..registerPacks(_packs);
 
     if (restoreActive) {
       final storedId = _readPersistedActivePackId();
@@ -1145,11 +1023,8 @@ class DesktopPackRuntime {
     onApplyLookOverride?.call(pack.look);
     onApplyWindowFrameOverride?.call(effectiveFrame);
     if (effectiveManifest != null) {
-      onDeactivateScriptPack?.call(persist: persist);
       onSetActiveManifest?.call(effectiveManifest, persist: persist);
       onApplySurfaceDefaults?.call(effectiveManifest);
-    } else if (pack.hasScript) {
-      onActivateScriptPack?.call(pack.id, persist: persist);
     }
     onSyncAppThemes?.call(pack);
     if (playStartupSound) {
@@ -1172,7 +1047,6 @@ class DesktopPackRuntime {
       kitStore.put(activePackStoreKey, null);
     }
     if (!hadActive && !clearManifestOverride) return;
-    onDeactivateScriptPack?.call(persist: persist);
     if (clearManifestOverride) {
       onClearActiveManifest?.call(persist: persist);
     }

@@ -19,19 +19,7 @@ void main() {
   const allManifestIds = <String>[
     'mac',
     'denial',
-    'windows',
-    'gnome',
-    'plasma',
-    'cosmic',
     'cutefish',
-    'dms',
-    'noctalia',
-    'caelestia',
-    'hyprpanel',
-    'omarchy',
-    'axshell',
-    'clavis',
-    'material',
   ];
 
   const requiredSubpages = <String>[
@@ -81,24 +69,13 @@ void main() {
     'unified',
     'tablet',
     'blank',
+    'cutefish',
   ]) {
     _expect(
       shellManifestRegistry.resolve(alias)?.id == 'mac',
       'Alias "$alias" must resolve to "mac"',
     );
   }
-  _expect(
-    shellManifestRegistry.resolve('windows')?.id == 'taskbar',
-    'Alias "windows" must resolve to "taskbar"',
-  );
-  _expect(
-    shellManifestRegistry.resolve('noctalia')?.id == 'capsule',
-    'Alias "noctalia" must resolve to "capsule"',
-  );
-  _expect(
-    shellManifestRegistry.resolve('dms')?.id == 'material',
-    'Alias "dms" must resolve to "material"',
-  );
 
   // macOS Tahoe single-core Control Centre + Notification Centre contract.
   final mac = shellManifestRegistry.resolve('mac')!;
@@ -220,7 +197,7 @@ void main() {
   );
 
   // Verify retired invalid toggle IDs (`dnd.toggle` / `power.mode`) are gone
-  // from all 15 manifests, and Windows 11 Quick Settings renders compact tiles.
+  // from all registered manifests.
   for (final mid in shellManifestRegistry.registeredIds) {
     final manifest = shellManifestRegistry.resolve(mid)!;
     for (final surface in manifest.surfaces) {
@@ -232,46 +209,6 @@ void main() {
       });
     }
   }
-  final winManifest = shellManifestRegistry.resolve('windows')!;
-  final winStart = winManifest.surfaceById('windows.start_menu');
-  final winWidgets = winManifest.surfaceById('windows.widgets_board');
-  final winCc = winManifest.surfaceById('windows.quick_settings')!;
-  final winNc = winManifest.surfaceById('windows.notifications')!;
-  _expect(
-    winStart != null &&
-        winStart.slot == 'launcherPanel' &&
-        winStart.root.atomId == 'start.menu',
-    'windows.start_menu must register launcherPanel with start.menu atom',
-  );
-  _expect(
-    winWidgets != null && winWidgets.slot == 'widgetsPanel',
-    'windows.widgets_board must register widgetsPanel slot',
-  );
-  final winNodes = <KitModNode>[];
-  _walkNodes(winCc.root, winNodes.add);
-  _expect(
-    winNodes.any(
-          (n) =>
-              n.kind == KitModNodeKind.tileGrid &&
-              n.atomOptions['binding'] == 'controls' &&
-              n.atomOptions['tileSkin'] == 'fluent' &&
-              n.columns == 3,
-        ) &&
-        winNodes.any((n) => n.atomId == 'qs.fluent_sliders') &&
-        winNodes.any((n) => n.atomId == 'qs.battery_footer'),
-    'windows.quick_settings must use 3-column fluent tileGrid, qs.fluent_sliders, and qs.battery_footer',
-  );
-  final winNcAtoms = <KitModNode>[];
-  _walkNodes(winNc.root, (n) {
-    if (n.kind == KitModNodeKind.atom) winNcAtoms.add(n);
-  });
-  _expect(
-    winNc.material == ShellSurfaceMaterial.frameless &&
-        winNc.config['preserveFrameless'] == true &&
-        winNcAtoms.any((n) => n.atomId == 'notifications.feed') &&
-        winNcAtoms.any((n) => n.atomId == 'calendar.focus_card'),
-    'windows.notifications must be a frameless 2-card split with notifications.feed and calendar.focus_card',
-  );
 
   // Verify PresetPopoverPacks across all 13 kinds x all 15 archetypes (195 cases).
   for (final kind in KitPopoverKind.values) {
