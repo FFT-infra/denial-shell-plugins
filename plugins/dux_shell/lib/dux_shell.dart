@@ -1,6 +1,10 @@
-/// Compile-time native Dart desktop pack providing Dux Shell (`id: 'dux'`)
-/// with 120Hz Flutter widgets, zero core coupling, and single-folder install /
-/// removal via `dart tools/sync_native_packs.dart`.
+/// Standalone installable Denial plugin providing Dux Shell (`id: 'dux'`)
+/// via Denial's `@Plugin()` / `@Provides(ShellNativeExtension)` composition.
+///
+/// Install/uninstall directly with Denial's plugin CLI:
+///   denial-plugins add <repo-or-path> --path plugins/dux_shell
+///   denial-plugins apply
+@Plugin()
 library;
 
 import 'package:denial_module_engine/mod_atoms.dart'
@@ -9,6 +13,7 @@ import 'package:denial_module_engine/shell_native_extensions.dart';
 import 'package:denial_module_engine/shell_native_ui_extensions.dart';
 import 'package:denial_module_engine/shell_surface_host_scope.dart'
     show ShellSurfaceHostScope;
+import 'package:denial_sdk/composition.dart';
 import 'package:flutter/widgets.dart';
 
 import 'dux_manifest.dart';
@@ -21,7 +26,8 @@ import 'src/dux_qr_code.dart';
 
 export 'dux_manifest.dart';
 
-/// Compiled native Dart desktop pack extension for Dux Shell.
+/// Compiled native Dart desktop pack plugin for Dux Shell.
+@Provides(ShellNativeExtension)
 final class DuxShellNativeExtension implements ShellNativeUiExtension {
   const DuxShellNativeExtension();
 

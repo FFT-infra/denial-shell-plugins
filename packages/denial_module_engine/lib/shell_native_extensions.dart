@@ -9,6 +9,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:denial_design/kit_look.dart';
+import 'package:denial_sdk/composition.dart';
 
 import 'kit_tiles.dart';
 import 'kit_widgets.dart';
@@ -46,7 +47,15 @@ class ShellNativeExtensionContext {
       KitWindowFrameSpec.registerBuiltin(spec);
 }
 
-/// Contract implemented by every compile-time native Dart extension pack.
+/// Contract implemented by every compile-time native Dart desktop pack or
+/// extension plugin.
+///
+/// Annotated with `@ExtensionPoint(cardinality: zeroOrMore)` so standalone
+/// Denial plugins (`@Plugin()` + `@Provides(ShellNativeExtension)`) installed
+/// via `denial-plugins add <url-or-path>` are discovered automatically by
+/// Denial's composition generator and injected into `denial_shell` with zero
+/// hard dependency in `denial_shell/pubspec.yaml`.
+@ExtensionPoint(cardinality: ContributionCardinality.zeroOrMore)
 abstract interface class ShellNativeExtension {
   /// Stable package-qualified identifier (e.g. `acme.aurora_pack`).
   String get id;

@@ -15,6 +15,7 @@ import 'package:denial_module_engine/kit_module_schema.dart'
     show
         ShellActionEnvelope,
         ShellActionTarget,
+        ShellNativeExtension,
         ShellSurfaceLayerSpec,
         registerCoreShellManifests,
         shellActions,
@@ -46,7 +47,10 @@ void _configureImageCacheBudget() {
   if (cache.maximumSizeBytes > maxBytes) cache.maximumSizeBytes = maxBytes;
 }
 
-void _ensureShellStudioReady(ShellServices services) {
+void _ensureShellStudioReady(
+  ShellServices services, [
+  List<ShellNativeExtension> injectedExtensions = const <ShellNativeExtension>[],
+]) {
   if (!_studioBootstrapped) {
     _studioBootstrapped = true;
     _configureImageCacheBudget();
@@ -58,16 +62,23 @@ void _ensureShellStudioReady(ShellServices services) {
     registerShellAtoms(services);
     registerDockSettingsPages();
     shellNativeExtensions.registerAll(kCompiledNativeExtensions);
-    shellNativeExtensions.applyAll();
-    applyCompiledNativeUiExtensions(services);
   }
+  if (injectedExtensions.isNotEmpty) {
+    shellNativeExtensions.registerAll(injectedExtensions);
+  }
+  shellNativeExtensions.applyAll();
+  applyCompiledNativeUiExtensions(services);
   syncKitDeclarativeModules();
 }
 
 abstract base class _DeclarativeLayerSurface implements ShellSurface {
-  const _DeclarativeLayerSurface(this.manifestLayer);
+  const _DeclarativeLayerSurface(
+    this.manifestLayer, {
+    this.nativeExtensions = const <ShellNativeExtension>[],
+  });
 
   final ShellSurfaceLayerSpec manifestLayer;
+  final List<ShellNativeExtension> nativeExtensions;
 
   @override
   ShellSurfacePlacement? place(ShellSurfaceEnvironment environment) {
@@ -83,7 +94,7 @@ abstract base class _DeclarativeLayerSurface implements ShellSurface {
 
   @override
   Widget build(BuildContext context, {required ShellSurfaceContext surface}) {
-    _ensureShellStudioReady(surface.services);
+    _ensureShellStudioReady(surface.services, nativeExtensions);
     return ShellLayerHost(
       layer: manifestLayer,
       environment: surface.environment,
@@ -95,7 +106,9 @@ abstract base class _DeclarativeLayerSurface implements ShellSurface {
 /// Unified desktop-layer canvas beneath all windows (`desktop` layer).
 @Provides(ShellSurface)
 final class DenialDesktopLayerSurface extends _DeclarativeLayerSurface {
-  const DenialDesktopLayerSurface() : super(ShellSurfaceLayerSpec.desktop);
+  const DenialDesktopLayerSurface({
+    super.nativeExtensions = const <ShellNativeExtension>[],
+  }) : super(ShellSurfaceLayerSpec.desktop);
 
   @override
   String get id => 'denial_shell.desktop_layer';
@@ -108,8 +121,9 @@ final class DenialDesktopLayerSurface extends _DeclarativeLayerSurface {
 /// application windows (`desktopControls` layer).
 @Provides(ShellSurface)
 final class DenialDesktopControlsLayerSurface extends _DeclarativeLayerSurface {
-  const DenialDesktopControlsLayerSurface()
-      : super(ShellSurfaceLayerSpec.desktopControls);
+  const DenialDesktopControlsLayerSurface({
+    super.nativeExtensions = const <ShellNativeExtension>[],
+  }) : super(ShellSurfaceLayerSpec.desktopControls);
 
   @override
   String get id => 'denial_shell.desktop_controls_layer';
@@ -122,8 +136,9 @@ final class DenialDesktopControlsLayerSurface extends _DeclarativeLayerSurface {
 /// free/notch Dynamic Islands, and click-through ScreenCorners.
 @Provides(ShellSurface)
 final class DenialAboveWindowsLayerSurface extends _DeclarativeLayerSurface {
-  const DenialAboveWindowsLayerSurface()
-      : super(ShellSurfaceLayerSpec.aboveWindows);
+  const DenialAboveWindowsLayerSurface({
+    super.nativeExtensions = const <ShellNativeExtension>[],
+  }) : super(ShellSurfaceLayerSpec.aboveWindows);
 
   @override
   String get id => 'denial_shell.above_windows_layer';

@@ -2,3 +2,5 @@ schema: 1
 plugins:
   - git: https://github.com/FFT-infra/denial-shell-plugins.git
     path: plugins/denial_shell
+  - git: https://github.com/FFT-infra/denial-shell-plugins.git
+    path: plugins/dux_shell

@@ -15,6 +15,7 @@ const Map<String, int> _layerRank = <String, int>{
   'denial_topbar_ui': 4,
   'denial_dock_ui': 4,
   'denial_shell': 5,
+  'dux_shell': 5,
 };
 
 /// Only `denial_services/lib/detached_run.dart` may call `Process.*` directly.
