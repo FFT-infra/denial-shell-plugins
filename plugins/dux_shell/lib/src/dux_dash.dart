@@ -19,7 +19,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:denial_topbar_ui/native_pack_helpers.dart'
+import 'package:denial_services/shell_pack_helpers.dart'
     show WeatherSummary, cachedWeatherSummary, fetchWeatherSummary;
 import 'dux_cc_primitives.dart';
 import 'dux_dash_wellbeing.dart';

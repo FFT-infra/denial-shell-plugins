@@ -16,8 +16,6 @@ dependencies:
   denial_sdk: '0.0.0'
   denial_services:
     path: ../../packages/denial_services
-  denial_topbar_ui:
-    path: ../../packages/denial_topbar_ui
   flutter:
     sdk: flutter
   flutter_riverpod: ^3.3.2

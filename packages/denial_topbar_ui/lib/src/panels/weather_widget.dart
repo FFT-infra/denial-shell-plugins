@@ -1,10 +1,10 @@
 import 'dart:async';
 
 import 'package:denial_flutter_sdk/theme.dart';
-import 'package:denial_design/kit_store.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_module_engine/kit_widgets.dart';
 import 'package:denial_services/weather_service.dart';
+import 'package:denial_services/weather_summary.dart';
 import 'package:flutter/widgets.dart';
 
 import 'package:denial_design/kit_icons.dart';
@@ -15,102 +15,7 @@ import 'package:denial_design/mac_kit.dart';
 import '../surface/desktop_visibility_gate.dart' show DesktopVisibilityScope;
 import 'weather_forecast_views.dart';
 
-bool _weatherCityWired = false;
-
-void _ensureWeatherCityWired() {
-  if (_weatherCityWired) return;
-  _weatherCityWired = true;
-  final stored = _readStoredCity();
-  shellWeatherService.seedCity(stored);
-  shellWeatherService.onPersistCity = (city) =>
-      kitStore.put('widgetWeatherCity', city);
-}
-
-/// Persisted city name for the Weather widget.
-final ValueNotifier<String> widgetWeatherCity = ValueNotifier<String>(
-  _readStoredCity(),
-);
-
-String _readStoredCity() {
-  final raw = kitStore.read()['widgetWeatherCity'];
-  if (raw is String && raw.trim().isNotEmpty) return raw.trim();
-  return 'Beijing';
-}
-
-void setWidgetWeatherCity(String city) {
-  final clean = city.trim();
-  if (clean.isEmpty) return;
-  _ensureWeatherCityWired();
-  widgetWeatherCity.value = clean;
-  shellWeatherService.setCity(clean, persist: true);
-}
-
-/// Public read-only snapshot of cached weather for desktop dashboards
-/// (`HyprPanel`, `Caelestia`, `Noctalia`, `Ax-Shell`).
-class WeatherSummary {
-  const WeatherSummary({
-    required this.city,
-    required this.tempC,
-    required this.highC,
-    required this.lowC,
-    required this.humidity,
-    required this.windKmh,
-    required this.code,
-    required this.condition,
-    required this.icon,
-    required this.fetchedAt,
-    this.hourly = const <WeatherHourlyPoint>[],
-    this.daily = const <WeatherDailyPoint>[],
-  });
-
-  factory WeatherSummary._fromSnapshot(WeatherSnapshot d) {
-    final (icon, condition) = weatherIconAndLabelForWmo(d.wmoCode);
-    return WeatherSummary(
-      city: d.city,
-      tempC: d.tempCRounded,
-      highC: d.highCRounded,
-      lowC: d.lowCRounded,
-      humidity: d.humidity,
-      windKmh: d.windKmhRounded,
-      code: d.wmoCode,
-      condition: condition,
-      icon: icon,
-      fetchedAt: d.fetchedAt,
-      hourly: d.hourly,
-      daily: d.daily,
-    );
-  }
-
-  final String city;
-  final int tempC;
-  final int highC;
-  final int lowC;
-  final int humidity;
-  final int windKmh;
-  final int code;
-  final String condition;
-  final IconData icon;
-  final DateTime fetchedAt;
-  final List<WeatherHourlyPoint> hourly;
-  final List<WeatherDailyPoint> daily;
-}
-
-/// Current cached weather summary, or null if not fetched yet.
-WeatherSummary? get cachedWeatherSummary {
-  _ensureWeatherCityWired();
-  final snap = shellWeatherService.cached;
-  return snap == null ? null : WeatherSummary._fromSnapshot(snap);
-}
-
-/// Fetches or returns the 30-minute cached weather summary for the active city.
-Future<WeatherSummary?> fetchWeatherSummary({bool force = false}) async {
-  _ensureWeatherCityWired();
-  final data = await shellWeatherService.fetch(
-    city: widgetWeatherCity.value,
-    force: force,
-  );
-  return data == null ? null : WeatherSummary._fromSnapshot(data);
-}
+export 'package:denial_services/weather_summary.dart';
 
 (IconData, String) _describeWmo(int code) => weatherIconAndLabelForWmo(code);
 
@@ -231,7 +136,7 @@ class _WeatherWidgetState extends State<WeatherWidget> {
   }
 
   Future<void> _load({bool force = false}) async {
-    _ensureWeatherCityWired();
+    ensureWeatherCityWired();
     final targetCity = _activeCity;
     final seeded = shellWeatherService.cachedForCity(targetCity);
     if (mounted) {

@@ -1,8 +1,8 @@
-/// Public host helper utilities exported for compile-time native Dart desktop
-/// packs (`native_packs/<id>/`).
+/// Backwards-compatible re-export of Layer-2 [shell_pack_helpers.dart].
+///
+/// Standalone `@Plugin()` desktop packs should import
+/// `package:denial_services/shell_pack_helpers.dart` directly so they do not
+/// need to depend on `denial_topbar_ui`.
 library;
 
-export 'src/panels/popovers.dart' show audioLevelStateProvider;
-export 'src/panels/weather_widget.dart'
-    show WeatherSummary, cachedWeatherSummary, fetchWeatherSummary;
-export 'src/surface/display_brightness_helper.dart';
+export 'package:denial_services/shell_pack_helpers.dart';

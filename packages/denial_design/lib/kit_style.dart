@@ -805,16 +805,23 @@ void _rebuildEverything() {
 class KitStyleNotifier extends ValueNotifier<KitStyle> {
   KitStyleNotifier._()
     : super(KitStyle.byId(KitStore.textOf(kitStore.read(), 'style'))) {
+    // Preserve raw persisted look ID on cold boot so late-registered native
+    // @Plugin() looks automatically resolve without clobbering user choice.
+    final stored = KitStore.textOf(kitStore.read(), 'style');
+    _chosen = (stored != null && stored.isNotEmpty) ? stored : value.id;
     kitWallpaperPalette.addListener(() {
       if (value.look.accentSource == KitAccentSource.wallpaper) {
         _rebuildEverything();
       }
     });
+    KitLook.addBuiltinChangedListener((id) {
+      if (id == _chosen) _syncRegisteredChoice();
+    });
   }
 
   /// The id of the look the user chose, which a manifest override or editor
   /// preview stands in front of.
-  late String _chosen = value.id;
+  late String _chosen;
 
   /// Ephemeral look override installed by an active custom/JS `ShellManifest`,
   /// isolated from LookPage editor previews so closing the editor never
@@ -878,21 +885,27 @@ class KitStyleNotifier extends ValueNotifier<KitStyle> {
     _applyEffective();
   }
 
-  /// Re-reads the persisted style ID from `kitStore` after compiled native
-  /// plugins register their [KitLook] definitions, recovering from early
-  /// cold-boot fallback to `'mac'` when `kitStyle` initialized before native
-  /// extensions ran.
+  void _syncRegisteredChoice() {
+    final next = _resolveEffective();
+    if (identical(next, value) ||
+        (next.id == value.id && next.look == value.look)) {
+      return;
+    }
+    value = next;
+    try {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _rebuildEverything());
+    } on Object {
+      // Pure-Dart / headless test context without a WidgetsBinding.
+    }
+  }
+
+  /// Re-reads the persisted style ID from `kitStore` and resolves it against
+  /// currently registered looks.
   void rehydrateFromStore() {
     final stored = KitStore.textOf(kitStore.read(), 'style');
     if (stored == null || stored.isEmpty) return;
-    final resolved = KitStyle.byId(stored);
-    if (resolved.id == _chosen && resolved.look == value.look) return;
-    _chosen = resolved.id;
-    final next = _resolveEffective();
-    if (!identical(next, value)) {
-      value = next;
-      WidgetsBinding.instance.addPostFrameCallback((_) => _rebuildEverything());
-    }
+    _chosen = stored;
+    _syncRegisteredChoice();
   }
 }
 

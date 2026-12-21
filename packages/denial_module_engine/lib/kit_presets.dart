@@ -210,29 +210,54 @@ final KitPresetNotifier kitPreset = KitPresetNotifier._();
 
 class KitPresetNotifier extends KitStoredValue<String> {
   KitPresetNotifier._()
-    : super(
+    : _desiredId = KitStore.textOf(kitStore.read(), 'preset'),
+      super(
         storeKey: 'preset',
         initial: _read(),
         normalize: (next) => ShellPreset.byId(next).id,
         encode: (v) => v,
         rebuildShell: false,
-      );
+      ) {
+    ShellPreset.addBuiltinChangedListener((id) {
+      if (id == _desiredId) _syncDesired();
+    });
+  }
+
+  /// Preserves the raw persisted preset ID across cold boot so late-registered
+  /// `@Provides(ShellNativeExtension)` presets automatically resolve without
+  /// clobbering disk state when `kitPreset` initializes before plugin DI runs.
+  String? _desiredId;
+
+  /// Raw persisted or explicitly chosen preset ID.
+  String get desiredId =>
+      (_desiredId != null && _desiredId!.isNotEmpty) ? _desiredId! : value;
 
   static String _read() {
     kitPresets.value;
     return ShellPreset.byId(KitStore.textOf(kitStore.read(), 'preset')).id;
   }
 
-  /// Re-reads the persisted preset ID from `kitStore` after compiled native
-  /// plugins register their [ShellPreset] definitions, recovering from early
-  /// cold-boot fallback to `'mac'` when `kitPreset` initialized before native
-  /// extensions ran.
-  void rehydrateFromStore() {
-    final stored = KitStore.textOf(kitStore.read(), 'preset');
-    if (stored == null || stored.isEmpty) return;
-    final resolved = ShellPreset.byId(stored).id;
+  @override
+  set value(String next) {
+    _desiredId = ShellPreset.byId(next).id;
+    super.value = next;
+  }
+
+  void _syncDesired() {
+    final target = _desiredId;
+    if (target == null || target.isEmpty) return;
+    final resolved = ShellPreset.byId(target).id;
     if (resolved != value) {
       previewValue(resolved);
     }
+  }
+
+  /// Re-reads the persisted preset ID from `kitStore` and resolves it against
+  /// currently registered presets.
+  void rehydrateFromStore() {
+    final stored = KitStore.textOf(kitStore.read(), 'preset');
+    if (stored == null || stored.isEmpty) return;
+    _desiredId = stored;
+    _syncDesired();
   }
 }

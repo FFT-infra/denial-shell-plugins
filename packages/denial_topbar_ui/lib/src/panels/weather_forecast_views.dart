@@ -1,15 +1,12 @@
 import 'package:denial_design/kit_icons.dart';
 import 'package:denial_design/kit_typography.dart';
 import 'package:denial_services/weather_service.dart';
+import 'package:denial_services/weather_summary.dart'
+    show weatherIconAndLabelForWmo;
 import 'package:flutter/widgets.dart';
 
-/// Maps a WMO weather interpretation code to its SF-style [KitIcons] glyph and
-/// canonical condition label (Rain -> raindrop/cloud rain, Snow -> cloud snow,
-/// never misusing bolt or moon).
-(IconData, String) weatherIconAndLabelForWmo(int code) {
-  final desc = describeWmoCode(code);
-  return (kitIconForName(desc.iconName, fallback: KitIcons.cloudFill), desc.condition);
-}
+export 'package:denial_services/weather_summary.dart'
+    show weatherIconAndLabelForWmo;
 
 /// Formats an epoch millisecond timestamp into `HH:00` (or `Now` for index 0).
 String formatForecastHourLabel(int epochMs, {bool isFirst = false}) {

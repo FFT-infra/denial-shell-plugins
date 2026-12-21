@@ -1,0 +1,25 @@
+name: denial_shader_pack
+description: Minimal standalone Denial Shell @Plugin() example providing an opt-in GLSL ambient fragment shader via ShellNativeExtension.
+version: 0.0.0
+publish_to: none
+
+environment:
+  sdk: ^3.13.0
+  flutter: '>=3.47.5 <3.51.0'
+
+dependencies:
+  denial_module_engine:
+    path: ../../../packages/denial_module_engine
+  denial_sdk: '0.0.0'
+  flutter:
+    sdk: flutter
+
+flutter:
+  shaders:
+    - shaders/ambient.frag
+
+denial_plugin:
+  schema: 1
+  name: Denial Ambient Shader Pack
+  provides:
+    - contract: package:denial_module_engine/shell_native_extensions.dart#ShellNativeExtension

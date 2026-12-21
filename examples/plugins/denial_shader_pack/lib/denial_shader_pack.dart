@@ -1,10 +1,18 @@
-/// Bundled compile-time native extension example demonstrating custom `.frag`
-/// shader registration with zero idle overhead when unmounted.
+/// Minimal standalone Denial `@Plugin()` example demonstrating custom `.frag`
+/// shader registration via `@Provides(ShellNativeExtension)` with zero idle
+/// overhead when unmounted.
+///
+/// Install directly with Denial's plugin CLI:
+///   denial-plugins add <repo-or-path> --path examples/plugins/denial_shader_pack
+///   denial-plugins apply
+@Plugin()
 library;
 
 import 'package:denial_module_engine/shell_native_extensions.dart';
+import 'package:denial_sdk/composition.dart';
 
-class DenialAmbientShaderExtension implements ShellNativeExtension {
+@Provides(ShellNativeExtension)
+final class DenialAmbientShaderExtension implements ShellNativeExtension {
   const DenialAmbientShaderExtension();
 
   @override

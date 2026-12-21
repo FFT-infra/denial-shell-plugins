@@ -551,23 +551,46 @@ class KitLook {
   ];
 
   static final List<KitLook> _registeredLooks = <KitLook>[];
+  static final List<void Function(String id)> _builtinChangedListeners =
+      <void Function(String id)>[];
+
+  static void addBuiltinChangedListener(void Function(String id) listener) {
+    if (!_builtinChangedListeners.contains(listener)) {
+      _builtinChangedListeners.add(listener);
+    }
+  }
+
+  static void removeBuiltinChangedListener(void Function(String id) listener) {
+    _builtinChangedListeners.remove(listener);
+  }
+
+  static void _notifyBuiltinChanged(String id) {
+    for (final fn in List<void Function(String)>.of(_builtinChangedListeners)) {
+      fn(id);
+    }
+  }
 
   /// Registers a compiled native look so it resolves through [builtin] and
   /// [allBuiltins] alongside shipped looks.
   static void registerBuiltin(KitLook look, {bool replace = true}) {
     final idx = _registeredLooks.indexWhere((l) => l.id == look.id);
     if (idx >= 0) {
-      if (replace) _registeredLooks[idx] = look;
+      if (!replace) return;
+      _registeredLooks[idx] = look;
+      _notifyBuiltinChanged(look.id);
       return;
     }
     _registeredLooks.add(look);
+    _notifyBuiltinChanged(look.id);
   }
 
   /// Removes a dynamically registered native look by [id].
   static bool unregisterBuiltin(String id) {
     final before = _registeredLooks.length;
     _registeredLooks.removeWhere((l) => l.id == id);
-    return _registeredLooks.length != before;
+    final removed = _registeredLooks.length != before;
+    if (removed) _notifyBuiltinChanged(id);
+    return removed;
   }
 
   /// Shipped looks merged with compiled native extension looks.

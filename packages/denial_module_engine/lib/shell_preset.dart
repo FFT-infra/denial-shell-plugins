@@ -186,23 +186,46 @@ class ShellPreset {
 
   /// Built-in presets registered at boot by compiled native extensions.
   static final List<ShellPreset> _registeredBuiltins = <ShellPreset>[];
+  static final List<void Function(String id)> _builtinChangedListeners =
+      <void Function(String id)>[];
+
+  static void addBuiltinChangedListener(void Function(String id) listener) {
+    if (!_builtinChangedListeners.contains(listener)) {
+      _builtinChangedListeners.add(listener);
+    }
+  }
+
+  static void removeBuiltinChangedListener(void Function(String id) listener) {
+    _builtinChangedListeners.remove(listener);
+  }
+
+  static void _notifyBuiltinChanged(String id) {
+    for (final fn in List<void Function(String)>.of(_builtinChangedListeners)) {
+      fn(id);
+    }
+  }
 
   /// Registers a compiled native preset so it resolves through [everything]
   /// and [byId] alongside shipped presets.
   static void registerBuiltin(ShellPreset preset, {bool replace = true}) {
     final idx = _registeredBuiltins.indexWhere((p) => p.id == preset.id);
     if (idx >= 0) {
-      if (replace) _registeredBuiltins[idx] = preset;
+      if (!replace) return;
+      _registeredBuiltins[idx] = preset;
+      _notifyBuiltinChanged(preset.id);
       return;
     }
     _registeredBuiltins.add(preset);
+    _notifyBuiltinChanged(preset.id);
   }
 
   /// Removes a dynamically registered native preset by [id].
   static bool unregisterBuiltin(String id) {
     final before = _registeredBuiltins.length;
     _registeredBuiltins.removeWhere((p) => p.id == id);
-    return _registeredBuiltins.length != before;
+    final removed = _registeredBuiltins.length != before;
+    if (removed) _notifyBuiltinChanged(id);
+    return removed;
   }
 
   static List<ShellPreset> get registeredBuiltins =>

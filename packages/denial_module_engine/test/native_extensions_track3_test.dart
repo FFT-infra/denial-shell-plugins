@@ -146,7 +146,51 @@ Future<void> main() async {
     'Native window frame must appear in KitWindowFrameSpec.registeredBuiltins',
   );
 
-  // Verify scaffoldNativeExtensionPack creates a complete pack layout.
+  // Verify late registration notifications fire cleanly for cold-boot lazy
+  // resolution in kitStyle / kitPreset without requiring disk re-reads.
+  final lookEvents = <String>[];
+  final presetEvents = <String>[];
+  void onLookChanged(String id) => lookEvents.add(id);
+  void onPresetChanged(String id) => presetEvents.add(id);
+  KitLook.addBuiltinChangedListener(onLookChanged);
+  ShellPreset.addBuiltinChangedListener(onPresetChanged);
+  try {
+    KitLook.registerBuiltin(
+      const KitLook(id: 'late_cold_boot_look', label: 'Late Look'),
+    );
+    ShellPreset.registerBuiltin(
+      const ShellPreset(
+        id: 'late_cold_boot_preset',
+        label: 'Late Preset',
+        look: 'late_cold_boot_look',
+        bar: <String, Object?>{'shape': 'strip'},
+        dock: <String, Object?>{'shape': 'floating'},
+      ),
+    );
+    _expect(
+      lookEvents.contains('late_cold_boot_look'),
+      'KitLook.registerBuiltin must notify builtin-changed listeners',
+    );
+    _expect(
+      presetEvents.contains('late_cold_boot_preset'),
+      'ShellPreset.registerBuiltin must notify builtin-changed listeners',
+    );
+    KitLook.unregisterBuiltin('late_cold_boot_look');
+    ShellPreset.unregisterBuiltin('late_cold_boot_preset');
+    _expect(
+      lookEvents.where((e) => e == 'late_cold_boot_look').length == 2,
+      'KitLook.unregisterBuiltin must notify builtin-changed listeners',
+    );
+    _expect(
+      presetEvents.where((e) => e == 'late_cold_boot_preset').length == 2,
+      'ShellPreset.unregisterBuiltin must notify builtin-changed listeners',
+    );
+  } finally {
+    KitLook.removeBuiltinChangedListener(onLookChanged);
+    ShellPreset.removeBuiltinChangedListener(onPresetChanged);
+  }
+
+  // Verify scaffoldNativeExtensionPack creates a standard Denial @Plugin() layout.
   final tmp = await Directory.systemTemp.createTemp('denial-native-pack-');
   try {
     final packDir = await scaffoldNativeExtensionPack(
@@ -154,12 +198,26 @@ Future<void> main() async {
       packId: 'My Cool Shader!',
       displayName: 'Cool Shader Pack',
     );
+    final pubspec = File('${packDir.path}/pubspec.yaml');
+    final entrypoint = File('${packDir.path}/lib/my_cool_shader.dart');
+    final shader = File('${packDir.path}/shaders/ambient_glow.frag');
     _expect(
-      File('${packDir.path}/pubspec.yaml').existsSync() &&
-          File('${packDir.path}/denial_native_pack.json').existsSync() &&
-          File('${packDir.path}/lib/my_cool_shader.dart').existsSync() &&
-          File('${packDir.path}/shaders/ambient_glow.frag').existsSync(),
-      'Scaffold must emit pubspec.yaml, manifest JSON, Dart entrypoint, and .frag shader',
+      pubspec.existsSync() &&
+          entrypoint.existsSync() &&
+          shader.existsSync() &&
+          !File('${packDir.path}/denial_native_pack.json').existsSync(),
+      'Scaffold must emit standard @Plugin() pubspec.yaml, Dart entrypoint, and .frag shader without legacy denial_native_pack.json',
+    );
+    final pubspecSrc = pubspec.readAsStringSync();
+    final entrySrc = entrypoint.readAsStringSync();
+    _expect(
+      pubspecSrc.contains('denial_plugin:') &&
+          pubspecSrc.contains(
+            'package:denial_module_engine/shell_native_extensions.dart#ShellNativeExtension',
+          ) &&
+          entrySrc.contains('@Plugin()') &&
+          entrySrc.contains('@Provides(ShellNativeExtension)'),
+      'Scaffolded plugin must declare Denial @Plugin() and @Provides(ShellNativeExtension) contract',
     );
   } finally {
     if (await tmp.exists()) await tmp.delete(recursive: true);

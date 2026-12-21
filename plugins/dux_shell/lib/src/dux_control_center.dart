@@ -26,9 +26,8 @@ import 'package:denial_services/system_telemetry.dart'
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:denial_topbar_ui/native_pack_helpers.dart' show audioLevelStateProvider;
-import 'package:denial_topbar_ui/native_pack_helpers.dart'
-    show watchEffectiveDisplayBrightness;
+import 'package:denial_services/shell_pack_helpers.dart'
+    show audioLevelStateProvider, watchEffectiveDisplayBrightness;
 import 'dux_cc_details.dart';
 import 'dux_cc_primitives.dart';
 import 'dux_popouts.dart';

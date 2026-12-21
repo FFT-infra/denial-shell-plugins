@@ -1,5 +1,5 @@
-/// Flutter UI extension registries and bootstrap hooks for compile-time native
-/// Dart desktop packs (`native_packs/<id>/`).
+/// Flutter UI extension registries and bootstrap hooks for standalone compiled
+/// native Dart desktop plugins (`@Plugin()` + `@Provides(ShellNativeExtension)`).
 ///
 /// Kept in its own library separate from pure-Dart `shell_native_extensions.dart`
 /// so standalone pure-Dart engine unit tests stay free of Flutter imports while

@@ -7,12 +7,10 @@ import 'package:denial_flutter_sdk/settings.dart' show shellSettingsProvider;
 import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/system_services.dart'
     show
-        AudioLevelState,
         BluetoothDeviceInfo,
         BluetoothPairingRequest,
         NetworkConnectivityStatus,
-        WifiNetwork,
-        audioServiceProvider;
+        WifiNetwork;
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_module_engine/kit_module_runtime.dart'
     show KitModPanelScope;
@@ -38,6 +36,9 @@ import 'caffeine_popover.dart';
 import 'dialogs.dart';
 import 'extra_popovers.dart';
 import 'night_light_popover_section.dart';
+
+export 'package:denial_services/audio_level_provider.dart'
+    show audioLevelStateProvider;
 import 'sound_app_mixer_section.dart';
 import 'sound_input_section.dart';
 import 'package:denial_design/mac_kit.dart';
@@ -1019,11 +1020,6 @@ class _RingPainter extends CustomPainter {
   @override
   bool shouldRepaint(_RingPainter oldDelegate) => oldDelegate.colour != colour;
 }
-
-/// Live stream of native audio level, hardware mute, and key-limit events.
-final audioLevelStateProvider = StreamProvider<AudioLevelState>(
-  (ref) => ref.watch(audioServiceProvider).states,
-);
 
 /// Sound: the output level, output devices, and per-app mute/volume sliders.
 class SoundPopover extends ConsumerWidget {

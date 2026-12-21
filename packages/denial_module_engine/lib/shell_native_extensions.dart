@@ -5,7 +5,6 @@
 /// register cleanly alongside the QuickJS + `surfaces.json` hot-reload pipeline.
 library;
 
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:denial_design/kit_look.dart';
@@ -195,8 +194,9 @@ String _pascalCase(String snake) => snake
     .map((p) => '${p[0].toUpperCase()}${p.substring(1)}')
     .join();
 
-/// Scaffolds a ready-to-compile native Dart Widget + `.frag` Shader extension
-/// package inside `<parentDir>/<packId>/`.
+/// Scaffolds a ready-to-install standalone Denial `@Plugin()` package providing
+/// `@Provides(ShellNativeExtension)` with a sample `.frag` shader inside
+/// `<parentDir>/<packId>/`.
 Future<Directory> scaffoldNativeExtensionPack({
   required Directory parentDir,
   required String packId,
@@ -221,49 +221,53 @@ Future<Directory> scaffoldNativeExtensionPack({
   final designPath = useRelative
       ? '../../packages/denial_design'
       : '${packagesBaseDir.absolute.path}/denial_design';
+  final servicesPath = useRelative
+      ? '../../packages/denial_services'
+      : '${packagesBaseDir.absolute.path}/denial_services';
   final enginePath = useRelative
       ? '../../packages/denial_module_engine'
       : '${packagesBaseDir.absolute.path}/denial_module_engine';
 
   await File('${packDir.path}/pubspec.yaml').writeAsString('''
 name: $id
-description: Compile-time native Denial Shell extension ($title).
+description: Standalone Denial Shell @Plugin() desktop extension ($title).
 publish_to: none
-version: 0.1.0
+version: 0.0.0
 
 environment:
   sdk: ^3.13.0
-  flutter: 3.47.5
+  flutter: '>=3.47.5 <3.51.0'
 
 dependencies:
   denial_design:
     path: $designPath
   denial_module_engine:
     path: $enginePath
+  denial_sdk: '0.0.0'
+  denial_services:
+    path: $servicesPath
   flutter:
     sdk: flutter
 
 flutter:
   shaders:
     - shaders/ambient_glow.frag
+
+denial_plugin:
+  schema: 1
+  name: $title
+  provides:
+    - contract: package:denial_module_engine/shell_native_extensions.dart#ShellNativeExtension
 ''');
 
-  await File('${packDir.path}/denial_native_pack.json').writeAsString(
-    '${const JsonEncoder.withIndent('  ').convert(<String, Object?>{
-      'id': id,
-      'name': title,
-      'version': '0.1.0',
-      'packageName': id,
-      'entrypoint': 'package:$id/$id.dart',
-      'extensionClass': className,
-      'enabled': true,
-      'shaders': <String>['packages/$id/shaders/ambient_glow.frag'],
-    })}\n',
-  );
-
   await File('${libDir.path}/$id.dart').writeAsString('''
-import 'package:denial_module_engine/kit_module_schema.dart';
+@Plugin()
+library;
 
+import 'package:denial_module_engine/shell_native_extensions.dart';
+import 'package:denial_sdk/composition.dart';
+
+@Provides(ShellNativeExtension)
 final class $className implements ShellNativeExtension {
   const $className();
 
