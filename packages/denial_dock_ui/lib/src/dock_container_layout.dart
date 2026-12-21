@@ -63,11 +63,11 @@ extension _DockContainerLayout on _DockContainerState {
       for (final window in allWindows)
         if (window.active) window.id,
     };
-    final labelArch = KitStyle.of(context).archetype;
+    final labelChrome = KitStyle.of(context).chrome;
     final isTaskbar =
         _look.shape == DockShape.bar ||
-        labelArch == KitShellArchetype.windows ||
-        labelArch == KitShellArchetype.plasma;
+        labelChrome.dockTerminology == KitDockTerminology.taskbar ||
+        labelChrome.dockTerminology == KitDockTerminology.panel;
     final origin = widget.environment.output.logicalRect.topLeft;
     final effectiveScale = _effectiveScale;
     final needsWindowCollisionWatch =
@@ -536,9 +536,10 @@ extension _DockContainerLayout on _DockContainerState {
                                     children: [
                                       Positioned.fill(
                                         child: _DockSurfaceGestureWrapper(
-                                          gestures: settings.effectivePlateGestures(
-                                            KitStyle.of(context).archetype,
-                                          ),
+                                          gestures: settings
+                                              .effectivePlateGesturesForChrome(
+                                                KitStyle.of(context).chrome,
+                                              ),
                                           monitorId: widget.monitorId,
                                           onOpenDockMenuAtPosition: (local) =>
                                               _openDockMenu(

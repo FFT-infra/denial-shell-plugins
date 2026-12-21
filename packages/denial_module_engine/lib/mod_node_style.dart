@@ -14,6 +14,7 @@ import 'package:flutter/widgets.dart';
 import 'mod_actions.dart';
 import 'mod_atoms.dart';
 import 'mod_eval.dart';
+import 'mod_node_skin.dart';
 import 'mod_schema.dart';
 import 'mod_svg_painter.dart';
 import 'shell_surface_manifest.dart';
@@ -153,6 +154,25 @@ Widget buildKitModCard(
       : (node.padding > 0 ? node.padding : 10.0);
   final profile = node.glassProfile;
   final padded = pad > 0 ? Padding(padding: EdgeInsets.all(pad), child: content) : content;
+
+  if (nodeHasRichSkin(node)) {
+    return buildKitModSkinnedBox(
+      context,
+      node: node.copyWith(padding: pad),
+      ctx: ctx,
+      child: content,
+      baseBg: bg,
+      baseBorder: resolveKitModBorder(
+        context,
+        node,
+        ctx,
+        inkOverride: inkOverride,
+      ),
+      isBar: false,
+      isSelfSized: false,
+      interactive: interactive,
+    );
+  }
 
   if (profile == 'convexInteractive') {
     final highContrast = node.atomOptions['highContrastDarkGlass'] == true;

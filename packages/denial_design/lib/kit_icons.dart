@@ -594,7 +594,12 @@ IconData kitIconForName(
     'battery' => KitIcons.batteryFull,
     'battery.75' => KitIcons.battery75,
     'battery.empty' => KitIcons.batteryEmpty,
-    'cpu' || 'memory' => KitIcons.cpu,
+    'cpu' => KitIcons.cpu,
+    'memory' ||
+    'memorychip' ||
+    'rectangle.stack' ||
+    'internaldrive' ||
+    'storage' => KitIcons.rectangleStack,
     'play.fill' || 'play' || 'media' => KitIcons.playFill,
     'pause.fill' || 'pause' => KitIcons.pauseFill,
     'stop.fill' || 'stop' => KitIcons.stopFill,
@@ -630,8 +635,9 @@ IconData kitIconForName(
     'gearshape' || 'gear' || 'settings' => KitIcons.gear,
     'bell.fill' || 'bell' || 'notifications' => KitIcons.bellFill,
     'bell.slash' => KitIcons.bellSlash,
-    'internaldrive' || 'folder' || 'storage' => KitIcons.folder,
-    'doc' || 'clipboard' => KitIcons.clipboard,
+    'folder' => KitIcons.folder,
+    'doc' || 'doc.text' => KitIcons.doc,
+    'clipboard' => KitIcons.clipboard,
     'globe' => KitIcons.globe,
     'vpn' || 'lock.shield' || 'lock.shield.fill' => KitIcons.lockShieldFill,
     'shield' => KitIcons.shield,
@@ -653,8 +659,8 @@ IconData kitIconForName(
     'drop' || 'drop.fill' || 'humidity' => KitIcons.dropFill,
     'wind' => KitIcons.wind,
     'magnifyingglass' || 'search' => KitIcons.search,
-    'bolt' || 'bolt.fill' || 'power' => KitIcons.boltFill,
-    'power.circle' || 'shutdown' => KitIcons.power,
+    'bolt' || 'bolt.fill' => KitIcons.boltFill,
+    'power' || 'power.circle' || 'shutdown' => KitIcons.power,
     'lock' || 'lock.fill' => KitIcons.lockFill,
     'heart.fill' || 'heart' => KitIcons.heartFill,
     'star.fill' || 'star' || 'sparkles' => KitIcons.sparkles,

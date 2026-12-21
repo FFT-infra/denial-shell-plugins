@@ -394,7 +394,9 @@ void showKitLayer({
   }
   final controller = ref.read(shellPopupControllerProvider.notifier);
   for (final popup in ref.read(shellPopupControllerProvider)) {
-    if (popup.keyName == keyName) controller.close(popup.id);
+    // Use completeClose so popups replaced before their first frame (e.g. while
+    // outputs are powered off) do not remain stuck with closing=true forever.
+    if (popup.keyName == keyName) controller.completeClose(popup.id);
   }
   final effectiveKeyboardPolicy =
       keyboardPolicy ??

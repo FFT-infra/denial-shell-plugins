@@ -173,7 +173,7 @@ extension _DockContainerMenu on _DockContainerState {
       context,
       spec: pack.spec,
       data: menuData,
-      minWidth: arch == KitShellArchetype.macos ? 156 : 186,
+      minWidth: KitStyle.of(context).chrome.dockMenuMinWidth,
       maxWidth: math.min(268.0, maxWidth),
     );
     final width = math.min(fitWidth, maxWidth);

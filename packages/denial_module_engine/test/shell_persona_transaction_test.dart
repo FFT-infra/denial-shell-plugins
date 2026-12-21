@@ -70,8 +70,15 @@ void main() {
       );
     }
   }
-  _expect(dismissCount == 25, 'overlay dismissal ran on every switch');
-  _expect(afterCount == 25, 'afterApply ran on every switch');
+  final expectedSwitches = 5 * ShellPreset.all.length;
+  _expect(
+    dismissCount == expectedSwitches,
+    'overlay dismissal ran on every switch',
+  );
+  _expect(
+    afterCount == expectedSwitches,
+    'afterApply ran on every switch',
+  );
 
   // 2. Mid-switch failure rolls back every field atomically to `before`.
   final beforeSnap = capture();
@@ -151,6 +158,35 @@ void main() {
   _expect(
     !rejected.committed && !rejected.rolledBack && !mutated,
     'invalid manifest rejected cleanly with zero live mutations',
+  );
+
+  // 5. Regression: Windows 11 (passive FluentTaskbarSurface) -> macOS must
+  //    queue mac.dock in pending and deliver it to DockContainer when it mounts.
+  final rt = ShellSurfaceRuntimeStore().dockRuntime('primary');
+  Map<String, Object?>? receivedByDock;
+  void dockApplier(Map<String, Object?> changes) {
+    receivedByDock = Map<String, Object?>.of(changes);
+  }
+  void passiveTaskbar(Map<String, Object?> _) {}
+
+  // Start on macOS Dock, switch to Windows 11 passive taskbar.
+  rt.attach(dockApplier);
+  rt.apply(ShellPreset.taskbar.dock);
+  rt.detach(dockApplier);
+  rt.attach(passiveTaskbar, consumesLayout: false);
+  _expect(rt.attached, 'passive taskbar keeps dockRuntime.attached true for anti-brick guard');
+
+  // Switch back to macOS while passive taskbar is still mounted.
+  receivedByDock = null;
+  rt.apply(ShellPreset.mac.dock);
+  // Next frame: DockContainer mounts and passive taskbar detaches.
+  rt.attach(dockApplier);
+  rt.detach(passiveTaskbar);
+  _expect(
+    receivedByDock != null &&
+        receivedByDock!['shape'] == 'floating' &&
+        (receivedByDock!['trailing'] as List?)?.contains('dock.trash') == true,
+    'switching Windows 11 -> macOS delivers mac.dock to DockContainer on mount',
   );
 
   stdout.writeln('All shell_persona_transaction_test cases passed.');

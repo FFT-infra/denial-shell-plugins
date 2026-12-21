@@ -82,6 +82,9 @@ class TrayFoldHandle extends ConsumerWidget {
     final activeOpen = isPopupButton ? popupOpen : open;
     final chevronStyle = resolveEffectiveTrayChevronStyle(
       presetId: kitPreset.value,
+      chromeStyle: kitStyle.hasManifestOverride
+          ? style.chrome.contextMenuStyle
+          : null,
       popupMode: isPopupButton,
       userOverride: settings.trayChevronStyle,
       legacyDividerStyleKey: settings.trayDividerStyle.key,

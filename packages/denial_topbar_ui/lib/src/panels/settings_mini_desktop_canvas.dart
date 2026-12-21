@@ -102,6 +102,9 @@ class _SettingsMiniDesktopCanvasState
 
     final effectiveChevron = resolveEffectiveTrayChevronStyle(
       presetId: kitPreset.value,
+      chromeStyle: kitStyle.hasManifestOverride
+          ? kitStyle.value.chrome.contextMenuStyle
+          : null,
       popupMode: settings.trayFold != BarTrayFold.inline,
       userOverride: settings.trayChevronStyle,
     );

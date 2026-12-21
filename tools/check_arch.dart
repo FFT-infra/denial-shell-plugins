@@ -3,6 +3,7 @@
 // Pure Dart (zero external dependencies). Run from repo root:
 //   dart tools/check_arch.dart
 //   dart tools/check_arch.dart --strict   (fails on oversized file warnings too)
+import 'dart:convert';
 import 'dart:io';
 
 /// Strict package dependency layers (lower number = lower layer).
@@ -172,6 +173,7 @@ void main(List<String> args) {
   _checkConditionalTransformScale(repoRoot, packages, errors);
   _checkPureDartTests(repoRoot, packages, errors);
   _checkDocsSync(repoRoot, packages, errors);
+  _checkDesktopPacks(repoRoot, errors);
   _checkNoMiddleDotInDocsAndComments(repoRoot, errors);
   _checkOrphanSrcFiles(repoRoot, packages, warnings);
   _checkFileSizes(repoRoot, packages, warnings);
@@ -502,7 +504,11 @@ void _checkNoPresetBranchingInCoreAndSurface(
 ) {
   final targetDirs = <Directory>[
     Directory('${root.path}/packages/denial_module_engine/lib'),
+    Directory('${root.path}/packages/denial_dock_ui/lib'),
     Directory('${root.path}/packages/denial_topbar_ui/lib/src/surface'),
+    Directory('${root.path}/packages/denial_topbar_ui/lib/src/desktop'),
+    Directory('${root.path}/packages/denial_topbar_ui/lib/src/island'),
+    Directory('${root.path}/packages/denial_topbar_ui/lib/src/dux'),
   ];
   for (final dir in targetDirs) {
     if (!dir.existsSync()) continue;
@@ -866,6 +872,128 @@ void _checkNoMiddleDotInDocsAndComments(Directory root, List<String> errors) {
           );
         }
       }
+    }
+  }
+}
+
+void _checkDesktopPacks(Directory root, List<String> errors) {
+  final shellsDir = Directory('${root.path}/shells');
+  if (!shellsDir.existsSync()) return;
+
+  final registeredAtoms = <String>{};
+  final atomIdRe = RegExp(
+    r'''KitModAtomSpec\s*\([^)]*?\bid\s*:\s*['"]([^'"]+)['"]''',
+    dotAll: true,
+  );
+  final helperAtomRe = RegExp(
+    r'''(?:_atom|_toggleAtom|_sliderAtom|atomSpec)\s*\(\s*['"]([^'"]+)['"]''',
+  );
+  final pkgDir = Directory('${root.path}/packages');
+  if (pkgDir.existsSync()) {
+    for (final e in pkgDir.listSync(recursive: true, followLinks: false)) {
+      if (e is! File || !e.path.endsWith('.dart')) continue;
+      final src = e.readAsStringSync();
+      if (!src.contains('KitModAtomSpec') && !src.contains('atomSpec')) continue;
+      for (final m in atomIdRe.allMatches(src)) {
+        registeredAtoms.add(m.group(1)!);
+      }
+      for (final m in helperAtomRe.allMatches(src)) {
+        registeredAtoms.add(m.group(1)!);
+      }
+    }
+  }
+
+  final generatedFile = File(
+    '${root.path}/packages/denial_module_engine/lib/src/builtin_shell_packs.g.dart',
+  );
+  final generatedSrc = generatedFile.existsSync()
+      ? generatedFile.readAsStringSync()
+      : '';
+
+  const requiredFiles = <String>[
+    'pack.json',
+    'look.json',
+    'window_frame.json',
+    'manifest.json',
+  ];
+
+  void collectAtomIds(Object? node, Set<String> out) {
+    if (node is Map) {
+      final raw = node['atomId'];
+      if (raw is String && raw.isNotEmpty) out.add(raw);
+      for (final v in node.values) {
+        collectAtomIds(v, out);
+      }
+    } else if (node is List) {
+      for (final v in node) {
+        collectAtomIds(v, out);
+      }
+    }
+  }
+
+  final packDirs =
+      shellsDir
+          .listSync(followLinks: false)
+          .whereType<Directory>()
+          .toList()
+        ..sort((a, b) => a.path.compareTo(b.path));
+
+  for (final dir in packDirs) {
+    final id = dir.uri.pathSegments.where((s) => s.isNotEmpty).last;
+    if (id.startsWith('.')) continue;
+
+    final parsed = <String, Map<String, Object?>>{};
+    for (final fileName in requiredFiles) {
+      final f = File('${dir.path}/$fileName');
+      if (!f.existsSync()) {
+        errors.add('Desktop Pack contract violation: shells/$id/$fileName missing.');
+        continue;
+      }
+      try {
+        final decoded = jsonDecode(f.readAsStringSync());
+        if (decoded is! Map) {
+          errors.add(
+            'Desktop Pack contract violation: shells/$id/$fileName must decode to a JSON object.',
+          );
+          continue;
+        }
+        parsed[fileName] = Map<String, Object?>.from(decoded);
+      } on Object catch (err) {
+        errors.add(
+          'Desktop Pack contract violation: shells/$id/$fileName invalid JSON ($err).',
+        );
+      }
+    }
+
+    final packJson = parsed['pack.json'];
+    if (packJson != null && packJson['id'] != id) {
+      errors.add(
+        'Desktop Pack contract violation: shells/$id/pack.json id "${packJson['id']}" != "$id".',
+      );
+    }
+    final manifestJson = parsed['manifest.json'];
+    if (manifestJson != null) {
+      if (manifestJson['id'] != id) {
+        errors.add(
+          'Desktop Pack contract violation: shells/$id/manifest.json id "${manifestJson['id']}" != "$id".',
+        );
+      }
+      if (registeredAtoms.isNotEmpty) {
+        final usedAtoms = <String>{};
+        collectAtomIds(manifestJson, usedAtoms);
+        for (final atomId in usedAtoms) {
+          if (!registeredAtoms.contains(atomId)) {
+            errors.add(
+              'Desktop Pack contract violation: shells/$id/manifest.json references unregistered atomId "$atomId".',
+            );
+          }
+        }
+      }
+    }
+    if (generatedSrc.isNotEmpty && !generatedSrc.contains("id: '$id'")) {
+      errors.add(
+        'Desktop Pack sync violation: shells/$id is missing from builtin_shell_packs.g.dart (run sync_builtin_shells.dart).',
+      );
     }
   }
 }

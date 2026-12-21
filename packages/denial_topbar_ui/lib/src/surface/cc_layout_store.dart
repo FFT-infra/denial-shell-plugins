@@ -22,6 +22,7 @@ class ActiveCcLayoutConfig {
     required this.defaultControlsList,
     required this.defaultTileSizes,
     required this.tileSkin,
+    this.inheritGlobalControls = false,
     this.paginated = false,
     this.pageCapacity,
   });
@@ -30,6 +31,13 @@ class ActiveCcLayoutConfig {
   final List<String> defaultControlsList;
   final Map<String, TileSize> defaultTileSizes;
   final CcTileVisualSkin tileSkin;
+
+  /// Whether this Control Center grid inherits the shared top-level
+  /// `settings.controls` / `settings.tileSizes` when no scoped override exists.
+  /// Driven by `atomOptions['inheritGlobalControls']` (or automatically enabled
+  /// for Liquid Glass grids without an explicit `defaultControls` override), so
+  /// custom desktop packs never depend on hardcoded preset IDs like `'mac'`.
+  final bool inheritGlobalControls;
   final bool paginated;
   final int? pageCapacity;
 
@@ -68,11 +76,15 @@ ActiveCcLayoutConfig resolveActiveCcLayoutConfig([BuildContext? context]) {
       ? null
       : KitModTileGridScope.maybeOf(context)?.config;
   if (scopeCfg != null) {
+    final inheritsGlobal =
+        scopeCfg.tileSkin == CcTileVisualSkin.liquidGlass &&
+        scopeCfg.defaultControls == null;
     return ActiveCcLayoutConfig(
       layoutScope: scopeCfg.layoutScope,
       defaultControlsList: scopeCfg.defaultControls ?? defaultControls,
       defaultTileSizes: scopeCfg.defaultTileSizes,
       tileSkin: scopeCfg.tileSkin,
+      inheritGlobalControls: inheritsGlobal,
       paginated: scopeCfg.paginated,
       pageCapacity: scopeCfg.pageCapacity,
     );
@@ -86,6 +98,7 @@ ActiveCcLayoutConfig resolveActiveCcLayoutConfig([BuildContext? context]) {
       defaultControlsList: defaultControls,
       defaultTileSizes: <String, TileSize>{},
       tileSkin: CcTileVisualSkin.liquidGlass,
+      inheritGlobalControls: true,
     );
   }
   final scope = node.atomOptions['layoutScope']?.toString().trim() ?? '';
@@ -96,6 +109,11 @@ ActiveCcLayoutConfig resolveActiveCcLayoutConfig([BuildContext? context]) {
             if (v is String && v.trim().isNotEmpty) v.trim(),
         ])
       : defaultControls;
+  final skin = CcTileVisualSkin.parse(node.atomOptions['tileSkin']);
+  final rawInherit = node.atomOptions['inheritGlobalControls'];
+  final inheritsGlobal = rawInherit is bool
+      ? rawInherit
+      : (skin == CcTileVisualSkin.liquidGlass && rawDef == null);
   final rawCap =
       node.atomOptions['maxItemsPerPage'] ?? node.atomOptions['pageSize'];
   return ActiveCcLayoutConfig(
@@ -104,7 +122,8 @@ ActiveCcLayoutConfig resolveActiveCcLayoutConfig([BuildContext? context]) {
     defaultTileSizes: KitModTileGridConfig.parseDefaultTileSizes(
       node.atomOptions['defaultTileSizes'],
     ),
-    tileSkin: CcTileVisualSkin.parse(node.atomOptions['tileSkin']),
+    tileSkin: skin,
+    inheritGlobalControls: inheritsGlobal,
     paginated: node.atomOptions['paginated'] == true,
     pageCapacity: rawCap is num && rawCap.isFinite && rawCap.round() > 0
         ? rawCap.round()
@@ -131,7 +150,7 @@ List<String> readCcControls(BarSettings settings, ActiveCcLayoutConfig cfg) {
   if (partId == null) return settings.controls;
   final raw = settings.partOptionsFor(partId)['controls'];
   if (raw is! List) {
-    if (cfg.layoutScope == 'mac' || cfg.layoutScope == 'denial') {
+    if (cfg.inheritGlobalControls) {
       return settings.controls;
     }
     return cfg.defaultControlsList;
@@ -157,7 +176,7 @@ Map<String, TileSize> readCcTileSizes(
       for (final item in raw)
         if (item is String) item,
     ]);
-  } else if (cfg.layoutScope == 'mac' || cfg.layoutScope == 'denial') {
+  } else if (cfg.inheritGlobalControls) {
     parsed = parseTileSizes(settings.tileSizes);
   } else {
     parsed = const <String, TileSize>{};

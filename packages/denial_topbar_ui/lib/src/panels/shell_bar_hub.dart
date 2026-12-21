@@ -8,17 +8,20 @@ import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/state.dart' show displayLayoutProvider;
 import 'package:denial_flutter_sdk/theme.dart';
+import 'package:denial_module_engine/desktop_pack_loader.dart'
+    show desktopPackRuntime;
 import 'package:denial_module_engine/kit_module_schema.dart'
     show
         ShellScreenCornersSpec,
         ShellSurfaceRole,
+        manifestSlotUsesBuiltinAtom,
         shellManifestRegistry,
         shellSurfaceInstances;
 import 'package:denial_module_engine/kit_options_ui.dart'
     show KitMonitorOverridesEditor;
 import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
 import 'package:denial_module_engine/manifest_settings_form.dart'
-    show ShellBlueprintCustomSections;
+    show ManifestSettingsForm, ShellBlueprintCustomSections;
 import 'package:denial_module_engine/shell_surface_runtime.dart';
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
@@ -27,6 +30,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../bar_mac_menu_strip.dart';
 import '../bar_preferences.dart';
 import '../bar_settings.dart';
+import '../dux/bar_pills_settings_section.dart';
 import '../island/island.dart'
     show kitIslandHideWhenIdle, setKitIslandHideWhenIdle;
 import '../l10n.dart';
@@ -98,6 +102,7 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
     kitDockEnabled.addListener(_changed);
     userDesktopWidgets.addListener(_changed);
     shellManifestRegistry.addListener(_changed);
+    desktopPackRuntime.addListener(_changed);
     shellSurfaceInstances.addListener(_changed);
     kitMonitorSyncEnabled.addListener(_changed);
     kitBarMonitorOverrides.addListener(_changed);
@@ -115,6 +120,7 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
     kitDockEnabled.removeListener(_changed);
     userDesktopWidgets.removeListener(_changed);
     shellManifestRegistry.removeListener(_changed);
+    desktopPackRuntime.removeListener(_changed);
     shellSurfaceInstances.removeListener(_changed);
     kitMonitorSyncEnabled.removeListener(_changed);
     kitBarMonitorOverrides.removeListener(_changed);
@@ -128,9 +134,23 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
   @override
   Widget build(BuildContext context) {
     final zh = kitIsChinese(context);
-    final isTaskbar = kitSettingsContext.isTaskbarMode;
+    final activeManifest = shellManifestRegistry.resolveActive(kitPreset.value);
+    final primaryBar = activeManifest?.surfaceBySlot('primaryBar');
+    final customBarSurface =
+        primaryBar != null &&
+        !manifestSlotUsesBuiltinAtom(activeManifest, 'primaryBar', 'bar.strip');
+    final activePackName =
+        desktopPackRuntime.activeDisplayName(zh: zh) ??
+        (activeManifest != null
+            ? (zh && (activeManifest.zhName?.isNotEmpty ?? false)
+                  ? activeManifest.zhName!
+                  : activeManifest.name)
+            : kitPreset.value);
+    final isTaskbar = kitSettingsContext.isTaskbarMode || primaryBar == null;
     final showIslandTab =
-        !isTaskbar && kitSettingsBlueprint.isTabVisible('bar', 'island');
+        !isTaskbar &&
+        !customBarSurface &&
+        kitSettingsBlueprint.isTabVisible('bar', 'island');
     final tabs = <KitSettingsPageTab>[
       KitSettingsPageTab(
         id: 'layout',
@@ -155,36 +175,65 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
       ),
     ];
     final activeTab = tabs.any((t) => t.id == _tab) ? _tab : tabs.first.id;
+    final isPillBar =
+        primaryBar != null &&
+        (primaryBar.root.atomId == 'bar.pills' ||
+            primaryBar.root.atomId == 'dux.bar');
+    final showBuiltinBarControls =
+        !customBarSurface || kitSettingsBlueprint.showAllUnderlying;
 
     return KitSettingsScrollView(
       children: <Widget>[
-        if (isTaskbar)
+        if (customBarSurface) ...<Widget>[
+          if (isPillBar)
+            BarPillsSettingsSection(
+              manifestDefaults: primaryBar.root.atomOptions,
+            )
+          else
+            KitSettingsBanner(
+              accentTone: true,
+              icon: Icons.layers_outlined,
+              message: zh
+                  ? '当前顶栏由桌面包「$activePackName」的声明式 JSON 布局接管，下方内置顶栏参数不作用于此自定义表面。'
+                  : 'Top bar is rendered by "$activePackName" declarative JSON layout. Built-in bar options do not affect this custom surface.',
+              actionLabel: zh ? '管理桌面包' : 'Manage Pack',
+              onAction: () => openKitSettingsPage('profiles'),
+            ),
+          const ManifestSettingsForm(),
+          const ShellBlueprintCustomSections(hubId: 'bar'),
+        ] else if (isTaskbar)
           KitSettingsBanner(
             accentTone: true,
             icon: Icons.info_outline_rounded,
             message: zh
-                ? '当前预设使用底部任务栏，顶部状态栏默认隐藏。'
-                : 'Current preset uses the bottom taskbar; top bar is hidden by default.',
+                ? '当前桌面方案未启用顶部状态栏。'
+                : 'The active desktop layout hides the top bar by default.',
             actionLabel: zh ? '显示顶栏' : 'Show Top Bar',
             onAction: () => shellSurfaceRuntime.setBarMode(KitBarMode.shown),
           ),
-        KitSettingsPageTabs(
-          tabs: tabs,
-          activeId: activeTab,
-          onSelected: (next) => setState(() => _tab = next),
-        ),
-        if (activeTab == 'layout') ...<Widget>[
-          const BarInteractivePreviewEditor(),
-          if (showIslandTab) _buildMacTopbarQuickSection(context, zh),
-          BarSettingsPanel(services: widget.services, pageIndex: 1),
-        ] else if (activeTab == 'items') ...<Widget>[
-          BarSettingsPanel(services: widget.services, pageIndex: 2),
-        ] else if (activeTab == 'island' && showIslandTab) ...<Widget>[
-          BarSettingsPanel(services: widget.services, pageIndex: 3),
-        ] else ...<Widget>[
-          const KitSchemaSectionView(sectionId: 'bar'),
-          _buildSurfacesExtras(context),
-        ],
+        if (showBuiltinBarControls) ...<Widget>[
+          KitSettingsPageTabs(
+            tabs: tabs,
+            activeId: activeTab,
+            onSelected: (next) => setState(() => _tab = next),
+          ),
+          if (activeTab == 'layout') ...<Widget>[
+            const BarInteractivePreviewEditor(),
+            if (showIslandTab) _buildMacTopbarQuickSection(context, zh),
+            BarSettingsPanel(services: widget.services, pageIndex: 1),
+            const ShellBlueprintCustomSections(hubId: 'bar', tabId: 'layout'),
+          ] else if (activeTab == 'items') ...<Widget>[
+            BarSettingsPanel(services: widget.services, pageIndex: 2),
+            const ShellBlueprintCustomSections(hubId: 'bar', tabId: 'items'),
+          ] else if (activeTab == 'island' && showIslandTab) ...<Widget>[
+            BarSettingsPanel(services: widget.services, pageIndex: 3),
+            const ShellBlueprintCustomSections(hubId: 'bar', tabId: 'island'),
+          ] else ...<Widget>[
+            const KitSchemaSectionView(sectionId: 'bar'),
+            _buildSurfacesExtras(context),
+          ],
+        ] else
+          const KitSettingsShowAllUnderlyingBar(hubId: 'bar'),
       ],
     );
   }

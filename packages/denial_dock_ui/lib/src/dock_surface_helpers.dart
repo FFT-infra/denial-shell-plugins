@@ -162,7 +162,7 @@ DockSpread? computeDockBarSpread({
   }
   final legacyCenteredStart =
       centered &&
-      kitStyle.value.archetype == KitShellArchetype.windows &&
+      kitStyle.value.chrome.dockWindowsTaskbarLayout &&
       firstIsLauncher &&
       (ends.leading == 1 || (ends.leading == 2 && secondIsDivider));
   return DockSpread(

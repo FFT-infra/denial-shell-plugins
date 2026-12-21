@@ -43,7 +43,7 @@ ShellSurfaceSpec _buildFloatingControlCenter({
     anchor: ShellSurfaceAnchor.topTrailing,
     width: 320,
     maxHeight: 800,
-    insets: ShellSurfaceInsets(top: 4, right: 6, bottom: 16, left: 16),
+    insets: ShellSurfaceInsets(top: 8, right: 12, bottom: 16, left: 16),
   ),
   lifecycle: const ShellSurfaceLifecycleSpec(dismissOnOutsideTap: true),
   chrome: const ShellSurfaceChromeSpec(
@@ -57,8 +57,10 @@ ShellSurfaceSpec _buildFloatingControlCenter({
     'subpageMaterial': 'convexGlass',
     'highContrastDarkGlass': true,
     'popSubpageOnOutsideTap': false,
-    'outsideEdgeBuffer': 18.0,
-    'subpageOutsideEdgeBuffer': 18.0,
+    // Measured 1:1 against macOS Tahoe ControlCenter NSPanel (~46pt transparent
+    // backing + ~18pt WindowServer shadow alpha hit-test halo = 64pt).
+    'outsideEdgeBuffer': 64.0,
+    'subpageOutsideEdgeBuffer': 64.0,
     'hideSubpageBackButton': true,
   },
   subpages: standardShellSubpages(prefix),

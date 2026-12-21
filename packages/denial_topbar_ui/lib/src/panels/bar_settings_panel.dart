@@ -27,6 +27,7 @@ import 'package:denial_module_engine/manifest_settings_form.dart'
 import 'package:denial_module_engine/shell_preset.dart';
 import 'package:denial_services/detached_run.dart';
 import 'package:denial_services/kit_action_registry.dart' show KitPartGestures;
+import 'package:denial_services/kit_system_settings.dart';
 import 'package:denial_services/tray_names.dart';
 import 'package:flutter/material.dart' show Colors, Icons, Material;
 import 'package:flutter/widgets.dart';
@@ -258,7 +259,7 @@ void registerBarSettingsPages(ShellServices services) {
       order: 10,
       icon: KitIcons.paintbrushFill,
       colour: macPurple,
-      title: (context) => kitIsChinese(context) ? '外观与预设' : 'Appearance & Presets',
+      title: (context) => kitIsChinese(context) ? '外观与风格' : 'Appearance & Styles',
       group: (_) => '',
       subtitle: (context) => kitIsChinese(context)
           ? '调整壁纸动态取色、液态玻璃材质与圆角、动效缩放以及外部应用换肤。'
@@ -825,11 +826,12 @@ void registerBarSettingsPages(ShellServices services) {
       order: 80,
       icon: KitIcons.folder,
       colour: macBlue,
-      title: (context) => kitIsChinese(context) ? '配置与备份' : 'Profiles & Backup',
+      title: (context) =>
+          kitIsChinese(context) ? '风格管理与备份' : 'Styles & Backup',
       group: (_) => '',
       subtitle: (context) => kitIsChinese(context)
-          ? '切换 ${ShellPreset.all.length} 套官方精选配置档，导出或导入单文件 JSON 配置档，或恢复默认。'
-          : 'Switch among the ${ShellPreset.all.length} curated profiles, export or import a single JSON profile, or reset defaults.',
+          ? '管理目录式桌面包与单槽位混搭、一键克隆当前桌面、导出/导入配置或恢复默认。'
+          : 'Manage directory desktop packs and slot overrides, clone the active desktop, export/import profiles, or reset defaults.',
       keywords: const <String>[
         'profile',
         'preset',
@@ -965,6 +967,11 @@ void registerBarSettingsPages(ShellServices services) {
       builder: (_) => const ShellAdvancedPage(),
     ),
   ];
+  kitSettingsHostSystemSettingsOpener = () {
+    final cmd = kitSystemSettingsCommand();
+    if (cmd.isEmpty) return;
+    unawaited(spawnDetachedFireAndForget(cmd.first, cmd.sublist(1)));
+  };
   kitSettingsPages.register(pages);
 }
 

@@ -387,6 +387,16 @@ ScriptPackDiscoveryResult discoverScriptPacks(Directory rootDir) {
       }
       final entryFile = File('${dir.path}/$mainFile');
       if (!entryFile.existsSync()) {
+        final isPureJsonDesktopPack =
+            pkg['main'] == null &&
+            (File('${dir.path}/pack.json').existsSync() ||
+                File('${dir.path}/manifest.json').existsSync() ||
+                File('${dir.path}/look.json').existsSync() ||
+                File('${dir.path}/window_frame.json').existsSync());
+        if (isPureJsonDesktopPack) {
+          seenIds.remove(rawId);
+          continue;
+        }
         errors.add(
           ScriptPackDiscoveryError(
             id: rawId,

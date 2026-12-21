@@ -197,7 +197,7 @@ dockStackPlateColours(
   double hover,
 ) {
   final style = KitStyle.of(context);
-  final mac = style.archetype == KitShellArchetype.macos;
+  final mac = style.chrome.dockStackMacStyle;
   final dark = theme.brightness == Brightness.dark;
   final frost = kitEffectiveGlassFrost(KitTier.dock);
   final palette = DockStackPalette.of(dark: dark, frost: frost);

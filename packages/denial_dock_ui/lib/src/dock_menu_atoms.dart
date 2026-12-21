@@ -122,14 +122,14 @@ Map<String, Object?> _dockMenuEvalContext(DockSystemMenuData data) =>
     };
 
 String _settingsLabel(BuildContext context, DockSystemMenuData data, bool zh) {
-  final arch = KitStyle.of(context).archetype;
-  if (arch == KitShellArchetype.windows) {
+  final term = KitStyle.of(context).chrome.dockTerminology;
+  if (term == KitDockTerminology.taskbar) {
     return zh ? '任务栏设置' : 'Taskbar settings';
   }
   if (data.dockShape == DockShape.bar) {
     return zh ? '任务栏设置…' : 'Taskbar Settings…';
   }
-  if (arch == KitShellArchetype.plasma) {
+  if (term == KitDockTerminology.panel) {
     return zh ? '面板设置…' : 'Panel Settings…';
   }
   return zh ? '程序坞设置…' : 'Dock Settings…';

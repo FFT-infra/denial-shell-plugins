@@ -1,0 +1,50 @@
+{
+  "id": "omarchy",
+  "name": "Omarchy",
+  "zhName": "Omarchy 极简平铺",
+  "version": "1.0.0",
+  "kind": "shell",
+  "builtin": true,
+  "slots": [
+    "windowFrame",
+    "primaryBar",
+    "primaryDock",
+    "primaryOsd",
+    "omniLauncher",
+    "launchpad",
+    "primaryPanel",
+    "notificationPanel"
+  ],
+  "composer": {
+    "id": "omarchy",
+    "name": "Omarchy",
+    "zhName": "Omarchy 极简平铺",
+    "barEdge": "top",
+    "barShape": "strip",
+    "includeIsland": false,
+    "workspaceStyle": "numbers",
+    "barStart": [
+      "system",
+      "workspaces"
+    ],
+    "barCenter": [
+      "clock",
+      "indicators"
+    ],
+    "barEnd": [
+      "vitals",
+      "status"
+    ],
+    "dockKind": "none",
+    "dockEdge": "bottom",
+    "dockLeading": [],
+    "dockTrailing": [
+      "dock.stacks",
+      "dock.trash"
+    ],
+    "panelFamily": "omarchy",
+    "windowFrameId": "omarchy",
+    "lookId": "omarchy",
+    "cornerStyle": "sharp"
+  }
+}

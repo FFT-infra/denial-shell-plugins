@@ -296,7 +296,7 @@ extension _DesktopIconsDragHandlers on _DesktopIconsLayerState {
           originGlobalPt: outOrigin + _dragStartLocal!,
           currentGlobalPt: globalPt,
           grabOffset: _dragGrabOffset,
-          style: desktopIconsPolicyForPreset(presetId).visualStyle,
+          style: effectiveDesktopIconsPolicy(presetId).visualStyle,
           sizePreset: effectiveDesktopIconsSize(presetId),
           dimensions: effectiveDesktopIconDimensions(presetId),
           collapsed: _dragCollapsedNotifier,

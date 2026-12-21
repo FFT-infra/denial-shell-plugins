@@ -465,10 +465,10 @@ extension _DockItemInteractions on _DockItemWidgetState {
   }
 
   bool get _isTaskbar {
-    final arch = KitStyle.of(context).archetype;
+    final term = KitStyle.of(context).chrome.dockTerminology;
     return widget.dockShape == DockShape.bar ||
-        arch == KitShellArchetype.windows ||
-        arch == KitShellArchetype.plasma;
+        term == KitDockTerminology.taskbar ||
+        term == KitDockTerminology.panel;
   }
 
   /// Taskbar styles and stacked previews open on any running app (`>= 1`

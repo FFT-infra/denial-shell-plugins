@@ -199,6 +199,9 @@ class _LiveTrayFoldBarAtomState extends ConsumerState<LiveTrayFoldBarAtom> {
     };
     final ink = _hostAtomInk(context);
     final trayState = _trayState!;
+    final forceColor = widget.options['color'] == true
+        ? true
+        : (widget.options['color'] == false ? false : null);
 
     Widget buildIconCell(String id) => Padding(
       padding: const EdgeInsets.symmetric(horizontal: 2),
@@ -210,6 +213,7 @@ class _LiveTrayFoldBarAtomState extends ConsumerState<LiveTrayFoldBarAtom> {
         itemIds: <String>[id],
         horizontal: horizontal,
         crossExtent: BarTokens.height,
+        forceColor: forceColor,
       ),
     );
 

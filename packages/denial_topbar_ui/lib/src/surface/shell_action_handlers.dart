@@ -266,6 +266,44 @@ class ShellActionHandlersHost {
       services.activateWindow(wid);
       return ShellActionResult.okResult;
     });
+    _bind('window.focus', (env) {
+      if (!isMounted()) return ShellActionResult.error('unmounted');
+      final wid = env.intParam('windowId', fallbackToArg: true);
+      if (wid == null) return ShellActionResult.error('missing windowId');
+      services.activateWindow(wid);
+      return ShellActionResult.okResult;
+    });
+    _bind('window.toggle_minimize', (env) {
+      if (!isMounted()) return ShellActionResult.error('unmounted');
+      final wid = env.intParam('windowId', fallbackToArg: true);
+      if (wid == null) return ShellActionResult.error('missing windowId');
+      final wins = ref.read(services.windows(output.monitorId));
+      for (final w in wins) {
+        if (w.id == wid) {
+          if (w.active && !w.minimized) {
+            services.minimizeWindow(wid);
+          } else {
+            services.activateWindow(wid);
+          }
+          return ShellActionResult.okResult;
+        }
+      }
+      services.activateWindow(wid);
+      return ShellActionResult.okResult;
+    });
+    _bind('window.close', (env) {
+      if (!isMounted()) return ShellActionResult.error('unmounted');
+      final wid = env.intParam('windowId', fallbackToArg: true);
+      if (wid == null) return ShellActionResult.error('missing windowId');
+      final allWins = ref.read(shellControllerProvider).windows;
+      for (final w in allWins) {
+        if (w.objectId == wid) {
+          ref.read(shellControllerProvider.notifier).closeWindow(w);
+          return ShellActionResult.okResult;
+        }
+      }
+      return ShellActionResult.error('window not found');
+    });
     _bind('window.switcher_next', (_) {
       shellWindowSwitcher.step(1);
       return ShellActionResult.okResult;

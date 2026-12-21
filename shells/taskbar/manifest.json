@@ -1,0 +1,1038 @@
+{
+  "schemaVersion": 1,
+  "minEngineVersion": "0.6.14",
+  "id": "taskbar",
+  "name": "Compact Taskbar",
+  "zhName": "紧凑底部任务栏",
+  "look": "windows",
+  "fallbackManifestId": "mac",
+  "screenCorners": {
+    "enabled": false,
+    "radius": 16.0,
+    "colorArgb": 4278190080,
+    "opacity": 1.0,
+    "outputs": {
+      "scope": "all"
+    }
+  },
+  "windowFrame": {
+    "id": "windows",
+    "titleBarHeight": 36.0,
+    "borders": {
+      "left": 1.0,
+      "top": 1.0,
+      "right": 1.0,
+      "bottom": 1.0
+    },
+    "resizeReach": 12.0,
+    "cornerRadiusTop": 8.0,
+    "cornerRadiusBottom": 8.0,
+    "material": "solid",
+    "showAppIcon": true,
+    "appIconSize": 16.0,
+    "titleAlign": "left",
+    "titleFontSize": 12.5,
+    "titleFontWeight": 400,
+    "buttonSide": "right",
+    "buttonStyle": "fluent",
+    "buttonOrder": [
+      "minimize",
+      "maximize",
+      "close"
+    ],
+    "buttonWidth": 46.0,
+    "buttonRadius": 0.0,
+    "buttonGap": 0.0,
+    "buttonEdgePadding": 0.0,
+    "showGlyphsOnGroupHoverOnly": false,
+    "enableQuickTileOnZoom": true,
+    "darkActive": {
+      "bar": "#FF202020",
+      "border": "#3DFFFFFF",
+      "text": "#F5FFFFFF",
+      "buttonHover": "#19FFFFFF",
+      "closeHoverBg": "#FFC42B1C",
+      "closeHoverFg": "#FFFFFFFF",
+      "trafficClose": "#FFFF5F57",
+      "trafficMinimize": "#FFFEBC2E",
+      "trafficZoom": "#FF28C840",
+      "trafficGlyph": "#B8000000"
+    },
+    "darkInactive": {
+      "bar": "#FF1C1C1C",
+      "border": "#1EFFFFFF",
+      "text": "#80FFFFFF",
+      "buttonHover": "#19FFFFFF",
+      "closeHoverBg": "#FFC42B1C",
+      "closeHoverFg": "#FFFFFFFF",
+      "trafficClose": "#FF4A4D55",
+      "trafficMinimize": "#FF4A4D55",
+      "trafficZoom": "#FF4A4D55",
+      "trafficGlyph": "#B8000000"
+    },
+    "lightActive": {
+      "bar": "#FFF3F3F3",
+      "border": "#28000000",
+      "text": "#EB1A1A1A",
+      "buttonHover": "#11000000",
+      "closeHoverBg": "#FFC42B1C",
+      "closeHoverFg": "#FFFFFFFF",
+      "trafficClose": "#FFFF5F57",
+      "trafficMinimize": "#FFFEBC2E",
+      "trafficZoom": "#FF28C840",
+      "trafficGlyph": "#B8000000"
+    },
+    "lightInactive": {
+      "bar": "#FFF9F9F9",
+      "border": "#16000000",
+      "text": "#751A1A1A",
+      "buttonHover": "#11000000",
+      "closeHoverBg": "#FFC42B1C",
+      "closeHoverFg": "#FFFFFFFF",
+      "trafficClose": "#FFC7C7CC",
+      "trafficMinimize": "#FFC7C7CC",
+      "trafficZoom": "#FFC7C7CC",
+      "trafficGlyph": "#B8000000"
+    }
+  },
+  "defaults": {
+    "barMode": "hidden",
+    "dockVisible": true,
+    "bar": {
+      "shape": "strip",
+      "barSide": "auto",
+      "cap": "round",
+      "ground": "none",
+      "groundOpacity": 0.55,
+      "groundTint": "wallpaper",
+      "borderWidth": 0,
+      "borderColour": "ink",
+      "textScale": 1,
+      "partGap": 6,
+      "edgeMargin": 6,
+      "endInset": null,
+      "contentPadding": 0,
+      "cornerRadius": 14,
+      "partPill": "none",
+      "barHeight": null,
+      "clockCustomFormat": null,
+      "concaveEdge": false,
+      "islandNotch": false,
+      "workspaceStyle": "dots",
+      "workspacePlacement": "island",
+      "collapseItems": true,
+      "trayFold": "popover",
+      "trayChevronStyle": "autoEdge",
+      "trayPopoutOnAttention": true,
+      "trayShowDivider": false,
+      "trayHighlightHidden": false,
+      "trayCollapseBuiltinStatus": false,
+      "volumeVisibility": "always",
+      "mediaVisibility": "always",
+      "systemMenuIcon": "auto",
+      "start": [
+        "system",
+        "app"
+      ],
+      "center": [
+        "island"
+      ],
+      "end": [
+        "status",
+        "clock"
+      ]
+    },
+    "dock": {
+      "leading": [
+        "taskbar.widgets_button",
+        "dock.flex",
+        "dock.launcher",
+        "taskbar.search_pill",
+        "taskbar.task_view"
+      ],
+      "trailing": [
+        "status.tray",
+        "taskbar.ime",
+        "taskbar.quick_pill",
+        "taskbar.clock_stacked",
+        "taskbar.show_desktop"
+      ],
+      "shape": "bar",
+      "align": "center",
+      "visibility": "always",
+      "showMinimizedWindows": false
+    }
+  },
+  "settingsBlueprint": {
+    "hubOverrides": {
+      "bar": {
+        "title": "Top Bar (Hidden)",
+        "zhTitle": "顶部栏（已隐藏）",
+        "subtitle": "Optional extra top bar; Windows 11 uses the bottom Taskbar by default.",
+        "zhSubtitle": "可选扩展顶栏，Windows 11 默认仅使用底部任务栏。",
+        "hiddenTabs": [
+          "island"
+        ],
+        "preferredTab": "surfaces",
+        "hidden": true
+      },
+      "dock": {
+        "title": "Taskbar & Start Menu",
+        "zhTitle": "任务栏与开始菜单",
+        "subtitle": "Configure taskbar edge and behavior, icon style, Start menu, and pinned apps.",
+        "zhSubtitle": "调整任务栏停靠位置、交互方式、图标样式与固定应用分区。",
+        "hiddenSections": [
+          "waveMagnification"
+        ],
+        "preferredTab": "behavior"
+      }
+    }
+  },
+  "surfaces": [
+    {
+      "id": "taskbar.topbar",
+      "slot": "primaryBar",
+      "role": "bar",
+      "layer": "aboveWindows",
+      "enabled": false,
+      "outputs": {
+        "scope": "all"
+      },
+      "placement": {
+        "mode": "edge",
+        "edge": "top",
+        "order": 0,
+        "thickness": 32.0,
+        "lengthMode": "full",
+        "lengthPercent": 100.0,
+        "align": "center",
+        "insets": {
+          "top": 0.0,
+          "right": 0.0,
+          "bottom": 0.0,
+          "left": 0.0
+        }
+      },
+      "lifecycle": {
+        "reserveWorkArea": true,
+        "workAreaStackMode": "stack",
+        "autoHide": "never",
+        "hideOnFullscreen": true,
+        "showInOverview": true,
+        "showOnDesktop": true,
+        "occupiesDesktop": false,
+        "clickThrough": false,
+        "dismissOnOutsideTap": true
+      },
+      "chrome": {
+        "material": "blur",
+        "cornerRadius": 0.0,
+        "padding": 0.0,
+        "edgeAttachment": "topEdge",
+        "scrimOpacity": 0.0,
+        "motion": "subtle"
+      },
+      "root": {
+        "id": "taskbar_bar_root",
+        "kind": "atom",
+        "atomId": "bar.strip"
+      }
+    },
+    {
+      "id": "taskbar.dock",
+      "slot": "primaryDock",
+      "role": "dock",
+      "layer": "aboveWindows",
+      "enabled": true,
+      "outputs": {
+        "scope": "all"
+      },
+      "placement": {
+        "mode": "edge",
+        "edge": "bottom",
+        "order": 0,
+        "thickness": 48.0,
+        "lengthMode": "full",
+        "lengthPercent": 100.0,
+        "align": "center",
+        "insets": {
+          "top": 0.0,
+          "right": 0.0,
+          "bottom": 0.0,
+          "left": 0.0
+        }
+      },
+      "lifecycle": {
+        "reserveWorkArea": true,
+        "workAreaStackMode": "stack",
+        "autoHide": "never",
+        "hideOnFullscreen": true,
+        "showInOverview": true,
+        "showOnDesktop": true,
+        "occupiesDesktop": false,
+        "clickThrough": false,
+        "dismissOnOutsideTap": true
+      },
+      "chrome": {
+        "material": "blur",
+        "cornerRadius": 0.0,
+        "padding": 0.0,
+        "edgeAttachment": "bottomEdge",
+        "scrimOpacity": 0.0,
+        "motion": "springPop"
+      },
+      "root": {
+        "id": "taskbar_dock_root",
+        "kind": "atom",
+        "atomId": "taskbar.surface"
+      }
+    },
+    {
+      "id": "taskbar.osd",
+      "slot": "primaryOsd",
+      "role": "osd",
+      "layer": "overlay",
+      "enabled": true,
+      "outputs": {
+        "scope": "active"
+      },
+      "placement": {
+        "mode": "anchor",
+        "anchor": "topTrailing",
+        "width": 240.0,
+        "maxHeight": 80.0,
+        "insets": {
+          "top": 10.0,
+          "right": 12.0,
+          "bottom": 10.0,
+          "left": 12.0
+        }
+      },
+      "lifecycle": {
+        "reserveWorkArea": false,
+        "workAreaStackMode": "stack",
+        "autoHide": "never",
+        "hideOnFullscreen": false,
+        "showInOverview": true,
+        "showOnDesktop": true,
+        "occupiesDesktop": false,
+        "clickThrough": false,
+        "dismissOnOutsideTap": false
+      },
+      "chrome": {
+        "material": "liquidGlass",
+        "cornerRadius": 20.0,
+        "padding": 6.0,
+        "edgeAttachment": "none",
+        "scrimOpacity": 0.0,
+        "motion": "springPop"
+      },
+      "root": {
+        "id": "taskbar_osd_root",
+        "kind": "atom",
+        "atomId": "osd.watcher"
+      }
+    },
+    {
+      "id": "taskbar.omni_launcher",
+      "slot": "omniLauncher",
+      "role": "panel",
+      "layer": "overlay",
+      "enabled": true,
+      "outputs": {
+        "scope": "active"
+      },
+      "placement": {
+        "mode": "anchor",
+        "anchor": "topCenter",
+        "width": 780.0,
+        "maxHeight": 580.0,
+        "insets": {
+          "top": 24.0,
+          "right": 24.0,
+          "bottom": 24.0,
+          "left": 24.0
+        }
+      },
+      "lifecycle": {
+        "reserveWorkArea": false,
+        "workAreaStackMode": "stack",
+        "autoHide": "never",
+        "hideOnFullscreen": true,
+        "showInOverview": true,
+        "showOnDesktop": true,
+        "occupiesDesktop": false,
+        "clickThrough": false,
+        "dismissOnOutsideTap": true
+      },
+      "chrome": {
+        "material": "frameless",
+        "cornerRadius": 28.0,
+        "padding": 0.0,
+        "edgeAttachment": "none",
+        "scrimOpacity": 0.0,
+        "motion": "springPop"
+      },
+      "config": {
+        "fixedAnchor": true,
+        "disableEditContextMenu": true,
+        "motionStyle": "spotlight",
+        "topFraction": 0.20672097759674135
+      },
+      "root": {
+        "id": "taskbar_omni_launcher_root",
+        "kind": "atom",
+        "atomId": "omni.launcher"
+      }
+    },
+    {
+      "id": "taskbar.launchpad",
+      "slot": "launchpad",
+      "role": "panel",
+      "layer": "overlay",
+      "enabled": true,
+      "outputs": {
+        "scope": "active"
+      },
+      "placement": {
+        "mode": "anchor",
+        "anchor": "fullScreen",
+        "insets": {
+          "top": 0.0,
+          "right": 0.0,
+          "bottom": 0.0,
+          "left": 0.0
+        }
+      },
+      "lifecycle": {
+        "reserveWorkArea": false,
+        "workAreaStackMode": "stack",
+        "autoHide": "never",
+        "hideOnFullscreen": true,
+        "showInOverview": true,
+        "showOnDesktop": true,
+        "occupiesDesktop": false,
+        "clickThrough": false,
+        "dismissOnOutsideTap": true
+      },
+      "chrome": {
+        "material": "frameless",
+        "cornerRadius": 0.0,
+        "padding": 0.0,
+        "edgeAttachment": "none",
+        "scrimOpacity": 0.0,
+        "motion": "springPop"
+      },
+      "config": {
+        "edgeToEdge": true,
+        "disableEditContextMenu": true,
+        "motionStyle": "launchpad"
+      },
+      "root": {
+        "id": "taskbar_launchpad_root",
+        "kind": "atom",
+        "atomId": "omni.launchpad"
+      }
+    },
+    {
+      "id": "windows.start_menu",
+      "slot": "launcherPanel",
+      "role": "panel",
+      "layer": "overlay",
+      "enabled": true,
+      "outputs": {
+        "scope": "active"
+      },
+      "placement": {
+        "mode": "anchor",
+        "anchor": "bottomCenter",
+        "width": 640.0,
+        "maxHeight": 688.0,
+        "insets": {
+          "top": 12.0,
+          "right": 12.0,
+          "bottom": 12.0,
+          "left": 12.0
+        }
+      },
+      "lifecycle": {
+        "reserveWorkArea": false,
+        "workAreaStackMode": "stack",
+        "autoHide": "never",
+        "hideOnFullscreen": true,
+        "showInOverview": true,
+        "showOnDesktop": true,
+        "occupiesDesktop": false,
+        "clickThrough": false,
+        "dismissOnOutsideTap": true
+      },
+      "chrome": {
+        "material": "blur",
+        "cornerRadius": 8.0,
+        "padding": 0.0,
+        "edgeAttachment": "none",
+        "scrimOpacity": 0.0,
+        "motion": "springPop"
+      },
+      "config": {
+        "fixedAnchor": true
+      },
+      "root": {
+        "id": "win_start_root",
+        "kind": "atom",
+        "atomId": "start.menu",
+        "atomOptions": {
+          "columns": 6,
+          "pinnedRows": 3,
+          "recommendedLimit": 6,
+          "showSearch": true,
+          "showRecommended": true,
+          "showPowerFooter": true
+        }
+      }
+    },
+    {
+      "id": "windows.winx_menu",
+      "slot": "launcherContextMenu",
+      "role": "panel",
+      "layer": "overlay",
+      "enabled": true,
+      "outputs": {
+        "scope": "active"
+      },
+      "placement": {
+        "mode": "anchor",
+        "anchor": "bottomCenter",
+        "width": 242.0,
+        "maxHeight": 540.0,
+        "insets": {
+          "top": 12.0,
+          "right": 12.0,
+          "bottom": 10.0,
+          "left": 12.0
+        }
+      },
+      "lifecycle": {
+        "reserveWorkArea": false,
+        "workAreaStackMode": "stack",
+        "autoHide": "never",
+        "hideOnFullscreen": true,
+        "showInOverview": true,
+        "showOnDesktop": true,
+        "occupiesDesktop": false,
+        "clickThrough": false,
+        "dismissOnOutsideTap": true
+      },
+      "chrome": {
+        "material": "blur",
+        "cornerRadius": 8.0,
+        "padding": 0.0,
+        "edgeAttachment": "none",
+        "scrimOpacity": 0.0,
+        "motion": "springPop"
+      },
+      "config": {
+        "fixedAnchor": true,
+        "anchorToTrigger": true
+      },
+      "root": {
+        "id": "win_winx_root",
+        "kind": "atom",
+        "atomId": "start.winx_menu"
+      }
+    },
+    {
+      "id": "windows.widgets_board",
+      "slot": "widgetsPanel",
+      "role": "panel",
+      "layer": "overlay",
+      "enabled": true,
+      "outputs": {
+        "scope": "active"
+      },
+      "placement": {
+        "mode": "anchor",
+        "anchor": "leftFullHeight",
+        "width": 440.0,
+        "maxHeight": 740.0,
+        "insets": {
+          "top": 12.0,
+          "right": 12.0,
+          "bottom": 12.0,
+          "left": 12.0
+        }
+      },
+      "lifecycle": {
+        "reserveWorkArea": false,
+        "workAreaStackMode": "stack",
+        "autoHide": "never",
+        "hideOnFullscreen": true,
+        "showInOverview": true,
+        "showOnDesktop": true,
+        "occupiesDesktop": false,
+        "clickThrough": false,
+        "dismissOnOutsideTap": true
+      },
+      "chrome": {
+        "material": "blur",
+        "cornerRadius": 8.0,
+        "padding": 16.0,
+        "edgeAttachment": "leftEdge",
+        "scrimOpacity": 0.0,
+        "motion": "edgeSlide"
+      },
+      "config": {
+        "fixedAnchor": true
+      },
+      "root": {
+        "id": "win_widgets_root",
+        "kind": "column",
+        "gap": 12.0,
+        "align": "stretch",
+        "children": [
+          {
+            "id": "win_widgets_clock",
+            "kind": "atom",
+            "atomId": "clock.digital",
+            "atomOptions": {
+              "compact": true
+            }
+          },
+          {
+            "id": "win_widgets_weather",
+            "kind": "atom",
+            "atomId": "weather.summary"
+          },
+          {
+            "id": "win_widgets_agenda_card",
+            "kind": "card",
+            "glassProfile": "blur",
+            "radius": 8.0,
+            "padding": 12.0,
+            "children": [
+              {
+                "id": "win_widgets_agenda",
+                "kind": "atom",
+                "atomId": "calendar.agenda_list",
+                "atomOptions": {
+                  "maxItems": 5
+                }
+              }
+            ]
+          },
+          {
+            "id": "win_widgets_vitals",
+            "kind": "atom",
+            "atomId": "vitals.graph",
+            "atomOptions": {
+              "showTemp": true,
+              "height": 62
+            }
+          },
+          {
+            "id": "win_widgets_media",
+            "kind": "atom",
+            "atomId": "media.waveform",
+            "atomOptions": {
+              "showWaveform": true,
+              "showProgressRing": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "windows.quick_settings",
+      "slot": "primaryPanel",
+      "role": "panel",
+      "layer": "overlay",
+      "enabled": true,
+      "outputs": {
+        "scope": "active"
+      },
+      "placement": {
+        "mode": "anchor",
+        "anchor": "bottomTrailing",
+        "width": 360.0,
+        "maxHeight": 620.0,
+        "insets": {
+          "top": 12.0,
+          "right": 12.0,
+          "bottom": 12.0,
+          "left": 12.0
+        }
+      },
+      "lifecycle": {
+        "reserveWorkArea": false,
+        "workAreaStackMode": "stack",
+        "autoHide": "never",
+        "hideOnFullscreen": true,
+        "showInOverview": true,
+        "showOnDesktop": true,
+        "occupiesDesktop": false,
+        "clickThrough": false,
+        "dismissOnOutsideTap": true
+      },
+      "chrome": {
+        "material": "blur",
+        "cornerRadius": 8.0,
+        "padding": 0.0,
+        "edgeAttachment": "none",
+        "scrimOpacity": 0.0,
+        "motion": "springPop"
+      },
+      "config": {
+        "fixedAnchor": true,
+        "fullBleedSubpages": true,
+        "showSubpageHeader": false,
+        "subpageTransition": "slide"
+      },
+      "root": {
+        "id": "win_cc_root",
+        "kind": "column",
+        "gap": 0.0,
+        "align": "stretch",
+        "children": [
+          {
+            "id": "win_cc_body",
+            "kind": "column",
+            "padding": 18.0,
+            "gap": 18.0,
+            "align": "stretch",
+            "children": [
+              {
+                "id": "win_cc_grid",
+                "kind": "tileGrid",
+                "gap": 12.0,
+                "columns": 3,
+                "atomOptions": {
+                  "binding": "controls",
+                  "editable": true,
+                  "tileSkin": "fluent",
+                  "layoutScope": "windows",
+                  "cellHeight": 74.0,
+                  "showEntrance": false,
+                  "showEditFooter": true,
+                  "maxGridHeight": 162.0,
+                  "defaultControls": [
+                    "wifi",
+                    "bluetooth",
+                    "airplane",
+                    "focus",
+                    "night",
+                    "powermode",
+                    "vpn",
+                    "caffeine",
+                    "screenshot",
+                    "rotateLock"
+                  ],
+                  "defaultTileSizes": [
+                    "wifi:1x1",
+                    "bluetooth:1x1",
+                    "airplane:1x1",
+                    "focus:1x1",
+                    "night:1x1",
+                    "powermode:1x1",
+                    "vpn:1x1",
+                    "caffeine:1x1",
+                    "screenshot:1x1",
+                    "rotateLock:1x1"
+                  ]
+                }
+              },
+              {
+                "id": "win_cc_sliders",
+                "kind": "atom",
+                "atomId": "qs.fluent_sliders",
+                "atomOptions": {
+                  "showBrightness": true,
+                  "showVolume": true
+                }
+              },
+              {
+                "id": "win_cc_media",
+                "kind": "atom",
+                "visibleWhen": "media.playing == true",
+                "atomId": "media.player"
+              }
+            ]
+          },
+          {
+            "id": "win_cc_footer",
+            "kind": "atom",
+            "atomId": "qs.battery_footer"
+          }
+        ]
+      },
+      "subpages": {
+        "wifi": {
+          "id": "wifi",
+          "title": "Wi-Fi",
+          "zhTitle": "Wi-Fi",
+          "root": {
+            "id": "win_sub_wifi_fluent",
+            "kind": "atom",
+            "atomId": "fluent.wifi_subpage"
+          }
+        },
+        "bluetooth": {
+          "id": "bluetooth",
+          "title": "Bluetooth",
+          "zhTitle": "蓝牙",
+          "root": {
+            "id": "win_sub_bt_fluent",
+            "kind": "atom",
+            "atomId": "fluent.bluetooth_subpage"
+          }
+        },
+        "sound": {
+          "id": "sound",
+          "title": "Select a sound output",
+          "zhTitle": "选择声音输出",
+          "root": {
+            "id": "win_sub_audio_fluent",
+            "kind": "atom",
+            "atomId": "fluent.sound_subpage"
+          }
+        },
+        "audio": {
+          "id": "sound",
+          "title": "Select a sound output",
+          "zhTitle": "选择声音输出",
+          "root": {
+            "id": "win_sub_audio_fluent",
+            "kind": "atom",
+            "atomId": "fluent.sound_subpage"
+          }
+        },
+        "display": {
+          "id": "display",
+          "title": "Display & Night light",
+          "zhTitle": "显示与夜览",
+          "root": {
+            "id": "win_sub_display_fluent",
+            "kind": "atom",
+            "atomId": "fluent.display_subpage"
+          }
+        },
+        "battery": {
+          "id": "powermode",
+          "title": "Power mode",
+          "zhTitle": "电源模式",
+          "root": {
+            "id": "win_sub_power_fluent",
+            "kind": "atom",
+            "atomId": "fluent.power_subpage"
+          }
+        },
+        "powermode": {
+          "id": "powermode",
+          "title": "Power mode",
+          "zhTitle": "电源模式",
+          "root": {
+            "id": "win_sub_power_fluent",
+            "kind": "atom",
+            "atomId": "fluent.power_subpage"
+          }
+        },
+        "power": {
+          "id": "powermode",
+          "title": "Power mode",
+          "zhTitle": "电源模式",
+          "root": {
+            "id": "win_sub_power_fluent",
+            "kind": "atom",
+            "atomId": "fluent.power_subpage"
+          }
+        },
+        "media": {
+          "id": "media",
+          "title": "Now Playing",
+          "zhTitle": "正在播放",
+          "root": {
+            "id": "win_sub_media_fluent",
+            "kind": "atom",
+            "atomId": "fluent.media_subpage"
+          }
+        },
+        "caffeine": {
+          "id": "caffeine",
+          "title": "Caffeine",
+          "zhTitle": "防休眠",
+          "root": {
+            "id": "win_sub_caffeine",
+            "kind": "atom",
+            "atomId": "caffeine.panel"
+          }
+        },
+        "focus": {
+          "id": "focus",
+          "title": "Focus & Do not disturb",
+          "zhTitle": "专注与勿扰",
+          "root": {
+            "id": "win_sub_focus_fluent",
+            "kind": "atom",
+            "atomId": "fluent.focus_subpage"
+          }
+        },
+        "timer": {
+          "id": "timer",
+          "title": "Timer",
+          "zhTitle": "倒计时",
+          "root": {
+            "id": "win_sub_timer",
+            "kind": "atom",
+            "atomId": "timer.panel"
+          }
+        },
+        "clipboard": {
+          "id": "clipboard",
+          "title": "Clipboard",
+          "zhTitle": "剪贴板历史",
+          "root": {
+            "id": "win_sub_clipboard",
+            "kind": "atom",
+            "atomId": "clipboard.feed"
+          }
+        },
+        "input": {
+          "id": "input",
+          "title": "Touchpad",
+          "zhTitle": "触控板",
+          "root": {
+            "id": "win_sub_input",
+            "kind": "atom",
+            "atomId": "input.touchpad"
+          }
+        },
+        "touchpad": {
+          "id": "input",
+          "title": "Touchpad",
+          "zhTitle": "触控板",
+          "root": {
+            "id": "win_sub_input",
+            "kind": "atom",
+            "atomId": "input.touchpad"
+          }
+        },
+        "shortcuts": {
+          "id": "shortcuts",
+          "title": "Shortcuts",
+          "zhTitle": "快捷键速查",
+          "root": {
+            "id": "win_sub_shortcuts",
+            "kind": "atom",
+            "atomId": "shortcuts.list"
+          }
+        },
+        "vitals": {
+          "id": "vitals",
+          "title": "System Vitals",
+          "zhTitle": "系统详情监测",
+          "root": {
+            "id": "win_sub_vitals",
+            "kind": "atom",
+            "atomId": "vitals.monitor"
+          }
+        }
+      }
+    },
+    {
+      "id": "windows.notifications",
+      "slot": "notificationPanel",
+      "role": "panel",
+      "layer": "overlay",
+      "enabled": true,
+      "outputs": {
+        "scope": "active"
+      },
+      "placement": {
+        "mode": "anchor",
+        "anchor": "bottomTrailing",
+        "width": 368.0,
+        "maxHeight": 740.0,
+        "insets": {
+          "top": 12.0,
+          "right": 12.0,
+          "bottom": 12.0,
+          "left": 12.0
+        }
+      },
+      "lifecycle": {
+        "reserveWorkArea": false,
+        "workAreaStackMode": "stack",
+        "autoHide": "never",
+        "hideOnFullscreen": true,
+        "showInOverview": true,
+        "showOnDesktop": true,
+        "occupiesDesktop": false,
+        "clickThrough": false,
+        "dismissOnOutsideTap": true
+      },
+      "chrome": {
+        "material": "frameless",
+        "cornerRadius": 8.0,
+        "padding": 0.0,
+        "edgeAttachment": "none",
+        "scrimOpacity": 0.0,
+        "motion": "springPop"
+      },
+      "config": {
+        "preserveFrameless": true,
+        "fixedAnchor": true
+      },
+      "root": {
+        "id": "win_nc_root",
+        "kind": "column",
+        "gap": 12.0,
+        "align": "stretch",
+        "children": [
+          {
+            "id": "win_nc_feed_card",
+            "kind": "card",
+            "glassProfile": "blur",
+            "radius": 8.0,
+            "padding": 16.0,
+            "atomOptions": {
+              "tier": "popover",
+              "exactRadius": true
+            },
+            "children": [
+              {
+                "id": "win_nc_feed",
+                "kind": "atom",
+                "atomId": "notifications.feed",
+                "atomOptions": {
+                  "showDnd": true,
+                  "maxHeight": 220
+                }
+              }
+            ]
+          },
+          {
+            "id": "win_nc_calendar_card",
+            "kind": "card",
+            "glassProfile": "blur",
+            "radius": 8.0,
+            "atomOptions": {
+              "tier": "popover",
+              "exactRadius": true,
+              "bleed": true
+            },
+            "children": [
+              {
+                "id": "win_nc_calendar_focus",
+                "kind": "atom",
+                "atomId": "calendar.focus_card",
+                "atomOptions": {
+                  "showAgenda": true,
+                  "showFocusBar": true
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

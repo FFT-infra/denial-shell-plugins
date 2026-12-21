@@ -137,6 +137,11 @@ class KitSettingsPage {
 }
 
 /// Every settings page the running plugins offer, in sidebar order.
+/// Optional callback registered by the shell host to launch Denial's native
+/// System Settings app from the sidebar footer shortcut.
+VoidCallback? kitSettingsHostSystemSettingsOpener;
+
+/// The single registry of every page shown in the Shell Settings window.
 final KitSettingsPages kitSettingsPages = KitSettingsPages._();
 
 class KitSettingsPages extends ChangeNotifier {
@@ -169,7 +174,7 @@ const String kitSettingsKey = 'denial_shell.settings';
 const double _settingsWidth = 980;
 const double _settingsHeight = 700;
 const double _settingsMinWidth = 680;
-const double _settingsMinHeight = 480;
+const double _settingsMinHeight = 560;
 const double _sidebarWidth = 210;
 const double _drawerCollapseWidth = 840;
 
@@ -566,7 +571,12 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
   }) {
     final prevPage = _page ?? kitSettingsRoute.value?.pageId;
     final prevTab = prevPage == null ? null : kitSettingsActiveTab(prevPage);
-    if (prevPage != null && (prevPage != pageId || prevTab != tabId)) {
+    final isDeepJump = tabId != null || focusId != null;
+    if (!isDeepJump) {
+      // Top-level sidebar switching resets back-navigation history so primary
+      // hubs do not show a redundant back arrow beside the permanent sidebar.
+      _navStack.clear();
+    } else if (prevPage != null && (prevPage != pageId || prevTab != tabId)) {
       _navStack.add((pageId: prevPage, tabId: prevTab));
       if (_navStack.length > 24) _navStack.removeAt(0);
     }
@@ -601,14 +611,15 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
   @override
   Widget build(BuildContext context) {
     final bp = kitSettingsBlueprint.blueprint;
-    final rawPages = <KitSettingsPage>[
-      for (final p in kitSettingsPages.pages)
-        if (kitSettingsBlueprint.isHubVisible(p.id)) p,
-    ];
-    final allPages = kitOrderPages<KitSettingsPage>(
-      rawPages.isEmpty ? kitSettingsPages.pages : rawPages,
+    final registeredPages = kitOrderPages<KitSettingsPage>(
+      kitSettingsPages.pages,
       orderOf: (p) => bp.effectiveHubOrder(p.id, p.order),
     );
+    final rawPages = <KitSettingsPage>[
+      for (final p in registeredPages)
+        if (kitSettingsBlueprint.isHubVisible(p.id)) p,
+    ];
+    final allPages = rawPages.isEmpty ? registeredPages : rawPages;
     final width = _winWidth
         .clamp(_settingsMinWidth, math.max(_settingsMinWidth, widget.maxWidth))
         .toDouble();
@@ -627,7 +638,7 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
     final hasQuery = _query.trim().isNotEmpty;
 
     final filtered = kitFilterPages<KitSettingsPage>(
-      allPages,
+      hasQuery ? registeredPages : allPages,
       _query,
       titleOf: (entry) => _titleOf(context, entry),
       groupOf: (entry) => _groupOf(context, entry),
@@ -648,7 +659,7 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
         : const <KitSettingsSearchMatch>[];
     final pageHits = hasQuery
         ? kitSearchSettingsItems<KitSettingsPage>(
-            allPages,
+            registeredPages,
             _query,
             idOf: (p) => p.id,
             titleOf: (p) => _titleOf(context, p),
@@ -665,17 +676,21 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
     ];
 
     final pageById = <String, KitSettingsPage>{
-      for (final p in allPages) p.id: p,
+      for (final p in registeredPages) p.id: p,
     };
     final ids = <String>[for (final p in allPages) p.id];
     final groupById = <String, String>{
       for (final p in allPages)
         p.id: kitSettingsGroupId(p.id, groupId: p.groupId),
     };
+    final directPage = _page != null ? pageById[_page!] : null;
     final chosen =
+        directPage ??
         allPages[kitPageIndex(ids, _page, groupOf: (id) => groupById[id])];
     final index = filtered.indexOf(chosen);
-    final page = index >= 0 || filtered.isEmpty ? chosen : filtered.first;
+    final page = index >= 0 || filtered.isEmpty || directPage != null
+        ? chosen
+        : filtered.first;
 
     final layerScale = KitLayerSpace.maybeOf(context)?.scale ?? 1.0;
     return Focus(

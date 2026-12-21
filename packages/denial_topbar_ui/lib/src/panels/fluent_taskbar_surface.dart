@@ -23,7 +23,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../bar_menu.dart';
-import '../launcher/omni_launcher_sources.dart' show readOmniDockPinnedAppIds;
+import '../launcher/omni_launcher_sources.dart' show readOmniDockPinnedAppList;
 import 'fluent_taskbar_atoms.dart';
 import 'fluent_taskbar_model.dart';
 import 'fluent_taskbar_preview.dart';
@@ -84,7 +84,10 @@ class _FluentTaskbarSurfaceState extends ConsumerState<FluentTaskbarSurface> {
     super.initState();
     _reloadInstanceConfig();
     shellSurfaceInstances.addListener(_reloadInstanceConfig);
-    shellSurfaceRuntime.dockRuntime('primary').attach(_onDockLayout);
+    shellSurfaceRuntime.dockRuntime('primary').attach(
+      _onDockLayout,
+      consumesLayout: false,
+    );
     shellCrossSurfaceDragBus.addListener(_onCrossDragChanged);
     _registerCrossDropTarget();
   }
@@ -225,7 +228,7 @@ class _FluentTaskbarSurfaceState extends ConsumerState<FluentTaskbarSurface> {
     final explicit = primary?.pinnedApps;
     final ids = explicit != null
         ? List<String>.of(explicit)
-        : readOmniDockPinnedAppIds().toList(growable: false);
+        : readOmniDockPinnedAppList();
     final hasExplicit = explicit != null;
     final alignLeft = primary?.align == 'start';
     final showSearch = primary?.partOptions['taskbar.search']?['visible'] != false;
@@ -409,7 +412,9 @@ class _FluentTaskbarSurfaceState extends ConsumerState<FluentTaskbarSurface> {
     FluentTaskbarAppItem item,
     Map<String, LaunchableApplication> appByKey,
   ) {
-    final app = appByKey[item.appId.toLowerCase()];
+    final app =
+        appByKey[normalizeFluentTaskbarAppKey(item.appId)] ??
+        appByKey[item.appId.toLowerCase()];
     if (app != null) {
       unawaited(widget.services.launchApplication(app.id));
     }
@@ -469,12 +474,12 @@ class _FluentTaskbarSurfaceState extends ConsumerState<FluentTaskbarSurface> {
     required bool zh,
   }) {
     _dismissPreview();
-    final key = item.appId.toLowerCase();
+    final key = normalizeFluentTaskbarAppKey(item.appId);
     final appWindows = <DenialWindow>[
       for (final w in openWindows)
-        if (w.appId.trim().toLowerCase() == key) w,
+        if (normalizeFluentTaskbarAppKey(w.appId) == key) w,
     ];
-    final launchable = appByKey[key];
+    final launchable = appByKey[key] ?? appByKey[item.appId.toLowerCase()];
     final pinId = launchable != null && launchable.appId.trim().isNotEmpty
         ? launchable.appId.trim()
         : item.appId;
@@ -566,15 +571,15 @@ class _FluentTaskbarSurfaceState extends ConsumerState<FluentTaskbarSurface> {
     final appByKey = <String, LaunchableApplication>{};
     final appLabels = <String, String>{};
     for (final app in apps) {
-      final k1 = app.id.trim().toLowerCase();
-      final k2 = app.appId.trim().toLowerCase();
-      if (k1.isNotEmpty) {
-        appByKey[k1] = app;
-        appLabels[k1] = app.name;
-      }
-      if (k2.isNotEmpty) {
-        appByKey[k2] = app;
-        appLabels[k2] = app.name;
+      for (final rawKey in <String>[
+        app.id.trim().toLowerCase(),
+        app.appId.trim().toLowerCase(),
+        normalizeFluentTaskbarAppKey(app.id),
+        normalizeFluentTaskbarAppKey(app.appId),
+      ]) {
+        if (rawKey.isEmpty) continue;
+        appByKey[rawKey] = app;
+        appLabels[rawKey] = app.name;
       }
     }
 

@@ -221,9 +221,11 @@ class BarMenuMetrics {
     flushWithoutLeading: false,
   );
 
-  /// Resolves the canonical desktop context-menu geometry for [presetId].
-  static BarMenuMetrics forDesktopPreset(String presetId) {
-    return switch (presetId.trim().toLowerCase()) {
+  /// Resolves desktop context-menu geometry directly from a pure-data
+  /// `KitChromeSpec.contextMenuStyle` token (`desktop`, `taskbar`, `material`,
+  /// `capsule`, `omarchy`).
+  static BarMenuMetrics forChromeStyle(String style) {
+    return switch (style.trim().toLowerCase()) {
       'taskbar' || 'windows' || 'plasma' => desktopTaskbar,
       'material' || 'dms' => desktopMaterial,
       'capsule' || 'noctalia' || 'caelestia' || 'gnome' || 'cosmic' =>
@@ -231,6 +233,22 @@ class BarMenuMetrics {
       'omarchy' => desktopOmarchy,
       _ => desktop,
     };
+  }
+
+  /// Resolves the canonical desktop context-menu geometry, preferring the
+  /// active look's `chrome.contextMenuStyle` when an external desktop pack or
+  /// manifest override is active, and falling back to [presetId].
+  static BarMenuMetrics forDesktopPreset(
+    String presetId, {
+    String? chromeStyle,
+  }) {
+    if (chromeStyle != null && chromeStyle.trim().isNotEmpty) {
+      return forChromeStyle(chromeStyle);
+    }
+    if (kitStyle.hasManifestOverride) {
+      return forChromeStyle(kitStyle.value.chrome.contextMenuStyle);
+    }
+    return forChromeStyle(presetId);
   }
 }
 

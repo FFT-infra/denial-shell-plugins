@@ -14,6 +14,7 @@ Denial Shell (`plugins/denial_shell`) is one external Denial plugin backed inter
 ## Judgment Calls
 
 - **`mac` golden baseline**: Keep the default `mac` preset visually and interactively faithful.
+- **Single-folder Desktop Pack contract**: Every official and user desktop style under `shells/<id>/` follows `docs/desktop-pack-spec.md` (4 JSON files driving generic capability atoms with zero preset hardcoding).
 - **Crisp cached vectors**: Use `KitIcons` or `KitCachedVector` for static icons; reserve `CustomPaint` for continuous procedural or animated rendering.
 
 ## Enforcement

@@ -1,6 +1,8 @@
 import 'package:denial_design/kit_layer.dart' show closeKitPanel;
 import 'package:denial_design/kit_store.dart';
 import 'package:denial_design/kit_style.dart';
+import 'package:denial_module_engine/desktop_pack_loader.dart'
+    show desktopPackRuntime;
 import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_module_engine/kit_presets.dart';
 import 'package:denial_module_engine/manifest_settings_form.dart'
@@ -10,6 +12,7 @@ import 'package:denial_module_engine/shell_preset.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'bar_settings.dart';
+import 'surface/shell_window_frame_sync.dart' show rememberDirectoryStyleState;
 
 // The layout page is a part of the settings panel, which imports this file;
 // the preset tools reach it from here.
@@ -56,34 +59,48 @@ class BarSettingsController extends AsyncNotifier<BarSettings> {
 /// [fresh] the preset is applied as it ships and its memory is dropped.
 void applyShellPreset(WidgetRef ref, ShellPreset preset, {bool fresh = false}) {
   final settings = ref.read(barSettingsProvider).value;
-  final stored = kitStore.read()['presets'];
-  final memory = <String, Object?>{
-    if (stored is Map)
-      for (final entry in stored.entries)
-        if (entry.key is String) entry.key as String: entry.value,
-  };
   final leaving = ShellPreset.byId(kitPreset.value);
   final known = ShellPreset.everything.any(
     (one) => one.id == kitPreset.value,
   );
   final dockRuntime = shellSurfaceRuntime.dockRuntime();
-  if (settings != null && known && leaving.id != preset.id) {
+  final leavingPack = desktopPackRuntime.activePack;
+  final leavingExternalOverride =
+      leavingPack != null ||
+      shellManifestRegistry.activeOverrideId != null;
+  if (leavingPack != null && leavingPack.id != preset.id) {
+    rememberDirectoryStyleState(
+      leavingPack,
+      barLayout: settings?.layoutJson(),
+    );
+  }
+  final stored = kitStore.read()['presets'];
+  final effectiveMemory = <String, Object?>{
+    if (stored is Map)
+      for (final entry in stored.entries)
+        if (entry.key is String) entry.key as String: entry.value,
+  };
+  if (leavingPack == null &&
+      settings != null &&
+      known &&
+      !leavingExternalOverride &&
+      leaving.id != preset.id) {
     final diff = leaving.remember(
       look: kitStyle.chosen,
       barMode: shellSurfaceRuntime.barMode.key,
       dockVisible: kitDockEnabled.value,
       bar: settings.layoutJson(),
-      dock: dockRuntime.layout,
-      before: memory[leaving.id],
+      dock: (leaving.dockVisible ?? true) ? dockRuntime.layout : null,
+      before: effectiveMemory[leaving.id],
     );
     if (diff.isNotEmpty) {
-      memory[leaving.id] = diff;
+      effectiveMemory[leaving.id] = diff;
     } else {
-      memory.remove(leaving.id);
+      effectiveMemory.remove(leaving.id);
     }
   }
   if (fresh) {
-    memory.remove(preset.id);
+    effectiveMemory.remove(preset.id);
     kitPaletteOverride.set(null);
     kitSurfaceMode.value = null;
     kitPanelStyle.value = null;
@@ -98,19 +115,31 @@ void applyShellPreset(WidgetRef ref, ShellPreset preset, {bool fresh = false}) {
     kitGlassDispersion.value = 0.0;
     kitGlassSaturation.value = 1.0;
     kitGlassSurfaces.clearAll();
-  } else if (memory.containsKey(preset.id)) {
-    final migrated = preset.migrateMemory(memory[preset.id]);
+  } else if (effectiveMemory.containsKey(preset.id)) {
+    final migrated = preset.migrateMemory(effectiveMemory[preset.id]);
     if (migrated.isEmpty) {
-      memory.remove(preset.id);
+      effectiveMemory.remove(preset.id);
     } else {
-      memory[preset.id] = migrated;
+      effectiveMemory[preset.id] = migrated;
     }
   }
-  kitStore.put('presets', memory);
-  final next = preset.recall(memory[preset.id]);
+  kitStore.put('presets', effectiveMemory);
+  final next = preset.recall(effectiveMemory[preset.id]);
   if (shellScriptManager.tryOn.isActive) {
     shellScriptManager.tryOn.dispose();
   }
+  // If the user created a directory override pack under shells/<preset.id>/,
+  // activate that user override directly through the unified folder runtime.
+  final userBuiltinOverride = desktopPackRuntime.userOverrideForBuiltin(
+    preset.id,
+  );
+  if (userBuiltinOverride != null) {
+    shellScriptManager.deactivateShell(persist: true);
+    kitPreset.value = preset.id;
+    desktopPackRuntime.activate(userBuiltinOverride, persist: true);
+    return;
+  }
+  desktopPackRuntime.deactivate(persist: true, clearManifestOverride: true);
   shellScriptManager.deactivateShell(persist: true);
   shellManifestRegistry.clearActiveOverride(persist: true);
   final beforeSnapshot = ShellPersonaSnapshot(

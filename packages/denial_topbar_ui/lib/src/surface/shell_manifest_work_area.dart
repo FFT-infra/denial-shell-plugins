@@ -208,9 +208,12 @@ class ShellManifestWorkAreaCoordinator {
     for (final s in manifest.surfaces) {
       if (s.slot == 'primaryBar') {
         final inst = shellSurfaceInstances.byId(s.id);
+        final usesBuiltinStrip = s.root.atomId == 'bar.strip';
+        final lockThickness = s.config['lockThickness'] == true;
         final baseBarHeight =
             inst?.thickness ??
-            (isOverrideActive && s.placement.thickness > 0
+            ((!usesBuiltinStrip || (isOverrideActive && lockThickness)) &&
+                    s.placement.thickness > 0
                 ? s.placement.thickness
                 : barThickness);
         final baseSide = inst != null

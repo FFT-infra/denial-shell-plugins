@@ -1,0 +1,789 @@
+{
+  "schemaVersion": 1,
+  "minEngineVersion": "0.6.14",
+  "id": "material",
+  "name": "Dux Shell",
+  "zhName": "Dux Shell",
+  "look": "dms",
+  "fallbackManifestId": "mac",
+  "screenCorners": {
+    "enabled": false,
+    "radius": 16.0,
+    "colorArgb": 4278190080,
+    "opacity": 1.0,
+    "outputs": {
+      "scope": "all"
+    }
+  },
+  "windowFrame": {
+    "id": "niri",
+    "titleBarHeight": 0.0,
+    "maximizedTitleBarHeight": 0.0,
+    "borders": {
+      "left": 5.0,
+      "top": 5.0,
+      "right": 5.0,
+      "bottom": 5.0
+    },
+    "resizeReach": 10.0,
+    "cornerRadiusTop": 16.0,
+    "cornerRadiusBottom": 16.0,
+    "material": "solid",
+    "showAppIcon": true,
+    "appIconSize": 14.0,
+    "titleAlign": "left",
+    "titleFontSize": 12.0,
+    "titleFontWeight": 500,
+    "buttonSide": "right",
+    "buttonStyle": "compact",
+    "buttonOrder": [
+      "minimize",
+      "maximize",
+      "close"
+    ],
+    "buttonWidth": 24.0,
+    "buttonHeight": 20.0,
+    "buttonRadius": 10.0,
+    "buttonGap": 4.0,
+    "buttonEdgePadding": 8.0,
+    "showGlyphsOnGroupHoverOnly": false,
+    "enableQuickTileOnZoom": true,
+    "darkActive": {
+      "bar": "#EB232624",
+      "border": "#FFA0D9E2",
+      "borderGradient": {
+        "colors": [
+          "#FFA0D9E2",
+          "#FFD9D19B",
+          "#FFEDCE82"
+        ],
+        "stops": [
+          0.0,
+          0.5,
+          1.0
+        ],
+        "angleDeg": 18.0
+      },
+      "text": "#F0E6EDF5",
+      "buttonBg": "#16FFFFFF",
+      "buttonHover": "#2EFFFFFF",
+      "closeHoverBg": "#FFE55353",
+      "closeHoverFg": "#FFFFFFFF",
+      "trafficClose": "#FFFF5F57",
+      "trafficMinimize": "#FFFEBC2E",
+      "trafficZoom": "#FF28C840",
+      "trafficGlyph": "#B8000000"
+    },
+    "darkInactive": {
+      "bar": "#E0101319",
+      "border": "#4D475569",
+      "text": "#7A94A3B8",
+      "buttonBg": "#0AFFFFFF",
+      "buttonHover": "#1FFFFFFF",
+      "closeHoverBg": "#FFE55353",
+      "closeHoverFg": "#FFFFFFFF",
+      "trafficClose": "#FFFF5F57",
+      "trafficMinimize": "#FFFEBC2E",
+      "trafficZoom": "#FF28C840",
+      "trafficGlyph": "#B8000000"
+    },
+    "lightActive": {
+      "bar": "#F2EEF2F6",
+      "border": "#FF0891B2",
+      "borderGradient": {
+        "colors": [
+          "#FFD4C64A",
+          "#FF14B8A6",
+          "#FF0284C7"
+        ],
+        "stops": [
+          0.0,
+          0.5,
+          1.0
+        ],
+        "angleDeg": 135.0
+      },
+      "text": "#E60F172A",
+      "buttonBg": "#0D000000",
+      "buttonHover": "#1A000000",
+      "closeHoverBg": "#FFE55353",
+      "closeHoverFg": "#FFFFFFFF",
+      "trafficClose": "#FFFF5F57",
+      "trafficMinimize": "#FFFEBC2E",
+      "trafficZoom": "#FF28C840",
+      "trafficGlyph": "#B8000000"
+    },
+    "lightInactive": {
+      "bar": "#ECE5E9F0",
+      "border": "#3364748B",
+      "text": "#75334155",
+      "buttonBg": "#07000000",
+      "buttonHover": "#14000000",
+      "closeHoverBg": "#FFE55353",
+      "closeHoverFg": "#FFFFFFFF",
+      "trafficClose": "#FFFF5F57",
+      "trafficMinimize": "#FFFEBC2E",
+      "trafficZoom": "#FF28C840",
+      "trafficGlyph": "#B8000000"
+    }
+  },
+  "defaults": {
+    "paletteSource": "wallpaperHct",
+    "barMode": "shown",
+    "dockVisible": false,
+    "bar": {
+      "shape": "islands",
+      "barSide": "auto",
+      "cap": "round",
+      "ground": "glass",
+      "groundOpacity": 0.8,
+      "groundTint": "panel",
+      "borderWidth": 0,
+      "borderColour": "ink",
+      "textScale": 1,
+      "partGap": 6,
+      "edgeMargin": 6,
+      "endInset": 10,
+      "contentPadding": 8,
+      "cornerRadius": 18,
+      "partPill": "uniform",
+      "barHeight": 34,
+      "clockCustomFormat": "HH:mm:ss  EEEE dd MM月 yyyy",
+      "concaveEdge": false,
+      "islandNotch": false,
+      "workspaceStyle": "dots",
+      "workspacePlacement": "leading",
+      "collapseItems": false,
+      "trayFold": "hover",
+      "trayChevronStyle": "followPreset",
+      "trayPopoutOnAttention": false,
+      "trayShowDivider": false,
+      "trayHighlightHidden": false,
+      "trayCollapseBuiltinStatus": false,
+      "volumeVisibility": "always",
+      "mediaVisibility": "always",
+      "systemMenuIcon": "power",
+      "start": [
+        "system",
+        "workspaces",
+        "app"
+      ],
+      "center": [
+        "clock",
+        "media"
+      ],
+      "end": [
+        "vitals",
+        "status"
+      ]
+    },
+    "dock": {
+      "leading": [
+        "dock.launcher"
+      ],
+      "trailing": [
+        "dock.stacks",
+        "dock.trash"
+      ],
+      "shape": "floating",
+      "align": "packed",
+      "visibility": "always",
+      "showMinimizedWindows": false
+    }
+  },
+  "settingsBlueprint": {
+    "hubOverrides": {
+      "appearance": {
+        "title": "Dux Shell & Material Palette",
+        "zhTitle": "Dux 暗色磨砂与配色",
+        "subtitle": "Tune dark frosted pills, pastel accent, and gradient window focus border.",
+        "zhSubtitle": "自定义暗色磨砂药丸、浅绿强调色与黄青渐变聚焦边框。",
+        "preferredTab": "material"
+      },
+      "bar": {
+        "title": "Dux Pill Bar (DBar)",
+        "zhTitle": "Dux 胶囊顶栏",
+        "subtitle": "Configure Dux independent dark frosted pills, workspace switcher, seconds clock, notepad, telemetry, and power menu.",
+        "zhSubtitle": "自定义 Dux 独立暗色磨砂胶囊、工作区药丸、秒级时钟、便签、系统监控与电源菜单。",
+        "hiddenTabs": [
+          "island"
+        ],
+        "preferredTab": "layout"
+      },
+      "dock": {
+        "title": "Dock",
+        "zhTitle": "程序坞",
+        "subtitle": "Dock is hidden by default for full-height Dux workspace.",
+        "zhSubtitle": "默认隐藏底坞以保留完整纵向空间，可按需开启。",
+        "preferredTab": "behavior",
+        "hidden": true
+      }
+    }
+  },
+  "surfaces": [
+    {
+      "id": "material.topbar",
+      "slot": "primaryBar",
+      "role": "bar",
+      "layer": "aboveWindows",
+      "enabled": true,
+      "outputs": {
+        "scope": "all"
+      },
+      "placement": {
+        "mode": "edge",
+        "edge": "top",
+        "order": 0,
+        "thickness": 40.0,
+        "lengthMode": "full",
+        "lengthPercent": 100.0,
+        "align": "center",
+        "insets": {
+          "top": 0.0,
+          "right": 0.0,
+          "bottom": 0.0,
+          "left": 0.0
+        }
+      },
+      "lifecycle": {
+        "reserveWorkArea": true,
+        "workAreaStackMode": "stack",
+        "autoHide": "never",
+        "hideOnFullscreen": true,
+        "showInOverview": true,
+        "showOnDesktop": true,
+        "occupiesDesktop": false,
+        "clickThrough": false,
+        "dismissOnOutsideTap": true
+      },
+      "chrome": {
+        "material": "frameless",
+        "cornerRadius": 0.0,
+        "padding": 0.0,
+        "edgeAttachment": "topEdge",
+        "scrimOpacity": 0.0,
+        "motion": "subtle"
+      },
+      "root": {
+        "id": "dux_bar_root",
+        "kind": "atom",
+        "atomId": "bar.pills",
+        "atomOptions": {
+          "style": "pills",
+          "pillHeight": 28.0,
+          "topMargin": 8.0,
+          "horizontalMargin": 10.0,
+          "pillGap": 8.0,
+          "borderless": true,
+          "frostOpacity": 0.78,
+          "blurSigma": 12.0,
+          "launcherIcon": "distro",
+          "workspaceStyle": "pills",
+          "focusedShowIcon": true,
+          "focusedShowChevron": false,
+          "clockShowSeconds": true,
+          "clockShowDate": true,
+          "leftWidgets": [
+            "launcher",
+            "workspaces",
+            "focusedWindow"
+          ],
+          "centerWidgets": [
+            "clock",
+            "notepad"
+          ],
+          "rightWidgets": [
+            "tray",
+            "clipboard",
+            "systemMonitor",
+            "notifications",
+            "battery",
+            "controlCenter",
+            "power"
+          ]
+        }
+      }
+    },
+    {
+      "id": "material.dock",
+      "slot": "primaryDock",
+      "role": "dock",
+      "layer": "aboveWindows",
+      "enabled": true,
+      "outputs": {
+        "scope": "all"
+      },
+      "placement": {
+        "mode": "edge",
+        "edge": "bottom",
+        "order": 0,
+        "thickness": 68.0,
+        "lengthMode": "content",
+        "lengthPercent": 100.0,
+        "align": "center",
+        "insets": {
+          "top": 0.0,
+          "right": 0.0,
+          "bottom": 0.0,
+          "left": 0.0
+        }
+      },
+      "lifecycle": {
+        "reserveWorkArea": false,
+        "workAreaStackMode": "stack",
+        "autoHide": "smart",
+        "hideOnFullscreen": true,
+        "showInOverview": true,
+        "showOnDesktop": true,
+        "occupiesDesktop": false,
+        "clickThrough": false,
+        "dismissOnOutsideTap": true
+      },
+      "chrome": {
+        "material": "liquidGlass",
+        "cornerRadius": 22.0,
+        "padding": 4.0,
+        "edgeAttachment": "none",
+        "scrimOpacity": 0.0,
+        "motion": "springPop"
+      },
+      "root": {
+        "id": "material_dock_root",
+        "kind": "atom",
+        "atomId": "dock.surface"
+      }
+    },
+    {
+      "id": "material.omni_launcher",
+      "slot": "omniLauncher",
+      "role": "panel",
+      "layer": "overlay",
+      "enabled": true,
+      "outputs": {
+        "scope": "active"
+      },
+      "placement": {
+        "mode": "anchor",
+        "anchor": "topCenter",
+        "width": 780.0,
+        "maxHeight": 580.0,
+        "insets": {
+          "top": 24.0,
+          "right": 24.0,
+          "bottom": 24.0,
+          "left": 24.0
+        }
+      },
+      "lifecycle": {
+        "reserveWorkArea": false,
+        "workAreaStackMode": "stack",
+        "autoHide": "never",
+        "hideOnFullscreen": true,
+        "showInOverview": true,
+        "showOnDesktop": true,
+        "occupiesDesktop": false,
+        "clickThrough": false,
+        "dismissOnOutsideTap": true
+      },
+      "chrome": {
+        "material": "frameless",
+        "cornerRadius": 28.0,
+        "padding": 0.0,
+        "edgeAttachment": "none",
+        "scrimOpacity": 0.0,
+        "motion": "springPop"
+      },
+      "config": {
+        "fixedAnchor": true,
+        "disableEditContextMenu": true,
+        "motionStyle": "spotlight",
+        "topFraction": 0.20672097759674135
+      },
+      "root": {
+        "id": "material_omni_launcher_root",
+        "kind": "atom",
+        "atomId": "omni.launcher"
+      }
+    },
+    {
+      "id": "material.launchpad",
+      "slot": "launchpad",
+      "role": "panel",
+      "layer": "overlay",
+      "enabled": true,
+      "outputs": {
+        "scope": "active"
+      },
+      "placement": {
+        "mode": "anchor",
+        "anchor": "fullScreen",
+        "insets": {
+          "top": 0.0,
+          "right": 0.0,
+          "bottom": 0.0,
+          "left": 0.0
+        }
+      },
+      "lifecycle": {
+        "reserveWorkArea": false,
+        "workAreaStackMode": "stack",
+        "autoHide": "never",
+        "hideOnFullscreen": true,
+        "showInOverview": true,
+        "showOnDesktop": true,
+        "occupiesDesktop": false,
+        "clickThrough": false,
+        "dismissOnOutsideTap": true
+      },
+      "chrome": {
+        "material": "frameless",
+        "cornerRadius": 0.0,
+        "padding": 0.0,
+        "edgeAttachment": "none",
+        "scrimOpacity": 0.0,
+        "motion": "springPop"
+      },
+      "config": {
+        "edgeToEdge": true,
+        "disableEditContextMenu": true,
+        "motionStyle": "launchpad"
+      },
+      "root": {
+        "id": "material_launchpad_root",
+        "kind": "atom",
+        "atomId": "omni.launchpad"
+      }
+    },
+    {
+      "id": "dux.osd",
+      "slot": "primaryOsd",
+      "role": "osd",
+      "layer": "aboveWindows",
+      "enabled": true,
+      "outputs": {
+        "scope": "active"
+      },
+      "placement": {
+        "mode": "anchor",
+        "anchor": "topCenter",
+        "width": 1.0,
+        "maxHeight": 1.0,
+        "insets": {
+          "top": 0.0,
+          "right": 0.0,
+          "bottom": 0.0,
+          "left": 0.0
+        }
+      },
+      "lifecycle": {
+        "reserveWorkArea": false,
+        "workAreaStackMode": "stack",
+        "autoHide": "never",
+        "hideOnFullscreen": false,
+        "showInOverview": true,
+        "showOnDesktop": true,
+        "occupiesDesktop": false,
+        "clickThrough": true,
+        "dismissOnOutsideTap": false
+      },
+      "chrome": {
+        "material": "frameless",
+        "cornerRadius": 0.0,
+        "padding": 0.0,
+        "edgeAttachment": "none",
+        "scrimOpacity": 0.0,
+        "motion": "subtle"
+      },
+      "root": {
+        "id": "dux_osd_root",
+        "kind": "atom",
+        "atomId": "osd.capsule"
+      }
+    },
+    {
+      "id": "dux.control_center",
+      "slot": "primaryPanel",
+      "role": "panel",
+      "layer": "overlay",
+      "enabled": true,
+      "outputs": {
+        "scope": "active"
+      },
+      "placement": {
+        "mode": "anchor",
+        "anchor": "topTrailing",
+        "width": 454.0,
+        "maxHeight": 760.0,
+        "insets": {
+          "top": 6.0,
+          "right": 8.0,
+          "bottom": 14.0,
+          "left": 12.0
+        }
+      },
+      "lifecycle": {
+        "reserveWorkArea": false,
+        "workAreaStackMode": "stack",
+        "autoHide": "never",
+        "hideOnFullscreen": true,
+        "showInOverview": true,
+        "showOnDesktop": true,
+        "occupiesDesktop": false,
+        "clickThrough": false,
+        "dismissOnOutsideTap": true
+      },
+      "chrome": {
+        "material": "frameless",
+        "cornerRadius": 22.0,
+        "padding": 0.0,
+        "edgeAttachment": "none",
+        "scrimOpacity": 0.0,
+        "motion": "subtle"
+      },
+      "config": {
+        "exclusiveGroup": "primary"
+      },
+      "root": {
+        "id": "dux_cc_root",
+        "kind": "atom",
+        "atomId": "panel.tile_grid_2d",
+        "atomOptions": {
+          "columns": 7,
+          "tiles": [
+            "wifi",
+            "bluetooth",
+            "audioOutput",
+            "audioInput",
+            "airplaneMode",
+            "diskUsage",
+            "doNotDisturb",
+            "idleInhibitor",
+            "nightMode",
+            "darkMode"
+          ]
+        }
+      },
+      "subpages": {
+        "wifi": {
+          "id": "wifi",
+          "title": "Wi-Fi",
+          "zhTitle": "无线网络",
+          "root": {
+            "id": "dms_sub_wifi",
+            "kind": "atom",
+            "atomId": "wifi.subpage"
+          }
+        },
+        "bluetooth": {
+          "id": "bluetooth",
+          "title": "Bluetooth",
+          "zhTitle": "蓝牙设备",
+          "root": {
+            "id": "dms_sub_bt",
+            "kind": "atom",
+            "atomId": "bluetooth.subpage"
+          }
+        },
+        "sound": {
+          "id": "sound",
+          "title": "Sound",
+          "zhTitle": "声音输出",
+          "root": {
+            "id": "dms_sub_audio",
+            "kind": "atom",
+            "atomId": "audio.subpage"
+          }
+        },
+        "audio": {
+          "id": "sound",
+          "title": "Sound",
+          "zhTitle": "声音输出",
+          "root": {
+            "id": "dms_sub_audio",
+            "kind": "atom",
+            "atomId": "audio.subpage"
+          }
+        },
+        "display": {
+          "id": "display",
+          "title": "Display",
+          "zhTitle": "显示器",
+          "root": {
+            "id": "dms_sub_display",
+            "kind": "atom",
+            "atomId": "display.subpage"
+          }
+        },
+        "battery": {
+          "id": "battery",
+          "title": "Battery",
+          "zhTitle": "电池信息",
+          "root": {
+            "id": "dms_sub_battery",
+            "kind": "atom",
+            "atomId": "battery.subpage"
+          }
+        },
+        "powermode": {
+          "id": "powermode",
+          "title": "Power Mode",
+          "zhTitle": "电源模式",
+          "root": {
+            "id": "dms_sub_power",
+            "kind": "atom",
+            "atomId": "power.subpage"
+          }
+        },
+        "power": {
+          "id": "powermode",
+          "title": "Power Mode",
+          "zhTitle": "电源模式",
+          "root": {
+            "id": "dms_sub_power",
+            "kind": "atom",
+            "atomId": "power.subpage"
+          }
+        },
+        "media": {
+          "id": "media",
+          "title": "Media",
+          "zhTitle": "正在播放",
+          "root": {
+            "id": "dms_sub_media",
+            "kind": "atom",
+            "atomId": "media.subpage"
+          }
+        },
+        "caffeine": {
+          "id": "caffeine",
+          "title": "Caffeine",
+          "zhTitle": "防休眠",
+          "root": {
+            "id": "dms_sub_caffeine",
+            "kind": "atom",
+            "atomId": "caffeine.panel"
+          }
+        },
+        "focus": {
+          "id": "focus",
+          "title": "Focus",
+          "zhTitle": "专注模式",
+          "root": {
+            "id": "dms_sub_focus",
+            "kind": "atom",
+            "atomId": "focus.panel"
+          }
+        },
+        "timer": {
+          "id": "timer",
+          "title": "Timer",
+          "zhTitle": "倒计时",
+          "root": {
+            "id": "dms_sub_timer",
+            "kind": "atom",
+            "atomId": "timer.panel"
+          }
+        },
+        "clipboard": {
+          "id": "clipboard",
+          "title": "Clipboard",
+          "zhTitle": "剪贴板历史",
+          "root": {
+            "id": "dms_sub_clipboard",
+            "kind": "atom",
+            "atomId": "clipboard.feed"
+          }
+        },
+        "input": {
+          "id": "input",
+          "title": "Touchpad",
+          "zhTitle": "触控板",
+          "root": {
+            "id": "dms_sub_input",
+            "kind": "atom",
+            "atomId": "input.touchpad"
+          }
+        },
+        "touchpad": {
+          "id": "input",
+          "title": "Touchpad",
+          "zhTitle": "触控板",
+          "root": {
+            "id": "dms_sub_input",
+            "kind": "atom",
+            "atomId": "input.touchpad"
+          }
+        },
+        "shortcuts": {
+          "id": "shortcuts",
+          "title": "Shortcuts",
+          "zhTitle": "快捷键速查",
+          "root": {
+            "id": "dms_sub_shortcuts",
+            "kind": "atom",
+            "atomId": "shortcuts.list"
+          }
+        },
+        "vitals": {
+          "id": "vitals",
+          "title": "System Vitals",
+          "zhTitle": "系统详情监测",
+          "root": {
+            "id": "dms_sub_vitals",
+            "kind": "atom",
+            "atomId": "vitals.monitor"
+          }
+        }
+      }
+    },
+    {
+      "id": "dux.notifications",
+      "slot": "notificationPanel",
+      "role": "panel",
+      "layer": "overlay",
+      "enabled": true,
+      "outputs": {
+        "scope": "active"
+      },
+      "placement": {
+        "mode": "anchor",
+        "anchor": "topTrailing",
+        "width": 400.0,
+        "maxHeight": 620.0,
+        "insets": {
+          "top": 6.0,
+          "right": 8.0,
+          "bottom": 14.0,
+          "left": 12.0
+        }
+      },
+      "lifecycle": {
+        "reserveWorkArea": false,
+        "workAreaStackMode": "stack",
+        "autoHide": "never",
+        "hideOnFullscreen": true,
+        "showInOverview": true,
+        "showOnDesktop": true,
+        "occupiesDesktop": false,
+        "clickThrough": false,
+        "dismissOnOutsideTap": true
+      },
+      "chrome": {
+        "material": "frameless",
+        "cornerRadius": 22.0,
+        "padding": 0.0,
+        "edgeAttachment": "none",
+        "scrimOpacity": 0.0,
+        "motion": "subtle"
+      },
+      "config": {
+        "exclusiveGroup": "primary"
+      },
+      "root": {
+        "id": "dux_nc_root",
+        "kind": "atom",
+        "atomId": "panel.notifications_grouped"
+      }
+    }
+  ]
+}

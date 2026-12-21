@@ -7,6 +7,7 @@ import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_services/shell_data_bus.dart';
 import 'package:flutter/widgets.dart';
 
+import 'kit_presets.dart' show kitPreset;
 import 'mod_atoms.dart';
 import 'mod_canvas_painter.dart';
 import 'mod_data_runner.dart';
@@ -15,6 +16,7 @@ import 'mod_node_controls.dart';
 import 'mod_node_drop.dart';
 import 'mod_node_extras.dart';
 import 'mod_node_interactive.dart';
+import 'mod_node_skin.dart';
 import 'mod_registry.dart';
 import 'mod_schema.dart';
 import 'mod_tile_grid_node.dart';
@@ -84,6 +86,9 @@ class _KitModRendererState extends State<KitModRenderer> {
     super.initState();
     kitModules.addListener(_onModelChanged);
     kitModAtoms.addListener(_onModelChanged);
+    if (!widget.useMockData) {
+      shellManifestRegistry.addListener(_onModelChanged);
+    }
     _syncBusSubscription();
     _dataRunner.start(widget.spec.dataSources, useMockData: widget.useMockData);
   }
@@ -151,6 +156,9 @@ class _KitModRendererState extends State<KitModRenderer> {
     }
     kitModules.removeListener(_onModelChanged);
     kitModAtoms.removeListener(_onModelChanged);
+    if (!widget.useMockData) {
+      shellManifestRegistry.removeListener(_onModelChanged);
+    }
     super.dispose();
   }
 
@@ -208,6 +216,17 @@ class _KitModRendererState extends State<KitModRenderer> {
       };
     }
     if (!widget.useMockData) {
+      final activeManifest = shellManifestRegistry.resolveActive(kitPreset.value);
+      if (activeManifest != null) {
+        final mergedSettings = <String, Object?>{
+          for (final opt in activeManifest.settingsSchema)
+            opt.key: opt.defaultValue,
+          ...shellManifestRegistry.settingsFor(activeManifest.id),
+        };
+        if (mergedSettings.isNotEmpty) {
+          base['settings'] = mergedSettings;
+        }
+      }
       _dataRunner.populateContext(widget.spec, base);
     }
     return base;
@@ -356,8 +375,12 @@ class _KitModRendererState extends State<KitModRenderer> {
           softWrap: !isBar && (node.maxLines == null || node.maxLines! > 1),
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            fontFamily: style.fontFamily,
-            package: style.fontFamily == null ? null : style.fontPackage,
+            fontFamily: node.fontFamily.isNotEmpty
+                ? node.fontFamily
+                : style.fontFamily,
+            package: node.fontFamily.isNotEmpty
+                ? null
+                : (style.fontFamily == null ? null : style.fontPackage),
             fontFamilyFallback: const <String>[
               'Source Han Sans CN',
               'Noto Sans CJK SC',
@@ -369,6 +392,7 @@ class _KitModRendererState extends State<KitModRenderer> {
                 ? const <FontFeature>[FontFeature.tabularFigures()]
                 : null,
             color: fg,
+            shadows: resolveKitModTextShadows(context, node.textShadow, ctx),
             decoration: TextDecoration.none,
             height: 1.2,
           ),
@@ -608,23 +632,38 @@ class _KitModRendererState extends State<KitModRenderer> {
         node.kind != KitModNodeKind.button &&
         (bg != null ||
             border != null ||
+            nodeHasRichSkin(node) ||
             node.padding > 0 ||
             (!isSelfSized && (node.width != null || node.height != null)))) {
-      core = Container(
-        width: isSelfSized ? null : node.width,
-        height: isSelfSized ? null : node.height,
-        padding: node.padding > 0 ? EdgeInsets.all(node.padding) : null,
-        decoration: (bg != null || border != null)
-            ? BoxDecoration(
-                color: bg,
-                border: border,
-                borderRadius: BorderRadius.circular(
-                  style.corner(node.radius ?? (isBar ? 10 : 12)),
-                ),
-              )
-            : null,
-        child: core,
-      );
+      if (nodeHasRichSkin(node)) {
+        core = buildKitModSkinnedBox(
+          context,
+          node: node,
+          ctx: ctx,
+          child: core,
+          baseBg: bg,
+          baseBorder: border,
+          isBar: isBar,
+          isSelfSized: isSelfSized,
+          interactive: widget.interactive && widget.onSelectNode == null,
+        );
+      } else {
+        core = Container(
+          width: isSelfSized ? null : node.width,
+          height: isSelfSized ? null : node.height,
+          padding: node.padding > 0 ? EdgeInsets.all(node.padding) : null,
+          decoration: (bg != null || border != null)
+              ? BoxDecoration(
+                  color: bg,
+                  border: border,
+                  borderRadius: BorderRadius.circular(
+                    style.corner(node.radius ?? (isBar ? 10 : 12)),
+                  ),
+                )
+              : null,
+          child: core,
+        );
+      }
     }
 
     if (node.quarterTurns != 0) {

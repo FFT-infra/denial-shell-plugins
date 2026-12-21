@@ -508,7 +508,7 @@ class _DesktopIconsLayerState extends ConsumerState<DesktopIconsLayer> {
             anchor,
             <String, DesktopFileItem>{for (final it in items) it.id: it},
             items,
-            desktopIconsPolicyForPreset(presetId),
+            effectiveDesktopIconsPolicy(presetId),
             zh,
           );
         } else {
@@ -824,7 +824,7 @@ class _DesktopIconsLayerState extends ConsumerState<DesktopIconsLayer> {
 
     final zh = kitIsChinese(context);
     _lastZh = zh;
-    final policy = desktopIconsPolicyForPreset(presetId);
+    final policy = effectiveDesktopIconsPolicy(presetId);
     final sizePreset = effectiveDesktopIconsSize(presetId);
     final dimensions = effectiveDesktopIconDimensions(presetId);
     final outRect = widget.env.output.logicalRect;
@@ -1805,7 +1805,8 @@ List<DesktopFileItem> _assembleDesktopItems({
     );
   }
   if (effectiveDesktopIconsShowTrash(presetId) && ownsItem('virtual:trash')) {
-    final isTaskbar = presetId == 'taskbar';
+    final isTaskbar =
+        effectiveDesktopIconsPolicy(presetId).usesRecycleBinTerminology;
     items.add(
       DesktopFileItem(
         id: 'virtual:trash',
@@ -1850,7 +1851,7 @@ List<DesktopFileItem> _assembleDesktopItems({
   final sortBy = kitDesktopIconsSortBy.value;
   final asc = kitDesktopIconsSortAsc.value;
   final dirsFirst =
-      presetId == 'taskbar' &&
+      effectiveDesktopIconsPolicy(presetId).sortsDirectoriesFirst &&
       (sortBy == DesktopIconsSortBy.name || sortBy == DesktopIconsSortBy.kind);
   real.sort((a, b) {
     if (dirsFirst) {

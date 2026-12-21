@@ -20,9 +20,14 @@ export 'kit_look.dart'
         KitAccentSource,
         KitAppearance,
         KitBorderTone,
+        KitChromeSpec,
+        KitDockPreviewStyle,
+        KitDockTerminology,
         KitIconTint,
         KitLook,
-        KitPanelEntry;
+        KitPanelEntry,
+        KitSettingsSkin,
+        KitWorkspaceChromeStyle;
 export 'kit_look_motion.dart' show KitLookMotion, KitSpringTuning;
 export 'kit_material.dart'
     show KitGlassPreset, KitGlassSurfaceOverride, KitSurfaceMode;
@@ -45,6 +50,18 @@ export 'kit_panel_style.dart'
         KitSwitchVariant,
         KitWidgetStyle;
 export 'kit_store.dart' show resolveKitScale;
+export 'kit_window_frame_spec.dart'
+    show
+        KitWindowButtonKind,
+        KitWindowButtonStyle,
+        KitWindowCaptionSide,
+        KitWindowFrameGradient,
+        KitWindowFrameMaterial,
+        KitWindowFramePalette,
+        KitWindowFrameSpec,
+        KitWindowFrameStateColors,
+        KitWindowFrameStyle,
+        KitWindowTitleAlign;
 
 /// One look for the dock and the top bar: where colour, type and corners come
 /// from, and how things move. The values are a [KitLook], which is plain
@@ -171,25 +188,35 @@ class KitStyle {
   /// Whether Dock context menus use flat hairline chrome without bubble tails.
   bool get flatDockMenu => look.flatDockMenu ?? look.archetype.flatDockMenu;
 
+  /// Pure-data chrome tokens (controls, dock menus, preview cards, workspaces,
+  /// bar plate, island motion) resolved from [look.chrome] or legacy archetype.
+  KitChromeSpec get chrome =>
+      look.chrome ?? KitChromeSpec.forArchetype(look.archetype);
+
   /// Whether dot-style workspace indicators expand the active dot into a wide
   /// horizontal pill.
-  bool get usesWideActiveWorkspaceDot =>
-      look.archetype.usesWideActiveWorkspaceDot;
+  bool get usesWideActiveWorkspaceDot => chrome.wideActiveWorkspaceDot;
 
   /// Whether Control Centre shows the session power row unless overridden by BarSettings.
   bool get ccShowPowerRow => look.ccShowPowerRow;
+
+  /// Pure-data window frame specification attached to this look (falls back
+  /// cleanly to [KitWindowFrameSpec.forArchetype] for legacy looks).
+  KitWindowFrameSpec get windowFrame =>
+      look.windowFrame ?? KitWindowFrameSpec.forArchetype(look.archetype);
+
+  /// Active window frame specification after applying any manifest or
+  /// single-slot `windowFrame` pack override.
+  KitWindowFrameSpec get effectiveWindowFrame =>
+      kitWindowFrameOverride.value ?? windowFrame;
 
   /// Active Liquid Glass optical preset (`system`, `clear`, `tinted`, `custom`).
   KitGlassPreset get glassPreset => kitGlassPreset.value;
 
   /// Whether Liquid Glass surfaces should follow Denial's native `theme.glass`
   /// directly rather than the plugin's continuous Clear-to-Tinted curve.
-  ///
-  /// The Denial look always follows native system glass; macOS and other looks
-  /// default to the plugin's tuned Liquid Glass curve unless the user turns on
-  /// [kitGlassFollowSystem].
   bool get usesSystemGlass =>
-      archetype == KitShellArchetype.denial || kitGlassFollowSystem.value;
+      chrome.usesSystemGlassByDefault || kitGlassFollowSystem.value;
 
   /// Effective Notification Centre widget card style (`glass` or `color`).
   KitWidgetStyle get widgetStyle =>
@@ -831,6 +858,9 @@ class KitStyleNotifier extends ValueNotifier<KitStyle> {
       _applyEffective();
     }
   }
+
+  /// Whether a custom, directory-pack, or script manifest look override is active.
+  bool get hasManifestOverride => _manifestOverride != null;
 
   /// Applies or clears an active custom/JS shell manifest look override
   /// independently of editor previews.
@@ -2087,3 +2117,9 @@ extension KitThemeAccent on ShellThemeData {
   /// The accent of the look in force: the shell's, or the look's own.
   Color get kitAccent => kitStyle.value.accent(this);
 }
+
+/// Optional runtime override for the active decorated window frame, set by an
+/// active `ShellManifest.windowFrame`, a desktop pack's `window_frame.json`, or
+/// a single-slot `windowFrame` module pack.
+final ValueNotifier<KitWindowFrameSpec?> kitWindowFrameOverride =
+    ValueNotifier<KitWindowFrameSpec?>(null);

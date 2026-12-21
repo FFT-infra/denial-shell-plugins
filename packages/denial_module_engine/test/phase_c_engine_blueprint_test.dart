@@ -13,8 +13,9 @@ void main() {
   final winBp = taskbarShellManifest.settingsBlueprint;
   _expect(winBp != null && !winBp.isEmpty, 'taskbarShellManifest has settingsBlueprint');
   _expect(
-    winBp!.overrideFor('bar')?.zhTitle == '任务栏与桌面',
-    'Taskbar adapts bar to 任务栏与桌面',
+    !winBp!.isHubVisible('bar', showAllUnderlying: false) &&
+        winBp.isHubVisible('bar', showAllUnderlying: true),
+    'Taskbar hides redundant bar hub by default while keeping it searchable/revealable',
   );
   _expect(
     !winBp.isTabVisible('bar', 'island', showAllUnderlying: false),
@@ -50,7 +51,9 @@ void main() {
   _expect(
     !guardRes.usedFallback &&
         guardRes.manifest?.settingsBlueprint?.overrideFor('bar')?.zhTitle ==
-            '任务栏与桌面',
+            '顶部栏（已隐藏）' &&
+        guardRes.manifest?.settingsBlueprint?.overrideFor('bar')?.hidden ==
+            true,
     'ShellManifestGuard preserves settingsBlueprint on JSON round-trip',
   );
 
@@ -117,7 +120,9 @@ void main() {
   final decodedFile = ShellPresetFile.decode(encodedFile);
   _expect(
     decodedFile.preset.settingsBlueprint?.overrideFor('bar')?.zhTitle ==
-        '任务栏与桌面',
+            '顶部栏（已隐藏）' &&
+        decodedFile.preset.settingsBlueprint?.overrideFor('bar')?.hidden ==
+            true,
     'ShellPresetFile preserves settingsBlueprint on disk/clipboard round-trip',
   );
 

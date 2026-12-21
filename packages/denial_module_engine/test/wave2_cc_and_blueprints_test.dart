@@ -125,13 +125,17 @@ void main() {
   );
   _expect(
     mac.settingsBlueprint!.isTabVisible('bar', 'island') &&
-        mac.settingsBlueprint!.overrideFor('bar')?.zhTitle == '菜单栏与桌面' &&
+        mac.settingsBlueprint!.overrideFor('bar')?.zhTitle == '菜单栏与灵动岛' &&
         mac.settingsBlueprint!.overrideFor('dock')?.zhTitle == '程序坞',
     'mac blueprint preserves island tab and macOS bilingual naming',
   );
 
   for (final hiddenIslandId in const <String>[
     'taskbar',
+    'gnome',
+    'plasma',
+    'cosmic',
+    'omarchy',
     'material',
     'capsule',
   ]) {

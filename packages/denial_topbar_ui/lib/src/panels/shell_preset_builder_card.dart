@@ -1,10 +1,19 @@
+import 'dart:io';
+
 import 'package:denial_design/kit_controls.dart'
     show KitSegmentOption, KitTextField;
 import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_settings_blueprint.dart';
 import 'package:denial_design/kit_settings_ui.dart';
+import 'package:denial_design/kit_store.dart' show kitStore;
 import 'package:denial_design/kit_style.dart';
-import 'package:denial_design/kit_window_frame_spec.dart';
+import 'package:denial_module_engine/desktop_pack_loader.dart'
+    show
+        DesktopPackBundle,
+        DesktopPackSlotRecipe,
+        composeDesktopPackFromRecipe,
+        desktopPackRuntime,
+        readDesktopPackSlotRecipe;
 import 'package:denial_module_engine/kit_presets.dart' show kitPreset, kitPresets;
 import 'package:denial_module_engine/shell_preset.dart';
 import 'package:denial_module_engine/shell_preset_catalog.dart'
@@ -15,25 +24,31 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../bar_preferences.dart';
+import '../surface/shell_window_frame_sync.dart' show clearStyleTweakMemory;
 import '../bar_settings.dart';
 
-/// Full from-scratch desktop preset builder & editor with live desktop preview.
+/// Full 5-slot orthogonal desktop pack composer & editor with live blueprint
+/// preview.
 ///
-/// Users can start from a genuinely empty canvas (every bar, zone, dock/taskbar,
-/// workspace style, corner radius, and window look configurable) or prefill from
-/// GNOME / macOS / Windows / Dux / Omarchy / Current state, then save or update
-/// a first-class user [ShellPreset].
+/// Authors self-contained directory Desktop Packs (`pack.json`, `look.json`,
+/// `window_frame.json`, `manifest.json`) with independent Bar, Dock/Taskbar,
+/// Control & Notification Panel, Window Frame, and Visual Look slots so every
+/// user-created desktop style runs with 100% parity alongside built-in presets.
 class ShellPresetBuilderCard extends ConsumerStatefulWidget {
   const ShellPresetBuilderCard({
     required this.onCancel,
     required this.onSaved,
+    this.onPackSaved,
     this.editing,
+    this.editingPack,
     super.key,
   });
 
   final ShellPreset? editing;
+  final DesktopPackBundle? editingPack;
   final VoidCallback onCancel;
   final ValueChanged<ShellPreset> onSaved;
+  final ValueChanged<DesktopPackBundle>? onPackSaved;
 
   @override
   ConsumerState<ShellPresetBuilderCard> createState() =>
@@ -44,7 +59,7 @@ class _ShellPresetBuilderCardState
     extends ConsumerState<ShellPresetBuilderCard> {
   final TextEditingController _nameCtrl = TextEditingController();
 
-  // Bar state
+  // Slot 1: Bar state
   String _barEdge = 'none'; // none | top | bottom | left | right
   String _barShape = 'edge'; // edge | floating | islands
   String _workspaceStyle = 'dots'; // numbers | dots | pills
@@ -52,20 +67,38 @@ class _ShellPresetBuilderCardState
   final Set<String> _barCenter = <String>{};
   final Set<String> _barEnd = <String>{};
 
-  // Dock / Taskbar state
+  // Slot 2: Dock / Taskbar state (canonical part IDs)
   String _dockKind = 'none'; // none | dock | taskbar
   String _dockEdge = 'bottom'; // bottom | left | right
   final Set<String> _dockExtras = <String>{};
 
-  // Visual / Look / Geometry
+  // Slot 3: Control & Notification Panels
+  String _panelFamily = 'mac';
+
+  // Slot 4: Window Frame
+  String _windowFrameId = 'macos';
+
+  // Slot 5: Visual / Look / Geometry
   String _lookId = 'gnome';
   String _cornerStyle = 'rounded'; // rounded | moderate | sharp
+
+  Map<String, Object?> _extraBarDefaults = const <String, Object?>{};
+  Map<String, Object?> _extraDockDefaults = const <String, Object?>{};
 
   @override
   void initState() {
     super.initState();
+    final editPack = widget.editingPack;
     final edit = widget.editing;
-    if (edit != null) {
+    if (editPack != null) {
+      final recipe = readDesktopPackSlotRecipe(editPack);
+      if (recipe != null) {
+        _loadFromRecipe(recipe, setName: true);
+      } else {
+        _loadBlank();
+        _nameCtrl.text = editPack.name;
+      }
+    } else if (edit != null) {
       _loadFromPreset(edit, setName: true);
     } else {
       _loadBlank();
@@ -88,34 +121,28 @@ class _ShellPresetBuilderCardState
     _dockKind = 'none';
     _dockEdge = 'bottom';
     _dockExtras.clear();
+    _panelFamily = 'mac';
+    _windowFrameId = 'macos';
     _lookId = 'gnome';
     _cornerStyle = 'rounded';
+    _extraBarDefaults = const <String, Object?>{};
+    _extraDockDefaults = const <String, Object?>{};
   }
 
   void _loadGnomeStarter() {
-    _barEdge = 'top';
-    _barShape = 'edge';
-    _workspaceStyle = 'pills';
-    _barStart
-      ..clear()
-      ..addAll(<String>['workspaces']);
-    _barCenter
-      ..clear()
-      ..addAll(<String>['clock']);
-    _barEnd
-      ..clear()
-      ..addAll(<String>['status', 'tray']);
-    _dockKind = 'dock';
-    _dockEdge = 'bottom';
-    _dockExtras
-      ..clear()
-      ..add('launcher');
-    _lookId = 'gnome';
-    _cornerStyle = 'rounded';
+    _loadFromPreset(ShellPreset.gnome, setName: false);
     if (_nameCtrl.text.trim().isEmpty) _nameCtrl.text = 'GNOME';
   }
 
   void _loadFromCurrent() {
+    final activePack = desktopPackRuntime.activePack;
+    if (activePack != null) {
+      final existingRecipe = readDesktopPackSlotRecipe(activePack);
+      if (existingRecipe != null) {
+        _loadFromRecipe(existingRecipe, setName: false);
+        return;
+      }
+    }
     final settings = ref.read(barSettingsProvider).value;
     final dockLayout = shellSurfaceRuntime.dockRuntime().layout;
     final cur = ShellPreset.byId(kitPreset.value);
@@ -133,66 +160,39 @@ class _ShellPresetBuilderCardState
     _loadFromPreset(snap, setName: false);
   }
 
-  void _loadFromPreset(ShellPreset preset, {required bool setName}) {
-    if (setName) _nameCtrl.text = preset.label;
-    _lookId = preset.look;
-    if (preset.barMode == 'hidden') {
-      _barEdge = 'none';
-    } else {
-      final pos = preset.bar['position']?.toString();
-      _barEdge = switch (pos) {
-        'bottom' || 'left' || 'right' => pos!,
-        _ => 'top',
-      };
-    }
-    final shape = preset.bar['shape']?.toString();
-    _barShape = switch (shape) {
-      'floating' || 'islands' => shape!,
-      _ => 'edge',
-    };
-    final ws = preset.bar['workspaceStyle']?.toString();
-    _workspaceStyle = switch (ws) {
-      'numbers' || 'dots' || 'pills' => ws!,
-      _ => 'dots',
-    };
+  void _loadFromRecipe(DesktopPackSlotRecipe recipe, {required bool setName}) {
+    if (setName) _nameCtrl.text = recipe.name;
+    _barEdge = recipe.barEdge;
+    _barShape = recipe.barShape == 'strip' ? 'edge' : recipe.barShape;
+    _workspaceStyle = recipe.workspaceStyle;
     _barStart
       ..clear()
-      ..addAll(_stringList(preset.bar['start']));
+      ..addAll(recipe.barStart);
     _barCenter
       ..clear()
-      ..addAll(_stringList(preset.bar['center']));
+      ..addAll(recipe.barCenter);
+    if (recipe.includeIsland) _barCenter.add('island');
     _barEnd
       ..clear()
-      ..addAll(_stringList(preset.bar['end']));
-
-    final dockVisible = preset.dockVisible ?? true;
-    if (!dockVisible) {
-      _dockKind = 'none';
-    } else {
-      _dockKind = preset.dock['shape'] == 'bar' ? 'taskbar' : 'dock';
-    }
-    final dPos = preset.dock['position']?.toString();
-    _dockEdge = switch (dPos) {
-      'left' || 'right' => dPos!,
-      _ => 'bottom',
-    };
-    _dockExtras.clear();
-    for (final s in <String>[
-      ..._stringList(preset.dock['leading']),
-      ..._stringList(preset.dock['trailing']),
-    ]) {
-      if (s == 'launcher' || s == 'search' || s == 'clock' || s == 'status') {
-        _dockExtras.add(s);
-      }
-    }
-    final cr = (preset.bar['cornerRadius'] as num?)?.toDouble();
-    _cornerStyle = cr == 0
-        ? 'sharp'
-        : (preset.look == 'windows' ? 'moderate' : 'rounded');
+      ..addAll(recipe.barEnd);
+    _dockKind = recipe.dockKind;
+    _dockEdge = recipe.dockEdge;
+    _dockExtras
+      ..clear()
+      ..addAll(recipe.dockLeading)
+      ..addAll(recipe.dockTrailing);
+    _panelFamily = recipe.panelFamily;
+    _windowFrameId = recipe.windowFrameId;
+    _lookId = recipe.lookId;
+    _cornerStyle = recipe.cornerStyle;
+    _extraBarDefaults = recipe.extraBarDefaults;
+    _extraDockDefaults = recipe.extraDockDefaults;
   }
 
-  static Iterable<String> _stringList(Object? raw) =>
-      raw is List ? raw.map((e) => e.toString()) : const <String>[];
+  void _loadFromPreset(ShellPreset preset, {required bool setName}) {
+    final recipe = DesktopPackSlotRecipe.fromBuiltinPreset(preset);
+    _loadFromRecipe(recipe, setName: setName);
+  }
 
   void _setBarEdge(String edge) {
     setState(() {
@@ -217,8 +217,24 @@ class _ShellPresetBuilderCardState
       if (kind != 'none' && _barEdge == _dockEdge) {
         _dockEdge = _barEdge == 'bottom' ? 'left' : 'bottom';
       }
-      if (kind == 'taskbar' && _dockExtras.isEmpty) {
-        _dockExtras.addAll(<String>['launcher', 'search', 'status', 'clock']);
+      _dockExtras.clear();
+      if (kind == 'taskbar') {
+        _dockExtras.addAll(const <String>[
+          'taskbar.widgets_button',
+          'dock.launcher',
+          'taskbar.search_pill',
+          'taskbar.task_view',
+          'status.tray',
+          'taskbar.quick_pill',
+          'taskbar.clock_stacked',
+          'taskbar.show_desktop',
+        ]);
+      } else if (kind == 'dock') {
+        _dockExtras.addAll(const <String>[
+          'dock.launcher',
+          'dock.stacks',
+          'dock.trash',
+        ]);
       }
     });
   }
@@ -229,66 +245,111 @@ class _ShellPresetBuilderCardState
     });
   }
 
-  ShellPreset _buildDraftPreset(bool zh) {
-    final existing = widget.editing;
+  static const Set<String> _kLeadingPartIds = <String>{
+    'taskbar.widgets_button',
+    'dock.flex',
+    'dock.launcher',
+    'taskbar.search_pill',
+    'taskbar.task_view',
+  };
+
+  List<String> _resolveDockLeading() {
+    if (_dockKind == 'taskbar') {
+      final out = <String>[
+        if (_dockExtras.contains('taskbar.widgets_button'))
+          'taskbar.widgets_button',
+        if (_dockExtras.contains('taskbar.widgets_button')) 'dock.flex',
+        if (_dockExtras.contains('dock.launcher')) 'dock.launcher',
+        if (_dockExtras.contains('taskbar.search_pill')) 'taskbar.search_pill',
+        if (_dockExtras.contains('taskbar.task_view')) 'taskbar.task_view',
+      ];
+      return out;
+    }
+    return <String>[
+      for (final id in _dockExtras)
+        if (_kLeadingPartIds.contains(id)) id,
+    ];
+  }
+
+  List<String> _resolveDockTrailing() {
+    if (_dockKind == 'taskbar') {
+      return <String>[
+        if (_dockExtras.contains('status.tray')) 'status.tray',
+        if (_dockExtras.contains('taskbar.ime')) 'taskbar.ime',
+        if (_dockExtras.contains('taskbar.quick_pill')) 'taskbar.quick_pill',
+        if (_dockExtras.contains('taskbar.clock_stacked'))
+          'taskbar.clock_stacked',
+        if (_dockExtras.contains('taskbar.show_desktop'))
+          'taskbar.show_desktop',
+      ];
+    }
+    return <String>[
+      if (_dockExtras.contains('dock.stacks')) 'dock.stacks',
+      if (_dockExtras.contains('dock.trash')) 'dock.trash',
+    ];
+  }
+
+  DesktopPackSlotRecipe _buildDraftRecipe(bool zh) {
     final rawName = _nameCtrl.text.trim();
+    final packNum = desktopPackRuntime.fullPacks.length + 1;
     final label = rawName.isEmpty
-        ? (zh
-              ? '自定义预设 ${kitPresets.value.length + 1}'
-              : 'Custom Preset ${kitPresets.value.length + 1}')
+        ? (zh ? '自定义桌面 $packNum' : 'Custom Desktop $packNum')
         : rawName;
     final showBar = _barEdge != 'none';
     final hasIsland = showBar && _barCenter.contains('island');
-    final dockVisible = _dockKind != 'none';
-    final isTaskbar = _dockKind == 'taskbar';
+    return DesktopPackSlotRecipe(
+      id: widget.editingPack?.id,
+      name: label,
+      zhName: label,
+      barEdge: _barEdge,
+      barShape: _barShape == 'edge' ? 'strip' : _barShape,
+      includeIsland: hasIsland,
+      workspaceStyle: _workspaceStyle,
+      barStart: _barStart.toList(growable: false),
+      barCenter: _barCenter.toList(growable: false),
+      barEnd: _barEnd.toList(growable: false),
+      dockKind: _dockKind,
+      dockEdge: _dockEdge,
+      dockLeading: _resolveDockLeading(),
+      dockTrailing: _resolveDockTrailing(),
+      panelFamily: _panelFamily,
+      windowFrameId: _windowFrameId,
+      lookId: _lookId,
+      cornerStyle: _cornerStyle,
+      extraBarDefaults: _extraBarDefaults,
+      extraDockDefaults: _extraDockDefaults,
+    );
+  }
 
+  ShellPreset _buildLegacyPreset(bool zh) {
+    final existing = widget.editing!;
+    final recipe = _buildDraftRecipe(zh);
+    final showBar = recipe.barEdge != 'none';
+    final dockVisible = recipe.dockKind != 'none';
+    final isTaskbar = recipe.dockKind == 'taskbar';
     final barJson = shellPresetBarWith(<String, Object?>{
-      if (showBar) 'position': _barEdge,
-      'shape': _barShape,
-      'workspaceStyle': _workspaceStyle,
-      'start': _barStart.toList(growable: false),
-      'center': _barCenter.toList(growable: false),
-      'end': _barEnd.toList(growable: false),
-      if (_cornerStyle == 'sharp')
+      ..._extraBarDefaults,
+      if (showBar) 'barSide': recipe.barEdge,
+      'shape': recipe.barShape,
+      'workspaceStyle': recipe.workspaceStyle,
+      'start': recipe.barStart,
+      'center': recipe.barCenter,
+      'end': recipe.barEnd,
+      if (recipe.cornerStyle == 'sharp')
         'cornerRadius': 0.0
-      else if (_cornerStyle == 'moderate')
+      else if (recipe.cornerStyle == 'moderate')
         'cornerRadius': 6.0,
     });
-
-    final Map<String, Object?> dockJson;
-    if (isTaskbar) {
-      dockJson = <String, Object?>{
-        ...ShellPreset.taskbar.dock,
-        'position': _dockEdge,
-        'shape': 'bar',
-        'leading': <String>[
-          if (_dockExtras.contains('launcher')) 'launcher',
-          if (_dockExtras.contains('search')) 'search',
-        ],
-        'trailing': <String>[
-          if (_dockExtras.contains('status')) 'status',
-          if (_dockExtras.contains('clock')) 'clock',
-        ],
-      };
-    } else {
-      dockJson = <String, Object?>{
-        ...kShellPresetDefaultDock,
-        'position': _dockEdge,
-        'shape': 'floating',
-        'leading': <String>[
-          if (_dockExtras.contains('launcher')) 'launcher',
-          if (_dockExtras.contains('search')) 'search',
-        ],
-        'trailing': <String>[
-          if (_dockExtras.contains('status')) 'status',
-          if (_dockExtras.contains('clock')) 'clock',
-        ],
-      };
-    }
-
+    final dockJson = <String, Object?>{
+      ...(isTaskbar ? ShellPreset.taskbar.dock : kShellPresetDefaultDock),
+      'position': recipe.dockEdge,
+      'shape': isTaskbar ? 'bar' : 'floating',
+      'leading': recipe.dockLeading,
+      'trailing': recipe.dockTrailing,
+    };
     final bp = ShellSettingsBlueprint(
       hubOverrides: <String, ShellSettingsHubOverride>{
-        if (!hasIsland)
+        if (!recipe.includeIsland)
           'bar': const ShellSettingsHubOverride(
             hiddenTabs: <String>['island'],
           ),
@@ -296,12 +357,11 @@ class _ShellPresetBuilderCardState
           'dock': const ShellSettingsHubOverride(hidden: true),
       },
     );
-
     return ShellPreset(
-      id: existing?.id ?? kitPresets.freshId(),
-      label: label,
+      id: existing.id,
+      label: recipe.name,
       group: ShellPresetGroup.user,
-      look: _lookId,
+      look: recipe.lookId,
       barMode: showBar ? 'shown' : 'hidden',
       dockVisible: dockVisible,
       bar: barJson,
@@ -311,22 +371,45 @@ class _ShellPresetBuilderCardState
   }
 
   void _save(bool zh) {
-    final built = _buildDraftPreset(zh);
-    kitPresets.save(built, keepMemory: false);
-    applyShellPreset(ref, built, fresh: true);
-    widget.onSaved(built);
+    // Editing a legacy ShellPreset keeps updating it in-place.
+    if (widget.editing != null && widget.editingPack == null) {
+      final built = _buildLegacyPreset(zh);
+      kitPresets.save(built, keepMemory: false);
+      applyShellPreset(ref, built, fresh: true);
+      widget.onSaved(built);
+      return;
+    }
+
+    // Creating a new desktop style or editing an existing directory pack writes
+    // a complete, self-contained 4-file Desktop Pack (`pack.json`, `look.json`,
+    // `window_frame.json`, `manifest.json`) with zero fallback to `'mac'`.
+    final rootDir =
+        desktopPackRuntime.rootDirectory ??
+        kitStore.file?.parent ??
+        Directory.systemTemp;
+    final recipe = _buildDraftRecipe(zh);
+    final pack = composeDesktopPackFromRecipe(
+      rootDirectory: rootDir,
+      recipe: recipe,
+      overwriteExisting: widget.editingPack != null,
+    );
+    clearStyleTweakMemory(pack.id);
+    desktopPackRuntime.scanAndRegister(rootDir, restoreActive: false);
+    final registered = desktopPackRuntime.byId(pack.id) ?? pack;
+    desktopPackRuntime.activate(registered, persist: true);
+    widget.onPackSaved?.call(registered);
   }
 
   @override
   Widget build(BuildContext context) {
     final zh = kitIsChinese(context);
     final p = KitSettingsThemePalette.of(context);
-    final isEdit = widget.editing != null;
+    final isEdit = widget.editing != null || widget.editingPack != null;
 
     return KitSettingsSection(
       title: isEdit
-          ? (zh ? '编辑预设' : 'Edit Preset')
-          : (zh ? '从零构建预设' : 'Build Preset From Scratch'),
+          ? (zh ? '编辑桌面风格' : 'Edit Desktop Style')
+          : (zh ? '从零装配桌面风格（5 槽位正交组合）' : 'Compose Desktop Style (5 Orthogonal Slots)'),
       children: <Widget>[
         // Live desktop blueprint preview
         Padding(
@@ -482,25 +565,73 @@ class _ShellPresetBuilderCardState
             onChanged: (v) => setState(() => _dockEdge = v),
           ),
           _buildZoneRow(
-            zh ? '附加模块' : 'Dock Extras',
+            zh ? '底栏规范部件' : 'Dock / Taskbar Parts',
             _dockExtras,
-            <({String id, String label})>[
-              (id: 'launcher', label: zh ? '启动器' : 'Launcher'),
-              (id: 'search', label: zh ? '搜索' : 'Search'),
-              (id: 'status', label: zh ? '控制中心' : 'Status'),
-              (id: 'clock', label: zh ? '时钟' : 'Clock'),
-            ],
+            _dockKind == 'taskbar'
+                ? <({String id, String label})>[
+                    (id: 'taskbar.widgets_button', label: zh ? '天气' : 'Widgets'),
+                    (id: 'dock.launcher', label: zh ? '开始' : 'Start'),
+                    (id: 'taskbar.search_pill', label: zh ? '搜索' : 'Search'),
+                    (id: 'taskbar.task_view', label: zh ? '任务视图' : 'Task View'),
+                    (id: 'status.tray', label: zh ? '托盘' : 'Tray'),
+                    (id: 'taskbar.quick_pill', label: zh ? '快捷设置' : 'Quick'),
+                    (id: 'taskbar.clock_stacked', label: zh ? '时钟' : 'Clock'),
+                    (id: 'taskbar.show_desktop', label: zh ? '显示桌面' : 'Peek'),
+                  ]
+                : <({String id, String label})>[
+                    (id: 'dock.launcher', label: zh ? '启动器' : 'Launcher'),
+                    (id: 'dock.stacks', label: zh ? '堆栈' : 'Stacks'),
+                    (id: 'dock.trash', label: zh ? '废纸篓' : 'Trash'),
+                  ],
           ),
         ],
         KitSettingsSegmentedRow<String>(
-          label: zh ? '外观与窗口体系' : 'Look & Window Frame',
+          label: zh ? '控制与通知面板槽位' : 'Control & Notification Panels',
+          value: _panelFamily,
+          options: <KitSegmentOption<String>>[
+            const KitSegmentOption<String>(value: 'mac', label: 'macOS'),
+            const KitSegmentOption<String>(value: 'taskbar', label: 'Fluent'),
+            const KitSegmentOption<String>(value: 'gnome', label: 'GNOME'),
+            const KitSegmentOption<String>(value: 'plasma', label: 'Plasma'),
+            const KitSegmentOption<String>(value: 'omarchy', label: 'Omarchy'),
+            KitSegmentOption<String>(
+              value: 'capsule',
+              label: zh ? '抽屉' : 'Drawer',
+            ),
+            const KitSegmentOption<String>(value: 'material', label: 'Dux'),
+          ],
+          onChanged: (v) => setState(() => _panelFamily = v),
+        ),
+        KitSettingsSegmentedRow<String>(
+          label: zh ? '窗框样式槽位' : 'Window Frame Slot',
+          value: _windowFrameId,
+          options: <KitSegmentOption<String>>[
+            KitSegmentOption<String>(
+              value: 'macos',
+              label: zh ? '交通灯' : 'macOS',
+            ),
+            const KitSegmentOption<String>(value: 'windows', label: 'Win11'),
+            const KitSegmentOption<String>(value: 'aero', label: 'Win7 Aero'),
+            const KitSegmentOption<String>(value: 'niri', label: 'Niri'),
+            const KitSegmentOption<String>(value: 'breeze', label: 'Breeze'),
+            const KitSegmentOption<String>(value: 'adwaita', label: 'Adwaita'),
+            const KitSegmentOption<String>(value: 'cosmic', label: 'COSMIC'),
+            const KitSegmentOption<String>(value: 'omarchy', label: 'Omarchy'),
+          ],
+          onChanged: (v) => setState(() => _windowFrameId = v),
+        ),
+        KitSettingsSegmentedRow<String>(
+          label: zh ? '视觉外观（Look）' : 'Visual Look',
           value: _lookId,
           options: const <KitSegmentOption<String>>[
-            KitSegmentOption<String>(value: 'gnome', label: 'GNOME'),
             KitSegmentOption<String>(value: 'mac', label: 'macOS'),
-            KitSegmentOption<String>(value: 'material', label: 'Dux'),
             KitSegmentOption<String>(value: 'windows', label: 'Windows'),
+            KitSegmentOption<String>(value: 'gnome', label: 'GNOME'),
+            KitSegmentOption<String>(value: 'plasma', label: 'Plasma'),
+            KitSegmentOption<String>(value: 'cosmic', label: 'COSMIC'),
+            KitSegmentOption<String>(value: 'dms', label: 'Material'),
             KitSegmentOption<String>(value: 'noctalia', label: 'Noctalia'),
+            KitSegmentOption<String>(value: 'niri', label: 'Niri'),
             KitSegmentOption<String>(value: 'omarchy', label: 'Omarchy'),
           ],
           onChanged: (v) => setState(() => _lookId = v),
@@ -598,7 +729,9 @@ class _LivePresetBlueprintPreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final frameStyle = resolveKitWindowFrameStyle(KitStyle.byId(lookId).archetype);
+    final frameSpec = KitStyle.byId(lookId).windowFrame;
+    final trafficLights =
+        frameSpec.buttonStyle == KitWindowButtonStyle.trafficLights;
     final isVertBar = barEdge == 'left' || barEdge == 'right';
     final isVertDock = dockEdge == 'left' || dockEdge == 'right';
     final hasIsland = barCenter.contains('island');
@@ -692,10 +825,10 @@ class _LivePresetBlueprintPreview extends StatelessWidget {
           color: palette.cardBg.withValues(alpha: 0.94),
           borderRadius: BorderRadius.circular(sharp ? 0 : 7),
           border: Border.all(
-            color: frameStyle == KitWindowFrameStyle.omarchy
+            color: frameSpec.hasAccentBorder
                 ? palette.accent
                 : const Color(0x33FFFFFF),
-            width: frameStyle == KitWindowFrameStyle.omarchy ? 1.4 : 0.8,
+            width: frameSpec.hasAccentBorder ? 1.4 : 0.8,
           ),
         ),
         child: Align(
@@ -710,19 +843,20 @@ class _LivePresetBlueprintPreview extends StatelessWidget {
               ),
             ),
             child: Row(
-              mainAxisAlignment: frameStyle == KitWindowFrameStyle.macos
+              mainAxisAlignment:
+                  frameSpec.buttonSide == KitWindowCaptionSide.left
                   ? MainAxisAlignment.start
                   : MainAxisAlignment.end,
               children: <Widget>[
-                _dot(frameStyle == KitWindowFrameStyle.macos
+                _dot(trafficLights
                     ? const Color(0xFFFF5F57)
                     : palette.textTertiary),
                 const SizedBox(width: 4),
-                _dot(frameStyle == KitWindowFrameStyle.macos
+                _dot(trafficLights
                     ? const Color(0xFFFEBC2E)
                     : palette.textTertiary),
                 const SizedBox(width: 4),
-                _dot(frameStyle == KitWindowFrameStyle.macos
+                _dot(trafficLights
                     ? const Color(0xFF28C840)
                     : palette.textTertiary),
               ],

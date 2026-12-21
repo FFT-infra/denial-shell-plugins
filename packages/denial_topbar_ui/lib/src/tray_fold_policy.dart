@@ -230,12 +230,14 @@ TrayFoldPresetDefaults trayFoldDefaultsForPreset(String presetId) {
   };
 }
 
-/// Resolves the effective tray chevron style from user override, preset
+/// Resolves the effective tray chevron style from user override, pure-data
+/// [chromeStyle] token (when an external desktop style is active), preset
 /// defaults, popup vs inline mode, and legacy divider style.
 BarTrayChevronStyle resolveEffectiveTrayChevronStyle({
   required String presetId,
   required bool popupMode,
   BarTrayChevronStyle? userOverride,
+  String? chromeStyle,
   String legacyDividerStyleKey = 'chevron',
 }) {
   if (userOverride != null) return userOverride;
@@ -244,7 +246,11 @@ BarTrayChevronStyle resolveEffectiveTrayChevronStyle({
     if (legacyDividerStyleKey == 'none') return BarTrayChevronStyle.autoHide;
     return BarTrayChevronStyle.doubleChevron;
   }
-  final presetDefault = trayFoldDefaultsForPreset(presetId).chevronStyle;
+  final effectiveId =
+      (chromeStyle != null && chromeStyle.trim().isNotEmpty)
+      ? chromeStyle.trim()
+      : presetId;
+  final presetDefault = trayFoldDefaultsForPreset(effectiveId).chevronStyle;
   if (presetDefault == BarTrayChevronStyle.doubleChevron) {
     return BarTrayChevronStyle.autoEdge;
   }

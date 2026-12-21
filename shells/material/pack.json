@@ -1,0 +1,53 @@
+{
+  "id": "material",
+  "name": "Dux Shell",
+  "zhName": "Dux Shell",
+  "version": "1.0.0",
+  "kind": "shell",
+  "builtin": true,
+  "slots": [
+    "windowFrame",
+    "primaryBar",
+    "primaryDock",
+    "omniLauncher",
+    "launchpad",
+    "primaryOsd",
+    "primaryPanel",
+    "notificationPanel"
+  ],
+  "composer": {
+    "id": "material",
+    "name": "Dux Shell",
+    "zhName": "Dux Shell",
+    "barEdge": "top",
+    "barShape": "islands",
+    "includeIsland": false,
+    "workspaceStyle": "dots",
+    "barStart": [
+      "system",
+      "workspaces",
+      "app"
+    ],
+    "barCenter": [
+      "clock",
+      "media"
+    ],
+    "barEnd": [
+      "vitals",
+      "status"
+    ],
+    "dockKind": "none",
+    "dockEdge": "bottom",
+    "dockLeading": [
+      "dock.launcher"
+    ],
+    "dockTrailing": [
+      "dock.stacks",
+      "dock.trash"
+    ],
+    "panelFamily": "material",
+    "windowFrameId": "material",
+    "lookId": "dms",
+    "cornerStyle": "rounded"
+  }
+}

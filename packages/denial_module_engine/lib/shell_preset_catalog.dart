@@ -68,30 +68,33 @@ Map<String, Object?> shellPresetBarWith(Map<String, Object?> changes) =>
       ...changes,
     });
 
-/// Curated Profile 2: Floating Capsule (minimal floating pill bar, subtle
-/// rounded corners, optional floating dock).
+/// Curated Profile 2: Floating Capsule (Noctalia frosted floating pill bar
+/// with app title, telemetry vitals, subtle rounded corners, and Dock off).
 final ShellPreset kPresetCapsule = ShellPreset(
   id: 'capsule',
   label: 'Floating Capsule',
   look: 'noctalia',
   dockVisible: false,
-  bar: shellPresetBarWith(<String, Object?>{
-    ...kShellPresetSolidStrip,
+  bar: shellPresetBarWith(const <String, Object?>{
     'shape': 'floating',
+    'ground': 'glass',
+    'groundOpacity': 0.72,
+    'groundTint': 'panel',
     'barHeight': 34,
     'edgeMargin': 6,
-    'endInset': 48,
+    'endInset': 24,
     'contentPadding': 10,
     'partGap': 6,
-    'partPill': 'none',
+    'partPill': 'uniform',
     'concaveEdge': false,
-    'cornerRadius': 12,
-    'workspaceStyle': 'numbers',
+    'cornerRadius': 16,
+    'workspaceStyle': 'dots',
+    'workspacePlacement': 'leading',
     'trayFold': 'hover',
     'systemMenuIcon': 'spark',
-    'start': <String>['system', 'workspaces'],
+    'start': <String>['system', 'workspaces', 'app'],
     'center': <String>['clock'],
-    'end': <String>['status'],
+    'end': <String>['vitals', 'status'],
   }),
   dock: const <String, Object?>{
     'leading': <String>[],
@@ -103,17 +106,18 @@ final ShellPreset kPresetCapsule = ShellPreset(
   },
 );
 
-/// Curated Profile 3: Dynamic Material (live Wallpaper HCT Material 3 palette,
-/// pill bar segments, floating dock, wide Bento dashboard).
+/// Curated Profile 3: Dux Shell (1:1 source translation of dux-shell / DMS
+/// `DBar` independent dark frosted pills, `ControlCenter`, `DDash`, `PowerMenu`,
+/// `Notepad`, `ProcessList`, and yellow-to-cyan gradient focus border).
 final ShellPreset kPresetMaterial = ShellPreset(
   id: 'material',
-  label: 'Dynamic Material',
+  label: 'Dux Shell',
   look: 'dms',
-  dockVisible: true,
+  dockVisible: false,
   bar: shellPresetBarWith(const <String, Object?>{
-    'shape': 'floating',
-    'ground': 'plate',
-    'groundOpacity': 0.82,
+    'shape': 'islands',
+    'ground': 'glass',
+    'groundOpacity': 0.80,
     'groundTint': 'panel',
     'barHeight': 34,
     'edgeMargin': 6,
@@ -122,12 +126,13 @@ final ShellPreset kPresetMaterial = ShellPreset(
     'partGap': 6,
     'partPill': 'uniform',
     'concaveEdge': false,
-    'cornerRadius': 16,
+    'cornerRadius': 18,
+    'clockCustomFormat': 'HH:mm:ss  EEEE dd MM月 yyyy',
     'workspaceStyle': 'dots',
     'workspacePlacement': 'leading',
     'trayFold': 'hover',
-    'systemMenuIcon': 'grid',
-    'start': <String>['system', 'workspaces'],
+    'systemMenuIcon': 'power',
+    'start': <String>['system', 'workspaces', 'app'],
     'center': <String>['clock', 'media'],
     'end': <String>['vitals', 'status'],
   }),
@@ -142,7 +147,8 @@ final ShellPreset kPresetMaterial = ShellPreset(
 );
 
 /// Curated Profile 5: Omarchy (sharp 26px monochrome tiling bar with centered
-/// clock + indicators, zero-radius PopupCard Control Centre, and Dock off).
+/// clock + indicators, CPU/RAM + status modules, zero-radius Control Centre,
+/// and Dock off).
 final ShellPreset kPresetOmarchy = ShellPreset(
   id: 'omarchy',
   label: 'Omarchy',
@@ -163,11 +169,94 @@ final ShellPreset kPresetOmarchy = ShellPreset(
     'systemMenuIcon': 'terminal',
     'start': <String>['system', 'workspaces'],
     'center': <String>['clock', 'indicators'],
-    'end': <String>['status'],
+    'end': <String>['vitals', 'status'],
   }),
   dock: const <String, Object?>{
     'leading': <String>[],
     'trailing': <String>['dock.stacks', 'dock.trash'],
+    'shape': 'floating',
+    'align': 'packed',
+    'visibility': 'always',
+    'showMinimizedWindows': false,
+  },
+);
+
+/// Curated Profile: GNOME Shell Adwaita (pure black top bar, pill Activities
+/// workspace indicator, centered clock with dual-pane notifications/calendar,
+/// clean floating bottom Dash).
+final ShellPreset kPresetGnome = ShellPreset(
+  id: 'gnome',
+  label: 'GNOME Adwaita',
+  look: 'gnome',
+  dockVisible: true,
+  bar: shellPresetBarWith(<String, Object?>{
+    ...kShellPresetSolidStrip,
+    'barHeight': 32,
+    'cornerRadius': 0,
+    'workspaceStyle': 'dots',
+    'trayFold': 'labeledDrawer',
+    'start': <String>['workspaces'],
+    'center': <String>['clock'],
+    'end': <String>['status'],
+  }),
+  dock: const <String, Object?>{
+    'leading': <String>[],
+    'trailing': <String>['dock.divider', 'dock.launcher'],
+    'shape': 'floating',
+    'align': 'packed',
+    'visibility': 'always',
+    'showMinimizedWindows': false,
+  },
+);
+
+/// Curated Profile: KDE Plasma 6 Breeze (authentic 48px floating bottom Breeze
+/// panel with left-aligned launcher, workspaces, task icons, tray chevron, and
+/// clock, paired with Breeze circular-button window frame).
+final ShellPreset kPresetPlasma = ShellPreset(
+  id: 'plasma',
+  label: 'KDE Plasma Breeze',
+  look: 'plasma',
+  barMode: 'hidden',
+  dockVisible: true,
+  bar: shellPresetBarWith(const <String, Object?>{
+    'collapseItems': true,
+    'trayFold': 'labeledDrawer',
+  }),
+  dock: const <String, Object?>{
+    'leading': <String>['dock.launcher', 'workspaces'],
+    'trailing': <String>['status.tray', 'status', 'clock'],
+    'shape': 'floating',
+    'align': 'start',
+    'visibility': 'always',
+    'showMinimizedWindows': false,
+  },
+);
+
+/// Curated Profile: Pop!_OS COSMIC (frosted charcoal top panel with signature
+/// teal Active Hint borders, Workspaces/App pills, centered clock, and floating
+/// bottom COSMIC dock).
+final ShellPreset kPresetCosmic = ShellPreset(
+  id: 'cosmic',
+  label: 'COSMIC Desktop',
+  look: 'cosmic',
+  dockVisible: true,
+  bar: shellPresetBarWith(const <String, Object?>{
+    'shape': 'strip',
+    'ground': 'glass',
+    'groundOpacity': 0.80,
+    'groundTint': 'panel',
+    'barHeight': 30,
+    'cornerRadius': 0,
+    'workspaceStyle': 'numbers',
+    'workspacePlacement': 'leading',
+    'trayFold': 'labeledDrawer',
+    'start': <String>['workspaces', 'app'],
+    'center': <String>['clock'],
+    'end': <String>['status'],
+  }),
+  dock: const <String, Object?>{
+    'leading': <String>['dock.launcher'],
+    'trailing': <String>['dock.trash'],
     'shape': 'floating',
     'align': 'packed',
     'visibility': 'always',

@@ -663,6 +663,17 @@ class IslandHudController {
     // the backlight again, and the compositor may echo the level once more
     // after that, rounded differently. The gate keeps the level it trusted
     // before the reload and stays quiet until the source has settled.
+    ref.listen<int>(
+      services.workspace(monitorId).select((w) => w.active),
+      (prev, next) {
+        if (prev != null && prev != next) {
+          brightnessGate.suppress(
+            DateTime.now(),
+            const Duration(milliseconds: 2200),
+          );
+        }
+      },
+    );
     ref.listen<({double? level, bool loading})>(
       displayBrightnessProvider.select(
         (state) => (
@@ -688,10 +699,12 @@ class IslandHudController {
         if (ref.read(displayBrightnessProvider).levels[monitorId] != null) {
           return;
         }
-        if (previous != null &&
-            next != null &&
-            (next - previous).abs() > 0.005 &&
-            settings.activityHud) {
+        final changed = brightnessGate.feed(
+          next,
+          DateTime.now(),
+          from: previous,
+        );
+        if (changed && next != null && settings.activityHud) {
           showHud(BarIcons.sunMaxFill, next, settings);
         }
       },

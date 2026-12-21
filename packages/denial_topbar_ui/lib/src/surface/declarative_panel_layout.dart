@@ -613,6 +613,62 @@ Widget positionDeclarativeSurface({
   };
 }
 
+/// Computes the screen-space outer edge buffer rectangle around a floating
+/// panel's visible face (matching real macOS Control Centre's 64pt NSPanel
+/// hit-test dead zone on normal/large displays), clamped away from whichever
+/// screen edge hosts the active bar and gracefully capped on compact displays
+/// (e.g. 1280x720 / 1366x768) so the dead zone never swallows the remaining
+/// dismissible desktop strip outside the panel.
+Rect resolveOutsideEdgeBufferRect({
+  required Rect faceScreenRect,
+  required double bufferPx,
+  required double scale,
+  required Offset outputOrigin,
+  required Size outputSize,
+  required PanelEdge barSide,
+  required double barExtent,
+}) {
+  final desired = bufferPx * scale;
+  final outLeft = outputOrigin.dx;
+  final outTop = outputOrigin.dy;
+  final outRight = outLeft + outputSize.width * scale;
+  final outBottom = outTop + outputSize.height * scale;
+  final barScaled = barExtent * scale;
+
+  // On open desktop sides wider than `desired`, never consume more than 25% of
+  // the remaining space between the panel face and the screen edge. Narrow
+  // anchor-edge gaps (<= desired, such as the 12px right inset on macOS CC)
+  // keep full `desired` so edge micro-misses stay absorbed just like macOS.
+  double capSide(double remaining) {
+    if (remaining <= desired) return desired;
+    return math.min(desired, remaining * 0.25);
+  }
+
+  final leftBuf = capSide(math.max(0.0, faceScreenRect.left - outLeft));
+  final topBuf = capSide(math.max(0.0, faceScreenRect.top - outTop));
+  final rightBuf = capSide(math.max(0.0, outRight - faceScreenRect.right));
+  final bottomBuf = capSide(math.max(0.0, outBottom - faceScreenRect.bottom));
+
+  final rawLeft = faceScreenRect.left - leftBuf;
+  final rawTop = faceScreenRect.top - topBuf;
+  final rawRight = faceScreenRect.right + rightBuf;
+  final rawBottom = faceScreenRect.bottom + bottomBuf;
+
+  final left = barSide == PanelEdge.left
+      ? math.max(rawLeft, outLeft + barScaled)
+      : rawLeft;
+  final top = barSide == PanelEdge.top
+      ? math.max(rawTop, outTop + barScaled)
+      : rawTop;
+  final right = barSide == PanelEdge.right
+      ? math.min(rawRight, outRight - barScaled)
+      : rawRight;
+  final bottom = barSide == PanelEdge.bottom
+      ? math.min(rawBottom, outBottom - barScaled)
+      : rawBottom;
+  return Rect.fromLTRB(left, top, right, bottom);
+}
+
 const Set<String> _selfHeadedShellSubpageAtoms = <String>{
   'caffeine.panel',
   'timer.panel',

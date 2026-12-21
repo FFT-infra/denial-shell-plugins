@@ -189,7 +189,7 @@ class DockStackCalloutSurface extends StatelessWidget {
     if (alpha <= 0.005) return const SizedBox.shrink();
     final dark = theme.brightness == Brightness.dark;
     final palette = DockStackPalette.of(dark: dark);
-    final mac = KitStyle.of(context).archetype == KitShellArchetype.macos;
+    final mac = KitStyle.of(context).chrome.dockStackMacStyle;
     final fillBase = mac
         ? (dark ? const Color(0xBD26262B) : const Color(0xC7ECEEF4))
         : GlassCard.fillOf(theme).withValues(alpha: 0.84);

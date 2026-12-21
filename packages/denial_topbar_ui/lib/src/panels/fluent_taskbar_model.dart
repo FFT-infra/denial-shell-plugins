@@ -68,8 +68,22 @@ class FluentTaskbarClickDecision {
   final int? targetWindowId;
 }
 
+/// Normalizes desktop/Wayland application identifiers so pinned entries
+/// (`desktop:org.denialwm.Settings.desktop` or `org.denialwm.Settings.desktop`)
+/// cleanly match running Wayland windows (`org.denialwm.Settings`).
+String normalizeFluentTaskbarAppKey(String raw) {
+  var s = raw.trim().toLowerCase();
+  if (s.startsWith('desktop:')) {
+    s = s.substring('desktop:'.length).trim();
+  }
+  if (s.endsWith('.desktop')) {
+    s = s.substring(0, s.length - '.desktop'.length);
+  }
+  return s;
+}
+
 /// Merges [pinnedAppIds] (preserving pinned order) with [openWindows] grouped
-/// by case-insensitive `appId`, appending unpinned running apps in stable order.
+/// by normalized `appId`, appending unpinned running apps in stable order.
 List<FluentTaskbarAppItem> buildFluentTaskbarItems({
   required List<String> pinnedAppIds,
   required List<FluentTaskbarWindowRef> openWindows,
@@ -80,22 +94,32 @@ List<FluentTaskbarAppItem> buildFluentTaskbarItems({
   for (final win in openWindows) {
     final cleanId = win.appId.trim();
     if (cleanId.isEmpty) continue;
-    final key = cleanId.toLowerCase();
+    final key = normalizeFluentTaskbarAppKey(cleanId);
+    if (key.isEmpty) continue;
     keyToRawId.putIfAbsent(key, () => cleanId);
     byKey.putIfAbsent(key, () => <FluentTaskbarWindowRef>[]).add(win);
   }
+
+  final normalizedLabels = <String, String>{
+    for (final e in appLabels.entries)
+      normalizeFluentTaskbarAppKey(e.key): e.value,
+  };
 
   final out = <FluentTaskbarAppItem>[];
   final seen = <String>{};
 
   for (final rawPin in pinnedAppIds) {
-    final clean = rawPin.trim();
+    var clean = rawPin.trim();
+    if (clean.toLowerCase().startsWith('desktop:')) {
+      clean = clean.substring('desktop:'.length).trim();
+    }
     if (clean.isEmpty) continue;
-    final key = clean.toLowerCase();
-    if (!seen.add(key)) continue;
+    final key = normalizeFluentTaskbarAppKey(clean);
+    if (key.isEmpty || !seen.add(key)) continue;
     final wins = byKey[key] ?? const <FluentTaskbarWindowRef>[];
     final label =
-        appLabels[key] ??
+        normalizedLabels[key] ??
+        appLabels[clean.toLowerCase()] ??
         (wins.isNotEmpty && wins.first.title.trim().isNotEmpty
             ? wins.first.title.trim()
             : clean);
@@ -114,7 +138,7 @@ List<FluentTaskbarAppItem> buildFluentTaskbarItems({
     final wins = entry.value;
     final rawId = keyToRawId[entry.key] ?? entry.key;
     final label =
-        appLabels[entry.key] ??
+        normalizedLabels[entry.key] ??
         (wins.first.title.trim().isNotEmpty ? wins.first.title.trim() : rawId);
     out.add(
       FluentTaskbarAppItem(
@@ -163,14 +187,14 @@ FluentTaskbarClickDecision resolveFluentTaskbarClick(
   );
 }
 
-/// Returns a new pinned-app list with [appId] removed (case-insensitively) if
+/// Returns a new pinned-app list with [appId] removed (normalized) if
 /// currently pinned, or appended if not yet pinned.
 List<String> toggleFluentTaskbarPin(List<String> currentPins, String appId) {
   final clean = appId.trim();
   if (clean.isEmpty) return List<String>.of(currentPins);
-  final key = clean.toLowerCase();
+  final key = normalizeFluentTaskbarAppKey(clean);
   final existingIdx = currentPins.indexWhere(
-    (id) => id.trim().toLowerCase() == key,
+    (id) => normalizeFluentTaskbarAppKey(id) == key,
   );
   final next = List<String>.of(currentPins);
   if (existingIdx >= 0) {
@@ -186,8 +210,10 @@ List<String> toggleFluentTaskbarPin(List<String> currentPins, String appId) {
 List<String> pinFluentTaskbarApp(List<String> currentPins, String appId) {
   final clean = appId.trim();
   if (clean.isEmpty) return List<String>.of(currentPins);
-  final key = clean.toLowerCase();
-  final exists = currentPins.any((id) => id.trim().toLowerCase() == key);
+  final key = normalizeFluentTaskbarAppKey(clean);
+  final exists = currentPins.any(
+    (id) => normalizeFluentTaskbarAppKey(id) == key,
+  );
   if (exists) return List<String>.of(currentPins);
   return <String>[...currentPins, clean];
 }
@@ -207,16 +233,20 @@ List<String> reorderFluentTaskbarPins(
   if (cleanSrc.isEmpty || cleanDst.isEmpty) {
     return List<String>.of(currentPins);
   }
-  final srcKey = cleanSrc.toLowerCase();
-  final dstKey = cleanDst.toLowerCase();
+  final srcKey = normalizeFluentTaskbarAppKey(cleanSrc);
+  final dstKey = normalizeFluentTaskbarAppKey(cleanDst);
   if (srcKey == dstKey) return List<String>.of(currentPins);
 
   final next = <String>[
     for (final raw in currentPins)
       if (raw.trim().isNotEmpty) raw.trim(),
   ];
-  final oldSrcIdx = next.indexWhere((id) => id.toLowerCase() == srcKey);
-  final oldDstIdx = next.indexWhere((id) => id.toLowerCase() == dstKey);
+  final oldSrcIdx = next.indexWhere(
+    (id) => normalizeFluentTaskbarAppKey(id) == srcKey,
+  );
+  final oldDstIdx = next.indexWhere(
+    (id) => normalizeFluentTaskbarAppKey(id) == dstKey,
+  );
 
   final preservedSrc = oldSrcIdx >= 0 ? next.removeAt(oldSrcIdx) : cleanSrc;
   if (oldDstIdx < 0) {
@@ -225,7 +255,7 @@ List<String> reorderFluentTaskbarPins(
   }
   final insertAt = oldSrcIdx >= 0 && oldSrcIdx < oldDstIdx
       ? oldDstIdx
-      : next.indexWhere((id) => id.toLowerCase() == dstKey);
+      : next.indexWhere((id) => normalizeFluentTaskbarAppKey(id) == dstKey);
   if (insertAt < 0 || insertAt >= next.length) {
     next.add(preservedSrc);
   } else {

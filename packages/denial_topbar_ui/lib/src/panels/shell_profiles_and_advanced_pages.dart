@@ -16,14 +16,13 @@ import 'package:denial_design/kit_controls.dart';
 import 'package:denial_design/kit_icons.dart';
 import 'package:denial_design/kit_layer.dart' show showKitDialog;
 import 'package:denial_design/kit_l10n.dart';
-import 'package:denial_design/kit_pressable.dart';
 import 'package:denial_design/kit_setting_schema.dart';
 import 'package:denial_design/kit_settings.dart'
     show closeKitSettings, kitSettingsUndo, openKitSettingsPage;
 import 'package:denial_design/kit_settings_ui.dart';
 import 'package:denial_design/kit_store.dart';
 import 'package:denial_design/kit_style.dart'
-    show kitOmniLauncherSkin, kitUseBuiltinOmniLauncher;
+    show KitStyle, kitOmniLauncherSkin, kitStyle, kitUseBuiltinOmniLauncher;
 import 'package:denial_flutter_sdk/models.dart'
     show
         DenialShortcutActionTarget,
@@ -32,7 +31,11 @@ import 'package:denial_flutter_sdk/models.dart'
         DenialShortcutSpawnShTarget,
         DenialShortcutSpawnTarget;
 import 'package:denial_flutter_sdk/state.dart' show shortcutConfigurationProvider;
-import 'package:denial_flutter_sdk/theme.dart';
+import 'package:denial_module_engine/desktop_pack_loader.dart'
+    show
+        DesktopPackSlotRecipe,
+        composeDesktopPackFromRecipe,
+        desktopPackRuntime;
 import 'package:denial_module_engine/kit_module_runtime.dart'
     show syncKitDeclarativeModules;
 import 'package:denial_module_engine/kit_module_schema.dart'
@@ -53,6 +56,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../bar_preferences.dart';
 import '../bar_settings.dart';
+import 'desktop_packs_manager_card.dart';
 import '../launcher/omni_launcher_models.dart'
     show
         OmniLauncherMode,
@@ -77,30 +81,18 @@ Directory _pluginsRootDir() =>
 String _profileTitle(String id, bool zh) => switch (id) {
   'mac' => zh ? 'macOS 液态玻璃（旗舰默认）' : 'macOS Liquid Glass (Flagship)',
   'taskbar' => zh ? 'Windows 11 任务栏' : 'Windows 11 Taskbar',
+  'gnome' => zh ? 'GNOME Adwaita 桌面' : 'GNOME Adwaita',
+  'plasma' => zh ? 'KDE Plasma Breeze' : 'KDE Plasma Breeze',
+  'cosmic' => zh ? 'COSMIC 桌面' : 'COSMIC Desktop',
   'omarchy' => zh ? 'Omarchy 极简平铺' : 'Omarchy Tiling',
   'capsule' => zh ? '极简悬浮胶囊' : 'Floating Capsule',
   'material' => zh ? '壁纸动态配色（Material）' : 'Dynamic Material',
   _ => ShellPreset.byId(id).label,
 };
 
-String _profileSubtitle(String id, bool zh) => switch (id) {
-  'mac' => zh
-      ? '液态玻璃顶栏、灵动岛、波浪悬浮程序坞与 macOS 风格控制中心'
-      : 'Liquid Glass menu bar, Dynamic Island, floating wave Dock, and macOS Control Center',
-  'taskbar' => zh
-      ? '底部 48px 紧凑任务栏、开始菜单、Win+X 与 Fluent 快速设置'
-      : 'Compact 48px bottom taskbar, Start menu, Win+X, and Fluent Quick Settings',
-  'omarchy' => zh
-      ? '26px 高对比极简顶栏、居中锚点指示器、零圆角终端控制卡片与无程序坞'
-      : 'Sharp 26px monochrome top bar, centered indicators, zero-radius terminal card, no Dock',
-  'capsule' => zh
-      ? '极简悬浮圆角胶囊顶栏与右侧抽屉面板，清爽克制'
-      : 'Minimal floating rounded pill top bar with clean right-edge drawer',
-  'material' => zh
-      ? '壁纸 HCT 动态取色与宽卡片 Bento 仪表盘'
-      : 'Live Wallpaper HCT Material 3 palette with wide Bento dashboard',
-  _ => '',
-};
+String _activeShellDisplayName(bool zh) =>
+    desktopPackRuntime.activeDisplayName(zh: zh) ??
+    _profileTitle(kitPreset.value, zh);
 
 // -----------------------------------------------------------------------------
 // Section 6: Launcher & Shortcuts (`launcher`)
@@ -126,6 +118,8 @@ class _ShellLauncherShortcutsPageState
     kitUseBuiltinOmniLauncher.addListener(_changed);
     kitOmniLauncherSkin.addListener(_changed);
     kitPreset.addListener(_changed);
+    kitStyle.addListener(_changed);
+    desktopPackRuntime.addListener(_changed);
   }
 
   @override
@@ -133,6 +127,8 @@ class _ShellLauncherShortcutsPageState
     kitUseBuiltinOmniLauncher.removeListener(_changed);
     kitOmniLauncherSkin.removeListener(_changed);
     kitPreset.removeListener(_changed);
+    kitStyle.removeListener(_changed);
+    desktopPackRuntime.removeListener(_changed);
     super.dispose();
   }
 
@@ -271,15 +267,21 @@ class _ShellLauncherShortcutsPageState
             ?.shortcuts ??
         const <DenialShortcutBinding>[];
     final builtin = kitUseBuiltinOmniLauncher.value;
+    final activeStyle = KitStyle.of(context);
     final autoSkin = resolveOmniLauncherSkin(
       configuredSkin: 'auto',
+      chromeLauncherSkin: activeStyle.chrome.launcherSkin,
+      archetypeName: activeStyle.archetype.name,
       presetId: kitPreset.value,
     );
     final configuredSkin = kitOmniLauncherSkin.value;
     final effectiveSkin = resolveOmniLauncherSkin(
       configuredSkin: configuredSkin,
+      chromeLauncherSkin: activeStyle.chrome.launcherSkin,
+      archetypeName: activeStyle.archetype.name,
       presetId: kitPreset.value,
     );
+    final activeShellLabel = _activeShellDisplayName(zh);
     final usageCount = shellOmniFrecency.entryCount;
 
     return KitSettingsScrollView(
@@ -310,11 +312,11 @@ class _ShellLauncherShortcutsPageState
                 label: zh ? '启动器皮肤' : 'Launcher Skin',
                 note: configuredSkin == 'auto'
                     ? (zh
-                          ? '自动：当前预设「${_profileTitle(kitPreset.value, true)}」匹配 ${_skinLabel(autoSkin, zh)}。'
-                          : 'Auto: preset "${_profileTitle(kitPreset.value, false)}" resolves to ${_skinLabel(autoSkin, zh)}.')
+                          ? '自动：当前桌面「$activeShellLabel」匹配 ${_skinLabel(autoSkin, zh)}。'
+                          : 'Auto: active desktop "$activeShellLabel" resolves to ${_skinLabel(autoSkin, zh)}.')
                     : (zh
-                          ? '已固定为 ${_skinLabel(effectiveSkin, zh)}，不随预设变化。'
-                          : 'Pinned to ${_skinLabel(effectiveSkin, zh)} regardless of preset.'),
+                          ? '已固定为 ${_skinLabel(effectiveSkin, zh)}，不随桌面风格变化。'
+                          : 'Pinned to ${_skinLabel(effectiveSkin, zh)} regardless of desktop style.'),
                 enabled: builtin,
                 value: configuredSkin,
                 onReset: configuredSkin != 'auto'
@@ -503,6 +505,7 @@ class ShellProfilesBackupPage extends ConsumerStatefulWidget {
 
 class _ShellProfilesBackupPageState
     extends ConsumerState<ShellProfilesBackupPage> {
+  String _tab = 'packs';
   String? _statusMessage;
   String? _pendingImportJson;
   List<KitProfileDiffItem> _pendingDiff = const <KitProfileDiffItem>[];
@@ -517,12 +520,14 @@ class _ShellProfilesBackupPageState
     super.initState();
     kitPreset.addListener(_onChanged);
     kitSettingSchema.addListener(_onChanged);
+    desktopPackRuntime.addListener(_onChanged);
   }
 
   @override
   void dispose() {
     kitPreset.removeListener(_onChanged);
     kitSettingSchema.removeListener(_onChanged);
+    desktopPackRuntime.removeListener(_onChanged);
     super.dispose();
   }
 
@@ -702,12 +707,31 @@ class _ShellProfilesBackupPageState
         onSave: (label) {
           final settings =
               ref.read(barSettingsProvider).value ?? BarSettings.defaults;
-          final preset = saveShellPresetAs(settings, label);
+          final snap = snapshotShellPreset(
+            settings,
+            id: 'custom_${label.trim().toLowerCase()}',
+            label: label,
+          );
+          final rootDir =
+              desktopPackRuntime.rootDirectory ??
+              kitStore.file?.parent ??
+              Directory.systemTemp;
+          final pack = composeDesktopPackFromRecipe(
+            rootDirectory: rootDir,
+            recipe: DesktopPackSlotRecipe.fromBuiltinPreset(
+              snap,
+              name: label,
+              zhName: label,
+            ),
+          );
+          desktopPackRuntime.scanAndRegister(rootDir, restoreActive: false);
+          final registered = desktopPackRuntime.byId(pack.id) ?? pack;
+          desktopPackRuntime.activate(registered, persist: true);
           close();
           setState(() {
             _statusMessage = zh
-                ? '已保存并切换到配置档「${preset.label}」。'
-                : 'Saved and switched to "${preset.label}".';
+                ? '已保存并切换到桌面风格「${registered.zhName}」。'
+                : 'Saved and switched to style "${registered.name}".';
           });
         },
       ),
@@ -719,55 +743,34 @@ class _ShellProfilesBackupPageState
     final zh = kitIsChinese(context);
     final p = KitSettingsThemePalette.of(context);
     final accent = p.accent;
-    final activeId = kitPreset.value;
+    final activeId = desktopPackRuntime.activePackId == null
+        ? kitPreset.value
+        : '';
     final modified = kitSettingSchema.modifiedEntries;
-    final settings = ref.watch(barSettingsProvider).value;
     final userPresets = kitPresets.value;
+    final activeTab = _tab == 'backup' ? 'backup' : 'packs';
 
     return KitSettingsScrollView(
       children: <Widget>[
-        KitSettingsSection(
-          title: zh
-              ? '官方精选配置档（${ShellPreset.all.length} 套）'
-              : 'Curated Flagship Profiles (${ShellPreset.all.length})',
-          note: zh
-              ? '基于同一套参数化引擎构建，点击即实时切换，随时可按 Ctrl+Z 一键撤回。'
-              : 'Four curated profiles powered by one parameterized engine, instant and Ctrl+Z undoable.',
-          children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final cols = constraints.maxWidth >= 520 ? 2 : 1;
-                  const gap = 10.0;
-                  final width =
-                      (constraints.maxWidth - gap * (cols - 1)) / cols;
-                  return Wrap(
-                    spacing: gap,
-                    runSpacing: gap,
-                    children: <Widget>[
-                      for (final preset in ShellPreset.all)
-                        SizedBox(
-                          width: width,
-                          child: _ProfileCard(
-                            preset: preset,
-                            title: _profileTitle(preset.id, zh),
-                            subtitle: _profileSubtitle(preset.id, zh),
-                            active: activeId == preset.id,
-                            drifted:
-                                activeId == preset.id &&
-                                settings != null &&
-                                shellPresetModified(preset, settings),
-                            onApply: () => _switchProfileWithUndo(preset, zh),
-                          ),
-                        ),
-                    ],
-                  );
-                },
-              ),
+        KitSettingsPageTabs(
+          activeId: activeTab,
+          onSelected: (next) => setState(() => _tab = next),
+          tabs: <KitSettingsPageTab>[
+            KitSettingsPageTab(
+              id: 'packs',
+              label: zh ? '风格目录与混搭' : 'Styles & Slot Mix',
+              icon: Icons.extension_outlined,
+            ),
+            KitSettingsPageTab(
+              id: 'backup',
+              label: zh ? '备份与恢复' : 'Backup & Reset',
+              icon: Icons.save_alt_rounded,
             ),
           ],
         ),
+        if (activeTab == 'packs')
+          const DesktopPacksManagerCard()
+        else ...<Widget>[
         KitSettingsSection(
           title: zh ? '我的配置档' : 'My Profiles',
           note: zh
@@ -989,6 +992,7 @@ class _ShellProfilesBackupPageState
               ),
             ],
           ),
+        ],
       ],
     );
   }
@@ -1077,311 +1081,6 @@ class _SaveStyleSheetState extends State<_SaveStyleSheet> {
   }
 }
 
-/// One curated profile card with a miniature live schematic of its bar, dock,
-/// and desktop composition.
-class _ProfileCard extends StatelessWidget {
-  const _ProfileCard({
-    required this.preset,
-    required this.title,
-    required this.subtitle,
-    required this.active,
-    required this.drifted,
-    required this.onApply,
-  });
-
-  final ShellPreset preset;
-  final String title;
-  final String subtitle;
-  final bool active;
-  final bool drifted;
-  final VoidCallback onApply;
-
-  @override
-  Widget build(BuildContext context) {
-    final zh = kitIsChinese(context);
-    final p = KitSettingsThemePalette.of(context);
-    final theme = ShellTheme.of(context);
-    final dark = theme.brightness == Brightness.dark;
-    final accent = p.accent;
-    final radius = BorderRadius.circular(p.cardRadius);
-
-    return Pressable(
-      onTap: active ? null : onApply,
-      scale: 0.995,
-      wash: true,
-      shape: radius,
-      child: Container(
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: active ? accent.withValues(alpha: 0.10) : p.cardBg,
-          borderRadius: radius,
-          border: Border.all(
-            color: active ? accent.withValues(alpha: 0.55) : p.hairline,
-            width: active ? 1.1 : 0.8,
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            _ProfileSchematic(preset: preset, dark: dark, accent: accent),
-            const SizedBox(height: 9),
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: KitSettingsType.rowLabel(
-                      context,
-                    ).copyWith(fontWeight: FontWeight.w600),
-                  ),
-                ),
-                if (active)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 7,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: accent.withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      drifted
-                          ? (zh ? '已微调' : 'Tweaked')
-                          : (zh ? '使用中' : 'Active'),
-                      style: KitSettingsType.caption(
-                        context,
-                        color: accent,
-                      ).copyWith(fontWeight: FontWeight.w600),
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 2),
-            Text(
-              subtitle,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: KitSettingsType.caption(context),
-            ),
-            const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerRight,
-              child: active
-                  ? Text(
-                      zh ? '当前配置档' : 'Current profile',
-                      style: KitSettingsType.caption(
-                        context,
-                        color: accent,
-                      ),
-                    )
-                  : KitSettingsButton(
-                      label: zh ? '切换' : 'Apply',
-                      primary: preset.id == 'mac',
-                      onTap: onApply,
-                    ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// 16:9 miniature of a preset's composition: bar edge and shape, Dynamic
-/// Island, dock shape, and desktop content density.
-class _ProfileSchematic extends StatelessWidget {
-  const _ProfileSchematic({
-    required this.preset,
-    required this.dark,
-    required this.accent,
-  });
-
-  final ShellPreset preset;
-  final bool dark;
-  final Color accent;
-
-  @override
-  Widget build(BuildContext context) {
-    final bg = dark ? const Color(0xff14171c) : const Color(0xffeef0f3);
-    final ink = dark ? const Color(0xfff2f3f5) : const Color(0xff1b1f26);
-    final muted = ink.withValues(alpha: 0.28);
-    final dockShape = preset.dock['shape']?.toString() ?? 'floating';
-    final barHidden = preset.barMode == 'hidden';
-    final islandOnly = preset.barMode == 'islandOnly';
-    final dockVisible = preset.dockVisible ?? true;
-
-    return Container(
-      height: 74,
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: ink.withValues(alpha: 0.10), width: 0.7),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Stack(
-        children: <Widget>[
-          // Desktop content blocks (bento-ish for material, cards otherwise).
-          Positioned(
-            left: 10,
-            top: barHidden ? 12 : 22,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Container(
-                  width: preset.id == 'material' ? 74 : 40,
-                  height: 7,
-                  decoration: BoxDecoration(
-                    color: muted,
-                    borderRadius: BorderRadius.circular(3),
-                  ),
-                ),
-                const SizedBox(height: 5),
-                Container(
-                  width: preset.id == 'material' ? 52 : 30,
-                  height: 5,
-                  decoration: BoxDecoration(
-                    color: muted.withValues(alpha: 0.6),
-                    borderRadius: BorderRadius.circular(3),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (preset.id == 'material')
-            Positioned(
-              right: 10,
-              top: 22,
-              child: Row(
-                children: <Widget>[
-                  Container(
-                    width: 26,
-                    height: 26,
-                    decoration: BoxDecoration(
-                      color: accent.withValues(alpha: 0.22),
-                      borderRadius: BorderRadius.circular(7),
-                    ),
-                  ),
-                  const SizedBox(width: 5),
-                  Container(
-                    width: 26,
-                    height: 26,
-                    decoration: BoxDecoration(
-                      color: muted.withValues(alpha: 0.5),
-                      borderRadius: BorderRadius.circular(7),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          // Top bar.
-          if (!barHidden)
-            Positioned(
-              left: (preset.bar['cornerRadius'] as num?)?.toDouble() == 0 ? 0 : 8,
-              right: (preset.bar['cornerRadius'] as num?)?.toDouble() == 0 ? 0 : 8,
-              top: (preset.bar['cornerRadius'] as num?)?.toDouble() == 0 ? 0 : 6,
-              height: 10,
-              child: Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: islandOnly
-                            ? const Color(0x00000000)
-                            : ink.withValues(alpha: dark ? 0.18 : 0.12),
-                        borderRadius: BorderRadius.circular(
-                          (preset.bar['cornerRadius'] as num?)?.toDouble() == 0
-                              ? 0
-                              : (preset.id == 'capsule' ? 5 : 3),
-                        ),
-                        border: preset.id == 'capsule'
-                            ? Border.all(
-                                color: ink.withValues(alpha: 0.16),
-                                width: 0.7,
-                              )
-                            : ((preset.bar['cornerRadius'] as num?)?.toDouble() == 0
-                                  ? Border(
-                                      bottom: BorderSide(
-                                        color: accent.withValues(alpha: 0.7),
-                                        width: 1.0,
-                                      ),
-                                    )
-                                  : null),
-                      ),
-                    ),
-                  ),
-                  if (preset.id == 'mac' || islandOnly) ...<Widget>[
-                    const SizedBox(width: 6),
-                    Container(
-                      width: 26,
-                      height: 10,
-                      decoration: BoxDecoration(
-                        color: const Color(0xff0b0d12),
-                        borderRadius: BorderRadius.circular(99),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Container(
-                      width: 34,
-                      decoration: BoxDecoration(
-                        color: ink.withValues(alpha: dark ? 0.16 : 0.10),
-                        borderRadius: BorderRadius.circular(3),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          // Dock or taskbar.
-          if (dockVisible)
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: preset.barMode == 'hidden' && dockShape == 'bar' ? 0 : 7,
-              child: Center(
-                child: Container(
-                  width: dockShape == 'bar' ? double.infinity : 78,
-                  height: 12,
-                  decoration: BoxDecoration(
-                    color: ink.withValues(alpha: dark ? 0.20 : 0.12),
-                    borderRadius: BorderRadius.circular(
-                      dockShape == 'bar' ? 0 : 5,
-                    ),
-                    border: dockShape == 'bar'
-                        ? null
-                        : Border.all(
-                            color: ink.withValues(alpha: 0.14),
-                            width: 0.6,
-                          ),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: <Widget>[
-                      for (var i = 0; i < 4; i++)
-                        Container(
-                          width: 6,
-                          height: 6,
-                          margin: const EdgeInsets.symmetric(horizontal: 1.5),
-                          decoration: BoxDecoration(
-                            color: i == 0
-                                ? accent.withValues(alpha: 0.9)
-                                : ink.withValues(alpha: 0.42),
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
 // -----------------------------------------------------------------------------
 // Section 9: Advanced (`advanced`)
 // -----------------------------------------------------------------------------
@@ -1394,6 +1093,8 @@ class ShellAdvancedPage extends ConsumerStatefulWidget {
 }
 
 class _ShellAdvancedPageState extends ConsumerState<ShellAdvancedPage> {
+  String _tab = 'scripts';
+
   void _onChanged() {
     if (mounted) setState(() {});
   }
@@ -1402,6 +1103,7 @@ class _ShellAdvancedPageState extends ConsumerState<ShellAdvancedPage> {
   void initState() {
     super.initState();
     shellScriptManager.addListener(_onChanged);
+    desktopPackRuntime.addListener(_onChanged);
     kitModules.addListener(_onChanged);
     shellNativeExtensions.addListener(_onChanged);
   }
@@ -1409,6 +1111,7 @@ class _ShellAdvancedPageState extends ConsumerState<ShellAdvancedPage> {
   @override
   void dispose() {
     shellScriptManager.removeListener(_onChanged);
+    desktopPackRuntime.removeListener(_onChanged);
     kitModules.removeListener(_onChanged);
     shellNativeExtensions.removeListener(_onChanged);
     super.dispose();
@@ -1441,6 +1144,28 @@ class _ShellAdvancedPageState extends ConsumerState<ShellAdvancedPage> {
 
     return KitSettingsScrollView(
       children: <Widget>[
+        KitSettingsPageTabs(
+          activeId: _tab,
+          onSelected: (next) => setState(() => _tab = next),
+          tabs: <KitSettingsPageTab>[
+            KitSettingsPageTab(
+              id: 'scripts',
+              label: zh ? '脚本与扩展' : 'Scripts & Modules',
+              icon: Icons.code_rounded,
+            ),
+            KitSettingsPageTab(
+              id: 'ipc',
+              label: zh ? '系统与 IPC' : 'System & IPC',
+              icon: Icons.terminal_rounded,
+            ),
+            KitSettingsPageTab(
+              id: 'hooks',
+              label: zh ? '事件钩子' : 'Event Hooks',
+              icon: Icons.webhook_rounded,
+            ),
+          ],
+        ),
+        if (_tab == 'scripts') ...<Widget>[
         if (packs.isEmpty)
           Padding(
             padding: EdgeInsets.only(bottom: p.sectionGap),
@@ -1628,6 +1353,8 @@ class _ShellAdvancedPageState extends ConsumerState<ShellAdvancedPage> {
             ],
           ],
         ),
+        ],
+        if (_tab == 'ipc') ...<Widget>[
         _buildHostSystemSettingsSection(context, zh),
         KitSettingsSection(
           title: zh ? '本地 IPC 与诊断信息' : 'Local IPC & Diagnostics',
@@ -1649,8 +1376,8 @@ class _ShellAdvancedPageState extends ConsumerState<ShellAdvancedPage> {
             KitSettingsRow(
               label: zh ? '运行状态诊断' : 'Runtime Diagnostics',
               note: zh
-                  ? '当前配置档：${kitPreset.value}，显示器：${kitSettingsContext.monitorCount} 块，已自定义：${kitSettingSchema.totalModifiedCount} / ${kitSettingSchema.all.length} 项'
-                  : 'Profile: ${kitPreset.value}, monitors: ${kitSettingsContext.monitorCount}, customized: ${kitSettingSchema.totalModifiedCount}/${kitSettingSchema.all.length}',
+                  ? '当前桌面：${desktopPackRuntime.activePackId ?? kitPreset.value}，显示器：${kitSettingsContext.monitorCount} 块，已自定义：${kitSettingSchema.totalModifiedCount} / ${kitSettingSchema.all.length} 项'
+                  : 'Active shell: ${desktopPackRuntime.activePackId ?? kitPreset.value}, monitors: ${kitSettingsContext.monitorCount}, customized: ${kitSettingSchema.totalModifiedCount}/${kitSettingSchema.all.length}',
               trailing: Text(
                 'OK',
                 style: KitSettingsType.caption(context, color: p.accent),
@@ -1658,20 +1385,12 @@ class _ShellAdvancedPageState extends ConsumerState<ShellAdvancedPage> {
             ),
           ],
         ),
-        KitProgressiveDrawer(
-          title: zh ? '事件自动化钩子' : 'Event Automation Hooks',
-          subtitle: zh
-              ? '在桌面事件触发时运行自定义 shell 钩子（默认折叠）'
-              : 'Run custom shell hooks on desktop lifecycle events',
-          icon: Icons.webhook_rounded,
-          revealAnchorIds: const <String>['advanced.hooks'],
-          children: const <Widget>[
-            KitSettingsAnchor(
-              anchorId: 'advanced.hooks',
-              child: KitEventHooksEditor(),
-            ),
-          ],
-        ),
+        ],
+        if (_tab == 'hooks')
+          const KitSettingsAnchor(
+            anchorId: 'advanced.hooks',
+            child: KitEventHooksEditor(),
+          ),
       ],
     );
   }

@@ -36,6 +36,10 @@ import 'declarative_panel_layout.dart';
 import 'declarative_panel_motion.dart';
 import 'panel_context_menu.dart';
 
+/// Diagnostic snapshot of the most recent outside-tap evaluation inside
+/// [DeclarativePanelHost], exposed for `cua` UI verification.
+Map<String, Object?>? lastDeclarativeOutsideTapDiag;
+
 /// Opens any [ShellSurfaceSpec] generically using [showKitLayer], completely
 /// detached from legacy dual-track panels and Dart callback closures.
 ///
@@ -409,17 +413,40 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
         final space = context.getInheritedWidgetOfExactType<KitLayerSpace>();
         final scale = space?.scale ?? 1.0;
         final origin = space?.origin ?? Offset.zero;
-        final inflated = kitScreenRect(candidate).inflate(buffer * scale);
-        final clampedTop = widget.barSide == PanelEdge.top
-            ? math.max(inflated.top, origin.dy + widget.barExtent * scale)
-            : inflated.top;
-        final bufferRect = Rect.fromLTRB(
-          inflated.left,
-          clampedTop,
-          inflated.right,
-          inflated.bottom,
+        final faceRect = kitScreenRect(candidate);
+        final bufferRect = resolveOutsideEdgeBufferRect(
+          faceScreenRect: faceRect,
+          bufferPx: buffer,
+          scale: scale,
+          outputOrigin: origin,
+          outputSize: MediaQuery.sizeOf(context),
+          barSide: widget.barSide,
+          barExtent: widget.barExtent,
         );
-        if (bufferRect.contains(globalPosition)) return true;
+        final hit = bufferRect.contains(globalPosition);
+        lastDeclarativeOutsideTapDiag = <String, Object?>{
+          'surfaceId': sid,
+          'hasSubpage': hasSubpage,
+          'buffer': buffer,
+          'scale': scale,
+          'barSide': widget.barSide.name,
+          'barExtent': widget.barExtent,
+          'tap': <double>[globalPosition.dx, globalPosition.dy],
+          'faceRect': <double>[
+            faceRect.left,
+            faceRect.top,
+            faceRect.right,
+            faceRect.bottom,
+          ],
+          'bufferRect': <double>[
+            bufferRect.left,
+            bufferRect.top,
+            bufferRect.right,
+            bufferRect.bottom,
+          ],
+          'absorbed': hit,
+        };
+        if (hit) return true;
       }
     }
     if (hasSubpage && _liveSurface.config['popSubpageOnOutsideTap'] == false) {
@@ -517,8 +544,7 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
   ) {
     if (surface.config['highContrastDarkGlass'] != true) return false;
     final style = KitStyle.of(context);
-    if (style.custom ||
-        kitGlassTint.value ||
+    if (kitGlassTint.value ||
         style.usesSystemGlass ||
         style.surfaceMode == KitSurfaceMode.solid) {
       return false;

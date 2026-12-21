@@ -672,6 +672,17 @@ class _BarHudWatcherState extends ConsumerState<BarHudWatcher> {
         _showVolumeHud(state.level, mutedOverride: state.muted || state.level <= 0.001);
       }
     });
+    ref.listen<int>(
+      widget.services.workspace(widget.monitorId).select((w) => w.active),
+      (prev, next) {
+        if (prev != null && prev != next) {
+          _brightnessGate.suppress(
+            _now,
+            const Duration(milliseconds: 2200),
+          );
+        }
+      },
+    );
     ref.listen<({double? level, bool loading})>(
       displayBrightnessProvider.select(
         (state) => (
@@ -697,7 +708,8 @@ class _BarHudWatcherState extends ConsumerState<BarHudWatcher> {
             null) {
           return;
         }
-        if (previous != null && next != null && (next - previous).abs() > 0.005) {
+        final changed = _brightnessGate.feed(next, _now, from: previous);
+        if (changed && next != null) {
           _showBrightnessHud(next);
         }
       },
@@ -856,11 +868,10 @@ String _trLookup(BuildContext context, String key) {
 KitMaterial _hudFloatingMaterial(BuildContext context) {
   final base = kitMaterialOf(context, KitTier.popover);
   final style = KitStyle.of(context);
-  if (style.custom ||
-      kitGlassTint.value ||
+  if (kitGlassTint.value ||
       style.usesSystemGlass ||
       style.surfaceMode != KitSurfaceMode.liquidGlass ||
-      style.archetype != KitShellArchetype.macos) {
+      !style.chrome.macHudLayout) {
     return base;
   }
   final dark = context.shellTheme.brightness == Brightness.dark;
@@ -1612,11 +1623,10 @@ class _BarHudCardState extends State<_BarHudCard> {
     final style = KitStyle.of(context);
     final dark = theme.brightness == Brightness.dark;
     final useTahoeGlass =
-        !style.custom &&
         !kitGlassTint.value &&
         !style.usesSystemGlass &&
         style.surfaceMode == KitSurfaceMode.liquidGlass &&
-        style.archetype == KitShellArchetype.macos;
+        style.chrome.macHudLayout;
     final fg = useTahoeGlass
         ? const Color(0xffffffff)
         : theme.colors.textPrimary;

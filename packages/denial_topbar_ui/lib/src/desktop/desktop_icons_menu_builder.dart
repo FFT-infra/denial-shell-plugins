@@ -100,7 +100,7 @@ void showDesktopStackContextMenu({
   required VoidCallback onTrashAll,
 }) {
   final groupBy = kitDesktopIconsStackGroupBy.value;
-  final isMac = desktopIconsPolicyForPreset(presetId).presetId == 'mac';
+  final isMac = effectiveDesktopIconsPolicy(presetId).usesMacMenuStyle;
   showBarMenu(
     ref: ref,
     panelId: 'desktop-icons.stack-menu',
@@ -209,7 +209,7 @@ void showDesktopItemContextMenu({
   ];
   final allowOpenWith = isDesktopMenuItemEnabled(DesktopMenuOption.openWith);
   final allowShare = isDesktopMenuItemEnabled(DesktopMenuOption.share);
-  final iconedRows = policy.presetId != 'mac';
+  final iconedRows = !policy.usesMacMenuStyle;
   final state = _DesktopMenuExtraState(
     openWith: allowOpenWith
         ? _buildOpenWithEntriesSync(
@@ -605,7 +605,7 @@ List<BarMenuEntry> _buildBlankEntries({
   required VoidCallback onNewTextFile,
   required VoidCallback onNewMarkdownFile,
 }) {
-  final canonical = desktopIconsPolicyForPreset(presetId).presetId;
+  final canonical = effectiveDesktopIconsPolicy(presetId).presetId;
   final isMac = canonical == 'mac';
   final isTaskbar = canonical == 'taskbar';
   final isOmarchy = canonical == 'omarchy';
@@ -879,9 +879,9 @@ List<BarMenuEntry> _buildItemEntries({
       if (t.path.startsWith('/')) t.path,
   ];
 
-  final isMac = policy.presetId == 'mac';
-  final isTaskbar = policy.presetId == 'taskbar';
-  final isOmarchy = policy.presetId == 'omarchy';
+  final isMac = policy.usesMacMenuStyle;
+  final isTaskbar = policy.usesRecycleBinTerminology;
+  final isOmarchy = policy.usesOmarchyMenuStyle;
   final showRowIcons = !isMac;
 
   if (item.kind == DesktopItemKind.virtualTrash && targets.length == 1) {

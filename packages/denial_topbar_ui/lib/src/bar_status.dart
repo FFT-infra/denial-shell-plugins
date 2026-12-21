@@ -240,7 +240,7 @@ class BarStatusCluster extends ConsumerWidget {
     required Set<String> winClusterIds,
   }) {
     final isWindowsCluster =
-        style.archetype == KitShellArchetype.windows &&
+        style.chrome.windowsStatusCluster &&
         horizontal &&
         this.only == null;
     final winCustomised =

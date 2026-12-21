@@ -9,15 +9,25 @@ library;
 
 import 'dart:convert';
 
+import 'kit_chrome_spec.dart';
 import 'kit_look_motion.dart';
 import 'kit_look_refs.dart';
 import 'kit_material.dart';
 import 'kit_palette.dart';
 import 'kit_panel_style.dart';
+import 'kit_window_frame_spec.dart';
 
+export 'kit_chrome_spec.dart'
+    show
+        KitChromeSpec,
+        KitDockPreviewStyle,
+        KitDockTerminology,
+        KitSettingsSkin,
+        KitWorkspaceChromeStyle;
 export 'kit_look_motion.dart' show KitSpringTuning;
 export 'kit_panel_style.dart'
     show KitPanelStyle, KitShellArchetype, KitWidgetStyle;
+export 'kit_window_frame_spec.dart' show KitWindowFrameSpec;
 
 /// Where a look's accent comes from.
 enum KitAccentSource {
@@ -374,6 +384,8 @@ class KitLook {
     this.islandSkinMode,
     this.widgetStyleDefault,
     this.flatDockMenu,
+    this.windowFrame,
+    this.chrome,
     this.ccShowPowerRow = true,
     this.shadow = 1,
     this.materials = KitMaterials.shell,
@@ -401,6 +413,7 @@ class KitLook {
     id: 'denial',
     label: 'Denial',
     surfaceMode: KitSurfaceMode.system,
+    windowFrame: KitWindowFrameSpec.macos,
     liquid: true,
     panelGrow: KitSpringTuning(230, 0.6),
     panelShrink: KitSpringTuning(420, 1),
@@ -423,6 +436,7 @@ class KitLook {
     surfaceMode: KitSurfaceMode.liquidGlass,
     panelStyle: KitPanelStyle.floating,
     archetype: KitShellArchetype.macos,
+    windowFrame: KitWindowFrameSpec.macos,
     widgetStyleDefault: KitWidgetStyle.color,
     ccShowPowerRow: false,
     panelGrow: KitSpringTuning(620, 1),
@@ -443,6 +457,7 @@ class KitLook {
     label: 'Soft',
     cornerScale: 0.6,
     opaque: true,
+    windowFrame: KitWindowFrameSpec.capsule,
     shadow: 0.6,
     switchTuning: KitSpringTuning(620, 1),
     dockKin: 'soft',
@@ -469,6 +484,7 @@ class KitLook {
     borderTone: KitBorderTone.accent,
     opaque: true,
     archetype: KitShellArchetype.omarchy,
+    windowFrame: KitWindowFrameSpec.omarchy,
     shadow: 0,
     switchTuning: KitSpringTuning(1000, 1),
     pace: 1.6,
@@ -493,6 +509,7 @@ class KitLook {
     opaque: true,
     panelStyle: KitPanelStyle.anchored,
     archetype: KitShellArchetype.omarchy,
+    windowFrame: KitWindowFrameSpec.omarchy,
     materials: KitMaterials.omarchy,
     shadow: 0,
     accentMenuRows: false,
@@ -699,6 +716,19 @@ class KitLook {
   /// Optional flat vs bubble-tailed Dock context menu override (`null` follows [archetype]).
   final bool? flatDockMenu;
 
+  /// Pure-data decorated window frame chrome specification (`null` falls back
+  /// to [KitWindowFrameSpec.forArchetype]).
+  final KitWindowFrameSpec? windowFrame;
+
+  /// Pure-data chrome/control/dock/workspace tokens (`null` falls back to
+  /// [KitChromeSpec.forArchetype]).
+  final KitChromeSpec? chrome;
+
+  /// Effective chrome token table, falling back to [KitChromeSpec.forArchetype]
+  /// when [chrome] is omitted.
+  KitChromeSpec get effectiveChrome =>
+      chrome ?? KitChromeSpec.forArchetype(archetype);
+
   /// Whether Control Centre shows the bottom session power row by default.
   final bool ccShowPowerRow;
 
@@ -801,6 +831,8 @@ class KitLook {
     if (widgetStyleDefault != null)
       'widgetStyleDefault': widgetStyleDefault!.name,
     if (flatDockMenu != null) 'flatDockMenu': flatDockMenu,
+    if (windowFrame != null) 'windowFrame': windowFrame!.toJson(),
+    if (chrome != null) 'chrome': chrome!.toJson(),
     'ccShowPowerRow': ccShowPowerRow,
     'shadow': shadow,
     'materials': KitMaterialJson.table(materials),
@@ -966,6 +998,23 @@ class KitLook {
                 ? json['flatDockMenu'] as bool
                 : null)
           : base.flatDockMenu,
+      windowFrame: json.containsKey('windowFrame')
+          ? (json['windowFrame'] == null
+                ? null
+                : KitWindowFrameSpec.fromJson(
+                    json['windowFrame'],
+                    fallback: base.windowFrame,
+                  ))
+          : base.windowFrame,
+      chrome: json.containsKey('chrome')
+          ? (json['chrome'] == null
+                ? null
+                : KitChromeSpec.fromJson(
+                    json['chrome'],
+                    fallback:
+                        base.chrome ?? KitChromeSpec.forArchetype(base.archetype),
+                  ))
+          : base.chrome,
       ccShowPowerRow: json['ccShowPowerRow'] is bool
           ? json['ccShowPowerRow'] as bool
           : base.ccShowPowerRow,

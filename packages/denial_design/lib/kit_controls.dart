@@ -859,7 +859,7 @@ class _KitSliderState extends State<KitSlider>
         accent: style.accent(theme),
         ink: theme.colors.textPrimary,
         panelBg: theme.colors.surfaceContainer,
-        archetype: style.archetype,
+        chrome: style.chrome,
         variant: style.sliderVariant,
         square: style.square,
         flat: style.flat,
@@ -923,7 +923,7 @@ class _KitSliderState extends State<KitSlider>
     final style = KitStyle.of(context);
     _held.tune(
       style.sliderVariant == KitSliderVariant.capsuleGlass &&
-              style.archetype != KitShellArchetype.denial &&
+              style.chrome.sliderMacGlassHold &&
               !style.flat &&
               !style.square
           ? _macGlassHold

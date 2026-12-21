@@ -88,10 +88,18 @@ class KitModNode {
     this.quarterTurns = 0,
     this.fontSize,
     this.fontWeight = 'normal',
+    this.fontFamily = '',
+    this.textShadow,
     this.colorRole = 'primary',
     this.customColorRgb,
     this.bgRole = 'none',
     this.customBgRgb,
+    this.gradient,
+    this.bevel,
+    this.cornerRadii = const <double>[],
+    this.boxShadow,
+    this.nineSlice,
+    this.stateStyles,
     this.borderWidth,
     this.borderColorRole = '',
     this.glassProfile = '',
@@ -171,10 +179,18 @@ class KitModNode {
   final int quarterTurns;
   final double? fontSize;
   final String fontWeight;
+  final String fontFamily;
+  final Map<String, Object?>? textShadow;
   final String colorRole;
   final int? customColorRgb;
   final String bgRole;
   final int? customBgRgb;
+  final Map<String, Object?>? gradient;
+  final Map<String, Object?>? bevel;
+  final List<double> cornerRadii;
+  final Map<String, Object?>? boxShadow;
+  final Map<String, Object?>? nineSlice;
+  final Map<String, Object?>? stateStyles;
   final double? borderWidth;
   final String borderColorRole;
   final String glassProfile;
@@ -255,12 +271,20 @@ class KitModNode {
     double? fontSize,
     bool clearFontSize = false,
     String? fontWeight,
+    String? fontFamily,
+    Map<String, Object?>? textShadow,
     String? colorRole,
     int? customColorRgb,
     bool clearCustomColor = false,
     String? bgRole,
     int? customBgRgb,
     bool clearCustomBg = false,
+    Map<String, Object?>? gradient,
+    Map<String, Object?>? bevel,
+    List<double>? cornerRadii,
+    Map<String, Object?>? boxShadow,
+    Map<String, Object?>? nineSlice,
+    Map<String, Object?>? stateStyles,
     double? borderWidth,
     bool clearBorderWidth = false,
     String? borderColorRole,
@@ -362,12 +386,20 @@ class KitModNode {
     quarterTurns: quarterTurns ?? this.quarterTurns,
     fontSize: clearFontSize ? null : (fontSize ?? this.fontSize),
     fontWeight: fontWeight ?? this.fontWeight,
+    fontFamily: fontFamily ?? this.fontFamily,
+    textShadow: textShadow ?? this.textShadow,
     colorRole: colorRole ?? this.colorRole,
     customColorRgb: clearCustomColor
         ? null
         : (customColorRgb ?? this.customColorRgb),
     bgRole: bgRole ?? this.bgRole,
     customBgRgb: clearCustomBg ? null : (customBgRgb ?? this.customBgRgb),
+    gradient: gradient ?? this.gradient,
+    bevel: bevel ?? this.bevel,
+    cornerRadii: cornerRadii ?? this.cornerRadii,
+    boxShadow: boxShadow ?? this.boxShadow,
+    nineSlice: nineSlice ?? this.nineSlice,
+    stateStyles: stateStyles ?? this.stateStyles,
     borderWidth: clearBorderWidth ? null : (borderWidth ?? this.borderWidth),
     borderColorRole: borderColorRole ?? this.borderColorRole,
     glassProfile: glassProfile ?? this.glassProfile,

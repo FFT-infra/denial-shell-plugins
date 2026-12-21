@@ -607,6 +607,7 @@ class _OmniLauncherViewState extends ConsumerState<OmniLauncherView> {
 
     final skin = resolveOmniLauncherSkin(
       configuredSkin: kitOmniLauncherSkin.value,
+      chromeLauncherSkin: style.chrome.launcherSkin,
       archetypeName: style.archetype.name,
       presetId: kitPreset.value,
     );

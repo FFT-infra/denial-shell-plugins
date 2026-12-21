@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:denial_design/kit_chrome_spec.dart';
 import 'package:denial_design/kit_panel_style.dart';
 import 'package:denial_design/kit_store.dart';
 import 'package:denial_services/kit_action_registry.dart';
@@ -580,12 +581,16 @@ class DockSettings {
   KitPartGestures effectiveDividerGestures() =>
       dividerGestures ?? defaultDividerGestures;
 
-  /// Effective gestures for the empty Dock plate background tailored by [arch].
-  KitPartGestures effectivePlateGestures(KitShellArchetype arch) =>
+  /// Effective gestures for the empty Dock plate background tailored by [chrome].
+  KitPartGestures effectivePlateGesturesForChrome(KitChromeSpec chrome) =>
       plateGestures ??
-      (arch == KitShellArchetype.macos
+      (chrome.dockPlateMacGestures
           ? KitPartGestures.empty
           : defaultDividerGestures);
+
+  /// Legacy compatibility helper delegating to [effectivePlateGesturesForChrome].
+  KitPartGestures effectivePlateGestures(KitShellArchetype arch) =>
+      effectivePlateGesturesForChrome(KitChromeSpec.forArchetype(arch));
 
   static bool? _leads(DockSide side) => switch (side) {
     DockSide.left => true,

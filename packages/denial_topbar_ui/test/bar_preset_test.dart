@@ -99,23 +99,22 @@ void main() {
   final capsule = defaults.withLayout(ShellPreset.capsule.bar);
   _expect(
     capsule.shape == BarShape.floating &&
-        capsule.ground == BarGround.plate &&
-        capsule.groundOpacity == 1 &&
+        capsule.ground == BarGround.glass &&
         capsule.barHeight == 34 &&
-        capsule.workspaceStyle == BarWorkspaceStyle.numbers &&
+        capsule.workspaceStyle == BarWorkspaceStyle.dots &&
         !capsule.showsIsland &&
-        capsule.zones.start.join(',') == 'system,workspaces' &&
+        capsule.zones.start.join(',') == 'system,workspaces,app' &&
         capsule.zones.center.join(',') == 'clock' &&
-        capsule.zones.end.single == 'status',
-    'Capsule is a floating rounded bar with no island',
+        capsule.zones.end.join(',') == 'vitals,status',
+    'Capsule is a frosted floating capsule bar with app title and vitals',
   );
   final material = defaults.withLayout(ShellPreset.material.bar);
   _expect(
-    material.shape == BarShape.floating &&
-        material.cornerRadius == 16 &&
+    material.shape == BarShape.islands &&
+        material.cornerRadius == 18 &&
         material.partPill == BarPartPill.uniform &&
-        material.zones.start.join(',') == 'system,workspaces',
-    'Material is a floating pill bar',
+        material.zones.start.join(',') == 'system,workspaces,app',
+    'Dux Shell (material) is a frosted islands pill bar',
   );
 
   // Any change afterwards shows.

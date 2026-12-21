@@ -273,6 +273,12 @@ void main() {
   _expect(!gate.feed(null, at(20000)), 'a lost output is quiet');
   _expect(!gate.feed(0.3, at(30000)), 'and so is its first level back');
   _expect(gate.feed(0.4, at(31000)), 'the next change shows');
+  // Explicit workspace-switch suppression quiets transient brightness reloads
+  // even when the provider omits loading:true.
+  gate.suppress(at(35000), const Duration(milliseconds: 2200));
+  _expect(!gate.feed(0.5, at(35200)), 'placeholder during workspace switch is quiet');
+  _expect(!gate.feed(0.4, at(35500)), 'restored level during workspace switch is quiet');
+  _expect(gate.feed(0.6, at(38000)), 'real change after workspace quiet window shows');
 
   gate = IslandLevelGate(born: at(0));
   _expect(!gate.feed(0.72, at(200), loading: true), 'a placeholder is quiet');

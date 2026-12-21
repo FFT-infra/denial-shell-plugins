@@ -85,7 +85,7 @@ class ShellPreset {
       'trayCollapseBuiltinStatus': true,
       'volumeVisibility': 'whenActive',
       'mediaVisibility': 'whenActive',
-      'systemMenuIcon': 'apple',
+      'systemMenuIcon': 'auto',
       'start': <String>['system', 'workspaces', 'app'],
       'center': <String>['island'],
       'end': <String>['status', 'clock'],
@@ -101,6 +101,15 @@ class ShellPreset {
 
   /// Curated Profile 5: Omarchy (keyboard-first monochrome tiling bar).
   static final ShellPreset omarchy = kPresetOmarchy;
+
+  /// Curated Profile 6: GNOME Shell Adwaita.
+  static final ShellPreset gnome = kPresetGnome;
+
+  /// Curated Profile 7: KDE Plasma 6 Breeze.
+  static final ShellPreset plasma = kPresetPlasma;
+
+  /// Curated Profile 8: Pop!_OS COSMIC Desktop.
+  static final ShellPreset cosmic = kPresetCosmic;
 
   /// Curated Profile 4: Compact 48px bottom taskbar with centered Start,
   /// Search pill, Task View, apps, overflow tray chevron, quick settings pill,
@@ -143,10 +152,13 @@ class ShellPreset {
   /// presets in [all]).
   static final List<ShellPreset> references = const <ShellPreset>[];
 
-  /// The 5 curated flagship profiles shipped by Denial Shell.
+  /// The 8 curated flagship profiles shipped by Denial Shell.
   static final List<ShellPreset> all = <ShellPreset>[
     mac,
     taskbar,
+    gnome,
+    plasma,
+    cosmic,
     omarchy,
     capsule,
     material,
@@ -168,11 +180,8 @@ class ShellPreset {
     'hyprpanel': 'capsule',
     'axshell': 'capsule',
     'clavis': 'capsule',
-    'gnome': 'capsule',
-    'cosmic': 'capsule',
     'dms': 'material',
     'windows': 'taskbar',
-    'plasma': 'taskbar',
   };
 
   /// Built-in presets registered at boot by compiled native extensions.
@@ -427,7 +436,8 @@ class ShellPreset {
     }
     if (barDiff.isNotEmpty) out['bar'] = barDiff;
 
-    if (dock != null) {
+    if (dock != null &&
+        (!_forbidsTaskbarPollution || !_dockMapContainsTaskbarParts(dock))) {
       final dockDiff = <String, Object?>{};
       for (final entry in this.dock.entries) {
         if (!dock.containsKey(entry.key)) continue;
@@ -447,13 +457,37 @@ class ShellPreset {
     return <String, Object?>{'diff': true, ...out};
   }
 
+  bool get _shipsTaskbarParts => _dockMapContainsTaskbarParts(dock);
+
+  bool get _forbidsTaskbarPollution =>
+      group != ShellPresetGroup.user && !_shipsTaskbarParts;
+
+  static bool _dockMapContainsTaskbarParts(Object? raw) {
+    if (raw is! Map) return false;
+    for (final key in const <String>['leading', 'trailing']) {
+      final zone = raw[key];
+      if (zone is List) {
+        for (final item in zone) {
+          if (item is String && item.startsWith('taskbar.')) return true;
+        }
+      }
+    }
+    return false;
+  }
+
   Map<String, Object?> migrateMemory(Object? memory) {
     if (memory is! Map) return const <String, Object?>{};
     if (memory['diff'] == true) {
-      return <String, Object?>{
+      final cleaned = <String, Object?>{
         for (final e in memory.entries)
           if (e.key is String) e.key as String: e.value,
       };
+      if (_forbidsTaskbarPollution &&
+          _dockMapContainsTaskbarParts(cleaned['dock'])) {
+        cleaned.remove('dock');
+      }
+      if (cleaned.length <= 1) return const <String, Object?>{};
+      return cleaned;
     }
     final legacy = group == ShellPresetGroup.user
         ? const <String, Object?>{}

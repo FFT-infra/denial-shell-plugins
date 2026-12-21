@@ -429,6 +429,7 @@ BarStripResolvedInstance resolveBarStripInstance({
     isOverrideActive: isOverrideActive,
   );
 
+  final lockThickness = surface?.config['lockThickness'] == true;
   final effectiveThickness =
       _barOptDouble(rawInstMon?['barHeight']) ??
       _barOptDouble(rawInstMon?['thickness']) ??
@@ -436,7 +437,7 @@ BarStripResolvedInstance resolveBarStripInstance({
           ? monOv.barHeight!
           : inst != null
           ? inst.thickness
-          : (isOverrideActive || !isPrimary) &&
+          : (!isPrimary || (isOverrideActive && lockThickness)) &&
                 surface != null &&
                 surface.placement.thickness > 0
           ? surface.placement.thickness

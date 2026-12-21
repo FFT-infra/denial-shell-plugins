@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:ui' show CheckedState, Rect, SemanticsAction, Tristate;
+import 'dart:ui' show CheckedState, Offset, PointerDeviceKind, Rect, SemanticsAction, Tristate;
 
+import 'package:denial_design/kit_layer.dart' show kitOpenPanel;
 import 'package:denial_flutter_sdk/models.dart'
     show DenialWindow, DenialWindowPlace;
 import 'package:denial_flutter_sdk/shell.dart' show userAppWindowsProvider;
@@ -9,12 +10,19 @@ import 'package:denial_flutter_sdk/state.dart'
     show denialBridgeProvider, shellControllerProvider;
 import 'package:denial_services/cua_ui_tree_logic.dart';
 import 'package:denial_services/kit_ipc.dart';
+import 'package:flutter/gestures.dart'
+    show
+        GestureBinding,
+        PointerDownEvent,
+        PointerUpEvent,
+        kPrimaryMouseButton;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart' show MatrixUtils, WidgetsBinding;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'cua_atspi_server.dart';
+import 'declarative_panel_host.dart' show lastDeclarativeOutsideTapDiag;
 
 /// Live Flutter Semantics & compositor window-management bridge exposed over
 /// `KitIpcServer` (`ui` and `windows` verbs) for `cua` integration on
@@ -94,12 +102,26 @@ class CuaUiBridge {
           rawAction: rawAction,
           text: text,
         );
+      case 'pointer' || 'tap_at' || 'click_at':
+        final opts = _parseJsonArg(cmd, startIndex: 1);
+        final x =
+            (opts['x'] as num?)?.toDouble() ?? double.tryParse(_arg(cmd, 1));
+        final y =
+            (opts['y'] as num?)?.toDouble() ?? double.tryParse(_arg(cmd, 2));
+        if (x == null || y == null) {
+          return jsonEncode(<String, Object?>{
+            'ok': false,
+            'error': 'usage: ui pointer <x> <y>',
+          });
+        }
+        return _pointerTap(Offset(x, y));
       case 'status':
         return jsonEncode(<String, Object?>{
           'ok': true,
           'semantics_warm': _semanticsHandle != null,
           'last_snapshot_id': _snapshotSeq,
           'cached_elements': _lastNodes.length,
+          'open_panel': kitOpenPanel.value,
           'atspi_active': CuaAtSpiServer.instance.isRunning,
           'atspi_source': CuaAtSpiServer.instance.source.name,
           'foreign_toplevel_source':
@@ -108,7 +130,7 @@ class CuaUiBridge {
       default:
         return jsonEncode(<String, Object?>{
           'ok': false,
-          'error': 'usage: ui <snapshot|act|status> [json]',
+          'error': 'usage: ui <snapshot|act|pointer|status> [json]',
         });
     }
   }
@@ -387,6 +409,43 @@ class CuaUiBridge {
       'token': target.token,
       'label': target.displayLabel,
       'action': actionName,
+    });
+  }
+
+  static int _syntheticPointerId = 9000;
+
+  static Future<String> _pointerTap(Offset position) async {
+    final beforePanel = kitOpenPanel.value;
+    lastDeclarativeOutsideTapDiag = null;
+    final pointer = ++_syntheticPointerId;
+    final now = Duration(milliseconds: DateTime.now().millisecondsSinceEpoch);
+    GestureBinding.instance.handlePointerEvent(
+      PointerDownEvent(
+        timeStamp: now,
+        pointer: pointer,
+        kind: PointerDeviceKind.mouse,
+        position: position,
+        buttons: kPrimaryMouseButton,
+      ),
+    );
+    GestureBinding.instance.handlePointerEvent(
+      PointerUpEvent(
+        timeStamp: now + const Duration(milliseconds: 16),
+        pointer: pointer,
+        kind: PointerDeviceKind.mouse,
+        position: position,
+      ),
+    );
+    SchedulerBinding.instance.scheduleFrame();
+    await SchedulerBinding.instance.endOfFrame;
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    return jsonEncode(<String, Object?>{
+      'ok': true,
+      'x': position.dx,
+      'y': position.dy,
+      'open_panel_before': beforePanel,
+      'open_panel_after': kitOpenPanel.value,
+      'last_outside_tap': lastDeclarativeOutsideTapDiag,
     });
   }
 

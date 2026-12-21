@@ -4,6 +4,7 @@ library;
 
 import 'package:denial_design/kit_panel_place.dart' show KitEdge;
 
+import 'desktop_pack_loader.dart' show desktopSlotOverrides;
 import 'island_engine.dart';
 import 'kit_options.dart';
 import 'mod_registry.dart';
@@ -605,6 +606,7 @@ class ShellManifestRegistry {
     }
     base ??= resolveOrFallback(presetId, fallbackId: fallbackId);
     if (base == null) return null;
+    base = desktopSlotOverrides.composeManifest(base);
     final userInstances = shellSurfaceInstances.instances;
     if (_extensionSurfaces.isEmpty && userInstances.isEmpty) {
       return base;

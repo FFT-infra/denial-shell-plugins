@@ -12,18 +12,18 @@ void _expect(bool condition, String message) {
 }
 
 void main() {
-  // 1. Exactly 5 curated flagship profiles shipped, macOS Liquid Glass first.
+  // 1. Exactly 8 curated flagship profiles shipped, macOS Liquid Glass first.
   _expect(
-    ShellPreset.all.length == 5 &&
+    ShellPreset.all.length == 8 &&
         ShellPreset.all.map((p) => p.id).toList().join(',') ==
-            'mac,taskbar,omarchy,capsule,material',
-    'expected exact 5 flagship profiles: ${ShellPreset.all.map((p) => p.id).toList()}',
+            'mac,taskbar,gnome,plasma,cosmic,omarchy,capsule,material',
+    'expected exact 8 flagship profiles: ${ShellPreset.all.map((p) => p.id).toList()}',
   );
   _expect(ShellPreset.references.isEmpty, 'reference cosplay shelf retired');
   _expect(ShellPreset.byId(null) == ShellPreset.mac, 'null falls back to mac');
   _expect(ShellPreset.byId('unknown_id') == ShellPreset.mac, 'unknown falls back to mac');
 
-  // 2. Every retired legacy preset migrates smoothly to one of the 5 profiles.
+  // 2. Every retired legacy preset migrates smoothly to one of the 8 profiles.
   const expectedMigrations = <String, String>{
     'denial': 'mac',
     'macos': 'mac',
@@ -38,11 +38,8 @@ void main() {
     'hyprpanel': 'capsule',
     'axshell': 'capsule',
     'clavis': 'capsule',
-    'gnome': 'capsule',
-    'cosmic': 'capsule',
     'dms': 'material',
     'windows': 'taskbar',
-    'plasma': 'taskbar',
   };
   for (final entry in expectedMigrations.entries) {
     _expect(
@@ -51,11 +48,14 @@ void main() {
     );
   }
 
-  // 3. Manifest registry registers ONLY the 5 flagship manifests and resolves aliases.
+  // 3. Manifest registry registers the 8 flagship manifests and resolves aliases.
   registerCoreShellManifests();
   for (final id in const <String>[
     'mac',
     'taskbar',
+    'gnome',
+    'plasma',
+    'cosmic',
     'omarchy',
     'capsule',
     'material',

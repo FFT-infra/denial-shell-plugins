@@ -5,6 +5,7 @@ library;
 import 'dart:convert';
 
 import 'package:denial_design/kit_settings_blueprint.dart';
+import 'package:denial_design/kit_window_frame_spec.dart';
 
 import 'kit_options.dart';
 import 'mod_schema.dart';
@@ -478,6 +479,7 @@ class ShellManifest {
     this.fallbackManifestId = 'mac',
     this.screenCorners = const ShellScreenCornersSpec(),
     this.screenFrame = const ShellScreenFrameSpec(),
+    this.windowFrame,
     this.defaults = const <String, Object?>{},
     this.dataSources = const <KitModDataSource>[],
     this.settingsSchema = const <KitPartOption>[],
@@ -496,6 +498,7 @@ class ShellManifest {
   final String fallbackManifestId;
   final ShellScreenCornersSpec screenCorners;
   final ShellScreenFrameSpec screenFrame;
+  final KitWindowFrameSpec? windowFrame;
   final Map<String, Object?> defaults;
 
   /// Shared manifest-wide data sources (Route 2 script/command pollers) passed
@@ -542,6 +545,7 @@ class ShellManifest {
     String? fallbackManifestId,
     ShellScreenCornersSpec? screenCorners,
     ShellScreenFrameSpec? screenFrame,
+    KitWindowFrameSpec? windowFrame,
     Map<String, Object?>? defaults,
     List<KitModDataSource>? dataSources,
     List<KitPartOption>? settingsSchema,
@@ -559,6 +563,7 @@ class ShellManifest {
     fallbackManifestId: fallbackManifestId ?? this.fallbackManifestId,
     screenCorners: screenCorners ?? this.screenCorners,
     screenFrame: screenFrame ?? this.screenFrame,
+    windowFrame: windowFrame ?? this.windowFrame,
     defaults: defaults ?? this.defaults,
     dataSources: dataSources ?? this.dataSources,
     settingsSchema: settingsSchema ?? this.settingsSchema,
@@ -579,6 +584,7 @@ class ShellManifest {
     'fallbackManifestId': fallbackManifestId,
     'screenCorners': screenCorners.toJson(),
     if (screenFrame.enabled) 'screenFrame': screenFrame.toJson(),
+    if (windowFrame != null) 'windowFrame': windowFrame!.toJson(),
     if (defaults.isNotEmpty) 'defaults': defaults,
     if (dataSources.isNotEmpty)
       'dataSources': <Object?>[for (final d in dataSources) d.toJson()],
@@ -643,6 +649,7 @@ class ShellManifest {
           : 'mac',
       screenCorners: ShellScreenCornersSpec.fromJson(raw['screenCorners']),
       screenFrame: ShellScreenFrameSpec.fromJson(raw['screenFrame']),
+      windowFrame: KitWindowFrameSpec.fromJson(raw['windowFrame']),
       defaults: _shallowCopyMap(raw['defaults']),
       dataSources: List<KitModDataSource>.unmodifiable(sources),
       settingsSchema: List<KitPartOption>.unmodifiable(schema),

@@ -378,11 +378,12 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
             resolveKitScale(env.shellScale, kitShellScale.value) /
             (env.shellScale > 0 ? env.shellScale : 1.0);
         final scalePad = rel > 1.0 ? rel : 1.0;
+        final lockThickness = surface.config['lockThickness'] == true;
         final baseThickness =
             (applyMon && monOv.barHeight != null)
             ? monOv.barHeight!
             : (inst?.thickness ??
-                  ((isOverride || !isPrimaryBar) &&
+                  ((!isPrimaryBar || (isOverride && lockThickness)) &&
                           surface.placement.thickness > 0
                       ? surface.placement.thickness
                       : (barSettings.barHeight ?? layout.systemBarThickness)));

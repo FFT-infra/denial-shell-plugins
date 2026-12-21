@@ -8,7 +8,11 @@ import 'detached_run.dart';
 enum ShellSoundCue {
   volumePop('audio-volume-change'),
   screenshotShutter('camera-shutter'),
-  trashEmpty('trash-empty');
+  trashEmpty('trash-empty'),
+  startup('desktop-login'),
+  click('button-pressed'),
+  notify('message-new-instant'),
+  error('dialog-error');
 
   const ShellSoundCue(this.freedesktopName);
 
@@ -31,6 +35,10 @@ class ShellUiSounds {
   /// Runtime enabled flag synchronized with `kitStore['uiSoundsEnabled']`.
   static bool enabled = true;
 
+  /// Optional active desktop pack `sounds/` directory checked before system
+  /// freedesktop sound themes (set when activating a pack with custom sounds).
+  static String? packSoundsDir;
+
   static final Map<ShellSoundCue, DateTime> _lastPlayedAt =
       <ShellSoundCue, DateTime>{};
 
@@ -40,11 +48,22 @@ class ShellUiSounds {
     '/usr/share/sounds/Yaru/stereo',
   ];
 
-  /// Resolves the first existing audio file for [cue] under [soundDirs].
+  /// Resolves the first existing audio file for [cue] under [packSoundsDir]
+  /// (when set) or [soundDirs].
   static String? resolveSoundFile(
     ShellSoundCue cue, {
     List<String> soundDirs = _soundDirs,
+    String? packDir,
   }) {
+    final activePackDir = packDir ?? packSoundsDir;
+    if (activePackDir != null && activePackDir.isNotEmpty) {
+      for (final stem in <String>[cue.name, cue.freedesktopName]) {
+        for (final ext in const <String>['.wav', '.ogg', '.oga']) {
+          final path = '$activePackDir/$stem$ext';
+          if (File(path).existsSync()) return path;
+        }
+      }
+    }
     for (final dir in soundDirs) {
       for (final ext in const <String>['.oga', '.ogg', '.wav']) {
         final path = '$dir/${cue.freedesktopName}$ext';

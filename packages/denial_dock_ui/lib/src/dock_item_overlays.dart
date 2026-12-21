@@ -69,14 +69,13 @@ extension _DockItemOverlays on _DockItemWidgetState {
     final output = geometry.output;
     final theme = context.shellTheme;
     final colors = theme.colors;
-    final arch = KitStyle.of(context).archetype;
-    final isWindows = arch == KitShellArchetype.windows;
-    final isPlasma = arch == KitShellArchetype.plasma;
-    final isGnome = arch == KitShellArchetype.gnome;
+    final style = KitStyle.of(context);
+    final chrome = style.chrome;
+    final isTaskbarMenu = chrome.dockTerminology == KitDockTerminology.taskbar;
     final isTaskbarBar = widget.dockShape == DockShape.bar;
     final flatDesktopMenu =
-        isWindows || isPlasma || isGnome || isTaskbarBar;
-    final pack = PresetDockMenuPacks.resolve(arch);
+        chrome.dockTerminology != KitDockTerminology.dock || isTaskbarBar;
+    final pack = PresetDockMenuPacks.resolve(style.archetype);
     final isFinderMapped =
         kitDockFinderStyle.value && isDockFileManagerAppId(widget.appId);
     final homeDir = Platform.environment['HOME'] ?? '/';
@@ -146,7 +145,7 @@ extension _DockItemOverlays on _DockItemWidgetState {
           widget.services.buildApplicationIcon(context, widget.appId),
     );
     final maxWidth = math.max(0.0, output.width - 16);
-    final fitWidth = isWindows
+    final fitWidth = isTaskbarMenu
         ? 252.0
         : measureDockAppMenuWidth(
             context,
@@ -168,7 +167,7 @@ extension _DockItemOverlays on _DockItemWidgetState {
       DockPosition.top => math.max(0.0, output.bottom - geometry.anchor.bottom - 16),
       DockPosition.left || DockPosition.right => math.max(0.0, output.height - 16),
     };
-    final radius = isWindows ? BorderRadius.circular(8) : dockMenuRadius(context);
+    final radius = isTaskbarMenu ? BorderRadius.circular(8) : dockMenuRadius(context);
     return ShellInputRegion(
       debugLabel: 'Dock application menu',
       pointerPolicy: ShellPointerPolicy.fullScene,
@@ -207,7 +206,7 @@ extension _DockItemOverlays on _DockItemWidgetState {
                   tailAlignment: placement.tailAlignment,
                   child: SingleChildScrollView(
                     child: Padding(
-                      padding: EdgeInsets.symmetric(vertical: isWindows ? 4 : 6),
+                      padding: EdgeInsets.symmetric(vertical: isTaskbarMenu ? 4 : 6),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -285,11 +284,11 @@ extension _DockItemOverlays on _DockItemWidgetState {
       _clearEmphasis();
       return const SizedBox.shrink();
     }
-    final arch = KitStyle.of(context).archetype;
+    final chrome = KitStyle.of(context).chrome;
     final headerOnTop = _isTaskbar;
-    final cardRadius = arch == KitShellArchetype.windows
-        ? 8.0
-        : arch == KitShellArchetype.plasma
+    final cardRadius = chrome.dockPreviewStyle == KitDockPreviewStyle.windows
+        ? chrome.dockPreviewRadius
+        : chrome.dockPreviewStyle == KitDockPreviewStyle.plasma
         ? 6.0
         : headerOnTop
         ? 8.0
@@ -416,7 +415,7 @@ extension _DockItemOverlays on _DockItemWidgetState {
                                       child: _buildPreviewCard(
                                         context,
                                         theme: theme,
-                                        arch: arch,
+                                        chrome: chrome,
                                         window: windows[index],
                                         headerOnTop: headerOnTop,
                                       ),
@@ -449,7 +448,7 @@ extension _DockItemOverlays on _DockItemWidgetState {
   Widget _buildPreviewCard(
     BuildContext context, {
     required ShellThemeData theme,
-    required KitShellArchetype arch,
+    required KitChromeSpec chrome,
     required ApplicationWindow window,
     required bool headerOnTop,
   }) {
@@ -499,7 +498,7 @@ extension _DockItemOverlays on _DockItemWidgetState {
                           if (widget.previewShowCloseButton) ...[
                             const SizedBox(width: 4),
                             _WindowsPreviewCloseButton(
-                              dangerRed: arch == KitShellArchetype.windows,
+                              dangerRed: chrome.dockPreviewCloseDangerRed,
                               hitSlop: widget.touchHitSlop,
                               onTap: () => widget.onCloseWindows([window.id]),
                             ),
@@ -514,7 +513,7 @@ extension _DockItemOverlays on _DockItemWidgetState {
                         children: [
                           _PreviewFrame(
                             radius: BorderRadius.circular(
-                              arch == KitShellArchetype.windows ? 4 : 3,
+                              chrome.dockPreviewCloseRadius,
                             ),
                             hovered: _hoverPreview == window.id,
                             active: window.active,

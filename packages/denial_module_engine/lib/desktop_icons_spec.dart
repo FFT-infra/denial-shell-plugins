@@ -257,6 +257,16 @@ class DesktopIconsPresetPolicy {
   final double gridGapX;
   final double gridGapY;
   final double edgePadding;
+
+  /// Pure-data menu & sorting traits derived from [visualStyle] so desktop
+  /// menus and icon grids never branch on hardcoded preset ID strings.
+  bool get usesMacMenuStyle => visualStyle == DesktopIconsVisualStyle.macSplit;
+  bool get usesRecycleBinTerminology =>
+      visualStyle == DesktopIconsVisualStyle.fluentBox;
+  bool get usesOmarchyMenuStyle =>
+      visualStyle == DesktopIconsVisualStyle.omarchyMono;
+  bool get sortsDirectoriesFirst =>
+      visualStyle == DesktopIconsVisualStyle.fluentBox;
 }
 
 const DesktopIconsPresetPolicy kMacDesktopIconsPolicy = DesktopIconsPresetPolicy(
@@ -353,14 +363,73 @@ const DesktopIconsPresetPolicy kOmarchyDesktopIconsPolicy =
       edgePadding: 12,
     );
 
+const DesktopIconsPresetPolicy kGnomeDesktopIconsPolicy =
+    DesktopIconsPresetPolicy(
+      presetId: 'gnome',
+      defaultEnabled: false,
+      defaultFlow: DesktopIconsFlow.topLeftVertical,
+      defaultSize: DesktopIconsSizePreset.medium,
+      visualStyle: DesktopIconsVisualStyle.capsulePill,
+      defaultShowHome: false,
+      defaultShowTrash: false,
+      defaultShowVolumes: false,
+      defaultUseStacks: false,
+      defaultAutoArrange: false,
+      defaultSnapToGrid: true,
+      macKeybindings: false,
+      gridGapX: 10,
+      gridGapY: 10,
+      edgePadding: 16,
+    );
+
+const DesktopIconsPresetPolicy kPlasmaDesktopIconsPolicy =
+    DesktopIconsPresetPolicy(
+      presetId: 'plasma',
+      defaultEnabled: true,
+      defaultFlow: DesktopIconsFlow.topLeftVertical,
+      defaultSize: DesktopIconsSizePreset.medium,
+      visualStyle: DesktopIconsVisualStyle.fluentBox,
+      defaultShowHome: true,
+      defaultShowTrash: true,
+      defaultShowVolumes: false,
+      defaultUseStacks: false,
+      defaultAutoArrange: false,
+      defaultSnapToGrid: true,
+      macKeybindings: false,
+      gridGapX: 10,
+      gridGapY: 10,
+      edgePadding: 14,
+    );
+
+const DesktopIconsPresetPolicy kCosmicDesktopIconsPolicy =
+    DesktopIconsPresetPolicy(
+      presetId: 'cosmic',
+      defaultEnabled: false,
+      defaultFlow: DesktopIconsFlow.topLeftVertical,
+      defaultSize: DesktopIconsSizePreset.medium,
+      visualStyle: DesktopIconsVisualStyle.capsulePill,
+      defaultShowHome: false,
+      defaultShowTrash: false,
+      defaultShowVolumes: false,
+      defaultUseStacks: false,
+      defaultAutoArrange: false,
+      defaultSnapToGrid: true,
+      macKeybindings: false,
+      gridGapX: 10,
+      gridGapY: 10,
+      edgePadding: 16,
+    );
+
 /// Resolves the canonical [DesktopIconsPresetPolicy] for any built-in or
 /// legacy-aliased shell preset ID.
 DesktopIconsPresetPolicy desktopIconsPolicyForPreset(String presetId) {
   return switch (presetId.trim().toLowerCase()) {
-    'taskbar' || 'windows' || 'plasma' => kTaskbarDesktopIconsPolicy,
+    'taskbar' || 'windows' => kTaskbarDesktopIconsPolicy,
+    'plasma' => kPlasmaDesktopIconsPolicy,
+    'gnome' => kGnomeDesktopIconsPolicy,
+    'cosmic' => kCosmicDesktopIconsPolicy,
     'material' || 'dms' => kMaterialDesktopIconsPolicy,
-    'capsule' || 'noctalia' || 'caelestia' || 'gnome' || 'cosmic' =>
-      kCapsuleDesktopIconsPolicy,
+    'capsule' || 'noctalia' || 'caelestia' => kCapsuleDesktopIconsPolicy,
     'omarchy' => kOmarchyDesktopIconsPolicy,
     _ => kMacDesktopIconsPolicy,
   };
