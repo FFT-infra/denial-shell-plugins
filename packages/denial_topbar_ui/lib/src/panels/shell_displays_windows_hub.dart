@@ -13,7 +13,7 @@ import 'package:denial_flutter_sdk/state.dart'
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
 import 'package:denial_services/shell_window_rules_store.dart';
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -23,6 +23,7 @@ import '../surface/shell_toast_host.dart';
 import 'desktop_icons_settings_section.dart';
 import 'shell_displays_color_tabs.dart';
 import 'shell_stage_manager_tab.dart';
+import 'window_app_rules_card.dart';
 
 /// Canonical Hub 5 (`shell.displays_windows`): DMS-style drill-down hub for
 /// Visual Multi-Monitor Arrangement, Color Grading & Gamma, Visual 4-Corner
@@ -418,6 +419,7 @@ class _ShellDisplaysWindowsHubPageState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
+        const WindowAppRulesCard(),
         KitSettingsSection(
           title: kitTr(context, 'Window Rules'),
           children: <Widget>[

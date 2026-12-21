@@ -3,6 +3,7 @@
 library;
 
 import 'package:denial_design/kit_store.dart';
+import 'package:denial_design/kit_style.dart' show kitStyle;
 import 'package:denial_module_engine/desktop_icons_spec.dart';
 import 'package:flutter/foundation.dart' show ValueNotifier;
 
@@ -374,10 +375,20 @@ DesktopIconDimensions effectiveDesktopIconDimensions(String presetId) =>
       showItemInfo: kitDesktopIconsShowItemInfo.value,
     );
 
+/// Resolves the effective [DesktopIconsPresetPolicy], preferring the active
+/// look's `chrome.desktopIconsPolicy` when an external desktop pack or manifest
+/// look override is active, and falling back to [presetId].
+DesktopIconsPresetPolicy effectiveDesktopIconsPolicy(String presetId) =>
+    desktopIconsPolicyForPreset(
+      kitStyle.hasManifestOverride
+          ? kitStyle.value.chrome.desktopIconsPolicy
+          : presetId,
+    );
+
 /// Resolves preset-appropriate outer corner radius for desktop modal dialogs
 /// (Get Info, Open With, Tags, Delete Immediately).
 double desktopDialogRadiusForPreset(String presetId, {double base = 18}) {
-  return switch (desktopIconsPolicyForPreset(presetId).presetId) {
+  return switch (effectiveDesktopIconsPolicy(presetId).presetId) {
     'omarchy' => 2.0,
     'taskbar' => 8.0,
     'material' => base > 16.0 ? 16.0 : base,
@@ -391,7 +402,7 @@ double desktopDialogRadiusForPreset(String presetId, {double base = 18}) {
     final g = custom.clamp(4.0, 36.0).toDouble();
     return (gapX: g, gapY: g);
   }
-  final policy = desktopIconsPolicyForPreset(presetId);
+  final policy = effectiveDesktopIconsPolicy(presetId);
   return (gapX: policy.gridGapX, gapY: policy.gridGapY);
 }
 
@@ -500,39 +511,39 @@ DesktopMenuProfile currentDesktopMenuProfile() {
 
 bool effectiveDesktopIconsEnabled(String presetId) =>
     kitDesktopIconsEnabled.value ??
-    desktopIconsPolicyForPreset(presetId).defaultEnabled;
+    effectiveDesktopIconsPolicy(presetId).defaultEnabled;
 
 DesktopIconsFlow effectiveDesktopIconsFlow(String presetId) =>
     kitDesktopIconsFlow.value ??
-    desktopIconsPolicyForPreset(presetId).defaultFlow;
+    effectiveDesktopIconsPolicy(presetId).defaultFlow;
 
 DesktopIconsSizePreset effectiveDesktopIconsSize(String presetId) =>
     kitDesktopIconsSize.value ??
-    desktopIconsPolicyForPreset(presetId).defaultSize;
+    effectiveDesktopIconsPolicy(presetId).defaultSize;
 
 bool effectiveDesktopIconsAutoArrange(String presetId) =>
     kitDesktopIconsAutoArrange.value ??
-    desktopIconsPolicyForPreset(presetId).defaultAutoArrange;
+    effectiveDesktopIconsPolicy(presetId).defaultAutoArrange;
 
 bool effectiveDesktopIconsSnapToGrid(String presetId) =>
     kitDesktopIconsSnapToGrid.value ??
-    desktopIconsPolicyForPreset(presetId).defaultSnapToGrid;
+    effectiveDesktopIconsPolicy(presetId).defaultSnapToGrid;
 
 bool effectiveDesktopIconsUseStacks(String presetId) =>
     kitDesktopIconsUseStacks.value ??
-    desktopIconsPolicyForPreset(presetId).defaultUseStacks;
+    effectiveDesktopIconsPolicy(presetId).defaultUseStacks;
 
 bool effectiveDesktopIconsShowHome(String presetId) =>
     kitDesktopIconsShowHome.value ??
-    desktopIconsPolicyForPreset(presetId).defaultShowHome;
+    effectiveDesktopIconsPolicy(presetId).defaultShowHome;
 
 bool effectiveDesktopIconsShowTrash(String presetId) =>
     kitDesktopIconsShowTrash.value ??
-    desktopIconsPolicyForPreset(presetId).defaultShowTrash;
+    effectiveDesktopIconsPolicy(presetId).defaultShowTrash;
 
 bool effectiveDesktopIconsShowVolumes(String presetId) =>
     kitDesktopIconsShowVolumes.value ??
-    desktopIconsPolicyForPreset(presetId).defaultShowVolumes;
+    effectiveDesktopIconsPolicy(presetId).defaultShowVolumes;
 
 // ── Mutators ──────────────────────────────────────────────────────────────────
 

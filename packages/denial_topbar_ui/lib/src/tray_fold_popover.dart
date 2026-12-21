@@ -7,7 +7,7 @@ import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'bar_button.dart';
@@ -82,6 +82,9 @@ class TrayFoldHandle extends ConsumerWidget {
     final activeOpen = isPopupButton ? popupOpen : open;
     final chevronStyle = resolveEffectiveTrayChevronStyle(
       presetId: kitPreset.value,
+      chromeStyle: kitStyle.hasManifestOverride
+          ? style.chrome.contextMenuStyle
+          : null,
       popupMode: isPopupButton,
       userOverride: settings.trayChevronStyle,
       legacyDividerStyleKey: settings.trayDividerStyle.key,

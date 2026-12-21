@@ -1,0 +1,52 @@
+{
+  "id": "material",
+  "name": "Dynamic Material",
+  "zhName": "壁纸动态配色",
+  "version": "1.0.0",
+  "kind": "shell",
+  "builtin": true,
+  "slots": [
+    "windowFrame",
+    "primaryBar",
+    "primaryDock",
+    "primaryOsd",
+    "omniLauncher",
+    "launchpad",
+    "primaryPanel",
+    "notificationPanel"
+  ],
+  "composer": {
+    "id": "material",
+    "name": "Dynamic Material",
+    "zhName": "壁纸动态配色",
+    "barEdge": "top",
+    "barShape": "floating",
+    "includeIsland": false,
+    "workspaceStyle": "dots",
+    "barStart": [
+      "system",
+      "workspaces"
+    ],
+    "barCenter": [
+      "clock",
+      "media"
+    ],
+    "barEnd": [
+      "vitals",
+      "status"
+    ],
+    "dockKind": "dock",
+    "dockEdge": "bottom",
+    "dockLeading": [
+      "dock.launcher"
+    ],
+    "dockTrailing": [
+      "dock.stacks",
+      "dock.trash"
+    ],
+    "panelFamily": "material",
+    "windowFrameId": "material",
+    "lookId": "dms",
+    "cornerStyle": "rounded"
+  }
+}

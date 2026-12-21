@@ -502,7 +502,10 @@ void _checkNoPresetBranchingInCoreAndSurface(
 ) {
   final targetDirs = <Directory>[
     Directory('${root.path}/packages/denial_module_engine/lib'),
+    Directory('${root.path}/packages/denial_dock_ui/lib'),
     Directory('${root.path}/packages/denial_topbar_ui/lib/src/surface'),
+    Directory('${root.path}/packages/denial_topbar_ui/lib/src/desktop'),
+    Directory('${root.path}/packages/denial_topbar_ui/lib/src/island'),
   ];
   for (final dir in targetDirs) {
     if (!dir.existsSync()) continue;

@@ -31,7 +31,7 @@ import 'package:denial_services/recent_items.dart';
 
 import '../surface/shell_drag_handle.dart' show ShellDragHandle;
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart'
+import 'package:material_ui/material_ui.dart'
     show
         InputBorder,
         InputDecoration,
@@ -44,7 +44,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../bar_menu.dart';
-import '../launcher/omni_launcher_sources.dart' show readOmniDockPinnedAppIds;
+import '../launcher/omni_launcher_sources.dart' show readOmniDockPinnedAppList;
 import '../launcher/omni_pinyin.dart' show omniAcronymOf, omniPinyinOf;
 import '../surface/panel_context_menu.dart' show PanelContextMenuScope;
 import 'fluent_start_menu_sections.dart';
@@ -186,7 +186,7 @@ class _FluentStartMenuAtomState extends ConsumerState<FluentStartMenuAtom> {
     final explicit = primary?.pinnedApps;
     final ids = explicit != null
         ? List<String>.of(explicit)
-        : readOmniDockPinnedAppIds().toList(growable: false);
+        : readOmniDockPinnedAppList();
     if (mounted) {
       setState(() => _taskbarPinnedIds = ids);
     } else {

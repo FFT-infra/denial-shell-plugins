@@ -30,7 +30,7 @@ import 'package:denial_services/desktop_file_actions.dart'
     show desktopTagById;
 import 'package:denial_services/desktop_files_service.dart';
 import 'package:denial_services/mime_icon_resolver.dart';
-import 'package:flutter/material.dart'
+import 'package:material_ui/material_ui.dart'
     show
         Colors,
         Icons,

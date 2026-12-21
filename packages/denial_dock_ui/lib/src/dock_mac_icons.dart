@@ -8,7 +8,7 @@ import 'package:denial_design/kit_sdf.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_design/kit_trash_icon.dart' show KitTrashCanPainter;
 import 'package:denial_flutter_sdk/theme.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'dock_icon_cache.dart';
 import 'dock_pile.dart';

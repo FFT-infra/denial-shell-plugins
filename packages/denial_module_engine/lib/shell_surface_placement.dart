@@ -410,6 +410,7 @@ class ShellSurfacePlacementSpec {
     this.edge = ShellSurfaceEdge.top,
     this.order = 0,
     this.thickness = 32,
+    this.reserveThickness,
     this.lengthMode = ShellSurfaceLengthMode.full,
     this.lengthPercent = 100,
     this.align = 'center',
@@ -434,6 +435,7 @@ class ShellSurfacePlacementSpec {
     required this.edge,
     this.order = 0,
     this.thickness = 32,
+    this.reserveThickness,
     this.lengthMode = ShellSurfaceLengthMode.full,
     this.lengthPercent = 100,
     this.align = 'center',
@@ -466,6 +468,7 @@ class ShellSurfacePlacementSpec {
        edge = ShellSurfaceEdge.top,
        order = 0,
        thickness = 32,
+       reserveThickness = null,
        lengthMode = ShellSurfaceLengthMode.full,
        lengthPercent = 100,
        align = 'center',
@@ -496,6 +499,7 @@ class ShellSurfacePlacementSpec {
        edge = ShellSurfaceEdge.top,
        order = 0,
        thickness = 32,
+       reserveThickness = null,
        lengthMode = ShellSurfaceLengthMode.content,
        lengthPercent = 100,
        align = 'center',
@@ -506,6 +510,11 @@ class ShellSurfacePlacementSpec {
   final ShellSurfaceEdge edge;
   final int order;
   final double thickness;
+
+  /// Optional work-area reservation thickness decoupled from visual [thickness],
+  /// allowing elements such as a protruding Start orb to extend past the
+  /// reserved edge band without leaving a gap under maximized windows.
+  final double? reserveThickness;
   final ShellSurfaceLengthMode lengthMode;
   final double lengthPercent;
   final String align;
@@ -563,6 +572,7 @@ class ShellSurfacePlacementSpec {
       'edge': edge.name,
       'order': order,
       'thickness': thickness,
+      if (reserveThickness != null) 'reserveThickness': reserveThickness,
       'lengthMode': lengthMode.name,
       'lengthPercent': lengthPercent,
       'align': align,
@@ -600,6 +610,7 @@ class ShellSurfacePlacementSpec {
       edge: ShellSurfaceEdge.parse(raw['edge']),
       order: (raw['order'] as num?)?.round() ?? 0,
       thickness: (numOpt('thickness') ?? 32).clamp(1, 512),
+      reserveThickness: numOpt('reserveThickness')?.clamp(0, 512).toDouble(),
       lengthMode: ShellSurfaceLengthMode.parse(raw['lengthMode']),
       lengthPercent: (numOpt('lengthPercent') ?? 100).clamp(10, 100),
       align: raw['align'] is String ? raw['align'] as String : 'center',

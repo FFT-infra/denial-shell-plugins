@@ -6,7 +6,7 @@ import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_design/glass_card.dart';
 import 'package:denial_design/kit_motion.dart';
 import 'package:denial_design/kit_style.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'dock_menu.dart';
 import 'dock_settings.dart';

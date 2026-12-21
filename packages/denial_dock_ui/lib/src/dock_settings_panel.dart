@@ -12,13 +12,22 @@ import 'package:denial_design/kit_settings_ui.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/state.dart' show displayLayoutProvider;
 import 'package:denial_flutter_sdk/theme.dart';
+import 'package:denial_module_engine/desktop_pack_loader.dart'
+    show desktopPackRuntime;
 import 'package:denial_module_engine/kit_module_schema.dart'
-    show ShellSurfaceInstanceKind, shellSurfaceInstances;
+    show
+        ShellSurfaceInstanceKind,
+        manifestSlotUsesBuiltinAtom,
+        shellManifestRegistry,
+        shellSurfaceInstances;
 import 'package:denial_module_engine/kit_options_ui.dart'
     show KitMonitorOverridesEditor, KitPartGesturesEditor;
 import 'package:denial_module_engine/kit_part.dart';
+import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
+import 'package:denial_module_engine/manifest_settings_form.dart'
+    show ManifestSettingsForm, ShellBlueprintCustomSections;
 import 'package:denial_services/kit_action_registry.dart';
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -302,6 +311,8 @@ class _DockSettingsPanelState extends ConsumerState<DockSettingsPanel> {
     kitDockEnabled.addListener(_shellChanged);
     kitParts.addListener(_shellChanged);
     kitGlassSurfaces.addListener(_shellChanged);
+    shellManifestRegistry.addListener(_shellChanged);
+    desktopPackRuntime.addListener(_shellChanged);
   }
 
   @override
@@ -315,6 +326,8 @@ class _DockSettingsPanelState extends ConsumerState<DockSettingsPanel> {
     kitDockEnabled.removeListener(_shellChanged);
     kitParts.removeListener(_shellChanged);
     kitGlassSurfaces.removeListener(_shellChanged);
+    shellManifestRegistry.removeListener(_shellChanged);
+    desktopPackRuntime.removeListener(_shellChanged);
     super.dispose();
   }
 
@@ -343,8 +356,46 @@ class _DockSettingsPanelState extends ConsumerState<DockSettingsPanel> {
       return _buildBrowser(context);
     }
 
-    final dockDisabled = !kitDockEnabled.value;
+    final zh = kitIsChinese(context);
+    final activeManifest = shellManifestRegistry.resolveActive(kitPreset.value);
+    final hasDockSurface = activeManifest?.surfaceBySlot('primaryDock') != null;
+    final usesBuiltinDock =
+        !hasDockSurface ||
+        manifestSlotUsesBuiltinAtom(
+          activeManifest,
+          'primaryDock',
+          'dock.surface',
+        ) ||
+        manifestSlotUsesBuiltinAtom(
+          activeManifest,
+          'primaryDock',
+          'taskbar.surface',
+        );
+    final activePackName =
+        desktopPackRuntime.activeDisplayName(zh: zh) ??
+        (activeManifest != null
+            ? (zh && (activeManifest.zhName?.isNotEmpty ?? false)
+                  ? activeManifest.zhName!
+                  : activeManifest.name)
+            : kitPreset.value);
+    final dockDisabled = usesBuiltinDock && !kitDockEnabled.value;
+    final activeTab = _validTabs.contains(_tab) ? _tab : 'behavior';
+    final showBuiltinDockControls =
+        usesBuiltinDock || kitSettingsBlueprint.showAllUnderlying;
     final sections = <Widget>[
+      if (!usesBuiltinDock) ...<Widget>[
+        KitSettingsBanner(
+          message: _t(
+            'The bottom bar is rendered by "$activePackName" declarative JSON layout. Built-in Dock sliders do not affect this custom surface.',
+            '当前底栏由桌面包「$activePackName」的声明式 JSON 布局接管，下方内置程序坞参数不作用于此自定义表面。',
+          ),
+          accentTone: true,
+          actionLabel: _t('Manage Pack', '管理桌面包'),
+          onAction: () => openKitSettingsPage('profiles'),
+        ),
+        const ManifestSettingsForm(),
+        const ShellBlueprintCustomSections(hubId: 'dock'),
+      ],
       if (dockDisabled)
         KitSettingsBanner(
           message: _t(
@@ -359,33 +410,34 @@ class _DockSettingsPanelState extends ConsumerState<DockSettingsPanel> {
             showBanner: true,
           ),
         ),
-      ..._behaviorPage(context, settings),
-      KitProgressiveDrawer(
-        title: _t('Style, Magnification & Markers', '外观样式、波浪放大与运行标记'),
-        subtitle: _t(
-          'Backplate material, icon size, hover magnification, and running indicators',
-          '底板材质、图标大小、悬停波浪放大曲线与运行指示点',
+      if (showBuiltinDockControls) ...<Widget>[
+        KitSettingsPageTabs(
+          activeId: activeTab,
+          onSelected: (next) => setState(() => _tab = next),
+          tabs: <KitSettingsPageTab>[
+            KitSettingsPageTab(
+              id: 'behavior',
+              label: _t('Behavior & Edge', '行为与位置'),
+              icon: Icons.tune_rounded,
+            ),
+            KitSettingsPageTab(
+              id: 'style',
+              label: _t('Style & Magnify', '外观与放大'),
+              icon: Icons.palette_outlined,
+            ),
+            KitSettingsPageTab(
+              id: 'content',
+              label: _t('Zones & Stacks', '分区与堆栈'),
+              icon: Icons.folder_outlined,
+            ),
+          ],
         ),
-        icon: Icons.palette_outlined,
-        initiallyExpanded: _tab == 'style',
-        revealAnchorIds: const <String>['dock.style'],
-        routePageId: 'dock',
-        routeTabId: 'style',
-        children: _stylePage(context, settings),
-      ),
-      KitProgressiveDrawer(
-        title: _t('Zones, Folder Stacks & Shortcuts', '应用分区、文件夹堆栈与自定义快捷方式'),
-        subtitle: _t(
-          'Drag-and-drop zones, recent apps, download/folder fans, and lock state',
-          '拖拽分区排布、最近应用、文件夹扇形堆栈与锁定程序坞',
-        ),
-        icon: Icons.folder_outlined,
-        initiallyExpanded: _tab == 'content',
-        revealAnchorIds: const <String>['dock.zones'],
-        routePageId: 'dock',
-        routeTabId: 'content',
-        children: _contentPage(context, settings),
-      ),
+        if (activeTab == 'behavior') ..._behaviorPage(context, settings),
+        if (activeTab == 'style') ..._stylePage(context, settings),
+        if (activeTab == 'content') ..._contentPage(context, settings),
+        if (usesBuiltinDock)
+          ShellBlueprintCustomSections(hubId: 'dock', tabId: activeTab),
+      ],
       const KitSettingsShowAllUnderlyingBar(hubId: 'dock'),
     ];
 

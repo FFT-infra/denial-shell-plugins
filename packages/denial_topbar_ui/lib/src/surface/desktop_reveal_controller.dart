@@ -10,7 +10,7 @@ import 'package:denial_design/kit_stage_manager_prefs.dart'
 import 'package:denial_design/kit_store.dart';
 import 'package:denial_flutter_sdk/services.dart' show ShellServices;
 import 'package:denial_flutter_sdk/state.dart' show shellControllerProvider;
-import 'package:flutter/material.dart' show Colors;
+import 'package:material_ui/material_ui.dart' show Colors;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 

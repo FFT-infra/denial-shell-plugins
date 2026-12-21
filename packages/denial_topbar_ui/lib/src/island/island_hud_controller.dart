@@ -19,6 +19,8 @@ import '../bar_settings.dart';
 import '../l10n.dart';
 import '../panels/popovers.dart' show audioLevelStateProvider;
 import '../surface/display_brightness_helper.dart';
+import '../surface/shell_notification_banner_host.dart'
+    show shouldRouteNotificationToIsland;
 import 'island_skin.dart';
 import 'island_timer.dart';
 
@@ -604,12 +606,20 @@ class IslandHudController {
     ref.listen<DesktopNotification?>(
       desktopNotificationsProvider.select((state) => state.bannerNotification),
       (previous, next) {
-        if (!settings.activityNotifications) return;
         final now = DateTime.now();
         if (next == null) {
           engine.end(IslandKind.notice, now);
           onSync();
-        } else if (next.id != previous?.id) {
+          return;
+        }
+        if (!shouldRouteNotificationToIsland(
+          notification: next,
+          islandPresent: true,
+          islandNotificationsAllowed: settings.activityNotifications,
+        )) {
+          return;
+        }
+        if (next.id != previous?.id) {
           onShow(IslandKind.notice, '${next.id}', settings.islandNoticeHold);
         }
       },

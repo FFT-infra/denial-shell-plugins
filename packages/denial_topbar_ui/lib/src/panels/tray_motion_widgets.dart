@@ -4,7 +4,7 @@ import 'package:denial_design/kit_motion.dart';
 import 'package:denial_design/kit_springs.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Shared Guard-7-safe micro-interaction slot for tray icons, cards, and rows.
 ///

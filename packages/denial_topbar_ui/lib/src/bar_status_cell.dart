@@ -5,7 +5,7 @@ import 'package:denial_flutter_sdk/platform.dart' show DenialTextInputState;
 import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_services/mic_watch.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'bar_button.dart';
@@ -185,13 +185,13 @@ Widget barPartPillBox({
       id,
       style.accent(theme),
       dark,
-      archetype: style.archetype,
+      hyprpanelPalette: style.chrome.hyprpanelStatusCell,
     ),
     BarPartPill.split => _paletteModuleTint(
       id,
       style.accent(theme),
       dark,
-      archetype: style.archetype,
+      hyprpanelPalette: style.chrome.hyprpanelStatusCell,
     ),
     _ => null,
   };
@@ -268,9 +268,9 @@ Color _paletteModuleTint(
   String id,
   Color accent,
   bool dark, {
-  KitShellArchetype archetype = KitShellArchetype.denial,
+  bool hyprpanelPalette = false,
 }) {
-  if (archetype == KitShellArchetype.hyprpanel) {
+  if (hyprpanelPalette) {
     // Exact Catppuccin Mocha / Latte module hues from
     // Catppuccin Mocha / Latte pastel module tokens.
     return switch (id) {

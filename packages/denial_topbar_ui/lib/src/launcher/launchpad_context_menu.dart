@@ -3,7 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:denial_design/kit_haptics.dart';
 import 'package:denial_design/kit_style.dart';
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter/widgets.dart';
 

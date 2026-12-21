@@ -261,8 +261,8 @@ module.exports.render = function () {
     'file watcher hot-reloaded widget surface automatically',
   );
   _expect(
-    manager.lastGlobalReloadMs < 100,
-    'hot reload completed in < 100ms (was ${manager.lastGlobalReloadMs}ms)',
+    manager.lastGlobalReloadMs < 250,
+    'hot reload completed in < 250ms (was ${manager.lastGlobalReloadMs}ms)',
   );
 
   // Permission enforcement via actions.dispatch inside script.

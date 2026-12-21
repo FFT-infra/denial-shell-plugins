@@ -13,7 +13,7 @@ import 'package:denial_module_engine/kit_module_runtime.dart'
     show KitModPanelScope;
 import 'package:denial_services/shell_action_envelope.dart';
 import 'package:denial_services/tray_names.dart';
-import 'package:flutter/material.dart' show Tooltip;
+import 'package:material_ui/material_ui.dart' show Tooltip;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

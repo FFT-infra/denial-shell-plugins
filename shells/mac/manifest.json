@@ -1,0 +1,1045 @@
+{
+  "schemaVersion": 1,
+  "minEngineVersion": "0.6.14",
+  "id": "mac",
+  "name": "macOS",
+  "zhName": "macOS 液态玻璃",
+  "look": "mac",
+  "fallbackManifestId": "mac",
+  "screenCorners": {
+    "enabled": false,
+    "radius": 16.0,
+    "colorArgb": 4278190080,
+    "opacity": 1.0,
+    "outputs": {
+      "scope": "all"
+    }
+  },
+  "windowFrame": {
+    "id": "macos",
+    "titleBarHeight": 36.0,
+    "borders": {
+      "left": 1.0,
+      "top": 1.0,
+      "right": 1.0,
+      "bottom": 1.0
+    },
+    "resizeReach": 12.0,
+    "cornerRadiusTop": 14.0,
+    "cornerRadiusBottom": 14.0,
+    "material": "solid",
+    "showAppIcon": false,
+    "appIconSize": 16.0,
+    "titleAlign": "center",
+    "titleFontSize": 13.0,
+    "titleFontWeight": 600,
+    "buttonSide": "left",
+    "buttonStyle": "trafficLights",
+    "buttonOrder": [
+      "close",
+      "minimize",
+      "maximize"
+    ],
+    "buttonWidth": 14.0,
+    "buttonHeight": 32.0,
+    "buttonRadius": 7.0,
+    "buttonGap": 9.0,
+    "buttonEdgePadding": 11.0,
+    "showGlyphsOnGroupHoverOnly": true,
+    "enableQuickTileOnZoom": true,
+    "darkActive": {
+      "bar": "#F52C2F37",
+      "barGradient": {
+        "colors": [
+          "#F7343740",
+          "#F5272A32"
+        ]
+      },
+      "border": "#2EFFFFFF",
+      "text": "#EBFFFFFF",
+      "buttonHover": "#1AFFFFFF",
+      "closeHoverBg": "#FFFF5F57",
+      "closeHoverFg": "#FF4D0000",
+      "trafficClose": "#FFFF5F57",
+      "trafficMinimize": "#FFFEBC2E",
+      "trafficZoom": "#FF28C840",
+      "trafficGlyph": "#B8000000"
+    },
+    "darkInactive": {
+      "bar": "#F222242A",
+      "border": "#1EFFFFFF",
+      "text": "#6EFFFFFF",
+      "buttonHover": "#1AFFFFFF",
+      "closeHoverBg": "#FFFF5F57",
+      "closeHoverFg": "#FF4D0000",
+      "trafficClose": "#FF4A4D55",
+      "trafficMinimize": "#FF4A4D55",
+      "trafficZoom": "#FF4A4D55",
+      "trafficGlyph": "#66000000"
+    },
+    "lightActive": {
+      "bar": "#F8F2F3F6",
+      "barGradient": {
+        "colors": [
+          "#FAF8F9FB",
+          "#F8ECEEF2"
+        ]
+      },
+      "border": "#22000000",
+      "text": "#E6141518",
+      "buttonHover": "#12000000",
+      "closeHoverBg": "#FFFF5F57",
+      "closeHoverFg": "#FF4D0000",
+      "trafficClose": "#FFFF5F57",
+      "trafficMinimize": "#FFFEBC2E",
+      "trafficZoom": "#FF28C840",
+      "trafficGlyph": "#B8000000"
+    },
+    "lightInactive": {
+      "bar": "#F5EFEFF3",
+      "border": "#16000000",
+      "text": "#6E141518",
+      "buttonHover": "#12000000",
+      "closeHoverBg": "#FFFF5F57",
+      "closeHoverFg": "#FF4D0000",
+      "trafficClose": "#FFC7C7CC",
+      "trafficMinimize": "#FFC7C7CC",
+      "trafficZoom": "#FFC7C7CC",
+      "trafficGlyph": "#66000000"
+    }
+  },
+  "defaults": {
+    "barMode": "shown",
+    "dockVisible": true,
+    "bar": {
+      "shape": "strip",
+      "barSide": "auto",
+      "cap": "round",
+      "ground": "none",
+      "groundOpacity": 0.55,
+      "groundTint": "wallpaper",
+      "borderWidth": 0,
+      "borderColour": "ink",
+      "textScale": 1,
+      "partGap": 6,
+      "edgeMargin": 6,
+      "endInset": null,
+      "contentPadding": 0,
+      "cornerRadius": 14,
+      "partPill": "none",
+      "barHeight": null,
+      "clockCustomFormat": null,
+      "concaveEdge": false,
+      "islandNotch": false,
+      "workspaceStyle": "numbers",
+      "workspacePlacement": "leading",
+      "collapseItems": true,
+      "trayFold": "inline",
+      "trayChevronStyle": "followPreset",
+      "trayPopoutOnAttention": false,
+      "trayShowDivider": false,
+      "trayHighlightHidden": false,
+      "trayCollapseBuiltinStatus": true,
+      "volumeVisibility": "whenActive",
+      "mediaVisibility": "whenActive",
+      "systemMenuIcon": "auto",
+      "start": [
+        "system",
+        "workspaces",
+        "app"
+      ],
+      "center": [
+        "island"
+      ],
+      "end": [
+        "status",
+        "clock"
+      ]
+    },
+    "dock": {
+      "leading": [
+        "dock.launcher"
+      ],
+      "trailing": [
+        "dock.stacks",
+        "dock.trash"
+      ],
+      "shape": "floating",
+      "align": "packed",
+      "visibility": "always",
+      "showMinimizedWindows": true
+    }
+  },
+  "settingsBlueprint": {
+    "hubOverrides": {
+      "bar": {
+        "title": "Menu Bar & Dynamic Island",
+        "zhTitle": "菜单栏与灵动岛",
+        "subtitle": "Configure macOS menu bar items, Dynamic Island, glass, and desktop widgets.",
+        "zhSubtitle": "调整 macOS 菜单栏状态项、灵动岛、液态玻璃质感与桌面小组件。",
+        "preferredTab": "surfaces"
+      },
+      "dock": {
+        "title": "Dock",
+        "zhTitle": "程序坞",
+        "subtitle": "Customize Dock magnification, auto-hide, Genie motion, and pinned apps.",
+        "zhSubtitle": "设置程序坞波浪放大、自动隐藏、缩放动效与常驻应用。",
+        "preferredTab": "behavior"
+      }
+    }
+  },
+  "surfaces": [
+    {
+      "id": "mac.topbar",
+      "slot": "primaryBar",
+      "role": "bar",
+      "layer": "aboveWindows",
+      "enabled": true,
+      "outputs": {
+        "scope": "all"
+      },
+      "placement": {
+        "mode": "edge",
+        "edge": "top",
+        "order": 0,
+        "thickness": 28.0,
+        "lengthMode": "full",
+        "lengthPercent": 100.0,
+        "align": "center",
+        "insets": {
+          "top": 0.0,
+          "right": 0.0,
+          "bottom": 0.0,
+          "left": 0.0
+        }
+      },
+      "lifecycle": {
+        "reserveWorkArea": true,
+        "workAreaStackMode": "stack",
+        "autoHide": "never",
+        "hideOnFullscreen": true,
+        "showInOverview": true,
+        "showOnDesktop": true,
+        "occupiesDesktop": false,
+        "clickThrough": false,
+        "dismissOnOutsideTap": true
+      },
+      "chrome": {
+        "material": "wallpaperAdaptive",
+        "cornerRadius": 0.0,
+        "padding": 0.0,
+        "edgeAttachment": "topEdge",
+        "scrimOpacity": 0.0,
+        "motion": "subtle"
+      },
+      "root": {
+        "id": "mac_bar_root",
+        "kind": "atom",
+        "atomId": "bar.strip"
+      }
+    },
+    {
+      "id": "mac.island",
+      "slot": "primaryIsland",
+      "role": "island",
+      "layer": "aboveWindows",
+      "enabled": true,
+      "outputs": {
+        "scope": "all"
+      },
+      "placement": {
+        "mode": "relative",
+        "xNorm": 0.5,
+        "yNorm": 0.0,
+        "pivotX": 0.5,
+        "pivotY": 0.0,
+        "coordSpace": "output",
+        "clampToBounds": true,
+        "insets": {
+          "top": 0.0,
+          "right": 0.0,
+          "bottom": 0.0,
+          "left": 0.0
+        }
+      },
+      "lifecycle": {
+        "reserveWorkArea": false,
+        "workAreaStackMode": "stack",
+        "autoHide": "never",
+        "hideOnFullscreen": true,
+        "showInOverview": true,
+        "showOnDesktop": true,
+        "occupiesDesktop": false,
+        "clickThrough": false,
+        "dismissOnOutsideTap": true
+      },
+      "chrome": {
+        "material": "frameless",
+        "cornerRadius": 20.0,
+        "padding": 0.0,
+        "edgeAttachment": "none",
+        "scrimOpacity": 0.0,
+        "motion": "springPop"
+      },
+      "config": {
+        "placement": "barEmbedded",
+        "hostBarId": "mac.topbar",
+        "skin": "auto",
+        "maxBubbles": 2
+      },
+      "root": {
+        "id": "mac_island_root",
+        "kind": "atom",
+        "atomId": "island.host"
+      }
+    },
+    {
+      "id": "mac.dock",
+      "slot": "primaryDock",
+      "role": "dock",
+      "layer": "aboveWindows",
+      "enabled": true,
+      "outputs": {
+        "scope": "all"
+      },
+      "placement": {
+        "mode": "edge",
+        "edge": "bottom",
+        "order": 0,
+        "thickness": 68.0,
+        "lengthMode": "content",
+        "lengthPercent": 100.0,
+        "align": "center",
+        "insets": {
+          "top": 0.0,
+          "right": 0.0,
+          "bottom": 0.0,
+          "left": 0.0
+        }
+      },
+      "lifecycle": {
+        "reserveWorkArea": false,
+        "workAreaStackMode": "stack",
+        "autoHide": "smart",
+        "hideOnFullscreen": true,
+        "showInOverview": true,
+        "showOnDesktop": true,
+        "occupiesDesktop": false,
+        "clickThrough": false,
+        "dismissOnOutsideTap": true
+      },
+      "chrome": {
+        "material": "liquidGlass",
+        "cornerRadius": 22.0,
+        "padding": 4.0,
+        "edgeAttachment": "none",
+        "scrimOpacity": 0.0,
+        "motion": "springPop"
+      },
+      "root": {
+        "id": "mac_dock_root",
+        "kind": "atom",
+        "atomId": "dock.surface"
+      }
+    },
+    {
+      "id": "mac.osd",
+      "slot": "primaryOsd",
+      "role": "osd",
+      "layer": "overlay",
+      "enabled": true,
+      "outputs": {
+        "scope": "active"
+      },
+      "placement": {
+        "mode": "anchor",
+        "anchor": "topTrailing",
+        "width": 240.0,
+        "maxHeight": 80.0,
+        "insets": {
+          "top": 10.0,
+          "right": 12.0,
+          "bottom": 10.0,
+          "left": 12.0
+        }
+      },
+      "lifecycle": {
+        "reserveWorkArea": false,
+        "workAreaStackMode": "stack",
+        "autoHide": "never",
+        "hideOnFullscreen": false,
+        "showInOverview": true,
+        "showOnDesktop": true,
+        "occupiesDesktop": false,
+        "clickThrough": false,
+        "dismissOnOutsideTap": false
+      },
+      "chrome": {
+        "material": "liquidGlass",
+        "cornerRadius": 20.0,
+        "padding": 6.0,
+        "edgeAttachment": "none",
+        "scrimOpacity": 0.0,
+        "motion": "springPop"
+      },
+      "root": {
+        "id": "mac_osd_root",
+        "kind": "atom",
+        "atomId": "osd.watcher"
+      }
+    },
+    {
+      "id": "mac.omni_launcher",
+      "slot": "omniLauncher",
+      "role": "panel",
+      "layer": "overlay",
+      "enabled": true,
+      "outputs": {
+        "scope": "active"
+      },
+      "placement": {
+        "mode": "anchor",
+        "anchor": "topCenter",
+        "width": 780.0,
+        "maxHeight": 580.0,
+        "insets": {
+          "top": 24.0,
+          "right": 24.0,
+          "bottom": 24.0,
+          "left": 24.0
+        }
+      },
+      "lifecycle": {
+        "reserveWorkArea": false,
+        "workAreaStackMode": "stack",
+        "autoHide": "never",
+        "hideOnFullscreen": true,
+        "showInOverview": true,
+        "showOnDesktop": true,
+        "occupiesDesktop": false,
+        "clickThrough": false,
+        "dismissOnOutsideTap": true
+      },
+      "chrome": {
+        "material": "frameless",
+        "cornerRadius": 28.0,
+        "padding": 0.0,
+        "edgeAttachment": "none",
+        "scrimOpacity": 0.0,
+        "motion": "springPop"
+      },
+      "config": {
+        "fixedAnchor": true,
+        "disableEditContextMenu": true,
+        "motionStyle": "spotlight",
+        "topFraction": 0.20672097759674135
+      },
+      "root": {
+        "id": "mac_omni_launcher_root",
+        "kind": "atom",
+        "atomId": "omni.launcher"
+      }
+    },
+    {
+      "id": "mac.launchpad",
+      "slot": "launchpad",
+      "role": "panel",
+      "layer": "overlay",
+      "enabled": true,
+      "outputs": {
+        "scope": "active"
+      },
+      "placement": {
+        "mode": "anchor",
+        "anchor": "fullScreen",
+        "insets": {
+          "top": 0.0,
+          "right": 0.0,
+          "bottom": 0.0,
+          "left": 0.0
+        }
+      },
+      "lifecycle": {
+        "reserveWorkArea": false,
+        "workAreaStackMode": "stack",
+        "autoHide": "never",
+        "hideOnFullscreen": true,
+        "showInOverview": true,
+        "showOnDesktop": true,
+        "occupiesDesktop": false,
+        "clickThrough": false,
+        "dismissOnOutsideTap": true
+      },
+      "chrome": {
+        "material": "frameless",
+        "cornerRadius": 0.0,
+        "padding": 0.0,
+        "edgeAttachment": "none",
+        "scrimOpacity": 0.0,
+        "motion": "springPop"
+      },
+      "config": {
+        "edgeToEdge": true,
+        "disableEditContextMenu": true,
+        "motionStyle": "launchpad"
+      },
+      "root": {
+        "id": "mac_launchpad_root",
+        "kind": "atom",
+        "atomId": "omni.launchpad"
+      }
+    },
+    {
+      "id": "mac.control_center",
+      "slot": "primaryPanel",
+      "role": "panel",
+      "layer": "overlay",
+      "enabled": true,
+      "outputs": {
+        "scope": "active"
+      },
+      "placement": {
+        "mode": "anchor",
+        "anchor": "topTrailing",
+        "width": 320.0,
+        "maxHeight": 800.0,
+        "insets": {
+          "top": 8.0,
+          "right": 12.0,
+          "bottom": 16.0,
+          "left": 16.0
+        }
+      },
+      "lifecycle": {
+        "reserveWorkArea": false,
+        "workAreaStackMode": "stack",
+        "autoHide": "never",
+        "hideOnFullscreen": true,
+        "showInOverview": true,
+        "showOnDesktop": true,
+        "occupiesDesktop": false,
+        "clickThrough": false,
+        "dismissOnOutsideTap": true
+      },
+      "chrome": {
+        "material": "frameless",
+        "cornerRadius": 28.0,
+        "padding": 6.0,
+        "edgeAttachment": "none",
+        "scrimOpacity": 0.0,
+        "motion": "springPop"
+      },
+      "config": {
+        "subpageTransition": "tileMorph",
+        "subpageMaterial": "convexGlass",
+        "highContrastDarkGlass": true,
+        "popSubpageOnOutsideTap": false,
+        "outsideEdgeBuffer": 64.0,
+        "subpageOutsideEdgeBuffer": 64.0,
+        "hideSubpageBackButton": true
+      },
+      "root": {
+        "id": "mac_cc_root",
+        "kind": "column",
+        "gap": 0.0,
+        "align": "stretch",
+        "children": [
+          {
+            "id": "mac_cc_privacy",
+            "kind": "atom",
+            "atomId": "privacy.banner"
+          },
+          {
+            "id": "mac_cc_grid",
+            "kind": "tileGrid",
+            "gap": 12.0,
+            "columns": 4,
+            "atomOptions": {
+              "binding": "controls",
+              "layoutScope": "mac",
+              "paginated": true,
+              "cellHeight": 68.0,
+              "editable": true,
+              "showEntrance": true,
+              "tileSkin": "liquidGlass",
+              "showEditFooter": false
+            },
+            "children": [
+              {
+                "id": "wifi",
+                "kind": "atom",
+                "atomId": "cc.tile",
+                "atomOptions": {
+                  "tileId": "wifi",
+                  "w": 2,
+                  "h": 1,
+                  "supportedSizes": [
+                    "1x1",
+                    "2x1"
+                  ]
+                }
+              },
+              {
+                "id": "media",
+                "kind": "atom",
+                "atomId": "cc.tile",
+                "atomOptions": {
+                  "tileId": "media",
+                  "w": 2,
+                  "h": 2
+                }
+              },
+              {
+                "id": "bluetooth",
+                "kind": "atom",
+                "atomId": "cc.tile",
+                "atomOptions": {
+                  "tileId": "bluetooth",
+                  "w": 2,
+                  "h": 1,
+                  "supportedSizes": [
+                    "1x1",
+                    "2x1"
+                  ]
+                }
+              },
+              {
+                "id": "airdrop",
+                "kind": "atom",
+                "atomId": "cc.tile",
+                "atomOptions": {
+                  "tileId": "airdrop",
+                  "w": 2,
+                  "h": 1,
+                  "supportedSizes": [
+                    "1x1",
+                    "2x1"
+                  ]
+                }
+              },
+              {
+                "id": "stageManager",
+                "kind": "atom",
+                "atomId": "cc.tile",
+                "atomOptions": {
+                  "tileId": "stageManager",
+                  "w": 2,
+                  "h": 2,
+                  "supportedSizes": [
+                    "1x1",
+                    "2x1",
+                    "2x2"
+                  ]
+                }
+              },
+              {
+                "id": "dark",
+                "kind": "atom",
+                "atomId": "cc.tile",
+                "atomOptions": {
+                  "tileId": "dark",
+                  "w": 1,
+                  "h": 1,
+                  "supportedSizes": [
+                    "1x1",
+                    "2x1"
+                  ]
+                }
+              },
+              {
+                "id": "night",
+                "kind": "atom",
+                "atomId": "cc.tile",
+                "atomOptions": {
+                  "tileId": "night",
+                  "w": 1,
+                  "h": 1,
+                  "supportedSizes": [
+                    "1x1",
+                    "2x1"
+                  ]
+                }
+              },
+              {
+                "id": "screenshot",
+                "kind": "atom",
+                "atomId": "cc.tile",
+                "atomOptions": {
+                  "tileId": "screenshot",
+                  "w": 1,
+                  "h": 1,
+                  "supportedSizes": [
+                    "1x1",
+                    "2x1"
+                  ]
+                }
+              },
+              {
+                "id": "power",
+                "kind": "atom",
+                "atomId": "cc.tile",
+                "atomOptions": {
+                  "tileId": "power",
+                  "w": 1,
+                  "h": 1,
+                  "supportedSizes": [
+                    "1x1",
+                    "2x1"
+                  ]
+                }
+              },
+              {
+                "id": "focus",
+                "kind": "atom",
+                "atomId": "cc.tile",
+                "atomOptions": {
+                  "tileId": "focus",
+                  "w": 2,
+                  "h": 1,
+                  "supportedSizes": [
+                    "1x1",
+                    "2x1"
+                  ]
+                }
+              },
+              {
+                "id": "recording",
+                "kind": "atom",
+                "atomId": "cc.tile",
+                "atomOptions": {
+                  "tileId": "recording",
+                  "w": 2,
+                  "h": 1,
+                  "supportedSizes": [
+                    "1x1",
+                    "2x1"
+                  ]
+                }
+              },
+              {
+                "id": "display",
+                "kind": "atom",
+                "atomId": "cc.tile",
+                "atomOptions": {
+                  "tileId": "display",
+                  "w": 4,
+                  "h": 1
+                }
+              },
+              {
+                "id": "sound",
+                "kind": "atom",
+                "atomId": "cc.tile",
+                "atomOptions": {
+                  "tileId": "sound",
+                  "w": 4,
+                  "h": 1
+                }
+              },
+              {
+                "id": "kbdBacklight",
+                "kind": "atom",
+                "atomId": "cc.tile",
+                "atomOptions": {
+                  "tileId": "kbdBacklight",
+                  "w": 4,
+                  "h": 1
+                }
+              }
+            ]
+          },
+          {
+            "id": "mac_cc_footer",
+            "kind": "atom",
+            "atomId": "cc.edit_footer",
+            "atomOptions": {
+              "topGap": 12.0
+            }
+          }
+        ]
+      },
+      "subpages": {
+        "wifi": {
+          "id": "wifi",
+          "title": "Wi-Fi",
+          "zhTitle": "无线网络",
+          "root": {
+            "id": "mac_sub_wifi",
+            "kind": "atom",
+            "atomId": "wifi.subpage"
+          }
+        },
+        "bluetooth": {
+          "id": "bluetooth",
+          "title": "Bluetooth",
+          "zhTitle": "蓝牙设备",
+          "root": {
+            "id": "mac_sub_bt",
+            "kind": "atom",
+            "atomId": "bluetooth.subpage"
+          }
+        },
+        "sound": {
+          "id": "sound",
+          "title": "Sound",
+          "zhTitle": "声音输出",
+          "root": {
+            "id": "mac_sub_audio",
+            "kind": "atom",
+            "atomId": "audio.subpage"
+          }
+        },
+        "audio": {
+          "id": "sound",
+          "title": "Sound",
+          "zhTitle": "声音输出",
+          "root": {
+            "id": "mac_sub_audio",
+            "kind": "atom",
+            "atomId": "audio.subpage"
+          }
+        },
+        "display": {
+          "id": "display",
+          "title": "Display",
+          "zhTitle": "显示器",
+          "root": {
+            "id": "mac_sub_display",
+            "kind": "atom",
+            "atomId": "display.subpage"
+          }
+        },
+        "battery": {
+          "id": "battery",
+          "title": "Battery",
+          "zhTitle": "电池信息",
+          "root": {
+            "id": "mac_sub_battery",
+            "kind": "atom",
+            "atomId": "battery.subpage"
+          }
+        },
+        "powermode": {
+          "id": "powermode",
+          "title": "Power Mode",
+          "zhTitle": "电源模式",
+          "root": {
+            "id": "mac_sub_power",
+            "kind": "atom",
+            "atomId": "power.subpage"
+          }
+        },
+        "power": {
+          "id": "powermode",
+          "title": "Power Mode",
+          "zhTitle": "电源模式",
+          "root": {
+            "id": "mac_sub_power",
+            "kind": "atom",
+            "atomId": "power.subpage"
+          }
+        },
+        "media": {
+          "id": "media",
+          "title": "Media",
+          "zhTitle": "正在播放",
+          "root": {
+            "id": "mac_sub_media",
+            "kind": "atom",
+            "atomId": "media.subpage"
+          }
+        },
+        "caffeine": {
+          "id": "caffeine",
+          "title": "Caffeine",
+          "zhTitle": "防休眠",
+          "root": {
+            "id": "mac_sub_caffeine",
+            "kind": "atom",
+            "atomId": "caffeine.panel"
+          }
+        },
+        "focus": {
+          "id": "focus",
+          "title": "Focus",
+          "zhTitle": "专注模式",
+          "root": {
+            "id": "mac_sub_focus",
+            "kind": "atom",
+            "atomId": "focus.panel"
+          }
+        },
+        "timer": {
+          "id": "timer",
+          "title": "Timer",
+          "zhTitle": "倒计时",
+          "root": {
+            "id": "mac_sub_timer",
+            "kind": "atom",
+            "atomId": "timer.panel"
+          }
+        },
+        "clipboard": {
+          "id": "clipboard",
+          "title": "Clipboard",
+          "zhTitle": "剪贴板历史",
+          "root": {
+            "id": "mac_sub_clipboard",
+            "kind": "atom",
+            "atomId": "clipboard.feed"
+          }
+        },
+        "input": {
+          "id": "input",
+          "title": "Touchpad",
+          "zhTitle": "触控板",
+          "root": {
+            "id": "mac_sub_input",
+            "kind": "atom",
+            "atomId": "input.touchpad"
+          }
+        },
+        "touchpad": {
+          "id": "input",
+          "title": "Touchpad",
+          "zhTitle": "触控板",
+          "root": {
+            "id": "mac_sub_input",
+            "kind": "atom",
+            "atomId": "input.touchpad"
+          }
+        },
+        "shortcuts": {
+          "id": "shortcuts",
+          "title": "Shortcuts",
+          "zhTitle": "快捷键速查",
+          "root": {
+            "id": "mac_sub_shortcuts",
+            "kind": "atom",
+            "atomId": "shortcuts.list"
+          }
+        },
+        "vitals": {
+          "id": "vitals",
+          "title": "System Vitals",
+          "zhTitle": "系统详情监测",
+          "root": {
+            "id": "mac_sub_vitals",
+            "kind": "atom",
+            "atomId": "vitals.monitor"
+          }
+        }
+      }
+    },
+    {
+      "id": "mac.notification_center",
+      "slot": "notificationPanel",
+      "role": "drawer",
+      "layer": "overlay",
+      "enabled": true,
+      "outputs": {
+        "scope": "active"
+      },
+      "placement": {
+        "mode": "anchor",
+        "anchor": "rightFullHeight",
+        "width": 344.0,
+        "insets": {
+          "top": 10.0,
+          "right": 16.0,
+          "bottom": 16.0,
+          "left": 12.0
+        }
+      },
+      "lifecycle": {
+        "reserveWorkArea": false,
+        "workAreaStackMode": "stack",
+        "autoHide": "never",
+        "hideOnFullscreen": true,
+        "showInOverview": true,
+        "showOnDesktop": true,
+        "occupiesDesktop": false,
+        "clickThrough": false,
+        "dismissOnOutsideTap": true
+      },
+      "chrome": {
+        "material": "frameless",
+        "cornerRadius": 22.0,
+        "padding": 0.0,
+        "edgeAttachment": "rightEdge",
+        "scrimOpacity": 0.36,
+        "motion": "edgeSlide"
+      },
+      "config": {
+        "edgeScrim": true,
+        "deferHeavyChildren": true
+      },
+      "root": {
+        "id": "mac_nc_root",
+        "kind": "column",
+        "gap": 12.0,
+        "align": "stretch",
+        "children": [
+          {
+            "id": "mac_nc_header",
+            "kind": "atom",
+            "atomId": "nc.header",
+            "atomOptions": {
+              "framed": false
+            }
+          },
+          {
+            "id": "mac_nc_stack",
+            "kind": "atom",
+            "atomId": "notifications.stack",
+            "atomOptions": {
+              "showHeader": false,
+              "groupByApp": true,
+              "framed": false
+            }
+          },
+          {
+            "id": "mac_nc_widgets",
+            "kind": "tileGrid",
+            "gap": 12.0,
+            "atomOptions": {
+              "binding": "widgets",
+              "editable": true,
+              "showEntrance": false
+            },
+            "children": [
+              {
+                "id": "calendar",
+                "kind": "atom",
+                "atomId": "nc.widget_card",
+                "atomOptions": {
+                  "widgetId": "calendar",
+                  "w": 2,
+                  "h": 1
+                }
+              },
+              {
+                "id": "worldclock",
+                "kind": "atom",
+                "atomId": "nc.widget_card",
+                "atomOptions": {
+                  "widgetId": "worldclock",
+                  "w": 2,
+                  "h": 1
+                }
+              }
+            ]
+          },
+          {
+            "id": "mac_nc_footer",
+            "kind": "atom",
+            "atomId": "nc.footer",
+            "atomOptions": {
+              "framed": false
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

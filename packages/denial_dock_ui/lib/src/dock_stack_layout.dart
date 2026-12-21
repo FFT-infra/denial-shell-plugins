@@ -4,7 +4,7 @@ import 'package:denial_design/kit_material.dart' show KitTier;
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_services/default_file_manager.dart';
-import 'package:flutter/material.dart' show Colors, Icons;
+import 'package:material_ui/material_ui.dart' show Colors, Icons;
 import 'package:flutter/widgets.dart';
 
 import 'dock_look_style.dart';
@@ -197,7 +197,7 @@ dockStackPlateColours(
   double hover,
 ) {
   final style = KitStyle.of(context);
-  final mac = style.archetype == KitShellArchetype.macos;
+  final mac = style.chrome.dockStackMacStyle;
   final dark = theme.brightness == Brightness.dark;
   final frost = kitEffectiveGlassFrost(KitTier.dock);
   final palette = DockStackPalette.of(dark: dark, frost: frost);

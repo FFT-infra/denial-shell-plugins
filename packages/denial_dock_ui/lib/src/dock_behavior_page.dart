@@ -142,11 +142,19 @@ extension _DockBehaviorPage on _DockSettingsPanelState {
           KitSettingsToggle(
             label: _t(
               'Keep clear of a bar on the same edge',
-              '避开同一边上的顶栏',
+              (kitSettingsBlueprint.overrideFor('bar')?.zhTitle ?? '').contains(
+                    '菜单栏',
+                  )
+                  ? '避开同一边上的菜单栏'
+                  : '避开同一边上的顶栏',
             ),
             note: _t(
               'When a bar holds the same edge, the Dock sits inside it.',
-              '顶栏或其他面板占用同一条边时，程序坞让到其内侧。',
+              (kitSettingsBlueprint.overrideFor('bar')?.zhTitle ?? '').contains(
+                    '菜单栏',
+                  )
+                  ? '菜单栏或其他面板占用同一条边时，程序坞让到其内侧。'
+                  : '顶栏或其他面板占用同一条边时，程序坞让到其内侧。',
             ),
             value: settings.avoidReservedEdge,
             onChanged: (v) => _controller.setAvoidReservedEdge(avoid: v),
@@ -609,14 +617,14 @@ extension _DockBehaviorPage on _DockSettingsPanelState {
       ),
       KitPartGesturesEditor(
         partLabel: _t('Dock Background (dock.plate)', '空白区域 (dock.plate)'),
-        gestures: settings.effectivePlateGestures(
-          KitStyle.of(context).archetype,
+        gestures: settings.effectivePlateGesturesForChrome(
+          KitStyle.of(context).chrome,
         ),
         onChanged: (next) {
-          final arch = KitStyle.of(context).archetype;
+          final chrome = KitStyle.of(context).chrome;
           final isDefault =
               next ==
-              (arch == KitShellArchetype.macos
+              (chrome.dockPlateMacGestures
                   ? KitPartGestures.empty
                   : DockSettings.defaultDividerGestures);
           _controller.setPlateGestures(isDefault ? null : next);

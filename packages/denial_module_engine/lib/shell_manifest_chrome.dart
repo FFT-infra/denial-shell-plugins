@@ -10,6 +10,7 @@ import 'shell_surface_manifest.dart';
 /// and `osd` (`role: osd`) surfaces for a built-in shell manifest.
 List<ShellSurfaceSpec> standardChromeSurfaces(
   String prefix, {
+  bool barEnabled = true,
   ShellSurfaceEdge barEdge = ShellSurfaceEdge.top,
   double barThickness = 32,
   ShellSurfaceMaterial barMaterial = ShellSurfaceMaterial.blur,
@@ -39,6 +40,7 @@ List<ShellSurfaceSpec> standardChromeSurfaces(
       id: barId,
       slot: 'primaryBar',
       role: ShellSurfaceRole.bar,
+      enabled: barEnabled,
       layer: ShellSurfaceLayerSpec.aboveWindows,
       outputs: const ShellOutputSelector(scope: ShellOutputScope.all),
       placement: ShellSurfacePlacementSpec.edge(

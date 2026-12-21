@@ -9,7 +9,7 @@ import 'package:denial_services/keyboard_ime_probe.dart';
 import 'package:denial_services/night_light.dart';
 import 'package:denial_services/shell_ui_sounds.dart';
 import 'package:denial_services/vpn_service.dart';
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 
 import '../surface/shell_ime_candidate_overlay.dart'

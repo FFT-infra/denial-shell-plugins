@@ -1,0 +1,16 @@
+{
+  "id": "win7_aero",
+  "name": "Windows 7 Aero",
+  "zhName": "Windows 7 Aero 经典",
+  "version": "1.0.0",
+  "kind": "shell",
+  "author": "Denial Shell",
+  "description": "Pure-JSON Windows 7 Aero Glass desktop pack with glossy glass window frames, 46px/40px protruding Start Orb taskbar, horizontal window list, and Aero Peek show-desktop sliver.",
+  "slots": [
+    "windowFrame",
+    "primaryDock",
+    "primaryPanel",
+    "launcherPanel",
+    "notificationPanel"
+  ]
+}

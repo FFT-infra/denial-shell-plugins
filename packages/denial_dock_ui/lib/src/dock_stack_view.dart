@@ -10,7 +10,7 @@ import 'package:denial_module_engine/kit_module_runtime.dart'
 import 'package:denial_module_engine/kit_module_schema.dart'
     show ShellDragEndOutcome, shellCrossSurfaceDragBus;
 import 'package:denial_services/default_file_manager.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import 'dock_extras.dart';

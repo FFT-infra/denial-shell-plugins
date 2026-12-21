@@ -2,8 +2,11 @@
 /// preset blueprints.
 library;
 
+import 'package:denial_design/kit_chrome_spec.dart' show KitDockTerminology;
+import 'package:denial_design/kit_look.dart' show KitLook;
 import 'package:denial_design/kit_settings_blueprint.dart';
 
+import 'mod_node.dart' show KitModNode, KitModNodeKind;
 import 'shell_preset.dart';
 import 'shell_surface_manifest.dart';
 
@@ -20,11 +23,12 @@ export 'preset_settings_blueprints.dart';
 const ShellSettingsBlueprint kWindowsSettingsBlueprint = ShellSettingsBlueprint(
   hubOverrides: <String, ShellSettingsHubOverride>{
     'bar': ShellSettingsHubOverride(
-      title: 'Taskbar & Desktop',
-      zhTitle: '任务栏与桌面',
+      title: 'Top Bar (Hidden)',
+      zhTitle: '顶部栏（已隐藏）',
       subtitle:
-          'Manage desktop widgets, displays, status items, and taskbar tray overflow.',
-      zhSubtitle: '管理桌面小组件、多屏布局与任务栏托盘溢出收纳。',
+          'Optional extra top bar; Windows 11 uses the bottom Taskbar by default.',
+      zhSubtitle: '可选扩展顶栏，Windows 11 默认仅使用底部任务栏。',
+      hidden: true,
       hiddenTabs: <String>['island'],
       preferredTab: 'surfaces',
     ),
@@ -40,17 +44,142 @@ const ShellSettingsBlueprint kWindowsSettingsBlueprint = ShellSettingsBlueprint(
   },
 );
 
+/// Returns true when [node] or any descendant / `itemTemplate` renders [atomId].
+bool modTreeContainsAtom(KitModNode node, String atomId) {
+  if (node.kind == KitModNodeKind.atom && node.atomId == atomId) return true;
+  if (node.itemTemplate != null &&
+      modTreeContainsAtom(node.itemTemplate!, atomId)) {
+    return true;
+  }
+  for (final child in node.children) {
+    if (modTreeContainsAtom(child, atomId)) return true;
+  }
+  return false;
+}
+
+/// Returns true when [manifest]'s active surface for [slot] renders the
+/// built-in [atomId] (e.g. `'bar.strip'` or `'dock.surface'`).
+bool manifestSlotUsesBuiltinAtom(
+  ShellManifest? manifest,
+  String slot,
+  String atomId,
+) {
+  final surface = manifest?.surfaceBySlot(slot);
+  if (surface == null) return false;
+  return modTreeContainsAtom(surface.root, atomId);
+}
+
+/// Automatically derives structural Settings hub overrides from [manifest]'s
+/// actual enabled surface slots and [look]'s `chrome.dockTerminology` so
+/// external pure-JSON desktop packs adapt the Settings sidebar automatically
+/// without having to hand-author boilerplate `settingsBlueprint` entries.
+ShellSettingsBlueprint deriveAutoSettingsBlueprint({
+  ShellManifest? manifest,
+  KitLook? look,
+}) {
+  if (manifest == null) return ShellSettingsBlueprint.empty;
+  final explicitHubs =
+      manifest.settingsBlueprint?.hubOverrides ??
+      const <String, ShellSettingsHubOverride>{};
+  final autoHubs = <String, ShellSettingsHubOverride>{};
+
+  final primaryBar = manifest.surfaceBySlot('primaryBar');
+  if (!explicitHubs.containsKey('bar') && primaryBar == null) {
+    autoHubs['bar'] = const ShellSettingsHubOverride(
+      title: 'Top Bar (Hidden)',
+      zhTitle: '顶部栏（已隐藏）',
+      subtitle: 'Top bar is disabled by the active desktop pack.',
+      zhSubtitle: '当前桌面包未启用顶部栏。',
+      hidden: true,
+      hiddenTabs: <String>['island'],
+    );
+  }
+
+  final primaryDock = manifest.surfaceBySlot('primaryDock');
+  if (!explicitHubs.containsKey('dock')) {
+    if (primaryDock == null) {
+      autoHubs['dock'] = const ShellSettingsHubOverride(
+        title: 'Dock (Hidden)',
+        zhTitle: '程序坞（已隐藏）',
+        subtitle: 'Dock / Taskbar is disabled by the active desktop pack.',
+        zhSubtitle: '当前桌面包未启用程序坞或任务栏。',
+        hidden: true,
+      );
+    } else {
+      final resolvedLook =
+          look ??
+          (manifest.look != null ? KitLook.builtin(manifest.look!) : null);
+      final term =
+          resolvedLook?.effectiveChrome.dockTerminology ??
+          KitDockTerminology.dock;
+      final usesBuiltinDock = modTreeContainsAtom(
+        primaryDock.root,
+        'dock.surface',
+      );
+      if (term == KitDockTerminology.taskbar) {
+        autoHubs['dock'] = ShellSettingsHubOverride(
+          title: 'Taskbar',
+          zhTitle: '任务栏',
+          subtitle: usesBuiltinDock
+              ? 'Configure taskbar edge, icons, and pinned apps.'
+              : 'Managed by the active desktop pack declarative taskbar layout.',
+          zhSubtitle: usesBuiltinDock
+              ? '调整任务栏停靠位置、图标与常驻应用。'
+              : '当前任务栏由桌面包声明式布局接管。',
+          hiddenSections: const <String>['waveMagnification'],
+          preferredTab: 'behavior',
+        );
+      } else if (term == KitDockTerminology.panel) {
+        autoHubs['dock'] = ShellSettingsHubOverride(
+          title: 'Panel',
+          zhTitle: '面板',
+          subtitle: usesBuiltinDock
+              ? 'Configure panel placement and task manager.'
+              : 'Managed by the active desktop pack declarative panel layout.',
+          zhSubtitle: usesBuiltinDock
+              ? '调整面板位置与任务管理器行为。'
+              : '当前面板由桌面包声明式布局接管。',
+          hiddenSections: const <String>['waveMagnification'],
+          preferredTab: 'behavior',
+        );
+      } else if (term == KitDockTerminology.dash) {
+        autoHubs['dock'] = const ShellSettingsHubOverride(
+          title: 'Dash',
+          zhTitle: 'Dash 扩展坞',
+          hiddenSections: <String>['waveMagnification'],
+        );
+      } else if (!usesBuiltinDock) {
+        autoHubs['dock'] = const ShellSettingsHubOverride(
+          subtitle: 'Managed by the active desktop pack declarative layout.',
+          zhSubtitle: '当前底栏由桌面包声明式布局接管。',
+          hiddenSections: <String>['waveMagnification'],
+        );
+      }
+    }
+  }
+
+  if (autoHubs.isEmpty) return ShellSettingsBlueprint.empty;
+  return ShellSettingsBlueprint(
+    hubOverrides: Map<String, ShellSettingsHubOverride>.unmodifiable(autoHubs),
+  );
+}
+
 /// Resolves the merged effective [ShellSettingsBlueprint] for the active
-/// [manifest] and [preset]. User preset overrides take precedence over manifest
-/// defaults so custom presets can further refine the settings layout.
+/// [manifest] and [preset], layering auto-derived slot adaptations beneath
+/// explicit manifest and user preset overrides.
 ShellSettingsBlueprint resolveEffectiveSettingsBlueprint({
   ShellManifest? manifest,
   ShellPreset? preset,
+  KitLook? look,
 }) {
+  final auto = deriveAutoSettingsBlueprint(manifest: manifest, look: look);
   final base = manifest?.settingsBlueprint ?? ShellSettingsBlueprint.empty;
+  var merged = auto.merge(base);
   final userBp = preset?.settingsBlueprint;
-  if (userBp == null || userBp.isEmpty) return base;
-  return base.merge(userBp);
+  if (userBp != null && !userBp.isEmpty) {
+    merged = merged.merge(userBp);
+  }
+  return merged;
 }
 
 /// Validates and bounds a raw `settingsBlueprint` payload emitted by a

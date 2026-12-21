@@ -43,8 +43,7 @@ class BarSystemMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final arch = KitStyle.of(context).archetype;
-    if (arch == KitShellArchetype.cosmic && horizontal) {
+    if (KitStyle.of(context).chrome.cosmicSystemMenuPill && horizontal) {
       return BarButton(
         padding: const EdgeInsets.symmetric(horizontal: 10),
         open: open,

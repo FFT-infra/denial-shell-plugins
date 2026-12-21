@@ -1,5 +1,5 @@
 import 'package:denial_flutter_sdk/theme.dart';
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 
 import '../kit_l10n.dart';
@@ -322,8 +322,59 @@ class KitSettingsSidebarPane extends StatelessWidget {
                   ),
           ),
           Container(height: 1, color: p.hairline),
+          if (kitSettingsHostSystemSettingsOpener != null)
+            _HostSystemSettingsShortcut(
+              zh: zh,
+              onTap: kitSettingsHostSystemSettingsOpener!,
+            ),
           KitSettingsEditFooter(onEnteredEdit: onEnteredEdit),
         ],
+      ),
+    );
+  }
+}
+
+class _HostSystemSettingsShortcut extends StatelessWidget {
+  const _HostSystemSettingsShortcut({required this.zh, required this.onTap});
+
+  final bool zh;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = KitSettingsThemePalette.of(context);
+    final look = KitStyle.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+      child: Pressable(
+        onTap: onTap,
+        scale: 0.985,
+        wash: true,
+        semanticLabel: zh ? '系统设置' : 'System Settings',
+        shape: BorderRadius.circular(look.corner(8)),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          child: Row(
+            children: <Widget>[
+              Icon(Icons.tune_rounded, size: 14, color: p.textSecondary),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  zh ? '系统设置' : 'System Settings',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: kitSettingsChromeType(
+                    context,
+                    12.5,
+                    FontWeight.w500,
+                    p.textSecondary,
+                  ),
+                ),
+              ),
+              Icon(Icons.north_east_rounded, size: 13, color: p.textTertiary),
+            ],
+          ),
+        ),
       ),
     );
   }

@@ -7,7 +7,7 @@ import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_module_engine/kit_module_schema.dart'
     show ShellTrayFoldState, shellSurfaceRuntime;
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 

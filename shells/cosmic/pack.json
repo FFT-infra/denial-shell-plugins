@@ -1,0 +1,50 @@
+{
+  "id": "cosmic",
+  "name": "COSMIC Desktop",
+  "zhName": "COSMIC 桌面",
+  "version": "1.0.0",
+  "kind": "shell",
+  "builtin": true,
+  "slots": [
+    "windowFrame",
+    "primaryBar",
+    "primaryDock",
+    "primaryOsd",
+    "omniLauncher",
+    "launchpad",
+    "primaryPanel",
+    "notificationPanel"
+  ],
+  "composer": {
+    "id": "cosmic",
+    "name": "COSMIC Desktop",
+    "zhName": "COSMIC 桌面",
+    "barEdge": "top",
+    "barShape": "strip",
+    "includeIsland": false,
+    "workspaceStyle": "numbers",
+    "barStart": [
+      "system",
+      "workspaces",
+      "app"
+    ],
+    "barCenter": [
+      "clock"
+    ],
+    "barEnd": [
+      "status"
+    ],
+    "dockKind": "dock",
+    "dockEdge": "bottom",
+    "dockLeading": [
+      "dock.launcher"
+    ],
+    "dockTrailing": [
+      "dock.trash"
+    ],
+    "panelFamily": "mac",
+    "windowFrameId": "capsule",
+    "lookId": "cosmic",
+    "cornerStyle": "sharp"
+  }
+}

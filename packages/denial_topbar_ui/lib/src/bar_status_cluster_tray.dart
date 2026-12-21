@@ -6,7 +6,7 @@ import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_module_engine/kit_module_schema.dart'
     show shellSurfaceRuntime;
 import 'package:denial_services/tray_names.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'bar_preferences.dart';

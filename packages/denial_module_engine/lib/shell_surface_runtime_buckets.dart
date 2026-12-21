@@ -173,6 +173,8 @@ class ShellDockSurfaceRuntime {
   Map<String, Object?> _extras = const <String, Object?>{};
   final List<void Function(Map<String, Object?> changes)> _attachments =
       <void Function(Map<String, Object?> changes)>[];
+  final List<void Function(Map<String, Object?> changes)> _passiveAttachments =
+      <void Function(Map<String, Object?> changes)>[];
   Map<String, Object?>? _pending;
   KitHostState? _hostState;
   final Map<String, KitHostState> _hostStatesByOutput =
@@ -189,7 +191,8 @@ class ShellDockSurfaceRuntime {
   KitHostState? hostStateForOutput(String outputName) =>
       _hostStatesByOutput[outputName] ?? _hostState;
 
-  bool get attached => _attachments.isNotEmpty;
+  bool get attached =>
+      _attachments.isNotEmpty || _passiveAttachments.isNotEmpty;
 
   void addListener(void Function() listener) {
     if (!_listeners.contains(listener)) _listeners.add(listener);
@@ -241,7 +244,23 @@ class ShellDockSurfaceRuntime {
     }
   }
 
-  void attach(void Function(Map<String, Object?> changes) apply) {
+  /// Attaches a dock host to this runtime bucket.
+  ///
+  /// Hosts that actually apply dock layout maps (e.g. `DockContainer`) pass
+  /// [consumesLayout] = `true` (default). Presence-only hosts (e.g. standalone
+  /// Windows 11 `FluentTaskbarSurface`) pass [consumesLayout] = `false` so
+  /// [attached] stays `true` for the anti-brick guard while [apply] still
+  /// queues pending layout updates for the next layout-consuming dock host.
+  void attach(
+    void Function(Map<String, Object?> changes) apply, {
+    bool consumesLayout = true,
+  }) {
+    if (!consumesLayout) {
+      if (!_passiveAttachments.contains(apply)) {
+        _passiveAttachments.add(apply);
+      }
+      return;
+    }
     if (!_attachments.contains(apply)) {
       _attachments.add(apply);
     }
@@ -251,14 +270,20 @@ class ShellDockSurfaceRuntime {
   }
 
   void detach(void Function(Map<String, Object?> changes) apply) {
-    if (!_attachments.remove(apply)) return;
-    if (_attachments.isEmpty) {
+    final removedActive = _attachments.remove(apply);
+    final removedPassive = _passiveAttachments.remove(apply);
+    if (!removedActive && !removedPassive) return;
+    if (_attachments.isEmpty && _passiveAttachments.isEmpty && _pending == null) {
       _layout = null;
       _notify();
     }
   }
 
   void apply(Map<String, Object?> changes) {
+    _layout = Map<String, Object?>.unmodifiable(<String, Object?>{
+      ...?_layout,
+      ...changes,
+    });
     if (_attachments.isEmpty) {
       _pending = <String, Object?>{...?_pending, ...changes};
       return;

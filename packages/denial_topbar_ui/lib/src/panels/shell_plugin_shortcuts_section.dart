@@ -8,7 +8,7 @@ import 'package:denial_flutter_sdk/models.dart'
         DenialShortcutPluginActionTarget,
         PluginActionDescriptor;
 import 'package:denial_flutter_sdk/state.dart' show shortcutConfigurationProvider;
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

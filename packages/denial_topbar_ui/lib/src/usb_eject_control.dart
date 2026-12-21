@@ -12,7 +12,7 @@ import 'package:denial_design/kit_typography.dart';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_services/removable_storage_service.dart';
 import 'package:denial_services/shell_data_bus.dart';
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 

@@ -6,7 +6,7 @@ import 'package:denial_services/kit_context_menu_actions.dart';
 import 'package:denial_services/kit_event_hooks.dart';
 import 'package:denial_services/kit_event_hooks_store.dart';
 import 'package:denial_services/kit_ipc.dart';
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 
 import '../kit_options_ui.dart';

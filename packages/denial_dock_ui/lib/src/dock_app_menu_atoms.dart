@@ -13,7 +13,7 @@ import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_services/detached_run.dart';
 import 'package:denial_services/kit_action_registry.dart';
 import 'package:denial_services/kit_context_menu_actions.dart';
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/services.dart' show HardwareKeyboard, KeyEvent;
 import 'package:flutter/widgets.dart';
 
@@ -249,7 +249,7 @@ double measureDockAppMenuWidth(
   double maxWidth = 268,
 }) {
   final chinese = kitIsChinese(context);
-  final arch = KitStyle.of(context).archetype;
+  final term = KitStyle.of(context).chrome.dockTerminology;
   final isTaskbarBar = data.dockShape == DockShape.bar;
   final evalCtx = _appEvalContext(data);
   final customActions = kitContextMenuActions.forSurface('dock_app');
@@ -321,11 +321,11 @@ double measureDockAppMenuWidth(
         case 'dock.app.options':
           final flat = opts['flat'] == true || isTaskbarBar;
           if (flat) {
-            final pinText = arch == KitShellArchetype.windows || isTaskbarBar
+            final pinText = term == KitDockTerminology.taskbar || isTaskbarBar
                 ? (data.pinned
                       ? (chinese ? '从任务栏取消固定' : 'Unpin from taskbar')
                       : (chinese ? '固定到任务栏' : 'Pin to taskbar'))
-                : arch == KitShellArchetype.plasma
+                : term == KitDockTerminology.panel
                 ? (data.pinned
                       ? (chinese ? '从任务管理器取消固定' : 'Unpin from Task Manager')
                       : (chinese ? '固定到任务管理器' : 'Pin to Task Manager'))
@@ -915,14 +915,14 @@ Widget _buildRecentAtom(
   final maxRaw = options['maxItems'];
   final maxItems = maxRaw is num ? maxRaw.round().clamp(1, 10) : 5;
   final gutter = !showIcons && resolved.reserveGutter;
-  final arch = KitStyle.of(context).archetype;
+  final term = KitStyle.of(context).chrome.dockTerminology;
 
   return _wrapSection(
     leadingDivider: resolved.leadingDivider,
     children: <Widget>[
       if (showHeader)
         DockMenuSectionLabel(
-          arch == KitShellArchetype.windows
+          term == KitDockTerminology.taskbar
               ? (chinese ? '最近' : 'Recent')
               : (chinese ? '最近文档' : 'Recent Documents'),
           reserveLeadingGutter: gutter,
@@ -1076,7 +1076,7 @@ Widget _buildOptionsAtom(
   final resolved = _resolveScope(context, 'dock.app.options');
   final data = resolved.data;
   final chinese = resolved.chinese;
-  final arch = KitStyle.of(context).archetype;
+  final term = KitStyle.of(context).chrome.dockTerminology;
   final isTaskbarBar = data.dockShape == DockShape.bar;
   final flat = options['flat'] == true || isTaskbarBar;
   final showIcons = options['showIcons'] == true;
@@ -1087,15 +1087,15 @@ Widget _buildOptionsAtom(
       ? null
       : data.workspaceByWindowId[target.id];
 
-  final pinLabel = arch == KitShellArchetype.windows || isTaskbarBar
+  final pinLabel = term == KitDockTerminology.taskbar || isTaskbarBar
       ? (data.pinned
             ? (chinese ? '从任务栏取消固定' : 'Unpin from taskbar')
             : (chinese ? '固定到任务栏' : 'Pin to taskbar'))
-      : arch == KitShellArchetype.plasma
+      : term == KitDockTerminology.panel
       ? (data.pinned
             ? (chinese ? '从任务管理器取消固定' : 'Unpin from Task Manager')
             : (chinese ? '固定到任务管理器' : 'Pin to Task Manager'))
-      : arch == KitShellArchetype.gnome
+      : term == KitDockTerminology.dash
       ? (data.pinned
             ? (chinese ? '取消固定' : 'Unpin')
             : (chinese ? '固定到常用栏' : 'Pin to Dash'))
@@ -1448,7 +1448,7 @@ Widget _buildQuitAtom(
   final data = resolved.data;
   if (data.windows.isEmpty) return const SizedBox.shrink();
   final chinese = resolved.chinese;
-  final arch = KitStyle.of(context).archetype;
+  final term = KitStyle.of(context).chrome.dockTerminology;
   final isTaskbarBar = data.dockShape == DockShape.bar;
   final showIcons = options['showIcons'] == true;
   final forceMode = options['forceQuitMode'] is String
@@ -1457,11 +1457,11 @@ Widget _buildQuitAtom(
   final gutter = !showIcons && resolved.reserveGutter;
   final canForceQuit = data.onForceQuit != null;
 
-  final closeLabel = arch == KitShellArchetype.windows || isTaskbarBar
+  final closeLabel = term == KitDockTerminology.taskbar || isTaskbarBar
       ? (data.windows.length > 1
             ? (chinese ? '关闭所有窗口' : 'Close all windows')
             : (chinese ? '关闭窗口' : 'Close window'))
-      : arch == KitShellArchetype.plasma
+      : term == KitDockTerminology.panel
       ? (data.windows.length > 1
             ? (chinese ? '关闭全部' : 'Close All')
             : (chinese ? '关闭' : 'Close'))

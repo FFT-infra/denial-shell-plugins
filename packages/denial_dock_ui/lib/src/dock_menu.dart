@@ -11,7 +11,7 @@ import 'package:denial_flutter_sdk/input.dart';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:flutter/gestures.dart'
     show GestureBinding, PointerEvent, PointerHoverEvent;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'dock_math.dart';
 import 'dock_settings.dart' show DockPosition;

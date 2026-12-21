@@ -1,7 +1,7 @@
 import 'package:denial_flutter_sdk/input.dart' show KeyboardOnTap;
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:flutter/gestures.dart' show TapDragUpDetails;
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 

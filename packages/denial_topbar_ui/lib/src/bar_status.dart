@@ -8,7 +8,7 @@ import 'package:denial_module_engine/kit_module_runtime.dart'
     show ShellSurfaceHostScope;
 import 'package:denial_services/clipboard_watch.dart';
 import 'package:denial_services/mic_watch.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'bar_preferences.dart';
@@ -240,7 +240,7 @@ class BarStatusCluster extends ConsumerWidget {
     required Set<String> winClusterIds,
   }) {
     final isWindowsCluster =
-        style.archetype == KitShellArchetype.windows &&
+        style.chrome.windowsStatusCluster &&
         horizontal &&
         this.only == null;
     final winCustomised =

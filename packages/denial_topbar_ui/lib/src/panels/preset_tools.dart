@@ -33,7 +33,7 @@ import 'package:denial_services/kit_context_menu_actions.dart'
     show kitContextMenuActions;
 import 'package:denial_services/kit_event_hooks.dart' show KitEventHookRule;
 import 'package:denial_services/kit_event_hooks_store.dart' show kitEventHooks;
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 

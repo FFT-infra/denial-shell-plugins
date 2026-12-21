@@ -14,7 +14,7 @@ import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
 import 'package:denial_services/desktop_file_actions.dart';
 import 'package:denial_services/desktop_files_service.dart';
-import 'package:flutter/material.dart'
+import 'package:material_ui/material_ui.dart'
     show Colors, Icons, InputBorder, InputDecoration, Material, MaterialType, TextField;
 import 'package:flutter/services.dart' show KeyDownEvent, LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';

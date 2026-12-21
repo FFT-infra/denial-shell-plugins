@@ -19,7 +19,7 @@ import 'package:denial_services/detached_run.dart'
     show resolveCommandPath, spawnDetachedFireAndForget;
 import 'package:denial_services/outbound_drag_helpers.dart' show isDragImagePath;
 import 'package:flutter/gestures.dart' show kPrimaryButton;
-import 'package:flutter/material.dart' show Tooltip;
+import 'package:material_ui/material_ui.dart' show Tooltip;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 

@@ -1,5 +1,5 @@
 import 'package:denial_flutter_sdk/theme.dart';
-import 'package:flutter/material.dart' show Icons, Tooltip;
+import 'package:material_ui/material_ui.dart' show Icons, Tooltip;
 import 'package:flutter/widgets.dart';
 
 import '../kit_controls.dart' show KitSwitch;

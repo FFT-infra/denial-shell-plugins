@@ -13,7 +13,7 @@ import 'package:denial_design/kit_layer.dart'
 import 'package:denial_design/kit_feedback.dart';
 import 'package:denial_design/kit_motion.dart';
 import 'package:denial_design/kit_style.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'bar_ground.dart';
 import 'bar_tokens.dart';

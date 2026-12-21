@@ -1,0 +1,93 @@
+{
+  "id": "macos",
+  "titleBarHeight": 36.0,
+  "borders": {
+    "left": 1.0,
+    "top": 1.0,
+    "right": 1.0,
+    "bottom": 1.0
+  },
+  "resizeReach": 12.0,
+  "cornerRadiusTop": 14.0,
+  "cornerRadiusBottom": 14.0,
+  "material": "solid",
+  "showAppIcon": false,
+  "appIconSize": 16.0,
+  "titleAlign": "center",
+  "titleFontSize": 13.0,
+  "titleFontWeight": 600,
+  "buttonSide": "left",
+  "buttonStyle": "trafficLights",
+  "buttonOrder": [
+    "close",
+    "minimize",
+    "maximize"
+  ],
+  "buttonWidth": 14.0,
+  "buttonHeight": 32.0,
+  "buttonRadius": 7.0,
+  "buttonGap": 9.0,
+  "buttonEdgePadding": 11.0,
+  "showGlyphsOnGroupHoverOnly": true,
+  "enableQuickTileOnZoom": true,
+  "darkActive": {
+    "bar": "#F52C2F37",
+    "barGradient": {
+      "colors": [
+        "#F7343740",
+        "#F5272A32"
+      ]
+    },
+    "border": "#2EFFFFFF",
+    "text": "#EBFFFFFF",
+    "buttonHover": "#1AFFFFFF",
+    "closeHoverBg": "#FFFF5F57",
+    "closeHoverFg": "#FF4D0000",
+    "trafficClose": "#FFFF5F57",
+    "trafficMinimize": "#FFFEBC2E",
+    "trafficZoom": "#FF28C840",
+    "trafficGlyph": "#B8000000"
+  },
+  "darkInactive": {
+    "bar": "#F222242A",
+    "border": "#1EFFFFFF",
+    "text": "#6EFFFFFF",
+    "buttonHover": "#1AFFFFFF",
+    "closeHoverBg": "#FFFF5F57",
+    "closeHoverFg": "#FF4D0000",
+    "trafficClose": "#FF4A4D55",
+    "trafficMinimize": "#FF4A4D55",
+    "trafficZoom": "#FF4A4D55",
+    "trafficGlyph": "#66000000"
+  },
+  "lightActive": {
+    "bar": "#F8F2F3F6",
+    "barGradient": {
+      "colors": [
+        "#FAF8F9FB",
+        "#F8ECEEF2"
+      ]
+    },
+    "border": "#22000000",
+    "text": "#E6141518",
+    "buttonHover": "#12000000",
+    "closeHoverBg": "#FFFF5F57",
+    "closeHoverFg": "#FF4D0000",
+    "trafficClose": "#FFFF5F57",
+    "trafficMinimize": "#FFFEBC2E",
+    "trafficZoom": "#FF28C840",
+    "trafficGlyph": "#B8000000"
+  },
+  "lightInactive": {
+    "bar": "#F5EFEFF3",
+    "border": "#16000000",
+    "text": "#6E141518",
+    "buttonHover": "#12000000",
+    "closeHoverBg": "#FFFF5F57",
+    "closeHoverFg": "#FF4D0000",
+    "trafficClose": "#FFC7C7CC",
+    "trafficMinimize": "#FFC7C7CC",
+    "trafficZoom": "#FFC7C7CC",
+    "trafficGlyph": "#66000000"
+  }
+}

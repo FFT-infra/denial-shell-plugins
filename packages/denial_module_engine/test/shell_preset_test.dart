@@ -59,6 +59,9 @@ void main() {
   const expectedTrayFolds = <String, String>{
     'mac': 'inline',
     'taskbar': 'popover',
+    'gnome': 'labeledDrawer',
+    'plasma': 'labeledDrawer',
+    'cosmic': 'labeledDrawer',
     'omarchy': 'hover',
     'capsule': 'hover',
     'material': 'hover',
@@ -419,10 +422,10 @@ void main() {
     // Preset lineup, legacy aliases, and macOS flagship invariant.
     final builtin = ShellPreset.inGroup(ShellPresetGroup.builtin).toList();
     _expect(
-      builtin.length == 5 &&
+      builtin.length == 8 &&
           builtin.first == ShellPreset.mac &&
           ShellPreset.references.isEmpty,
-      '5 curated flagship profiles ship with macOS Liquid Glass first',
+      '8 curated flagship profiles ship with macOS Liquid Glass first',
     );
     for (final entry in ShellPreset.legacyAliases.entries) {
       _expect(
@@ -435,6 +438,42 @@ void main() {
           ShellPreset.mac.barMode == 'shown' &&
           ShellPreset.mac.dockVisible == true,
       'macOS preset properties remain strictly unchanged',
+    );
+
+    // Cross-preset taskbar dock pollution must never poison non-taskbar presets
+    // (either during remember() or when migrating an already-poisoned diff).
+    final poisonedRemember = ShellPreset.mac.remember(
+      look: 'mac',
+      barMode: 'shown',
+      dockVisible: true,
+      bar: ShellPreset.mac.bar,
+      dock: ShellPreset.taskbar.dock,
+    );
+    _expect(
+      !poisonedRemember.containsKey('dock'),
+      'macOS remember() drops cross-preset taskbar.* dock layout pollution',
+    );
+    final persistedPoison = <String, Object?>{
+      'diff': true,
+      'bar': <String, Object?>{'volumeVisibility': 'always'},
+      'dock': <String, Object?>{
+        'leading': <String>['taskbar.widgets_button', 'dock.launcher'],
+        'trailing': <String>['taskbar.clock_stacked', 'taskbar.show_desktop'],
+        'shape': 'bar',
+      },
+    };
+    final cleanedMac = ShellPreset.mac.migrateMemory(persistedPoison);
+    _expect(
+      !cleanedMac.containsKey('dock') && cleanedMac['bar'] is Map,
+      'migrateMemory strips poisoned taskbar.* dock diff while keeping valid bar diff',
+    );
+    final recalledMac = ShellPreset.mac.recall(persistedPoison);
+    _expect(
+      recalledMac.dock['shape'] == 'floating' &&
+          !(recalledMac.dock['leading'] as List).any(
+            (e) => e.toString().startsWith('taskbar.'),
+          ),
+      'macOS recall restores clean floating Dock after stripping taskbar pollution',
     );
     stdout.writeln('All shell preset and store tests passed.');
   } finally {

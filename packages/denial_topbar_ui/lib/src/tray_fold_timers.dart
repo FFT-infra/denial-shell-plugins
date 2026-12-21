@@ -6,7 +6,7 @@ import 'package:denial_design/kit_springs.dart';
 import 'package:denial_module_engine/kit_module_schema.dart'
     show ShellTrayFoldState;
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'bar_settings.dart';
 import 'tray_fold_ops.dart';

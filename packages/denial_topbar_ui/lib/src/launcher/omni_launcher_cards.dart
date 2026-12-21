@@ -9,7 +9,7 @@ import 'package:denial_flutter_sdk/wallpaper.dart';
 import 'package:denial_module_engine/kit_module_schema.dart'
     show ShellDragPayload, ShellDragPayloadKind;
 import 'package:denial_services/outbound_drag.dart' show ShellOutboundDrag;
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 
 import '../surface/shell_drag_handle.dart' show ShellDragHandle;

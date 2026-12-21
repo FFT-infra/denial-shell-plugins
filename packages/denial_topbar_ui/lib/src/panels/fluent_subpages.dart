@@ -26,7 +26,7 @@ import 'package:denial_flutter_sdk/system_services.dart'
         WifiNetwork;
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_services/system_launchers.dart' show launchExternalUri;
-import 'package:flutter/material.dart'
+import 'package:material_ui/material_ui.dart'
     show InputBorder, InputDecoration, Material, MaterialType, TextField;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

@@ -47,91 +47,20 @@ class _MacPresetTokens {
   final double rowPressScale;
 
   static _MacPresetTokens resolve(KitStyle style, ShellThemeData theme) {
-    final arch = style.archetype;
+    final c = style.chrome;
     final dark = theme.brightness == Brightness.dark;
-    return switch (arch) {
-      KitShellArchetype.omarchy => const _MacPresetTokens(
-        squareCorners: true,
-        sharpHeader: true,
-        tintedTitles: false,
-        m3Surface: false,
-        macDarkHover: false,
-        macFloating: false,
-        discCorner: 0,
-        rowCorner: 0,
-        rowPressScale: 1.0,
-      ),
-      KitShellArchetype.hyprpanel => const _MacPresetTokens(
-        squareCorners: false,
-        sharpHeader: false,
-        tintedTitles: true,
-        m3Surface: false,
-        macDarkHover: false,
-        macFloating: false,
-        discCorner: 7,
-        rowCorner: 6,
-        rowPressScale: 0.985,
-      ),
-      KitShellArchetype.windows ||
-      KitShellArchetype.cosmic ||
-      KitShellArchetype.plasma => _MacPresetTokens(
-        squareCorners: false,
-        sharpHeader: false,
-        tintedTitles: false,
-        m3Surface: false,
-        macDarkHover: false,
-        macFloating: false,
-        discCorner: 6,
-        rowCorner: arch == KitShellArchetype.cosmic ? 8 : 6,
-        rowPressScale: 0.985,
-      ),
-      KitShellArchetype.material ||
-      KitShellArchetype.caelestia ||
-      KitShellArchetype.axshell => _MacPresetTokens(
-        squareCorners: false,
-        sharpHeader: false,
-        tintedTitles: false,
-        m3Surface: true,
-        macDarkHover: false,
-        macFloating: false,
-        discCorner: arch == KitShellArchetype.axshell ? null : 11,
-        rowCorner: 14,
-        rowPressScale: 0.985,
-      ),
-      KitShellArchetype.gnome => const _MacPresetTokens(
-        squareCorners: false,
-        sharpHeader: false,
-        tintedTitles: false,
-        m3Surface: false,
-        macDarkHover: false,
-        macFloating: false,
-        discCorner: null,
-        rowCorner: 12,
-        rowPressScale: 0.985,
-      ),
-      KitShellArchetype.macos => _MacPresetTokens(
-        squareCorners: false,
-        sharpHeader: false,
-        tintedTitles: false,
-        m3Surface: false,
-        macDarkHover: dark,
-        macFloating: style.panelStyle == KitPanelStyle.floating,
-        discCorner: null,
-        rowCorner: 12,
-        rowPressScale: 0.985,
-      ),
-      _ => const _MacPresetTokens(
-        squareCorners: false,
-        sharpHeader: false,
-        tintedTitles: false,
-        m3Surface: false,
-        macDarkHover: false,
-        macFloating: false,
-        discCorner: null,
-        rowCorner: 9,
-        rowPressScale: 0.985,
-      ),
-    };
+    return _MacPresetTokens(
+      squareCorners: c.squareCorners,
+      sharpHeader: c.sharpHeader,
+      tintedTitles: c.tintedTitles,
+      m3Surface: c.m3Surface,
+      macDarkHover: c.macDarkHover && dark,
+      macFloating:
+          c.macFloatingCapable && style.panelStyle == KitPanelStyle.floating,
+      discCorner: c.discCorner,
+      rowCorner: c.rowCorner,
+      rowPressScale: c.rowPressScale,
+    );
   }
 
   BorderRadius discShape(KitStyle style, double size) {

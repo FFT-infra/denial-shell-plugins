@@ -21,7 +21,7 @@ import 'package:denial_services/shell_window_rules_store.dart';
 import 'package:denial_services/system_telemetry.dart';
 import 'package:denial_topbar_ui/denial_topbar_ui.dart'
     show ShellPersonaFrameReach, ShellPersonaWindowFrame;
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -455,6 +455,9 @@ final class DenialShellHostSettingsPage implements ShellSettingsPage {
         choices: <String, String>{
           'mac': zh ? 'macOS 液态玻璃' : 'macOS Liquid Glass',
           'taskbar': zh ? 'Windows 11 任务栏' : 'Windows 11 Taskbar',
+          'gnome': zh ? 'GNOME Adwaita 桌面' : 'GNOME Adwaita',
+          'plasma': zh ? 'KDE Plasma Breeze' : 'KDE Plasma Breeze',
+          'cosmic': zh ? 'COSMIC 桌面' : 'COSMIC Desktop',
           'omarchy': zh ? 'Omarchy 极简平铺' : 'Omarchy Tiling',
           'capsule': zh ? '极简悬浮胶囊' : 'Floating Capsule',
           'material': zh ? '壁纸动态配色' : 'Dynamic Material',

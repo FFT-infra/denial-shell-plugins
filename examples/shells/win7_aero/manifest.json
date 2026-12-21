@@ -1,0 +1,531 @@
+{
+  "id": "win7_aero",
+  "name": "Windows 7 Aero",
+  "zhName": "Windows 7 Aero 经典",
+  "look": "win7_aero",
+  "settingsSchema": [
+    {
+      "key": "showQuickStatus",
+      "kind": "toggle",
+      "label": "Show Aero Status Button",
+      "zhLabel": "显示 Aero 状态按钮",
+      "description": "Display the quick-settings button next to the taskbar clock.",
+      "zhDescription": "在任务栏时钟左侧显示快捷状态面板入口。",
+      "defaultValue": true
+    },
+    {
+      "key": "showClock",
+      "kind": "toggle",
+      "label": "Show Taskbar Clock",
+      "zhLabel": "显示任务栏时钟",
+      "description": "Display the live clock button on the far right of the taskbar.",
+      "zhDescription": "在任务栏右侧显示实时时钟与通知中心入口。",
+      "defaultValue": true
+    },
+    {
+      "key": "showAeroPeek",
+      "kind": "toggle",
+      "label": "Show Aero Peek Button",
+      "zhLabel": "显示 Aero Peek 显示桌面窄条",
+      "description": "Display the classic 14px translucent desktop-peek strip on the far right edge.",
+      "zhDescription": "在任务栏最右端显示经典 14px 半透明一键显示桌面窄条。",
+      "defaultValue": true
+    }
+  ],
+  "surfaces": [
+    {
+      "id": "win7.bar.hidden",
+      "slot": "primaryBar",
+      "role": "bar",
+      "enabled": false,
+      "placement": {
+        "mode": "edge",
+        "edge": "top",
+        "thickness": 28
+      },
+      "lifecycle": {
+        "reserveWorkArea": false
+      },
+      "root": {
+        "id": "win7_bar_root",
+        "kind": "atom",
+        "atomId": "bar.strip"
+      }
+    },
+    {
+      "id": "win7.taskbar",
+      "slot": "primaryDock",
+      "role": "dock",
+      "layer": "aboveWindows",
+      "placement": {
+        "mode": "edge",
+        "edge": "bottom",
+        "order": 0,
+        "thickness": 46,
+        "reserveThickness": 40
+      },
+      "lifecycle": {
+        "reserveWorkArea": true
+      },
+      "chrome": {
+        "material": "frameless",
+        "cornerRadius": 0,
+        "padding": 0
+      },
+      "root": {
+        "id": "win7_taskbar_stack",
+        "kind": "stack",
+        "height": 46,
+        "children": [
+          {
+            "id": "win7_taskbar_glass_holder",
+            "kind": "column",
+            "height": 46,
+            "align": "stretch",
+            "children": [
+              {
+                "id": "win7_top_protrusion_gap",
+                "kind": "spacer",
+                "height": 6
+              },
+              {
+                "id": "win7_taskbar_glass_strip",
+                "kind": "container",
+                "height": 40,
+                "cornerRadii": [0, 0, 0, 0],
+                "gradient": {
+                  "type": "linear",
+                  "angle": 90,
+                  "colors": ["#D91C4266", "#E0102840", "#EA0A1B2E"],
+                  "stops": [0.0, 0.48, 1.0]
+                },
+                "bevel": {
+                  "style": "raised",
+                  "width": 1.0,
+                  "highlight": "#8CE0F4FF",
+                  "shadow": "#CC050E18"
+                },
+                "boxShadow": {
+                  "color": "#66000000",
+                  "blur": 12,
+                  "offsetY": -2
+                }
+              }
+            ]
+          },
+          {
+            "id": "win7_taskbar_content_row",
+            "kind": "row",
+            "height": 46,
+            "padding": 0,
+            "gap": 6,
+            "align": "end",
+            "children": [
+              {
+                "id": "win7_start_orb_pad",
+                "kind": "spacer",
+                "width": 4
+              },
+              {
+                "id": "win7_start_orb",
+                "kind": "button",
+                "width": 44,
+                "height": 44,
+                "icon": "squares.grid.2x2",
+                "iconSize": 19,
+                "color": "#FFFFFF",
+                "cornerRadii": [22, 22, 22, 22],
+                "gradient": {
+                  "type": "radial",
+                  "centerX": 0.0,
+                  "centerY": -0.35,
+                  "radius": 0.9,
+                  "colors": ["#FF8CE0FF", "#FF2993E0", "#FF0C4880", "#FF062140"],
+                  "stops": [0.0, 0.36, 0.78, 1.0]
+                },
+                "bevel": {
+                  "style": "raised",
+                  "width": 1.4,
+                  "highlight": "#D8FFFFFF",
+                  "shadow": "#D8041830"
+                },
+                "boxShadow": {
+                  "color": "#9932B4FF",
+                  "blur": 10,
+                  "offsetY": 1
+                },
+                "stateStyles": {
+                  "hover": {
+                    "gradient": {
+                      "type": "radial",
+                      "centerX": 0.0,
+                      "centerY": -0.35,
+                      "radius": 0.95,
+                      "colors": ["#FFBDF0FF", "#FF42B4FF", "#FF1462AD", "#FF0A305C"],
+                      "stops": [0.0, 0.38, 0.78, 1.0]
+                    },
+                    "boxShadow": {
+                      "color": "#CC66D4FF",
+                      "blur": 14,
+                      "offsetY": 0
+                    }
+                  },
+                  "pressed": {
+                    "gradient": {
+                      "type": "radial",
+                      "centerX": 0.0,
+                      "centerY": -0.2,
+                      "radius": 0.9,
+                      "colors": ["#FF68C4F2", "#FF1C77BF", "#FF093664", "#FF041A33"],
+                      "stops": [0.0, 0.4, 0.8, 1.0]
+                    }
+                  }
+                },
+                "onTap": {
+                  "id": "surface.toggle",
+                  "params": {
+                    "surfaceId": "win7.start_menu"
+                  }
+                }
+              },
+              {
+                "id": "win7_windows_band",
+                "kind": "row",
+                "flex": 1,
+                "height": 40,
+                "gap": 4,
+                "align": "center",
+                "children": [
+                  {
+                    "id": "win7_window_list",
+                    "kind": "list",
+                    "direction": "horizontal",
+                    "align": "start",
+                    "seriesExpr": "windows.items",
+                    "gap": 4,
+                    "itemTemplate": {
+                      "id": "win7_win_btn",
+                      "kind": "button",
+                      "keyExpr": "item.id",
+                      "width": 168,
+                      "height": 34,
+                      "padding": 8,
+                      "icon": "macwindow",
+                      "iconSize": 14,
+                      "text": "{{item.appName}}",
+                      "color": "#F5FAFF",
+                      "fontSize": 12.5,
+                      "fontWeight": "medium",
+                      "cornerRadii": [4, 4, 4, 4],
+                      "gradient": {
+                        "type": "linear",
+                        "angle": 90,
+                        "colors": ["#669CD4FF", "#483E78AD", "#5A214B75"],
+                        "stops": [0.0, 0.5, 1.0]
+                      },
+                      "bevel": {
+                        "style": "raised",
+                        "width": 1.0,
+                        "highlight": "#99E8F6FF",
+                        "shadow": "#AA091B2E"
+                      },
+                      "textShadow": {
+                        "color": "#CC05111E",
+                        "blur": 3,
+                        "offsetY": 1
+                      },
+                      "stateStyles": {
+                        "hover": {
+                          "gradient": {
+                            "type": "linear",
+                            "angle": 90,
+                            "colors": ["#99B8E6FF", "#70569FD6", "#802B6499"],
+                            "stops": [0.0, 0.5, 1.0]
+                          },
+                          "boxShadow": {
+                            "color": "#665CC8FF",
+                            "blur": 8,
+                            "offsetY": 0
+                          }
+                        },
+                        "pressed": {
+                          "bevel": {
+                            "style": "sunken",
+                            "width": 1.0,
+                            "highlight": "#66D0ECFF",
+                            "shadow": "#CC04101D"
+                          }
+                        }
+                      },
+                      "onTap": {
+                        "id": "window.toggle_minimize",
+                        "params": {
+                          "windowId": "{{item.id}}"
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "win7_windows_tail_spacer",
+                    "kind": "spacer",
+                    "flex": 1
+                  }
+                ]
+              },
+              {
+                "id": "win7_tray_cluster",
+                "kind": "row",
+                "height": 40,
+                "gap": 4,
+                "align": "center",
+                "children": [
+                  {
+                    "id": "win7_quick_btn",
+                    "kind": "button",
+                    "visibleWhen": "settings.showQuickStatus",
+                    "height": 32,
+                    "padding": 8,
+                    "icon": "wifi",
+                    "iconSize": 14,
+                    "text": "Aero",
+                    "zhText": "状态",
+                    "color": "#F0F8FF",
+                    "fontSize": 12,
+                    "cornerRadii": [4, 4, 4, 4],
+                    "gradient": {
+                      "type": "linear",
+                      "angle": 90,
+                      "colors": ["#38FFFFFF", "#1CFFFFFF"],
+                      "stops": [0.0, 1.0]
+                    },
+                    "bevel": {
+                      "style": "raised",
+                      "width": 0.9,
+                      "highlight": "#66FFFFFF",
+                      "shadow": "#88071524"
+                    },
+                    "stateStyles": {
+                      "hover": {
+                        "gradient": {
+                          "type": "linear",
+                          "angle": 90,
+                          "colors": ["#669CD8FF", "#443A82BC"],
+                          "stops": [0.0, 1.0]
+                        }
+                      }
+                    },
+                    "onTap": {
+                      "id": "surface.toggle",
+                      "params": {
+                        "surfaceId": "win7.quick_panel"
+                      }
+                    }
+                  },
+                  {
+                    "id": "win7_clock_btn",
+                    "kind": "button",
+                    "visibleWhen": "settings.showClock",
+                    "height": 34,
+                    "padding": 8,
+                    "text": "{{time.hhmm}}",
+                    "color": "#FFFFFF",
+                    "fontSize": 12.5,
+                    "fontWeight": "semibold",
+                    "cornerRadii": [4, 4, 4, 4],
+                    "textShadow": {
+                      "color": "#CC040F1C",
+                      "blur": 3,
+                      "offsetY": 1
+                    },
+                    "stateStyles": {
+                      "hover": {
+                        "gradient": {
+                          "type": "linear",
+                          "angle": 90,
+                          "colors": ["#44FFFFFF", "#22FFFFFF"],
+                          "stops": [0.0, 1.0]
+                        }
+                      }
+                    },
+                    "onTap": {
+                      "id": "surface.toggle",
+                      "params": {
+                        "surfaceId": "win7.notifications"
+                      }
+                    }
+                  },
+                  {
+                    "id": "win7_aero_peek",
+                    "kind": "button",
+                    "visibleWhen": "settings.showAeroPeek",
+                    "width": 14,
+                    "height": 40,
+                    "cornerRadii": [0, 0, 0, 0],
+                    "gradient": {
+                      "type": "linear",
+                      "angle": 90,
+                      "colors": ["#55FFFFFF", "#289CD8FF", "#40FFFFFF"],
+                      "stops": [0.0, 0.5, 1.0]
+                    },
+                    "bevel": {
+                      "style": "raised",
+                      "width": 1.0,
+                      "highlight": "#B8FFFFFF",
+                      "shadow": "#AA091B2E"
+                    },
+                    "stateStyles": {
+                      "hover": {
+                        "gradient": {
+                          "type": "linear",
+                          "angle": 90,
+                          "colors": ["#99E0F7FF", "#7759BEFF", "#88B8ECFF"],
+                          "stops": [0.0, 0.5, 1.0]
+                        }
+                      }
+                    },
+                    "onTap": {
+                      "id": "window.toggle_desktop"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "win7.start_menu",
+      "slot": "launcherPanel",
+      "role": "panel",
+      "placement": {
+        "mode": "anchor",
+        "anchor": "bottomLeading",
+        "width": 440,
+        "maxHeight": 560,
+        "insets": { "top": 12, "right": 12, "bottom": 6, "left": 6 }
+      },
+      "lifecycle": {
+        "dismissOnOutsideTap": true
+      },
+      "chrome": {
+        "material": "liquidGlass",
+        "cornerRadius": 8,
+        "padding": 10
+      },
+      "root": {
+        "id": "win7_start_root",
+        "kind": "atom",
+        "atomId": "start.menu"
+      }
+    },
+    {
+      "id": "win7.quick_panel",
+      "slot": "primaryPanel",
+      "role": "panel",
+      "placement": {
+        "mode": "anchor",
+        "anchor": "bottomTrailing",
+        "width": 356,
+        "maxHeight": 520,
+        "insets": { "top": 12, "right": 10, "bottom": 6, "left": 12 }
+      },
+      "lifecycle": {
+        "dismissOnOutsideTap": true
+      },
+      "chrome": {
+        "material": "liquidGlass",
+        "cornerRadius": 8,
+        "padding": 14
+      },
+      "root": {
+        "id": "win7_qs_root",
+        "kind": "column",
+        "gap": 10,
+        "align": "stretch",
+        "children": [
+          {
+            "id": "win7_qs_grid",
+            "kind": "tileGrid",
+            "columns": 3,
+            "gap": 8,
+            "atomOptions": {
+              "binding": "controls",
+              "tileSkin": "fluent"
+            }
+          },
+          {
+            "id": "win7_qs_sliders",
+            "kind": "atom",
+            "atomId": "qs.fluent_sliders"
+          },
+          {
+            "id": "win7_qs_footer",
+            "kind": "atom",
+            "atomId": "qs.battery_footer"
+          }
+        ]
+      }
+    },
+    {
+      "id": "win7.notifications",
+      "slot": "notificationPanel",
+      "role": "panel",
+      "placement": {
+        "mode": "anchor",
+        "anchor": "bottomTrailing",
+        "width": 356,
+        "maxHeight": 640,
+        "insets": { "top": 12, "right": 10, "bottom": 6, "left": 12 }
+      },
+      "lifecycle": {
+        "dismissOnOutsideTap": true
+      },
+      "chrome": {
+        "material": "liquidGlass",
+        "cornerRadius": 8,
+        "padding": 12
+      },
+      "root": {
+        "id": "win7_notif_root",
+        "kind": "column",
+        "gap": 10,
+        "align": "stretch",
+        "children": [
+          {
+            "id": "win7_notif_feed",
+            "kind": "atom",
+            "atomId": "notifications.feed"
+          },
+          {
+            "id": "win7_cal_card",
+            "kind": "atom",
+            "atomId": "calendar.focus_card"
+          }
+        ]
+      }
+    },
+    {
+      "id": "win7.osd",
+      "slot": "primaryOsd",
+      "role": "osd",
+      "placement": {
+        "mode": "relative",
+        "xNorm": 0.5,
+        "yNorm": 0.9,
+        "pivotX": 0.5,
+        "pivotY": 1.0,
+        "width": 220,
+        "height": 54
+      },
+      "lifecycle": {
+        "reserveWorkArea": false
+      },
+      "root": {
+        "id": "win7_osd_root",
+        "kind": "atom",
+        "atomId": "osd.watcher"
+      }
+    }
+  ]
+}

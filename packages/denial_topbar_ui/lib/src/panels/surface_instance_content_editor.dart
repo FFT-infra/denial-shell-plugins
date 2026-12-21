@@ -4,7 +4,7 @@ import 'package:denial_design/kit_style.dart';
 import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_module_engine/kit_options_ui.dart'
     show KitOptionChipGroupRow;
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 
 const List<String> _kDockEmbeddedWidgetIds = <String>[

@@ -75,6 +75,7 @@ import 'shell_manifest_appearance_sync.dart';
 import 'shell_manifest_work_area.dart';
 import 'shell_notification_history_observer.dart';
 import 'shell_osd_host.dart';
+import 'shell_window_frame_sync.dart';
 
 /// Headless per-output runtime controller mounted once in [ShellLayerHost]'s
 /// `aboveWindows` layer so IPC commands, `ShellDataBus`, `ShellActionEnvelope`
@@ -124,6 +125,7 @@ class _ShellRuntimeControllerState
       ShellManifestAppearanceSync();
   bool _appearanceSyncQueued = false;
   bool _workAreaSyncQueued = false;
+  ShellWindowFrameSync? _windowFrameSync;
   ProviderSubscription<Map<String, Object?>>? _hostPluginOptionsSub;
   ShellHostLocaleBridge? _hostLocaleBridge;
 
@@ -726,6 +728,7 @@ class _ShellRuntimeControllerState
         manifest,
         isOverrideActive: activeOverrideId != null,
       );
+      _windowFrameSync?.schedule();
     });
   }
 
@@ -849,6 +852,18 @@ class _ShellRuntimeControllerState
       KitRequests.registerSearchHandler(_searchHandler);
       ShellUiSounds.enabled = kitStore.read()['uiSoundsEnabled'] != false;
       registerCoreShellManifests();
+      bindDesktopPackRuntimeHost(
+        readBarLayout: () =>
+            mounted ? ref.read(barSettingsProvider).value?.layoutJson() : null,
+        applyBarLayout: (barLayout) {
+          if (!mounted) return;
+          unawaited(
+            ref
+                .read(barSettingsProvider.notifier)
+                .save((current) => current.withLayout(barLayout)),
+          );
+        },
+      );
       shellManifestRegistry.addListener(_scheduleAppearanceSync);
       shellManifestRegistry.addListener(_scheduleWorkAreaSync);
       shellSurfaceInstances.addListener(_scheduleWorkAreaSync);
@@ -861,6 +876,10 @@ class _ShellRuntimeControllerState
       shellSurfaceRuntime.addHostStateListener(_scheduleWorkAreaSync);
       _scheduleAppearanceSync();
       _scheduleWorkAreaSync();
+      _windowFrameSync = ShellWindowFrameSync(
+        ref: ref,
+        isMounted: () => mounted,
+      )..start();
       unawaited(shellScriptManager.start(owner: this));
       startDebugRemote();
       debugCommand.addListener(_onDebug);
@@ -953,6 +972,8 @@ class _ShellRuntimeControllerState
     if (widget.environment.isMainOutput) {
       shellManifestRegistry.removeListener(_scheduleAppearanceSync);
       shellManifestRegistry.removeListener(_scheduleWorkAreaSync);
+      _windowFrameSync?.dispose();
+      _windowFrameSync = null;
       shellSurfaceInstances.removeListener(_scheduleWorkAreaSync);
       kitBarMonitorScope.removeListener(_scheduleWorkAreaSync);
       kitBarMonitorOverrides.removeListener(_scheduleWorkAreaSync);

@@ -9,7 +9,7 @@ import 'package:denial_design/kit_typography.dart';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_services/shell_data_bus.dart'
     show ShellBusSubscription, shellDataBus;
-import 'package:flutter/material.dart' show Colors;
+import 'package:material_ui/material_ui.dart' show Colors;
 import 'package:flutter/widgets.dart';
 
 import 'ime_badge_format.dart';

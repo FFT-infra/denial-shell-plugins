@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:denial_flutter_sdk/theme.dart';
-import 'package:flutter/material.dart'
+import 'package:material_ui/material_ui.dart'
     show Icons, InputBorder, InputDecoration, Material, MaterialType, TextField;
 import 'package:flutter/widgets.dart';
 

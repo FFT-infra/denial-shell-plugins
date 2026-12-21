@@ -11,6 +11,7 @@ import 'package:flutter/widgets.dart';
 
 import 'mod_actions.dart';
 import 'mod_eval.dart';
+import 'mod_node_skin.dart';
 import 'mod_node_style.dart';
 import 'mod_painters.dart';
 import 'mod_registry.dart';
@@ -232,7 +233,10 @@ Widget buildKitModButton(
   final style = KitStyle.of(context);
   final theme = context.shellTheme;
   final rad = style.corner(node.radius ?? 10);
-  final textStr = evalKitModTemplate(node.text, ctx);
+  final rawText = kitIsChinese(context) && node.zhText.isNotEmpty
+      ? node.zhText
+      : node.text;
+  final textStr = evalKitModTemplate(rawText, ctx);
   final btnBg = bg ?? style.accent(theme);
   final btnFg = bg == null && node.colorRole == 'primary'
       ? style.onAccent(theme)
@@ -251,15 +255,60 @@ Widget buildKitModButton(
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
+              fontFamily: node.fontFamily.isNotEmpty
+                  ? node.fontFamily
+                  : style.fontFamily,
+              package: node.fontFamily.isNotEmpty
+                  ? null
+                  : (style.fontFamily == null ? null : style.fontPackage),
               fontSize: (node.fontSize ?? 12.5) * style.fontScale,
-              fontWeight: FontWeight.w600,
+              fontWeight: resolveKitModWeight(
+                node.fontWeight == 'normal' ? 'semibold' : node.fontWeight,
+                style,
+              ),
               color: btnFg,
+              shadows: resolveKitModTextShadows(context, node.textShadow, ctx),
               decoration: TextDecoration.none,
             ),
           ),
         ),
     ],
   );
+  final borderRadius = resolveKitModBorderRadius(
+    node,
+    style,
+    defaultRadius: node.radius ?? 10,
+  );
+  final Widget buttonFace = nodeHasRichSkin(node)
+      ? buildKitModSkinnedBox(
+          context,
+          node: node.copyWith(padding: 0),
+          ctx: ctx,
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: node.padding > 0 ? node.padding : 10,
+              vertical: isBar ? 3 : 7,
+            ),
+            child: labelWidget,
+          ),
+          baseBg: btnBg,
+          baseBorder: resolveKitModBorder(context, node, ctx),
+          isBar: isBar,
+          isSelfSized: false,
+          interactive: onSelectNode == null,
+        )
+      : Container(
+          padding: EdgeInsets.symmetric(
+            horizontal: node.padding > 0 ? node.padding : 10,
+            vertical: isBar ? 3 : 7,
+          ),
+          decoration: BoxDecoration(
+            color: btnBg,
+            borderRadius: BorderRadius.circular(rad),
+            border: resolveKitModBorder(context, node, ctx),
+          ),
+          child: labelWidget,
+        );
   return Pressable(
     onTap: onSelectNode != null
         ? () => onSelectNode(node.id)
@@ -278,19 +327,8 @@ Widget buildKitModButton(
             ),
           ),
     scale: 0.96,
-    shape: BorderRadius.circular(rad),
-    child: Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: node.padding > 0 ? node.padding : 10,
-        vertical: isBar ? 3 : 7,
-      ),
-      decoration: BoxDecoration(
-        color: btnBg,
-        borderRadius: BorderRadius.circular(rad),
-        border: resolveKitModBorder(context, node, ctx),
-      ),
-      child: labelWidget,
-    ),
+    shape: borderRadius,
+    child: buttonFace,
   );
 }
 

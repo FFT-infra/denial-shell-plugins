@@ -74,8 +74,7 @@ class IslandSkin {
       KitIslandSkinMode.obsidian || KitIslandSkinMode.tinted => false,
       null => !(notch ||
           !style.look.opaque ||
-          style.archetype == KitShellArchetype.macos ||
-          style.archetype == KitShellArchetype.denial),
+          style.chrome.islandDefaultObsidian),
     };
     final useTinted = mode == KitIslandSkinMode.tinted ||
         (mode == null && !useSurface && style.liquid);

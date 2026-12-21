@@ -17,7 +17,7 @@ import 'package:denial_services/kit_action_registry.dart'
     show KitActionSpec, kitActions;
 import 'package:denial_services/shell_action_envelope.dart'
     show ShellActionEnvelope, shellActions;
-import 'package:flutter/material.dart'
+import 'package:material_ui/material_ui.dart'
     show InputBorder, InputDecoration, Material, MaterialType, TextField;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';

@@ -11,6 +11,7 @@ import 'package:denial_flutter_sdk/theme.dart';
 import 'package:flutter/services.dart' show TextInputAction;
 import 'package:flutter/widgets.dart';
 
+import 'desktop_pack_loader.dart' show desktopPackRuntime, desktopSlotOverrides;
 import 'kit_module_schema.dart';
 import 'kit_options.dart';
 import 'kit_presets.dart' show kitPreset, kitPresets;
@@ -460,26 +461,38 @@ class _ManifestTextOptionRowState extends State<_ManifestTextOptionRow> {
 bool _blueprintSyncBound = false;
 
 /// Recomputes and publishes the active [ShellSettingsBlueprint] from the
-/// active manifest (built-in or JS pack) merged with the active user preset.
+/// active manifest (built-in, directory pack, or JS pack) merged with the
+/// active user preset and auto-derived slot adaptations.
 void syncShellSettingsBlueprint() {
   final activeId = kitPreset.value;
-  final activePreset = ShellPreset.byId(activeId);
+  final activePack = desktopPackRuntime.activePack;
+  final activePreset = activePack != null ? null : ShellPreset.byId(activeId);
   final activeManifest = shellManifestRegistry.resolveActive(activeId);
+  final activeLook =
+      activePack?.look ??
+      (activeManifest?.look != null
+          ? KitLook.builtin(activeManifest!.look!)
+          : null) ??
+      kitStyle.value.look;
   final bp = resolveEffectiveSettingsBlueprint(
     manifest: activeManifest,
     preset: activePreset,
+    look: activeLook,
   );
   kitSettingsBlueprint.setBlueprint(bp);
 }
 
-/// Idempotently binds listeners so preset switches, JS pack activations, and
-/// custom preset edits immediately update the adaptive Settings window layout.
+/// Idempotently binds listeners so preset switches, external desktop pack
+/// activations, slot overrides, and custom preset edits immediately update the
+/// adaptive Settings window layout.
 void bindShellSettingsBlueprintSync() {
   if (!_blueprintSyncBound) {
     _blueprintSyncBound = true;
     kitPreset.addListener(syncShellSettingsBlueprint);
     kitPresets.addListener(syncShellSettingsBlueprint);
     shellManifestRegistry.addListener(syncShellSettingsBlueprint);
+    desktopPackRuntime.addListener(syncShellSettingsBlueprint);
+    desktopSlotOverrides.addListener(syncShellSettingsBlueprint);
     shellScriptManager.addListener(syncShellSettingsBlueprint);
   }
   syncShellSettingsBlueprint();

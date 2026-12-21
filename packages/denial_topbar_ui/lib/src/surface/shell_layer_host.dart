@@ -48,6 +48,9 @@ import '../launcher/launchpad_prefs.dart';
 import '../launcher/launchpad_warm_host.dart';
 import 'bar_chrome_shell.dart';
 import 'desktop_canvas_guides_overlay.dart';
+import 'shell_fullscreen_reveal.dart';
+import 'shell_notification_banner_host.dart';
+import 'shell_window_color_probe.dart';
 import 'desktop_reveal_controller.dart';
 import 'desktop_visibility_gate.dart';
 import 'dock_minimize_genie_overlay.dart';
@@ -115,6 +118,7 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
       kitDockEnabled.addListener(_onChanged);
       shellLaunchpadRuntime.addListener(_onChanged);
       shellLaunchpadPrefs.addListener(_onChanged);
+      kitFullscreenTopRevealedOutputs.addListener(_onChanged);
     } else {
       userDesktopWidgets.addListener(_onChanged);
       desktopSurfaceGeoVersion.addListener(_onChanged);
@@ -149,6 +153,7 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
       kitDockEnabled.removeListener(_onChanged);
       shellLaunchpadRuntime.removeListener(_onChanged);
       shellLaunchpadPrefs.removeListener(_onChanged);
+      kitFullscreenTopRevealedOutputs.removeListener(_onChanged);
     } else {
       userDesktopWidgets.removeListener(_onChanged);
       desktopSurfaceGeoVersion.removeListener(_onChanged);
@@ -174,7 +179,12 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
     if (!surface.enabled) return false;
     if (shellSurfaceRuntime.isHidden(env.output.name, surface.id)) return false;
     if (env.locked || env.wallpaperSelectorVisible) return false;
+    final fullscreenTopBarReveal =
+        surface.role == ShellSurfaceRole.bar &&
+        surface.placement.edge == ShellSurfaceEdge.top &&
+        kitFullscreenTopRevealedOutputs.value.contains(env.output.name);
     if (surface.lifecycle.hideOnFullscreen &&
+        !fullscreenTopBarReveal &&
         env.fullscreen &&
         !env.overview &&
         !env.desktopVisible) {
@@ -188,49 +198,6 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
       isActive: isActiveOutput,
       inputOnly: env.output.inputOnly,
       totalOutputCount: totalOutputCount,
-    );
-  }
-
-  Widget _positionedEdgeBox({
-    required Rect outputRect,
-    required ShellSurfaceEdge edge,
-    required double thickness,
-    required double edgeOffset,
-    required Widget child,
-  }) {
-    final local = Offset.zero & outputRect.size;
-    final box = switch (edge) {
-      ShellSurfaceEdge.top => Rect.fromLTWH(
-        local.left,
-        local.top + edgeOffset,
-        local.width,
-        thickness,
-      ),
-      ShellSurfaceEdge.bottom => Rect.fromLTWH(
-        local.left,
-        local.bottom - edgeOffset - thickness,
-        local.width,
-        thickness,
-      ),
-      ShellSurfaceEdge.left => Rect.fromLTWH(
-        local.left + edgeOffset,
-        local.top,
-        thickness,
-        local.height,
-      ),
-      ShellSurfaceEdge.right => Rect.fromLTWH(
-        local.right - edgeOffset - thickness,
-        local.top,
-        thickness,
-        local.height,
-      ),
-    };
-    return Positioned(
-      left: box.left,
-      top: box.top,
-      width: box.width,
-      height: box.height,
-      child: child,
     );
   }
 
@@ -378,11 +345,12 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
             resolveKitScale(env.shellScale, kitShellScale.value) /
             (env.shellScale > 0 ? env.shellScale : 1.0);
         final scalePad = rel > 1.0 ? rel : 1.0;
+        final lockThickness = surface.config['lockThickness'] == true;
         final baseThickness =
             (applyMon && monOv.barHeight != null)
             ? monOv.barHeight!
             : (inst?.thickness ??
-                  ((isOverride || !isPrimaryBar) &&
+                  ((!isPrimaryBar || (isOverride && lockThickness)) &&
                           surface.placement.thickness > 0
                       ? surface.placement.thickness
                       : (barSettings.barHeight ?? layout.systemBarThickness)));
@@ -408,22 +376,36 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
                 PanelEdge.right => rawBounds.translate(-edgeOffset, 0),
                 PanelEdge.hidden => rawBounds,
               };
-        return Positioned.fromRect(
-          rect: bounds,
-          child: ShellSurfaceHostScope(
-            surface: surface,
-            environment: env,
-            services: widget.services,
-            edgeOffset: edgeOffset,
-            workArea: workArea,
-            child: KitModRenderer(
-              key: ValueKey<String>('${env.output.name}:${surface.id}'),
-              spec: surface.toModSpec(manifestDataSources: manifestDataSources),
-              host: KitModHost.bar,
-              interactive: true,
-            ),
+        Widget barChild = ShellSurfaceHostScope(
+          surface: surface,
+          environment: env,
+          services: widget.services,
+          edgeOffset: edgeOffset,
+          workArea: workArea,
+          child: KitModRenderer(
+            key: ValueKey<String>('${env.output.name}:${surface.id}'),
+            spec: surface.toModSpec(manifestDataSources: manifestDataSources),
+            host: KitModHost.bar,
+            interactive: true,
           ),
         );
+        if (env.fullscreen &&
+            side == PanelEdge.top &&
+            kitFullscreenTopRevealedOutputs.value.contains(env.output.name)) {
+          final h = (barSettings.barHeight ??
+                  (surface.placement.thickness > 0
+                      ? surface.placement.thickness
+                      : baseThickness)) +
+              surface.placement.insets.top +
+              5.0;
+          barChild = wrapFullscreenRevealedTopBar(
+            context: context,
+            outputName: env.output.name,
+            barHeight: math.max(24.0, h),
+            child: barChild,
+          );
+        }
+        return Positioned.fromRect(rect: bounds, child: barChild);
       }
 
       final thickness = math.max(
@@ -852,6 +834,35 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
           ),
         ),
       if (widget.layer == ShellSurfaceLayerSpec.aboveWindows &&
+          !env.fullscreen &&
+          !env.overview &&
+          !env.desktopVisible &&
+          !env.locked &&
+          !env.wallpaperSelectorVisible)
+        Positioned.fill(
+          key: ValueKey<String>('window_color_probe:${env.output.name}'),
+          child: ShellWindowColorProbe(environment: env),
+        ),
+      if (widget.layer == ShellSurfaceLayerSpec.aboveWindows &&
+          env.fullscreen &&
+          !env.overview &&
+          !env.desktopVisible &&
+          !env.locked &&
+          !env.wallpaperSelectorVisible)
+        Positioned.fill(
+          key: ValueKey<String>('fullscreen_top_reveal:${env.output.name}'),
+          child: ShellFullscreenTopReveal(
+            environment: env,
+            services: widget.services,
+            menuBarHeight: resolveFullscreenMenuBarHeight(
+              manifest: manifest,
+              env: env,
+              barSettings:
+                  ref.watch(barSettingsProvider).value ?? BarSettings.defaults,
+            ),
+          ),
+        ),
+      if (widget.layer == ShellSurfaceLayerSpec.aboveWindows &&
           !env.locked &&
           !env.wallpaperSelectorVisible)
         Positioned.fill(
@@ -885,15 +896,17 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
         ),
       if (widget.layer == ShellSurfaceLayerSpec.aboveWindows &&
           isActiveOverlayTarget &&
-          !env.locked) ...<Widget>[
-        const ShellToastHost(),
-        const ScreenshotSelectionOverlayHost(),
-        const ScreenshotFloatingCardHost(),
-        const ShellImeCandidateOverlay(),
-        const ShellImeSwitchHudOverlay(),
-        const ShellTryOnBanner(),
-        WindowSwitcherOverlayHost(services: widget.services),
-      ],
+          !env.locked)
+        ..._buildActiveAboveWindowsOverlays(
+          env: env,
+          services: widget.services,
+          topBarHeight: resolveFullscreenMenuBarHeight(
+            manifest: manifest,
+            env: env,
+            barSettings:
+                ref.watch(barSettingsProvider).value ?? BarSettings.defaults,
+          ),
+        ),
     ];
 
     if (children.isEmpty) return const SizedBox.shrink();
@@ -1047,4 +1060,66 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
       ...aboveLaunchpad,
     ];
   }
+}
+
+List<Widget> _buildActiveAboveWindowsOverlays({
+  required ShellSurfaceEnvironment env,
+  required ShellServices services,
+  required double topBarHeight,
+}) => <Widget>[
+  ShellNotificationBannerHost(
+    environment: env,
+    services: services,
+    topBarHeight: topBarHeight,
+  ),
+  const ShellToastHost(),
+  const ScreenshotSelectionOverlayHost(),
+  const ScreenshotFloatingCardHost(),
+  const ShellImeCandidateOverlay(),
+  const ShellImeSwitchHudOverlay(),
+  const ShellTryOnBanner(),
+  WindowSwitcherOverlayHost(services: services),
+];
+
+Widget _positionedEdgeBox({
+  required Rect outputRect,
+  required ShellSurfaceEdge edge,
+  required double thickness,
+  required double edgeOffset,
+  required Widget child,
+}) {
+  final local = Offset.zero & outputRect.size;
+  final box = switch (edge) {
+    ShellSurfaceEdge.top => Rect.fromLTWH(
+      local.left,
+      local.top + edgeOffset,
+      local.width,
+      thickness,
+    ),
+    ShellSurfaceEdge.bottom => Rect.fromLTWH(
+      local.left,
+      local.bottom - edgeOffset - thickness,
+      local.width,
+      thickness,
+    ),
+    ShellSurfaceEdge.left => Rect.fromLTWH(
+      local.left + edgeOffset,
+      local.top,
+      thickness,
+      local.height,
+    ),
+    ShellSurfaceEdge.right => Rect.fromLTWH(
+      local.right - edgeOffset - thickness,
+      local.top,
+      thickness,
+      local.height,
+    ),
+  };
+  return Positioned(
+    left: box.left,
+    top: box.top,
+    width: box.width,
+    height: box.height,
+    child: child,
+  );
 }

@@ -9,7 +9,7 @@ import 'package:denial_module_engine/desktop_icons_spec.dart';
 import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
 import 'package:denial_services/desktop_files_service.dart'
     show shellDesktopFilesService;
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 
 import '../desktop/desktop_icons_prefs.dart';

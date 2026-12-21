@@ -9,7 +9,7 @@ import 'package:denial_flutter_sdk/services.dart' show ShellServices;
 import 'package:denial_flutter_sdk/state.dart' show shellControllerProvider;
 import 'package:denial_services/dock_minimize_bridge.dart';
 import 'package:denial_services/genie_mesh_math.dart';
-import 'package:flutter/material.dart' show Colors;
+import 'package:material_ui/material_ui.dart' show Colors;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 

@@ -3,7 +3,7 @@
 /// chrome, live modified indicators, and 1-click single-item / section reset.
 library;
 
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 
 import 'kit_controls.dart';

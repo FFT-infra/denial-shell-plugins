@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:denial_design/kit_controls.dart' show KitTextField;
 import 'package:denial_design/kit_layer.dart' show closeKitDialog, showKitDialog;
 import 'package:denial_design/kit_l10n.dart';
+import 'package:denial_design/kit_notification_routing.dart';
 import 'package:denial_design/kit_pressable.dart';
 import 'package:denial_design/kit_settings.dart';
 import 'package:denial_design/kit_settings_ui.dart';
@@ -17,7 +18,7 @@ import 'package:denial_module_engine/kit_module_schema.dart'
 import 'package:denial_module_engine/kit_tiles.dart'
     show KitTileSize, KitTileSpec, kitTileRegistry;
 import 'package:denial_services/notification_history_store.dart';
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -25,6 +26,8 @@ import '../bar_preferences.dart';
 import '../bar_settings.dart';
 import '../l10n.dart';
 import '../surface/cc_layout_store.dart';
+import '../surface/shell_notification_banner_host.dart'
+    show kitNotificationDeliveryMode, setKitNotificationDeliveryMode;
 import '../surface/shell_notification_rules_sheet.dart';
 import '../surface/shell_toast_host.dart';
 import 'calendar_subscriptions_sheet.dart';
@@ -128,6 +131,7 @@ class _ShellNotificationsHubPageState
     kitSettingsRoute.addListener(_onRouteChanged);
     kitTileRegistry.addListener(_changed);
     kitModules.addListener(_changed);
+    kitNotificationDeliveryMode.addListener(_changed);
   }
 
   @override
@@ -135,6 +139,7 @@ class _ShellNotificationsHubPageState
     kitSettingsRoute.removeListener(_onRouteChanged);
     kitTileRegistry.removeListener(_changed);
     kitModules.removeListener(_changed);
+    kitNotificationDeliveryMode.removeListener(_changed);
     super.dispose();
   }
 
@@ -269,7 +274,6 @@ class _ShellNotificationsHubPageState
       desktopNotificationsProvider.select((s) => s.doNotDisturb),
     );
     final historyCount = shellNotificationHistory.entries().length;
-    final rulesCount = shellNotificationHistory.rules.length;
     final settings =
         ref.watch(barSettingsProvider).value ?? BarSettings.defaults;
     final cfg = resolveActiveCcLayoutConfig();
@@ -279,44 +283,26 @@ class _ShellNotificationsHubPageState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        KitSettingsSubTabs<String>(
-          active: _tab,
-          onChanged: (next) => setState(() => _tab = next),
-          tabs: <KitSettingsSubTab<String>>[
-            KitSettingsSubTab<String>(
+        KitSettingsPageTabs(
+          activeId: _tab,
+          onSelected: (next) => setState(() => _tab = next),
+          tabs: <KitSettingsPageTab>[
+            KitSettingsPageTab(
               id: 'tiles',
-              label: zh ? '磁贴' : 'Tiles',
+              label: zh ? '控制中心磁贴' : 'Control Tiles',
               icon: Icons.dashboard_customize_outlined,
             ),
-            KitSettingsSubTab<String>(
+            KitSettingsPageTab(
               id: 'notifications',
-              label: zh ? '通知' : 'Notifications',
+              label: zh ? '通知与免打扰' : 'Notifications',
               icon: Icons.notifications_active_outlined,
             ),
-            KitSettingsSubTab<String>(
+            KitSettingsPageTab(
               id: 'calendar',
-              label: zh ? '日历' : 'Calendar',
+              label: zh ? '日历与提醒' : 'Calendar',
               icon: Icons.calendar_month_outlined,
             ),
           ],
-          trailing: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: KitSettingsThemePalette.of(context).accent.withValues(
-                alpha: 0.12,
-              ),
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: Text(
-              zh
-                  ? '磁贴 ${tileIds.length} / 规则 $rulesCount / 记录 $historyCount'
-                  : '${tileIds.length} tiles / $rulesCount rules / $historyCount history',
-              style: KitSettingsType.caption(
-                context,
-                color: KitSettingsThemePalette.of(context).accent,
-              ),
-            ),
-          ),
         ),
         Expanded(
           child: AnimatedSwitcher(
@@ -509,10 +495,52 @@ class _ShellNotificationsHubPageState
     final p = KitSettingsThemePalette.of(context);
     final recent = shellNotificationHistory.entries().take(5).toList();
     final unread = shellNotificationHistory.unreadCount;
+    final deliveryMode = kitNotificationDeliveryMode.value;
+    final deliveryOptions =
+        <({KitNotificationDeliveryMode mode, String zh, String en})>[
+          (
+            mode: KitNotificationDeliveryMode.topRight,
+            zh: '右上角（推荐）',
+            en: 'Top-Right (macOS)',
+          ),
+          (
+            mode: KitNotificationDeliveryMode.criticalInIsland,
+            zh: '仅紧急进灵动岛',
+            en: 'Critical in Island',
+          ),
+          (
+            mode: KitNotificationDeliveryMode.island,
+            zh: '全部进灵动岛',
+            en: 'Dynamic Island',
+          ),
+        ];
 
     return KitSettingsScrollView(
       key: const ValueKey<String>('cc-notifications'),
       children: <Widget>[
+        KitSettingsSection(
+          title: zh ? '通知弹窗位置' : 'Notification Banner Delivery',
+          note: zh
+              ? '对齐 macOS 原生体验：普通应用通知默认在屏幕右上角以 Liquid Glass 横幅弹出，顶部灵动岛专注承接媒体、歌词、计时器等实时活动，绝不重复双弹。'
+              : 'Aligned with macOS: desktop notifications appear at the top-right in Liquid Glass banners while the Dynamic Island focuses on Live Activities, never double-popping.',
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: <Widget>[
+                  for (final opt in deliveryOptions)
+                    KitSettingsChip(
+                      label: zh ? opt.zh : opt.en,
+                      selected: deliveryMode == opt.mode,
+                      onTap: () => setKitNotificationDeliveryMode(opt.mode),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
         KitSettingsSection(
           title: zh ? '免打扰' : 'Do Not Disturb',
           note: zh
@@ -658,21 +686,61 @@ class _CcTileSchematic extends StatelessWidget {
   final Map<String, TileSize> sizes;
   final VoidCallback onTapTile;
 
-  static double _widthFor(KitTileSize size) => switch (size) {
-    KitTileSize.s1x1 => 26,
-    KitTileSize.s2x1 => 56,
-    KitTileSize.s2x2 => 56,
-    KitTileSize.s4x1 => 116,
-    KitTileSize.s4x2 => 116,
-  };
+  /// Bin-packs tiles into a true 4-column Control Center grid matching the
+  /// actual runtime Control Center proportions (2x1, 2x2, 1x1, 4x1).
+  static ({
+    List<({KitTileSpec spec, KitTileSize size, int col, int row, int w, int h})>
+    placed,
+    int totalRows,
+  })
+  _packFourColumns(
+    List<KitTileSpec> specs,
+    Map<String, TileSize> sizes,
+  ) {
+    const cols = 4;
+    final occupied = <List<bool>>[];
+    bool fits(int col, int row, int w, int h) {
+      if (col + w > cols) return false;
+      for (var r = row; r < row + h; r++) {
+        if (r >= occupied.length) continue;
+        for (var c = col; c < col + w; c++) {
+          if (occupied[r][c]) return false;
+        }
+      }
+      return true;
+    }
 
-  static double _heightFor(KitTileSize size) => switch (size) {
-    KitTileSize.s1x1 => 26,
-    KitTileSize.s2x1 => 26,
-    KitTileSize.s2x2 => 56,
-    KitTileSize.s4x1 => 26,
-    KitTileSize.s4x2 => 56,
-  };
+    void mark(int col, int row, int w, int h) {
+      while (occupied.length < row + h) {
+        occupied.add(List<bool>.filled(cols, false));
+      }
+      for (var r = row; r < row + h; r++) {
+        for (var c = col; c < col + w; c++) {
+          occupied[r][c] = true;
+        }
+      }
+    }
+
+    final placed =
+        <({KitTileSpec spec, KitTileSize size, int col, int row, int w, int h})>[];
+    for (final spec in specs) {
+      final sz = _currentSize(spec, sizes);
+      final w = sz.w.clamp(1, cols);
+      final h = sz.h.clamp(1, 2);
+      var placedOne = false;
+      for (var row = 0; !placedOne && row < 64; row++) {
+        for (var col = 0; col <= cols - w; col++) {
+          if (fits(col, row, w, h)) {
+            mark(col, row, w, h);
+            placed.add((spec: spec, size: sz, col: col, row: row, w: w, h: h));
+            placedOne = true;
+            break;
+          }
+        }
+      }
+    }
+    return (placed: placed, totalRows: occupied.length);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -681,6 +749,10 @@ class _CcTileSchematic extends StatelessWidget {
     final dark = theme.brightness == Brightness.dark;
     final p = KitSettingsThemePalette.of(context);
     final zh = kitIsChinese(context);
+    final layout = _packFourColumns(specs, sizes);
+    const gap = 8.0;
+    const cellH = 38.0;
+    const maxPreviewW = 296.0;
 
     return Pressable(
       onTap: onTapTile,
@@ -707,7 +779,7 @@ class _CcTileSchematic extends StatelessWidget {
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    zh ? '控制中心实况示意' : 'Live Control Center Schematic',
+                    zh ? '控制中心实况示意（4 列网格）' : 'Live Control Center Preview (4-Column Grid)',
                     style: KitSettingsType.caption(
                       context,
                       color: p.textSecondary,
@@ -724,39 +796,67 @@ class _CcTileSchematic extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: dark ? const Color(0xff1a1d23) : const Color(0xfff2f3f5),
-                borderRadius: BorderRadius.circular(style.corner(14)),
-                border: Border.all(color: p.hairline, width: 0.8),
-              ),
-              child: specs.isEmpty
-                  ? SizedBox(
-                      height: 34,
-                      child: Center(
-                        child: Text(
-                          zh ? '还没有磁贴，点击这里从磁贴库添加' : 'No tiles yet. Tap to add some.',
-                          style: KitSettingsType.caption(
-                            context,
-                            color: p.textTertiary,
+            Center(
+              child: Container(
+                width: maxPreviewW,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: dark
+                        ? const <Color>[Color(0xff1b202b), Color(0xff141820)]
+                        : const <Color>[Color(0xffeceff5), Color(0xffe4e8f0)],
+                  ),
+                  borderRadius: BorderRadius.circular(style.corner(18)),
+                  border: Border.all(color: p.hairline, width: 0.9),
+                ),
+                child: specs.isEmpty
+                    ? SizedBox(
+                        height: 44,
+                        child: Center(
+                          child: Text(
+                            zh ? '还没有磁贴，点击这里从磁贴库添加' : 'No tiles yet. Tap to add some.',
+                            style: KitSettingsType.caption(
+                              context,
+                              color: p.textTertiary,
+                            ),
                           ),
                         ),
+                      )
+                    : LayoutBuilder(
+                        builder: (context, constraints) {
+                          final cellW = (constraints.maxWidth - gap * 3) / 4;
+                          final totalH =
+                              layout.totalRows * cellH +
+                              (layout.totalRows > 1
+                                  ? (layout.totalRows - 1) * gap
+                                  : 0.0);
+                          return SizedBox(
+                            height: totalH,
+                            child: Stack(
+                              children: <Widget>[
+                                for (final item in layout.placed)
+                                  Positioned(
+                                    left: item.col * (cellW + gap),
+                                    top: item.row * (cellH + gap),
+                                    width: item.w * cellW + (item.w - 1) * gap,
+                                    height: item.h * cellH + (item.h - 1) * gap,
+                                    child: _SchematicTile(
+                                      spec: item.spec,
+                                      size: item.size,
+                                      width:
+                                          item.w * cellW + (item.w - 1) * gap,
+                                      height:
+                                          item.h * cellH + (item.h - 1) * gap,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          );
+                        },
                       ),
-                    )
-                  : Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: <Widget>[
-                        for (final spec in specs)
-                          _SchematicTile(
-                            spec: spec,
-                            size: _currentSize(spec, sizes),
-                            width: _widthFor(_currentSize(spec, sizes)),
-                            height: _heightFor(_currentSize(spec, sizes)),
-                          ),
-                      ],
-                    ),
+              ),
             ),
           ],
         ),
@@ -822,44 +922,152 @@ class _SchematicTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = KitSettingsThemePalette.of(context);
+    final dark = p.isDark;
     final tint = _tints[spec.id] ?? const Color(0xff30d158);
     final icon = barIconForName(
       spec.iconName,
       fallback: Icons.grid_view_rounded,
     );
-    final showLabel = size == KitTileSize.s4x1 || size == KitTileSize.s4x2;
+    final isSlider = spec.id == 'display' || spec.id == 'sound' || spec.id == 'kbdBacklight';
+    final isCompactCircle = size == KitTileSize.s1x1;
+    final isTall = size == KitTileSize.s2x2 || size == KitTileSize.s4x2;
+    final showLabel = size != KitTileSize.s1x1;
     final label = spec.isCustom ? spec.title : kitTr(context, spec.title);
+    final cardColor = dark
+        ? const Color(0xFF282D38)
+        : const Color(0xF5FFFFFF);
+
     return Container(
       width: width,
       height: height,
-      padding: const EdgeInsets.symmetric(horizontal: 6),
-      decoration: BoxDecoration(
-        color: tint.withValues(alpha: 0.16),
-        borderRadius: BorderRadius.circular(7),
-        border: Border.all(color: tint.withValues(alpha: 0.30), width: 0.7),
+      padding: EdgeInsets.symmetric(
+        horizontal: isCompactCircle ? 0 : 9,
+        vertical: isTall ? 8 : 5,
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: <Widget>[
-          Icon(icon, size: 12, color: tint),
-          if (showLabel) ...<Widget>[
-            const SizedBox(width: 4),
-            Flexible(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 9,
-                  fontWeight: FontWeight.w600,
-                  color: tint,
-                  decoration: TextDecoration.none,
-                ),
-              ),
-            ),
-          ],
+      decoration: BoxDecoration(
+        color: cardColor,
+        borderRadius: BorderRadius.circular(isCompactCircle ? 19 : 12),
+        border: Border.all(
+          color: dark ? const Color(0x22FFFFFF) : const Color(0x16000000),
+          width: 0.7,
+        ),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: Color(dark ? 0x33000000 : 0x10000000),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
         ],
       ),
+      child: isSlider
+          ? Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Icon(icon, size: 11, color: tint),
+                    const SizedBox(width: 5),
+                    Expanded(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w600,
+                          color: p.textPrimary,
+                          decoration: TextDecoration.none,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 5),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(99),
+                  child: Container(
+                    height: 5,
+                    color: dark
+                        ? const Color(0x24FFFFFF)
+                        : const Color(0x1A000000),
+                    alignment: Alignment.centerLeft,
+                    child: FractionallySizedBox(
+                      widthFactor: spec.id == 'display' ? 0.68 : 0.56,
+                      child: Container(color: tint.withValues(alpha: 0.85)),
+                    ),
+                  ),
+                ),
+              ],
+            )
+          : isTall
+          ? Column(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Container(
+                  width: 24,
+                  height: 24,
+                  decoration: BoxDecoration(
+                    color: tint.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(7),
+                  ),
+                  child: Icon(icon, size: 13, color: tint),
+                ),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                    color: p.textPrimary,
+                    decoration: TextDecoration.none,
+                  ),
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: <Widget>[
+                    Icon(Icons.fast_rewind_rounded, size: 11, color: p.textTertiary),
+                    Icon(Icons.play_arrow_rounded, size: 13, color: p.textSecondary),
+                    Icon(Icons.fast_forward_rounded, size: 11, color: p.textTertiary),
+                  ],
+                ),
+              ],
+            )
+          : Row(
+              mainAxisAlignment: isCompactCircle
+                  ? MainAxisAlignment.center
+                  : MainAxisAlignment.start,
+              children: <Widget>[
+                Container(
+                  width: 22,
+                  height: 22,
+                  decoration: BoxDecoration(
+                    color: tint.withValues(alpha: 0.16),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(icon, size: 12, color: tint),
+                ),
+                if (showLabel) ...<Widget>[
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w600,
+                        color: p.textPrimary,
+                        decoration: TextDecoration.none,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
     );
   }
 }

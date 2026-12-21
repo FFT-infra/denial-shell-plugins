@@ -3,7 +3,7 @@ import 'package:denial_design/kit_color_math.dart';
 import 'package:denial_design/kit_motion.dart';
 import 'package:denial_design/kit_palette.dart';
 import 'package:denial_design/kit_style.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'dock_settings.dart' show DockIconMode;
 

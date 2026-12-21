@@ -5,7 +5,7 @@ import 'package:denial_flutter_sdk/system_services.dart';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_module_engine/kit_widgets.dart';
-import 'package:flutter/material.dart'
+import 'package:material_ui/material_ui.dart'
     show InputBorder, InputDecoration, Material, MaterialType, TextField;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';

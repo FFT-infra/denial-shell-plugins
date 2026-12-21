@@ -29,7 +29,7 @@ import 'package:denial_services/kit_requests.dart';
 import 'package:denial_services/night_light.dart';
 import 'package:denial_services/screen_tools.dart';
 import 'package:denial_topbar_ui/denial_topbar_ui.dart';
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 
 bool _studioBootstrapped = false;

@@ -1,0 +1,774 @@
+{
+  "schemaVersion": 1,
+  "minEngineVersion": "0.6.14",
+  "id": "plasma",
+  "name": "KDE Plasma Breeze",
+  "zhName": "KDE Plasma 风格",
+  "look": "plasma",
+  "fallbackManifestId": "mac",
+  "screenCorners": {
+    "enabled": false,
+    "radius": 16.0,
+    "colorArgb": 4278190080,
+    "opacity": 1.0,
+    "outputs": {
+      "scope": "all"
+    }
+  },
+  "windowFrame": {
+    "id": "windows",
+    "titleBarHeight": 36.0,
+    "borders": {
+      "left": 1.0,
+      "top": 1.0,
+      "right": 1.0,
+      "bottom": 1.0
+    },
+    "resizeReach": 12.0,
+    "cornerRadiusTop": 8.0,
+    "cornerRadiusBottom": 8.0,
+    "material": "solid",
+    "showAppIcon": true,
+    "appIconSize": 16.0,
+    "titleAlign": "left",
+    "titleFontSize": 12.5,
+    "titleFontWeight": 400,
+    "buttonSide": "right",
+    "buttonStyle": "fluent",
+    "buttonOrder": [
+      "minimize",
+      "maximize",
+      "close"
+    ],
+    "buttonWidth": 46.0,
+    "buttonRadius": 0.0,
+    "buttonGap": 0.0,
+    "buttonEdgePadding": 0.0,
+    "showGlyphsOnGroupHoverOnly": false,
+    "enableQuickTileOnZoom": true,
+    "darkActive": {
+      "bar": "#FF202020",
+      "border": "#3DFFFFFF",
+      "text": "#F5FFFFFF",
+      "buttonHover": "#19FFFFFF",
+      "closeHoverBg": "#FFC42B1C",
+      "closeHoverFg": "#FFFFFFFF",
+      "trafficClose": "#FFFF5F57",
+      "trafficMinimize": "#FFFEBC2E",
+      "trafficZoom": "#FF28C840",
+      "trafficGlyph": "#B8000000"
+    },
+    "darkInactive": {
+      "bar": "#FF1C1C1C",
+      "border": "#1EFFFFFF",
+      "text": "#80FFFFFF",
+      "buttonHover": "#19FFFFFF",
+      "closeHoverBg": "#FFC42B1C",
+      "closeHoverFg": "#FFFFFFFF",
+      "trafficClose": "#FF4A4D55",
+      "trafficMinimize": "#FF4A4D55",
+      "trafficZoom": "#FF4A4D55",
+      "trafficGlyph": "#B8000000"
+    },
+    "lightActive": {
+      "bar": "#FFF3F3F3",
+      "border": "#28000000",
+      "text": "#EB1A1A1A",
+      "buttonHover": "#11000000",
+      "closeHoverBg": "#FFC42B1C",
+      "closeHoverFg": "#FFFFFFFF",
+      "trafficClose": "#FFFF5F57",
+      "trafficMinimize": "#FFFEBC2E",
+      "trafficZoom": "#FF28C840",
+      "trafficGlyph": "#B8000000"
+    },
+    "lightInactive": {
+      "bar": "#FFF9F9F9",
+      "border": "#16000000",
+      "text": "#751A1A1A",
+      "buttonHover": "#11000000",
+      "closeHoverBg": "#FFC42B1C",
+      "closeHoverFg": "#FFFFFFFF",
+      "trafficClose": "#FFC7C7CC",
+      "trafficMinimize": "#FFC7C7CC",
+      "trafficZoom": "#FFC7C7CC",
+      "trafficGlyph": "#B8000000"
+    }
+  },
+  "defaults": {
+    "barMode": "hidden",
+    "dockVisible": true,
+    "bar": {
+      "shape": "strip",
+      "barSide": "auto",
+      "cap": "round",
+      "ground": "none",
+      "groundOpacity": 0.55,
+      "groundTint": "wallpaper",
+      "borderWidth": 0,
+      "borderColour": "ink",
+      "textScale": 1,
+      "partGap": 6,
+      "edgeMargin": 6,
+      "endInset": null,
+      "contentPadding": 0,
+      "cornerRadius": 14,
+      "partPill": "none",
+      "barHeight": null,
+      "clockCustomFormat": null,
+      "concaveEdge": false,
+      "islandNotch": false,
+      "workspaceStyle": "dots",
+      "workspacePlacement": "island",
+      "collapseItems": true,
+      "trayFold": "labeledDrawer",
+      "trayChevronStyle": "followPreset",
+      "trayPopoutOnAttention": false,
+      "trayShowDivider": false,
+      "trayHighlightHidden": false,
+      "trayCollapseBuiltinStatus": false,
+      "volumeVisibility": "always",
+      "mediaVisibility": "always",
+      "systemMenuIcon": "auto",
+      "start": [
+        "system",
+        "app"
+      ],
+      "center": [
+        "island"
+      ],
+      "end": [
+        "status",
+        "clock"
+      ]
+    },
+    "dock": {
+      "leading": [
+        "dock.launcher",
+        "workspaces"
+      ],
+      "trailing": [
+        "status.tray",
+        "status",
+        "clock"
+      ],
+      "shape": "bar",
+      "align": "start",
+      "visibility": "always",
+      "showMinimizedWindows": false
+    }
+  },
+  "settingsBlueprint": {
+    "hubOverrides": {
+      "bar": {
+        "title": "Top Panel (Hidden)",
+        "zhTitle": "顶部面板（已隐藏）",
+        "subtitle": "Optional top strip; Plasma Breeze uses the bottom panel by default.",
+        "zhSubtitle": "可选顶部面板条，Plasma Breeze 默认仅使用底部任务面板。",
+        "hiddenTabs": [
+          "island"
+        ],
+        "preferredTab": "surfaces",
+        "hidden": true
+      },
+      "dock": {
+        "title": "Panel & Task Manager",
+        "zhTitle": "面板与任务管理器",
+        "subtitle": "Configure bottom panel launcher, workspace switcher, and system tray.",
+        "zhSubtitle": "配置底部任务管理器的启动器、工作区切换与系统托盘区。",
+        "hiddenSections": [
+          "waveMagnification"
+        ],
+        "preferredTab": "behavior"
+      }
+    }
+  },
+  "surfaces": [
+    {
+      "id": "plasma.topbar",
+      "slot": "primaryBar",
+      "role": "bar",
+      "layer": "aboveWindows",
+      "enabled": false,
+      "outputs": {
+        "scope": "all"
+      },
+      "placement": {
+        "mode": "edge",
+        "edge": "top",
+        "order": 0,
+        "thickness": 32.0,
+        "lengthMode": "full",
+        "lengthPercent": 100.0,
+        "align": "center",
+        "insets": {
+          "top": 0.0,
+          "right": 0.0,
+          "bottom": 0.0,
+          "left": 0.0
+        }
+      },
+      "lifecycle": {
+        "reserveWorkArea": true,
+        "workAreaStackMode": "stack",
+        "autoHide": "never",
+        "hideOnFullscreen": true,
+        "showInOverview": true,
+        "showOnDesktop": true,
+        "occupiesDesktop": false,
+        "clickThrough": false,
+        "dismissOnOutsideTap": true
+      },
+      "chrome": {
+        "material": "translucent",
+        "cornerRadius": 0.0,
+        "padding": 0.0,
+        "edgeAttachment": "topEdge",
+        "scrimOpacity": 0.0,
+        "motion": "subtle"
+      },
+      "root": {
+        "id": "plasma_bar_root",
+        "kind": "atom",
+        "atomId": "bar.strip"
+      }
+    },
+    {
+      "id": "plasma.dock",
+      "slot": "primaryDock",
+      "role": "dock",
+      "layer": "aboveWindows",
+      "enabled": true,
+      "outputs": {
+        "scope": "all"
+      },
+      "placement": {
+        "mode": "edge",
+        "edge": "bottom",
+        "order": 0,
+        "thickness": 44.0,
+        "lengthMode": "full",
+        "lengthPercent": 100.0,
+        "align": "center",
+        "insets": {
+          "top": 0.0,
+          "right": 0.0,
+          "bottom": 0.0,
+          "left": 0.0
+        }
+      },
+      "lifecycle": {
+        "reserveWorkArea": true,
+        "workAreaStackMode": "stack",
+        "autoHide": "never",
+        "hideOnFullscreen": true,
+        "showInOverview": true,
+        "showOnDesktop": true,
+        "occupiesDesktop": false,
+        "clickThrough": false,
+        "dismissOnOutsideTap": true
+      },
+      "chrome": {
+        "material": "translucent",
+        "cornerRadius": 0.0,
+        "padding": 0.0,
+        "edgeAttachment": "bottomEdge",
+        "scrimOpacity": 0.0,
+        "motion": "springPop"
+      },
+      "root": {
+        "id": "plasma_dock_root",
+        "kind": "atom",
+        "atomId": "dock.surface"
+      }
+    },
+    {
+      "id": "plasma.osd",
+      "slot": "primaryOsd",
+      "role": "osd",
+      "layer": "overlay",
+      "enabled": true,
+      "outputs": {
+        "scope": "active"
+      },
+      "placement": {
+        "mode": "anchor",
+        "anchor": "topTrailing",
+        "width": 240.0,
+        "maxHeight": 80.0,
+        "insets": {
+          "top": 10.0,
+          "right": 12.0,
+          "bottom": 10.0,
+          "left": 12.0
+        }
+      },
+      "lifecycle": {
+        "reserveWorkArea": false,
+        "workAreaStackMode": "stack",
+        "autoHide": "never",
+        "hideOnFullscreen": false,
+        "showInOverview": true,
+        "showOnDesktop": true,
+        "occupiesDesktop": false,
+        "clickThrough": false,
+        "dismissOnOutsideTap": false
+      },
+      "chrome": {
+        "material": "liquidGlass",
+        "cornerRadius": 20.0,
+        "padding": 6.0,
+        "edgeAttachment": "none",
+        "scrimOpacity": 0.0,
+        "motion": "springPop"
+      },
+      "root": {
+        "id": "plasma_osd_root",
+        "kind": "atom",
+        "atomId": "osd.watcher"
+      }
+    },
+    {
+      "id": "plasma.omni_launcher",
+      "slot": "omniLauncher",
+      "role": "panel",
+      "layer": "overlay",
+      "enabled": true,
+      "outputs": {
+        "scope": "active"
+      },
+      "placement": {
+        "mode": "anchor",
+        "anchor": "topCenter",
+        "width": 780.0,
+        "maxHeight": 580.0,
+        "insets": {
+          "top": 24.0,
+          "right": 24.0,
+          "bottom": 24.0,
+          "left": 24.0
+        }
+      },
+      "lifecycle": {
+        "reserveWorkArea": false,
+        "workAreaStackMode": "stack",
+        "autoHide": "never",
+        "hideOnFullscreen": true,
+        "showInOverview": true,
+        "showOnDesktop": true,
+        "occupiesDesktop": false,
+        "clickThrough": false,
+        "dismissOnOutsideTap": true
+      },
+      "chrome": {
+        "material": "frameless",
+        "cornerRadius": 28.0,
+        "padding": 0.0,
+        "edgeAttachment": "none",
+        "scrimOpacity": 0.0,
+        "motion": "springPop"
+      },
+      "config": {
+        "fixedAnchor": true,
+        "disableEditContextMenu": true,
+        "motionStyle": "spotlight",
+        "topFraction": 0.20672097759674135
+      },
+      "root": {
+        "id": "plasma_omni_launcher_root",
+        "kind": "atom",
+        "atomId": "omni.launcher"
+      }
+    },
+    {
+      "id": "plasma.launchpad",
+      "slot": "launchpad",
+      "role": "panel",
+      "layer": "overlay",
+      "enabled": true,
+      "outputs": {
+        "scope": "active"
+      },
+      "placement": {
+        "mode": "anchor",
+        "anchor": "fullScreen",
+        "insets": {
+          "top": 0.0,
+          "right": 0.0,
+          "bottom": 0.0,
+          "left": 0.0
+        }
+      },
+      "lifecycle": {
+        "reserveWorkArea": false,
+        "workAreaStackMode": "stack",
+        "autoHide": "never",
+        "hideOnFullscreen": true,
+        "showInOverview": true,
+        "showOnDesktop": true,
+        "occupiesDesktop": false,
+        "clickThrough": false,
+        "dismissOnOutsideTap": true
+      },
+      "chrome": {
+        "material": "frameless",
+        "cornerRadius": 0.0,
+        "padding": 0.0,
+        "edgeAttachment": "none",
+        "scrimOpacity": 0.0,
+        "motion": "springPop"
+      },
+      "config": {
+        "edgeToEdge": true,
+        "disableEditContextMenu": true,
+        "motionStyle": "launchpad"
+      },
+      "root": {
+        "id": "plasma_launchpad_root",
+        "kind": "atom",
+        "atomId": "omni.launchpad"
+      }
+    },
+    {
+      "id": "plasma.control_center",
+      "slot": "primaryPanel",
+      "role": "panel",
+      "layer": "overlay",
+      "enabled": true,
+      "outputs": {
+        "scope": "active"
+      },
+      "placement": {
+        "mode": "anchor",
+        "anchor": "bottomTrailing",
+        "width": 396.0,
+        "maxHeight": 680.0,
+        "insets": {
+          "top": 12.0,
+          "right": 12.0,
+          "bottom": 10.0,
+          "left": 12.0
+        }
+      },
+      "lifecycle": {
+        "reserveWorkArea": false,
+        "workAreaStackMode": "stack",
+        "autoHide": "never",
+        "hideOnFullscreen": true,
+        "showInOverview": true,
+        "showOnDesktop": true,
+        "occupiesDesktop": false,
+        "clickThrough": false,
+        "dismissOnOutsideTap": true
+      },
+      "chrome": {
+        "material": "translucent",
+        "cornerRadius": 14.0,
+        "padding": 14.0,
+        "edgeAttachment": "none",
+        "scrimOpacity": 0.0,
+        "motion": "springPop"
+      },
+      "root": {
+        "id": "plasma_cc_root",
+        "kind": "column",
+        "gap": 10.0,
+        "align": "stretch",
+        "children": [
+          {
+            "id": "plasma_hdr",
+            "kind": "atom",
+            "atomId": "system.header"
+          },
+          {
+            "id": "plasma_grid",
+            "kind": "tileGrid",
+            "gap": 8.0,
+            "columns": 4,
+            "atomOptions": {
+              "binding": "controls",
+              "editable": true,
+              "tileSkin": "plasma",
+              "layoutScope": "plasma",
+              "cellHeight": 60.0,
+              "showEntrance": false,
+              "showEditFooter": true,
+              "paginated": true,
+              "defaultControls": [
+                "wifi",
+                "bluetooth",
+                "focus",
+                "night",
+                "powermode",
+                "caffeine",
+                "clipboard",
+                "screenshot"
+              ],
+              "defaultTileSizes": [
+                "wifi:2x1",
+                "bluetooth:2x1",
+                "focus:2x1",
+                "night:2x1",
+                "powermode:2x1",
+                "caffeine:2x1",
+                "clipboard:2x1",
+                "screenshot:2x1"
+              ]
+            }
+          },
+          {
+            "id": "plasma_vol",
+            "kind": "atom",
+            "atomId": "audio.slider"
+          },
+          {
+            "id": "plasma_bright",
+            "kind": "atom",
+            "atomId": "display.slider"
+          },
+          {
+            "id": "plasma_media",
+            "kind": "atom",
+            "atomId": "media.player"
+          }
+        ]
+      },
+      "subpages": {
+        "wifi": {
+          "id": "wifi",
+          "title": "Wi-Fi",
+          "zhTitle": "无线网络",
+          "root": {
+            "id": "plasma_sub_wifi",
+            "kind": "atom",
+            "atomId": "wifi.subpage"
+          }
+        },
+        "bluetooth": {
+          "id": "bluetooth",
+          "title": "Bluetooth",
+          "zhTitle": "蓝牙设备",
+          "root": {
+            "id": "plasma_sub_bt",
+            "kind": "atom",
+            "atomId": "bluetooth.subpage"
+          }
+        },
+        "sound": {
+          "id": "sound",
+          "title": "Sound",
+          "zhTitle": "声音输出",
+          "root": {
+            "id": "plasma_sub_audio",
+            "kind": "atom",
+            "atomId": "audio.subpage"
+          }
+        },
+        "audio": {
+          "id": "sound",
+          "title": "Sound",
+          "zhTitle": "声音输出",
+          "root": {
+            "id": "plasma_sub_audio",
+            "kind": "atom",
+            "atomId": "audio.subpage"
+          }
+        },
+        "display": {
+          "id": "display",
+          "title": "Display",
+          "zhTitle": "显示器",
+          "root": {
+            "id": "plasma_sub_display",
+            "kind": "atom",
+            "atomId": "display.subpage"
+          }
+        },
+        "battery": {
+          "id": "battery",
+          "title": "Battery",
+          "zhTitle": "电池信息",
+          "root": {
+            "id": "plasma_sub_battery",
+            "kind": "atom",
+            "atomId": "battery.subpage"
+          }
+        },
+        "powermode": {
+          "id": "powermode",
+          "title": "Power Mode",
+          "zhTitle": "电源模式",
+          "root": {
+            "id": "plasma_sub_power",
+            "kind": "atom",
+            "atomId": "power.subpage"
+          }
+        },
+        "power": {
+          "id": "powermode",
+          "title": "Power Mode",
+          "zhTitle": "电源模式",
+          "root": {
+            "id": "plasma_sub_power",
+            "kind": "atom",
+            "atomId": "power.subpage"
+          }
+        },
+        "media": {
+          "id": "media",
+          "title": "Media",
+          "zhTitle": "正在播放",
+          "root": {
+            "id": "plasma_sub_media",
+            "kind": "atom",
+            "atomId": "media.subpage"
+          }
+        },
+        "caffeine": {
+          "id": "caffeine",
+          "title": "Caffeine",
+          "zhTitle": "防休眠",
+          "root": {
+            "id": "plasma_sub_caffeine",
+            "kind": "atom",
+            "atomId": "caffeine.panel"
+          }
+        },
+        "focus": {
+          "id": "focus",
+          "title": "Focus",
+          "zhTitle": "专注模式",
+          "root": {
+            "id": "plasma_sub_focus",
+            "kind": "atom",
+            "atomId": "focus.panel"
+          }
+        },
+        "timer": {
+          "id": "timer",
+          "title": "Timer",
+          "zhTitle": "倒计时",
+          "root": {
+            "id": "plasma_sub_timer",
+            "kind": "atom",
+            "atomId": "timer.panel"
+          }
+        },
+        "clipboard": {
+          "id": "clipboard",
+          "title": "Clipboard",
+          "zhTitle": "剪贴板历史",
+          "root": {
+            "id": "plasma_sub_clipboard",
+            "kind": "atom",
+            "atomId": "clipboard.feed"
+          }
+        },
+        "input": {
+          "id": "input",
+          "title": "Touchpad",
+          "zhTitle": "触控板",
+          "root": {
+            "id": "plasma_sub_input",
+            "kind": "atom",
+            "atomId": "input.touchpad"
+          }
+        },
+        "touchpad": {
+          "id": "input",
+          "title": "Touchpad",
+          "zhTitle": "触控板",
+          "root": {
+            "id": "plasma_sub_input",
+            "kind": "atom",
+            "atomId": "input.touchpad"
+          }
+        },
+        "shortcuts": {
+          "id": "shortcuts",
+          "title": "Shortcuts",
+          "zhTitle": "快捷键速查",
+          "root": {
+            "id": "plasma_sub_shortcuts",
+            "kind": "atom",
+            "atomId": "shortcuts.list"
+          }
+        },
+        "vitals": {
+          "id": "vitals",
+          "title": "System Vitals",
+          "zhTitle": "系统详情监测",
+          "root": {
+            "id": "plasma_sub_vitals",
+            "kind": "atom",
+            "atomId": "vitals.monitor"
+          }
+        }
+      }
+    },
+    {
+      "id": "plasma.notifications",
+      "slot": "notificationPanel",
+      "role": "panel",
+      "layer": "overlay",
+      "enabled": true,
+      "outputs": {
+        "scope": "active"
+      },
+      "placement": {
+        "mode": "anchor",
+        "anchor": "bottomTrailing",
+        "width": 380.0,
+        "maxHeight": 640.0,
+        "insets": {
+          "top": 8.0,
+          "right": 12.0,
+          "bottom": 14.0,
+          "left": 12.0
+        }
+      },
+      "lifecycle": {
+        "reserveWorkArea": false,
+        "workAreaStackMode": "stack",
+        "autoHide": "never",
+        "hideOnFullscreen": true,
+        "showInOverview": true,
+        "showOnDesktop": true,
+        "occupiesDesktop": false,
+        "clickThrough": false,
+        "dismissOnOutsideTap": true
+      },
+      "chrome": {
+        "material": "translucent",
+        "cornerRadius": 14.0,
+        "padding": 14.0,
+        "edgeAttachment": "none",
+        "scrimOpacity": 0.0,
+        "motion": "springPop"
+      },
+      "root": {
+        "id": "plasma_nc_col",
+        "kind": "column",
+        "gap": 10.0,
+        "align": "stretch",
+        "children": [
+          {
+            "id": "plasma_nc_stack",
+            "kind": "atom",
+            "atomId": "notifications.stack",
+            "atomOptions": {
+              "showHeader": true,
+              "groupByApp": true,
+              "framed": true
+            }
+          },
+          {
+            "id": "plasma_nc_cal",
+            "kind": "atom",
+            "atomId": "calendar.month"
+          }
+        ]
+      }
+    }
+  ]
+}

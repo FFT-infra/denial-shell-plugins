@@ -21,7 +21,7 @@ import 'package:denial_module_engine/kit_module_schema.dart'
         shellCrossSurfaceDragBus;
 import 'package:denial_services/screen_tools.dart';
 import 'package:flutter/gestures.dart' show kPrimaryButton;
-import 'package:flutter/material.dart' show Icons, Tooltip;
+import 'package:material_ui/material_ui.dart' show Icons, Tooltip;
 import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:flutter/widgets.dart';
 

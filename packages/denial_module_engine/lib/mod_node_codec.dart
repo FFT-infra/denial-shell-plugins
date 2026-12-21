@@ -23,10 +23,23 @@ Map<String, Object?> modNodeToJson(KitModNode node) => <String, Object?>{
   if (node.quarterTurns != 0) 'quarterTurns': node.quarterTurns,
   if (node.fontSize != null) 'fontSize': node.fontSize,
   if (node.fontWeight != 'normal') 'fontWeight': node.fontWeight,
+  if (node.fontFamily.isNotEmpty) 'fontFamily': node.fontFamily,
+  if (node.textShadow != null && node.textShadow!.isNotEmpty)
+    'textShadow': node.textShadow,
   if (node.colorRole != 'primary') 'colorRole': node.colorRole,
   if (node.customColorRgb != null) 'customColorRgb': node.customColorRgb,
   if (node.bgRole != 'none') 'bgRole': node.bgRole,
   if (node.customBgRgb != null) 'customBgRgb': node.customBgRgb,
+  if (node.gradient != null && node.gradient!.isNotEmpty)
+    'gradient': node.gradient,
+  if (node.bevel != null && node.bevel!.isNotEmpty) 'bevel': node.bevel,
+  if (node.cornerRadii.length == 4) 'cornerRadii': node.cornerRadii,
+  if (node.boxShadow != null && node.boxShadow!.isNotEmpty)
+    'boxShadow': node.boxShadow,
+  if (node.nineSlice != null && node.nineSlice!.isNotEmpty)
+    'nineSlice': node.nineSlice,
+  if (node.stateStyles != null && node.stateStyles!.isNotEmpty)
+    'stateStyles': node.stateStyles,
   if (node.borderWidth != null) 'borderWidth': node.borderWidth,
   if (node.borderColorRole.isNotEmpty)
     'borderColorRole': node.borderColorRole,
@@ -214,11 +227,25 @@ KitModNode modNodeFromJson(
     fontSize: numOpt(raw['fontSize']),
     fontWeight:
         raw['fontWeight'] is String ? raw['fontWeight'] as String : 'normal',
+    fontFamily:
+        raw['fontFamily'] is String ? (raw['fontFamily'] as String).trim() : '',
+    textShadow: mapOpt(raw['textShadow']),
     colorRole:
         raw['colorRole'] is String ? raw['colorRole'] as String : 'primary',
     customColorRgb: rgbOpt(raw['customColorRgb']),
     bgRole: raw['bgRole'] is String ? raw['bgRole'] as String : 'none',
     customBgRgb: rgbOpt(raw['customBgRgb']),
+    gradient: mapOpt(raw['gradient']),
+    bevel: mapOpt(raw['bevel']),
+    cornerRadii: raw['cornerRadii'] is List && (raw['cornerRadii'] as List).length == 4
+        ? List<double>.unmodifiable(<double>[
+            for (final v in raw['cornerRadii'] as List)
+              v is num && v.isFinite ? v.toDouble().clamp(0.0, 128.0) : 0.0,
+          ])
+        : const <double>[],
+    boxShadow: mapOpt(raw['boxShadow']),
+    nineSlice: mapOpt(raw['nineSlice']),
+    stateStyles: mapOpt(raw['stateStyles']),
     borderWidth: numOpt(raw['borderWidth']),
     borderColorRole:
         raw['borderColorRole'] is String ? raw['borderColorRole'] as String : '',

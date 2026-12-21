@@ -15,7 +15,7 @@ import 'package:denial_module_engine/kit_module_schema.dart'
         shellCrossSurfaceDragBus;
 import 'package:denial_services/stage_manager_model.dart';
 import 'package:flutter/gestures.dart' show kSecondaryMouseButton;
-import 'package:flutter/material.dart' show Colors, Icons;
+import 'package:material_ui/material_ui.dart' show Colors, Icons;
 import 'package:flutter/services.dart'
     show HardwareKeyboard, LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';

@@ -501,8 +501,8 @@ class _BarWorkspacesState extends ConsumerState<BarWorkspaces>
       }
     }
     final at = widget.vertical ? localPosition.dy : localPosition.dx;
-    final arch = KitStyle.of(context).archetype;
-    final gnome = arch == KitShellArchetype.gnome && !widget.vertical;
+    final wsStyle = KitStyle.of(context).chrome.workspaceStyle;
+    final gnome = wsStyle == KitWorkspaceChromeStyle.gnome && !widget.vertical;
     final activeSlot = (visible.indexOf(status.active) + 1)
         .clamp(1, visible.length)
         .toInt();
@@ -700,18 +700,16 @@ class _BarWorkspacesState extends ConsumerState<BarWorkspaces>
 
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
-    final arch = style.archetype;
-    final cosmic = arch == KitShellArchetype.cosmic;
-    final gnome = arch == KitShellArchetype.gnome && !widget.vertical;
+    final wsStyle = style.chrome.workspaceStyle;
+    final cosmic = wsStyle == KitWorkspaceChromeStyle.cosmic;
+    final gnome = wsStyle == KitWorkspaceChromeStyle.gnome && !widget.vertical;
     final indicatorStyle = widget.settings.workspaceIndicatorStyle;
     final visible = _visible(status);
     final activeSlot = (visible.indexOf(status.active) + 1)
         .clamp(1, math.max(1, visible.length))
         .toInt();
     final accentPill =
-        arch == KitShellArchetype.axshell ||
-        arch == KitShellArchetype.caelestia ||
-        cosmic;
+        wsStyle == KitWorkspaceChromeStyle.tilingPill || cosmic;
     final activeColor = accentPill ? style.accent(theme) : widget.ink;
 
     Widget visual;
@@ -767,7 +765,7 @@ class _BarWorkspacesState extends ConsumerState<BarWorkspaces>
           activePill: accentPill ? style.accent(theme) : null,
           vertical: widget.vertical,
           isLabelMode: isLabelMode,
-          omarchy: arch == KitShellArchetype.omarchy,
+          omarchy: wsStyle == KitWorkspaceChromeStyle.omarchy,
           cosmic: cosmic,
           gnome: gnome,
           pillInk: style.onAccent(theme),

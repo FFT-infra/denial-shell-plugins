@@ -4,7 +4,7 @@ import 'package:denial_design/continuous_corners.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/input.dart' show KeyboardOnTap;
 import 'package:denial_flutter_sdk/services.dart';
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 
 import 'launchpad_folder_ui.dart';

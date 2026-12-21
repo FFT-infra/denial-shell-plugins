@@ -22,7 +22,7 @@ import 'package:denial_module_engine/kit_module_schema.dart'
     show shellManifestRegistry;
 import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -856,11 +856,10 @@ String _trLookup(BuildContext context, String key) {
 KitMaterial _hudFloatingMaterial(BuildContext context) {
   final base = kitMaterialOf(context, KitTier.popover);
   final style = KitStyle.of(context);
-  if (style.custom ||
-      kitGlassTint.value ||
+  if (kitGlassTint.value ||
       style.usesSystemGlass ||
       style.surfaceMode != KitSurfaceMode.liquidGlass ||
-      style.archetype != KitShellArchetype.macos) {
+      !style.chrome.macHudLayout) {
     return base;
   }
   final dark = context.shellTheme.brightness == Brightness.dark;
@@ -1612,11 +1611,10 @@ class _BarHudCardState extends State<_BarHudCard> {
     final style = KitStyle.of(context);
     final dark = theme.brightness == Brightness.dark;
     final useTahoeGlass =
-        !style.custom &&
         !kitGlassTint.value &&
         !style.usesSystemGlass &&
         style.surfaceMode == KitSurfaceMode.liquidGlass &&
-        style.archetype == KitShellArchetype.macos;
+        style.chrome.macHudLayout;
     final fg = useTahoeGlass
         ? const Color(0xffffffff)
         : theme.colors.textPrimary;

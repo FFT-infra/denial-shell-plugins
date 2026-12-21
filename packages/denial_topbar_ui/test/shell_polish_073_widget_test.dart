@@ -20,6 +20,7 @@ import 'package:denial_topbar_ui/src/shell_power_profiles.dart';
 import 'package:denial_topbar_ui/src/surface/cross_surface_drag_ghost.dart';
 import 'package:denial_topbar_ui/src/surface/declarative_panel_layout.dart';
 import 'package:denial_topbar_ui/src/surface/shell_window_frame_tiling.dart';
+import 'package:denial_topbar_ui/src/surface/shell_window_frame_touch.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -157,6 +158,133 @@ void main() {
       expect(center.top, greaterThan(32));
       expect(center.bottom, lessThan(1080));
     });
+
+    test(
+      'computeWindowTileRect & computeWindowArrangeRects cover macOS layouts',
+      () {
+        const work = Rect.fromLTWH(0, 32, 1920, 1048);
+        final top = computeWindowTileRect(
+          work,
+          WindowTilePreset.topHalf,
+          topInset: 0,
+        );
+        final bottom = computeWindowTileRect(
+          work,
+          WindowTilePreset.bottomHalf,
+          topInset: 0,
+        );
+        expect(top.top, equals(32));
+        expect(top.height, equals(524));
+        expect(bottom.top, equals(556));
+        expect(bottom.bottom, equals(1080));
+
+        final two = computeWindowArrangeRects(
+          work,
+          WindowTilePreset.arrangeLeftRight,
+        );
+        expect(two, hasLength(2));
+        expect(two[0].right, lessThan(two[1].left));
+
+        final three = computeWindowArrangeRects(
+          work,
+          WindowTilePreset.arrangeThreePane,
+        );
+        expect(three, hasLength(3));
+        expect(three[0].height, equals(work.height));
+        expect(three[1].bottom, lessThan(three[2].top));
+
+        final four = computeWindowArrangeRects(
+          work,
+          WindowTilePreset.arrangeQuarters,
+        );
+        expect(four, hasLength(4));
+        expect(four[0].right, lessThan(four[1].left));
+        expect(four[0].bottom, lessThan(four[2].top));
+      },
+    );
+
+    testWidgets(
+      'WindowFrameFloatingTilePopover opens Full Screen submenu and fires onDisposed',
+      (tester) async {
+        WindowTilePreset? picked;
+        var disposed = false;
+        await tester.pumpWidget(
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: WindowFrameFloatingTilePopover(
+                dark: false,
+                accent: const Color(0xFF007AFF),
+                maximized: false,
+                onSelect: (p) => picked = p,
+                onDisposed: () => disposed = true,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.bySemanticsLabel('Left'), findsOneWidget);
+        expect(find.bySemanticsLabel('Full Screen'), findsOneWidget);
+        expect(find.bySemanticsLabel('Entire Screen'), findsNothing);
+
+        await tester.tap(find.bySemanticsLabel('Full Screen'));
+        await tester.pumpAndSettle();
+        expect(find.bySemanticsLabel('Entire Screen'), findsOneWidget);
+
+        await tester.tap(find.bySemanticsLabel('Entire Screen'));
+        expect(picked, equals(WindowTilePreset.fullscreen));
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        expect(disposed, isTrue);
+      },
+    );
+
+    testWidgets(
+      'WindowFrameTouchTrafficCapsule triggers enlarged touch actions and disposes cleanly',
+      (tester) async {
+        final scrub = TrafficLightTouchScrubController();
+        addTearDown(scrub.dispose);
+        TrafficLightTouchAction? acted;
+        var disposed = false;
+
+        await tester.pumpWidget(
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: WindowFrameTouchTrafficCapsule(
+                dark: false,
+                accent: const Color(0xFF007AFF),
+                palette: KitWindowFrameSpec.macos.resolvePalette(
+                  dark: false,
+                  active: true,
+                  accentArgb: 0xFF007AFF,
+                ),
+                maximized: false,
+                enableTile: true,
+                scrubController: scrub,
+                onAction: (a) => acted = a,
+                onDisposed: () => disposed = true,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.bySemanticsLabel('Close'), findsOneWidget);
+        expect(find.bySemanticsLabel('Minimize'), findsOneWidget);
+        expect(find.bySemanticsLabel('Full Screen'), findsOneWidget);
+        expect(find.bySemanticsLabel('Tile & Arrange'), findsOneWidget);
+
+        await tester.tap(find.bySemanticsLabel('Tile & Arrange'));
+        expect(acted, equals(TrafficLightTouchAction.tileMenu));
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        expect(disposed, isTrue);
+      },
+    );
   });
 
   group('Control Center motion and keyed surface preservation', () {

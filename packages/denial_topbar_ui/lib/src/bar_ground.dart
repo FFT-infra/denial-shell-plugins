@@ -90,16 +90,21 @@ class BarGroundLayer extends StatelessWidget {
     BarSettings settings,
     ShellThemeData theme, {
     KitShellArchetype? archetype,
-  }) => switch (settings.groundTint) {
-    BarGroundTint.wallpaper => plateFor(backdrop),
-    BarGroundTint.panel =>
-      theme.brightness == Brightness.dark && archetype?.darkBarPlateRgb != null
-          ? Color(0xff000000 | archetype!.darkBarPlateRgb!)
-          : theme.colors.panelBackground.withValues(alpha: 1),
-    BarGroundTint.accent =>
-      Color.lerp(plateFor(backdrop), theme.kitAccent, 0.22) ??
-          plateFor(backdrop),
-  };
+    KitStyle? style,
+  }) {
+    final darkPlateRgb =
+        style?.chrome.darkBarPlateRgb ?? archetype?.darkBarPlateRgb;
+    return switch (settings.groundTint) {
+      BarGroundTint.wallpaper => plateFor(backdrop),
+      BarGroundTint.panel =>
+        theme.brightness == Brightness.dark && darkPlateRgb != null
+            ? Color(0xff000000 | darkPlateRgb)
+            : theme.colors.panelBackground.withValues(alpha: 1),
+      BarGroundTint.accent =>
+        Color.lerp(plateFor(backdrop), theme.kitAccent, 0.22) ??
+            plateFor(backdrop),
+    };
+  }
 
   /// The second colour of a bar whose segments alternate.
   static Color alternateFor(Color base, ShellThemeData theme) =>
@@ -142,6 +147,7 @@ class BarGroundLayer extends StatelessWidget {
       settings,
       theme,
       archetype: archetype,
+      style: style,
     );
     final double plateAlpha;
     if (settings.ground == BarGround.glass &&

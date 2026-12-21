@@ -23,7 +23,7 @@ import 'package:denial_services/desktop_file_actions.dart'
         listArchivePreviewEntries,
         renderPdfFirstPagePreview;
 import 'package:denial_services/desktop_files_service.dart';
-import 'package:flutter/material.dart' show Colors, Icons;
+import 'package:material_ui/material_ui.dart' show Colors, Icons;
 import 'package:flutter/services.dart' show KeyDownEvent, LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart' show WidgetRef;

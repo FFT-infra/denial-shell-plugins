@@ -19,6 +19,8 @@ ShellSettingsBlueprint _presetBlueprint({
   String barPreferredTab = 'surfaces',
   List<String> dockHiddenSections = const <String>[],
   String dockPreferredTab = 'behavior',
+  bool hideBarHub = false,
+  bool hideDockHub = false,
   ShellSettingsHubOverride? appearanceOverride,
 }) => ShellSettingsBlueprint(
   hubOverrides: <String, ShellSettingsHubOverride>{
@@ -28,6 +30,7 @@ ShellSettingsBlueprint _presetBlueprint({
       zhTitle: barZhTitle,
       subtitle: barSubtitle,
       zhSubtitle: barZhSubtitle,
+      hidden: hideBarHub,
       hiddenTabs: barHiddenTabs,
       preferredTab: barPreferredTab,
     ),
@@ -36,6 +39,7 @@ ShellSettingsBlueprint _presetBlueprint({
       zhTitle: dockZhTitle,
       subtitle: dockSubtitle,
       zhSubtitle: dockZhSubtitle,
+      hidden: hideDockHub,
       hiddenSections: dockHiddenSections,
       preferredTab: dockPreferredTab,
     ),
@@ -44,10 +48,10 @@ ShellSettingsBlueprint _presetBlueprint({
 
 /// Authentic macOS Liquid Glass settings layout naming (`菜单栏与桌面`, `程序坞`).
 final ShellSettingsBlueprint kMacSettingsBlueprint = _presetBlueprint(
-  barTitle: 'Menu Bar & Desktop',
-  barZhTitle: '菜单栏与桌面',
-  barSubtitle: 'Configure macOS menu bar items, spacing, glass, and desktop widgets.',
-  barZhSubtitle: '调整 macOS 菜单栏状态项、间距、液态玻璃质感与桌面小组件。',
+  barTitle: 'Menu Bar & Dynamic Island',
+  barZhTitle: '菜单栏与灵动岛',
+  barSubtitle: 'Configure macOS menu bar items, Dynamic Island, glass, and desktop widgets.',
+  barZhSubtitle: '调整 macOS 菜单栏状态项、灵动岛、液态玻璃质感与桌面小组件。',
   dockTitle: 'Dock',
   dockZhTitle: '程序坞',
   dockSubtitle: 'Customize Dock magnification, auto-hide, Genie motion, and pinned apps.',
@@ -102,6 +106,7 @@ final ShellSettingsBlueprint kNoctaliaSettingsBlueprint = _presetBlueprint(
   barHiddenTabs: const <String>['island'],
   barPreferredTab: 'items',
   dockHiddenSections: const <String>['waveMagnification'],
+  hideDockHub: true,
 );
 
 /// Caelestia left-rail + dashboard blueprint keeping Dynamic Island available.
@@ -120,16 +125,17 @@ final ShellSettingsBlueprint kCaelestiaSettingsBlueprint = _presetBlueprint(
 
 /// KDE Plasma 6 blueprint (`面板与桌面`, `任务管理器`).
 final ShellSettingsBlueprint kPlasmaSettingsBlueprint = _presetBlueprint(
-  barTitle: 'Panels & Desktop',
-  barZhTitle: '面板与桌面',
-  barSubtitle: 'Manage top strip, Breeze translucent widgets, and desktop canvas.',
-  barZhSubtitle: '管理顶部面板条、Breeze 半透明组件与桌面工作区画布。',
-  dockTitle: 'Task Manager',
-  dockZhTitle: '任务管理器',
+  barTitle: 'Top Panel (Hidden)',
+  barZhTitle: '顶部面板（已隐藏）',
+  barSubtitle: 'Optional top strip; Plasma Breeze uses the bottom panel by default.',
+  barZhSubtitle: '可选顶部面板条，Plasma Breeze 默认仅使用底部任务面板。',
+  dockTitle: 'Panel & Task Manager',
+  dockZhTitle: '面板与任务管理器',
   dockSubtitle: 'Configure bottom panel launcher, workspace switcher, and system tray.',
   dockZhSubtitle: '配置底部任务管理器的启动器、工作区切换与系统托盘区。',
   barHiddenTabs: const <String>['island'],
   dockHiddenSections: const <String>['waveMagnification'],
+  hideBarHub: true,
 );
 
 /// GNOME Shell blueprint (`顶栏与概览`, `Dash 扩展坞`).
@@ -189,8 +195,8 @@ final ShellSettingsBlueprint kHyprpanelSettingsBlueprint = _presetBlueprint(
 
 /// Omarchy high-contrast tiling blueprint (`极简状态栏与桌面`, `极简扩展坞`).
 final ShellSettingsBlueprint kOmarchySettingsBlueprint = _presetBlueprint(
-  barTitle: 'Minimal Waybar & Desktop',
-  barZhTitle: '极简状态栏与桌面',
+  barTitle: 'Tiling Bar & Desktop',
+  barZhTitle: '平铺状态栏',
   barSubtitle: 'Tune crisp sharp-bordered bar modules, tiling telemetry, and tile grid.',
   barZhSubtitle: '调整高对比度状态栏模块、平铺遥测指示与硬朗磁贴网格。',
   dockTitle: 'Minimal Dock',
@@ -199,6 +205,7 @@ final ShellSettingsBlueprint kOmarchySettingsBlueprint = _presetBlueprint(
   dockZhSubtitle: '配置极简扩展坞的显示规则与应用槽位。',
   barHiddenTabs: const <String>['island'],
   dockHiddenSections: const <String>['waveMagnification'],
+  hideDockHub: true,
 );
 
 /// Ax-Shell (Ambxst) blueprint preserving Dynamic Island (`island` preferred tab).
@@ -257,8 +264,10 @@ final Map<String, ShellSettingsBlueprint> kBuiltinPresetSettingsBlueprints =
         'mac': kMacSettingsBlueprint,
         'denial': kDenialSettingsBlueprint,
         'windows': kWindowsSettingsBlueprint,
+        'taskbar': kWindowsSettingsBlueprint,
         'dms': kDmsSettingsBlueprint,
         'noctalia': kNoctaliaSettingsBlueprint,
+        'capsule': kNoctaliaSettingsBlueprint,
         'caelestia': kCaelestiaSettingsBlueprint,
         'plasma': kPlasmaSettingsBlueprint,
         'gnome': kGnomeSettingsBlueprint,

@@ -2,7 +2,7 @@ import 'package:denial_design/kit_controls.dart';
 import 'package:denial_design/kit_haptics.dart';
 import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_settings_ui.dart';
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 
 import '../launcher/omni_launcher_models.dart';

@@ -18,7 +18,7 @@ import 'package:denial_module_engine/kit_module_runtime.dart'
     show KitModPanelScope;
 import 'package:denial_design/kit_motion.dart';
 import 'package:denial_design/kit_style.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:denial_design/kit_glyphs.dart';

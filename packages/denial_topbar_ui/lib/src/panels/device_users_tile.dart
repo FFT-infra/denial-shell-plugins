@@ -5,7 +5,7 @@ import 'package:denial_services/kit_device_usage.dart';
 import 'package:denial_design/kit_glass.dart';
 import 'package:denial_design/kit_material.dart';
 import 'package:denial_design/kit_style.dart';
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 
 import 'package:denial_design/kit_typography.dart';

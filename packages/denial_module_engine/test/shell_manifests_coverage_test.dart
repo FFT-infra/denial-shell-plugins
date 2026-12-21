@@ -123,10 +123,12 @@ void main() {
   );
   _expect(
     macCc.config['popSubpageOnOutsideTap'] == false &&
-        (macCc.config['outsideEdgeBuffer'] as num? ?? 0) > 0 &&
-        (macCc.config['subpageOutsideEdgeBuffer'] as num? ?? 0) > 0 &&
+        (macCc.config['outsideEdgeBuffer'] as num? ?? 0) >= 60 &&
+        (macCc.config['subpageOutsideEdgeBuffer'] as num? ?? 0) >= 60 &&
+        macCc.insets.top >= 8 &&
+        macCc.insets.right >= 12 &&
         macCc.config['hideSubpageBackButton'] == true,
-    'mac.control_center must dismiss on far outside tap, buffer outer edges on root and subpages, and hide subpage back button',
+    'mac.control_center must dismiss on far outside tap, keep top/right outer buffer insets (>=8/12) and macOS-aligned 64px outer edge buffer on root and subpages, and hide subpage back button',
   );
   _expect(
     macCc.root.children.any(
@@ -348,12 +350,18 @@ void main() {
   // surfaces (primaryBar, primaryDock, primaryOsd + island on mac/denial/axshell).
   for (final id in allManifestIds) {
     final manifest = shellManifestRegistry.resolve(id)!;
-    final bar = manifest.surfaceBySlot('primaryBar');
+    final bar = manifest.surfaces
+        .where((s) => s.slot == 'primaryBar')
+        .firstOrNull;
     final dock = manifest.surfaceBySlot('primaryDock');
     final osd = manifest.surfaceBySlot('primaryOsd');
+    final singleBottomTaskbar =
+        manifest.id == 'taskbar' || manifest.id == 'plasma';
     _expect(
-      bar != null && bar.role == ShellSurfaceRole.bar,
-      'Manifest "$id" missing primaryBar (role: bar)',
+      bar != null &&
+          bar.role == ShellSurfaceRole.bar &&
+          (singleBottomTaskbar ? !bar.enabled : bar.enabled),
+      'Manifest "$id" primaryBar enabled state matches bottom-taskbar contract',
     );
     _expect(
       dock != null && dock.role == ShellSurfaceRole.dock,

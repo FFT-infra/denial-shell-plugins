@@ -181,5 +181,32 @@ void main() {
     'other layouts preserve short uppercase code',
   );
 
+  // Deduplication and merge across desktop:/ .desktop pinned IDs and Wayland appIds:
+  final mergedDesktop = buildFluentTaskbarItems(
+    pinnedAppIds: const <String>[
+      'org.denialwm.Settings.desktop',
+      'desktop:org.denialwm.Settings.desktop',
+      'dev.noctalia.luciole.desktop',
+      'desktop:dev.noctalia.luciole.desktop',
+    ],
+    openWindows: const <FluentTaskbarWindowRef>[
+      FluentTaskbarWindowRef(
+        objectId: 99,
+        appId: 'org.denialwm.Settings',
+        title: '设置',
+        isActive: true,
+      ),
+    ],
+  );
+  _expect(
+    mergedDesktop.length == 2 &&
+        mergedDesktop[0].isPinned &&
+        mergedDesktop[0].isActive &&
+        mergedDesktop[0].windowCount == 1 &&
+        mergedDesktop[1].isPinned &&
+        !mergedDesktop[1].isRunning,
+    'pinned .desktop / desktop: entries deduplicate and merge cleanly with running Wayland appId',
+  );
+
   stdout.writeln('All fluent_taskbar_model_test cases passed.');
 }

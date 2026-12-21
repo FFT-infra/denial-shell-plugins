@@ -22,7 +22,7 @@ class KitSliderPainter extends CustomPainter {
     required this.accent,
     required this.ink,
     required this.panelBg,
-    required this.archetype,
+    required this.chrome,
     required this.variant,
     required this.square,
     required this.flat,
@@ -43,7 +43,7 @@ class KitSliderPainter extends CustomPainter {
   final Color accent;
   final Color ink;
   final Color panelBg;
-  final KitShellArchetype archetype;
+  final KitChromeSpec chrome;
   final KitSliderVariant variant;
   final bool square;
   final bool flat;
@@ -200,11 +200,10 @@ class KitSliderPainter extends CustomPainter {
   }
 
   void _paintThinTrack(Canvas canvas, Size size, double cy, double glass) {
-    final isGnome = archetype == KitShellArchetype.gnome;
-    final isPlasma = archetype == KitShellArchetype.plasma;
-    final isCosmic = archetype == KitShellArchetype.cosmic;
-    final trackH = (isGnome || isPlasma || isCosmic) ? 4.0 : 6.0;
-    final knobD = ((isGnome || isPlasma) ? 16.0 : 14.0) + 2.0 * glass;
+    final trackH = chrome.sliderTrackHeight;
+    final knobD = chrome.sliderKnobDiameter + 2.0 * glass;
+    final accentKnob = chrome.sliderAccentKnob;
+    final accentRing = chrome.sliderAccentRing;
     final cx = sliderCentreFor(shown.value, size.width, knobD);
     final r = Radius.circular(trackH / 2);
     canvas.drawRRect(
@@ -216,7 +215,7 @@ class KitSliderPainter extends CustomPainter {
       Paint()..color = accent,
     );
     final center = Offset(cx, cy);
-    if (shade > 0 && !isCosmic) {
+    if (shade > 0 && !accentKnob) {
       canvas.drawCircle(
         center + const Offset(0, 1),
         knobD / 2,
@@ -228,16 +227,16 @@ class KitSliderPainter extends CustomPainter {
     canvas.drawCircle(
       center,
       knobD / 2,
-      Paint()..color = isCosmic ? accent : _white,
+      Paint()..color = accentKnob ? accent : _white,
     );
-    if (!isCosmic && (isPlasma || !dark)) {
+    if (!accentKnob && (accentRing || !dark)) {
       canvas.drawCircle(
         center,
         knobD / 2,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = isPlasma ? 1.4 : 0.8
-          ..color = isPlasma ? accent : _black.withValues(alpha: 0.16),
+          ..strokeWidth = accentRing ? 1.4 : 0.8
+          ..color = accentRing ? accent : _black.withValues(alpha: 0.16),
       );
     }
     if (_hasRing) {
@@ -259,7 +258,7 @@ class KitSliderPainter extends CustomPainter {
     double swell,
     double glass,
   ) {
-    final denialCapsule = archetype == KitShellArchetype.denial;
+    final denialCapsule = chrome.sliderDenialCapsule;
     final macCapsule = capsuleTrack && !denialCapsule;
     final macSettings = !capsuleTrack && !denialCapsule;
     final baseTrack = macCapsule
@@ -552,7 +551,7 @@ class KitSliderPainter extends CustomPainter {
       old.accent != accent ||
       old.ink != ink ||
       old.panelBg != panelBg ||
-      old.archetype != archetype ||
+      old.chrome != chrome ||
       old.variant != variant ||
       old.square != square ||
       old.flat != flat ||

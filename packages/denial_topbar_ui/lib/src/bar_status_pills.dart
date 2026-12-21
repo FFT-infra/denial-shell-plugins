@@ -12,7 +12,7 @@ import 'package:denial_services/clipboard_watch.dart';
 import 'package:denial_services/mic_watch.dart';
 import 'package:denial_services/system_telemetry.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'bar_button.dart';

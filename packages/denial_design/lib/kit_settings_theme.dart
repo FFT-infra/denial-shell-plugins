@@ -132,17 +132,16 @@ class KitSettingsThemePalette {
   double get sectionGap => density.sectionGap;
   double get cardPadding => density.cardPadding;
 
-  static KitSettingsVisualStyle styleForArchetype(KitShellArchetype arch) =>
-      switch (arch) {
-        KitShellArchetype.omarchy => KitSettingsVisualStyle.omarchy,
-        KitShellArchetype.windows => KitSettingsVisualStyle.fluent,
-        KitShellArchetype.material ||
-        KitShellArchetype.noctalia ||
-        KitShellArchetype.caelestia ||
-        KitShellArchetype.clavis ||
-        KitShellArchetype.cosmic => KitSettingsVisualStyle.dux,
-        _ => KitSettingsVisualStyle.macos,
+  static KitSettingsVisualStyle styleForSkin(KitSettingsSkin skin) =>
+      switch (skin) {
+        KitSettingsSkin.omarchy => KitSettingsVisualStyle.omarchy,
+        KitSettingsSkin.fluent => KitSettingsVisualStyle.fluent,
+        KitSettingsSkin.dux => KitSettingsVisualStyle.dux,
+        KitSettingsSkin.macos => KitSettingsVisualStyle.macos,
       };
+
+  static KitSettingsVisualStyle styleForArchetype(KitShellArchetype arch) =>
+      styleForSkin(KitChromeSpec.forArchetype(arch).settingsSkin);
 
   static KitSettingsDensity _defaultDensityFor(KitSettingsVisualStyle style) =>
       switch (style) {
@@ -373,7 +372,7 @@ class KitSettingsThemePalette {
       accent: kit.accent(theme),
       onAccent: kit.onAccent(theme),
       cornerScale: kit.cornerScale,
-      visualStyle: styleForArchetype(kit.archetype),
+      visualStyle: styleForSkin(kit.chrome.settingsSkin),
       densityOverride: KitSettingsDensity.tryParse(kitSettingsDensity.value),
     );
   }

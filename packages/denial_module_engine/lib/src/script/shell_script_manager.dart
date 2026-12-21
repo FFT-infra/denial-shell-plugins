@@ -12,6 +12,7 @@ import 'package:denial_services/kit_action_registry.dart';
 import 'package:denial_services/shell_action_envelope.dart';
 import 'package:denial_services/shell_data_bus.dart';
 
+import '../../desktop_pack_loader.dart';
 import '../../kit_options.dart';
 import '../../shell_surface_manifest.dart';
 import 'qjs_library_locator.dart';
@@ -279,6 +280,17 @@ class ShellScriptManager {
     _watcher.cancelAllPending();
     final sw = Stopwatch()..start();
     final root = rootDirectory;
+    if (root != null && root.existsSync()) {
+      desktopPackRuntime.onRegisterManifest ??= (m) =>
+          _registry.setOverride(m, persist: false);
+      final packScan = desktopPackRuntime.scanAndRegister(
+        root,
+        restoreActive: true,
+      );
+      for (final diag in packScan.diagnostics) {
+        _publishPackDiagnostic(diag.packId, error: diag.toString());
+      }
+    }
     if (!_runtimeAvailable || root == null || !root.existsSync()) {
       return;
     }

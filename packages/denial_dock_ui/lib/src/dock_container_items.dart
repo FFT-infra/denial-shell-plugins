@@ -996,7 +996,7 @@ class _DockLabelBubble extends StatelessWidget {
   ) {
     final style = kitStyle.value;
     final tag = shape == DockLabelShape.tag;
-    final mac = style.archetype == KitShellArchetype.macos && !tag;
+    final mac = style.chrome.dockStackMacStyle && !tag;
     final palette = DockStackPalette.of(
       dark: theme.brightness == Brightness.dark,
     );

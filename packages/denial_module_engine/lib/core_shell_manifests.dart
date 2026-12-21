@@ -27,10 +27,13 @@ void registerCoreShellManifests() {
   shellManifestRegistry
     ..registerBuiltin(macShellManifest)
     ..registerBuiltin(taskbarShellManifest)
+    ..registerBuiltin(gnomeShellManifest)
+    ..registerBuiltin(plasmaShellManifest)
+    ..registerBuiltin(cosmicShellManifest)
     ..registerBuiltin(omarchyShellManifest)
     ..registerBuiltin(capsuleShellManifest)
     ..registerBuiltin(materialShellManifest)
-    // Legacy migration aliases -> 5 flagship profiles
+    // Legacy migration aliases -> 8 flagship profiles
     ..registerAlias('macos', 'mac')
     ..registerAlias('denial', 'mac')
     ..registerAlias('segments', 'mac')
@@ -44,11 +47,8 @@ void registerCoreShellManifests() {
     ..registerAlias('hyprpanel', 'capsule')
     ..registerAlias('axshell', 'capsule')
     ..registerAlias('clavis', 'capsule')
-    ..registerAlias('gnome', 'capsule')
-    ..registerAlias('cosmic', 'capsule')
     ..registerAlias('dms', 'material')
     ..registerAlias('windows', 'taskbar')
-    ..registerAlias('plasma', 'taskbar')
     ..loadPersistedOverrides();
 }
 

@@ -13,7 +13,7 @@ import 'package:denial_module_engine/kit_module_schema.dart'
 import 'package:denial_services/removable_storage_service.dart'
     show RemovableDriveVolume;
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 

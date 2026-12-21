@@ -5,11 +5,15 @@ import 'package:denial_design/kit_settings.dart';
 import 'package:denial_design/kit_settings_ui.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/theme.dart';
+import 'package:denial_module_engine/desktop_pack_loader.dart'
+    show desktopPackRuntime;
 import 'package:denial_module_engine/kit_module_schema.dart'
     show shellManifestRegistry;
 import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
+import 'package:denial_module_engine/manifest_settings_form.dart'
+    show ManifestSettingsForm, ShellBlueprintCustomSections;
 import 'package:denial_module_engine/shell_preset.dart';
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -122,6 +126,7 @@ class _ShellAppearanceHubPageState
     kitWidgetStyle.addListener(_changed);
     kitSettingsDensity.addListener(_changed);
     shellManifestRegistry.addListener(_changed);
+    desktopPackRuntime.addListener(_changed);
   }
 
   @override
@@ -148,6 +153,7 @@ class _ShellAppearanceHubPageState
     kitWidgetStyle.removeListener(_changed);
     kitSettingsDensity.removeListener(_changed);
     shellManifestRegistry.removeListener(_changed);
+    desktopPackRuntime.removeListener(_changed);
     super.dispose();
   }
 
@@ -168,7 +174,7 @@ class _ShellAppearanceHubPageState
           tabs: <KitSettingsPageTab>[
             KitSettingsPageTab(
               id: 'presets',
-              label: zh ? '预设' : 'Presets',
+              label: zh ? '风格' : 'Styles',
               icon: Icons.dashboard_customize_outlined,
             ),
             KitSettingsPageTab(
@@ -190,9 +196,18 @@ class _ShellAppearanceHubPageState
         ),
         if (activeTab == 'presets') ...<Widget>[
           const ShellPersonaSwitcherCard(),
+          const ManifestSettingsForm(),
+          const ShellBlueprintCustomSections(
+            hubId: 'appearance',
+            tabId: 'presets',
+          ),
           const ShellPaletteQuickPickerCard(),
         ] else if (activeTab == 'wallpaper') ...<Widget>[
           const ShellAppearanceWallpaperTab(),
+          const ShellBlueprintCustomSections(
+            hubId: 'appearance',
+            tabId: 'wallpaper',
+          ),
         ] else if (activeTab == 'material') ...<Widget>[
           KitSettingsSection(
             title: zh ? '设置界面' : 'Settings Window',
@@ -226,6 +241,10 @@ class _ShellAppearanceHubPageState
             ],
           ),
           _buildMaterialTab(context),
+          const ShellBlueprintCustomSections(
+            hubId: 'appearance',
+            tabId: 'material',
+          ),
           const KitSchemaSectionView(sectionId: 'appearance'),
         ] else ...<Widget>[
           ShellAppearanceMotionTab(
@@ -233,6 +252,10 @@ class _ShellAppearanceHubPageState
                 setState(() => _lookEditorExpanded = true),
           ),
           const ShellAppearanceTemplatesTab(),
+          const ShellBlueprintCustomSections(
+            hubId: 'appearance',
+            tabId: 'motion',
+          ),
         ],
       ],
     );
@@ -242,10 +265,14 @@ class _ShellAppearanceHubPageState
     final zh = kitIsChinese(context);
     final theme = context.shellTheme;
     final activeStyle = KitStyle.of(context);
+    final activePackName = desktopPackRuntime.activeDisplayName(zh: zh);
     final currentPreset = ShellPreset.byId(kitPreset.value);
     final looks = <KitStyle>[...KitStyle.allBuiltins, ...KitStyle.user];
     final sysOff = theme.transparencyMode == ShellTransparencyMode.off;
     final manifestOv = kitStyle.manifestOverride;
+    final activeLookLabel = activePackName != null
+        ? (manifestOv?.label ?? activePackName)
+        : kitTr(context, KitStyle.byId(currentPreset.look).label);
 
     if (_lookEditorExpanded) {
       return Column(
@@ -295,7 +322,7 @@ class _ShellAppearanceHubPageState
           onHeaderAction: () => setState(() => _lookEditorExpanded = true),
           note: context.tr(
             'A look changes colors, glass, corners, typography, and motion while keeping your layout intact. Current preset uses “{}”.',
-            kitTr(context, KitStyle.byId(currentPreset.look).label),
+            activeLookLabel,
           ),
           children: <Widget>[
             Padding(
@@ -371,7 +398,7 @@ class _ShellAppearanceHubPageState
                 frost: kitGlassFrost.value,
                 useSystemGlass: activeStyle.usesSystemGlass,
               ),
-              if (activeStyle.archetype == KitShellArchetype.denial)
+              if (activeStyle.chrome.usesSystemGlassByDefault)
                 KitSettingsRow(
                   label: context.tr('Liquid Glass'),
                   note: context.tr(

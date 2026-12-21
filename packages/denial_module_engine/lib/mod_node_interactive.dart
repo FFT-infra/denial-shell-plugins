@@ -78,25 +78,44 @@ Widget buildKitModList(
     );
   }
   if (items.isEmpty) return const SizedBox.shrink();
+  final maxItems = (node.atomOptions['maxItems'] as num?)?.round().clamp(1, 48) ?? 24;
+  final isHorizontal = node.direction == 'horizontal';
+  Widget buildItem(int i) {
+    final itemCtx = <String, Object?>{...ctx, 'item': items[i], 'index': i};
+    final built = buildNode(context, tpl, itemCtx);
+    if (tpl.keyExpr.isEmpty) return built;
+    final rawKey = lookupKitModPath(tpl.keyExpr, itemCtx);
+    final itemKey = rawKey != null
+        ? '$rawKey'
+        : evalKitModTemplate(tpl.keyExpr, itemCtx);
+    return KeyedSubtree(
+      key: ValueKey<String>('${tpl.id}:$itemKey'),
+      child: built,
+    );
+  }
+
+  if (isHorizontal) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: crossAlign,
+      children: <Widget>[
+        for (var i = 0; i < items.length && i < maxItems; i++) ...<Widget>[
+          if (i > 0 && node.gap > 0) SizedBox(width: node.gap),
+          if (tpl.flex > 0)
+            Flexible(flex: tpl.flex, child: buildItem(i))
+          else
+            buildItem(i),
+        ],
+      ],
+    );
+  }
   return Column(
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: crossAlign,
     children: <Widget>[
-      for (var i = 0; i < items.length && i < 16; i++) ...<Widget>[
+      for (var i = 0; i < items.length && i < maxItems; i++) ...<Widget>[
         if (i > 0 && node.gap > 0) SizedBox(height: node.gap),
-        () {
-          final itemCtx = <String, Object?>{...ctx, 'item': items[i]};
-          final built = buildNode(context, tpl, itemCtx);
-          if (tpl.keyExpr.isEmpty) return built;
-          final rawKey = lookupKitModPath(tpl.keyExpr, itemCtx);
-          final itemKey = rawKey != null
-              ? '$rawKey'
-              : evalKitModTemplate(tpl.keyExpr, itemCtx);
-          return KeyedSubtree(
-            key: ValueKey<String>('${tpl.id}:$itemKey'),
-            child: built,
-          );
-        }(),
+        buildItem(i),
       ],
     ],
   );

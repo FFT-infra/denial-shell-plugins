@@ -1,0 +1,304 @@
+{
+  "id": "omarchy",
+  "label": "Omarchy style",
+  "accent": "palette",
+  "palette": "tokyo-night",
+  "appearance": "system",
+  "accentMenuRows": false,
+  "font": {
+    "family": "JetBrainsMono",
+    "package": "denial_flutter_sdk",
+    "scale": 0.93,
+    "weight": 0
+  },
+  "density": 1.0,
+  "corners": {
+    "scale": 0.0,
+    "followShell": false
+  },
+  "border": {
+    "width": 2.0,
+    "tone": "hairline"
+  },
+  "opaque": true,
+  "surfaceMode": "solid",
+  "panelStyle": "anchored",
+  "archetype": "omarchy",
+  "windowFrame": {
+    "id": "omarchy",
+    "titleBarHeight": 34.0,
+    "borders": {
+      "left": 2.0,
+      "top": 2.0,
+      "right": 2.0,
+      "bottom": 2.0
+    },
+    "resizeReach": 12.0,
+    "cornerRadiusTop": 0.0,
+    "cornerRadiusBottom": 0.0,
+    "material": "solid",
+    "showAppIcon": true,
+    "appIconSize": 15.0,
+    "titleAlign": "left",
+    "titleFontSize": 12.0,
+    "titleFontWeight": 600,
+    "activeAccentStripWidth": 3.0,
+    "buttonSide": "right",
+    "buttonStyle": "compact",
+    "buttonOrder": [
+      "minimize",
+      "maximize",
+      "close"
+    ],
+    "buttonWidth": 34.0,
+    "buttonRadius": 0.0,
+    "buttonGap": 0.0,
+    "buttonEdgePadding": 0.0,
+    "showGlyphsOnGroupHoverOnly": false,
+    "enableQuickTileOnZoom": false,
+    "darkActive": {
+      "bar": "#FF14161B",
+      "border": "#FF7AA2F7",
+      "text": "#F5FFFFFF",
+      "buttonHover": "#22FFFFFF",
+      "closeHoverBg": "#FFD9383A",
+      "closeHoverFg": "#FFFFFFFF",
+      "trafficClose": "#FFFF5F57",
+      "trafficMinimize": "#FFFEBC2E",
+      "trafficZoom": "#FF28C840",
+      "trafficGlyph": "#B8000000",
+      "useAccentBorder": true
+    },
+    "darkInactive": {
+      "bar": "#FF0E1014",
+      "border": "#33FFFFFF",
+      "text": "#6EFFFFFF",
+      "buttonHover": "#22FFFFFF",
+      "closeHoverBg": "#FFD9383A",
+      "closeHoverFg": "#FFFFFFFF",
+      "trafficClose": "#FF4A4D55",
+      "trafficMinimize": "#FF4A4D55",
+      "trafficZoom": "#FF4A4D55",
+      "trafficGlyph": "#B8000000"
+    },
+    "lightActive": {
+      "bar": "#FFF5F6F8",
+      "border": "#FF34548A",
+      "text": "#EB101216",
+      "buttonHover": "#18000000",
+      "closeHoverBg": "#FFD9383A",
+      "closeHoverFg": "#FFFFFFFF",
+      "trafficClose": "#FFFF5F57",
+      "trafficMinimize": "#FFFEBC2E",
+      "trafficZoom": "#FF28C840",
+      "trafficGlyph": "#B8000000",
+      "useAccentBorder": true
+    },
+    "lightInactive": {
+      "bar": "#FFE7E9EE",
+      "border": "#24000000",
+      "text": "#6E101216",
+      "buttonHover": "#18000000",
+      "closeHoverBg": "#FFD9383A",
+      "closeHoverFg": "#FFFFFFFF",
+      "trafficClose": "#FFC7C7CC",
+      "trafficMinimize": "#FFC7C7CC",
+      "trafficZoom": "#FFC7C7CC",
+      "trafficGlyph": "#B8000000"
+    }
+  },
+  "ccShowPowerRow": true,
+  "shadow": 0.0,
+  "materials": {
+    "dock": {
+      "dark": {
+        "fill": "surface",
+        "sigma": null,
+        "strength": 1.0,
+        "saturation": 1.0,
+        "radius": 0.0,
+        "continuous": false,
+        "outer": null,
+        "inner": null,
+        "shadow": null,
+        "solid": 0.9
+      },
+      "light": {
+        "fill": "surface",
+        "sigma": null,
+        "strength": 1.0,
+        "saturation": 1.0,
+        "radius": 0.0,
+        "continuous": false,
+        "outer": null,
+        "inner": null,
+        "shadow": null,
+        "solid": 0.9
+      }
+    },
+    "popover": {
+      "dark": {
+        "fill": "panel",
+        "sigma": null,
+        "strength": 1.0,
+        "saturation": 1.0,
+        "radius": 0.0,
+        "continuous": false,
+        "outer": null,
+        "inner": {
+          "tone": "border@0.85",
+          "width": 2.0,
+          "edges": "all",
+          "tail": 0.0,
+          "reach": 0.0
+        },
+        "shadow": null,
+        "solid": 0.98
+      },
+      "light": {
+        "fill": "panel",
+        "sigma": null,
+        "strength": 1.0,
+        "saturation": 1.0,
+        "radius": 0.0,
+        "continuous": false,
+        "outer": null,
+        "inner": {
+          "tone": "border@0.85",
+          "width": 2.0,
+          "edges": "all",
+          "tail": 0.0,
+          "reach": 0.0
+        },
+        "shadow": null,
+        "solid": 0.98
+      }
+    },
+    "menu": {
+      "dark": {
+        "fill": "panel",
+        "sigma": null,
+        "strength": 1.0,
+        "saturation": 1.0,
+        "radius": 0.0,
+        "continuous": false,
+        "outer": null,
+        "inner": {
+          "tone": "border@0.85",
+          "width": 2.0,
+          "edges": "all",
+          "tail": 0.0,
+          "reach": 0.0
+        },
+        "shadow": null,
+        "solid": 0.98
+      },
+      "light": {
+        "fill": "panel",
+        "sigma": null,
+        "strength": 1.0,
+        "saturation": 1.0,
+        "radius": 0.0,
+        "continuous": false,
+        "outer": null,
+        "inner": {
+          "tone": "border@0.85",
+          "width": 2.0,
+          "edges": "all",
+          "tail": 0.0,
+          "reach": 0.0
+        },
+        "shadow": null,
+        "solid": 0.98
+      }
+    },
+    "card": {
+      "dark": {
+        "fill": "panel",
+        "sigma": null,
+        "strength": 1.0,
+        "saturation": 1.0,
+        "radius": 0.0,
+        "continuous": false,
+        "outer": null,
+        "inner": {
+          "tone": "hairline",
+          "width": 1.0,
+          "edges": "all",
+          "tail": 0.0,
+          "reach": 0.0
+        },
+        "shadow": null,
+        "solid": 0.99
+      },
+      "light": {
+        "fill": "panel",
+        "sigma": null,
+        "strength": 1.0,
+        "saturation": 1.0,
+        "radius": 0.0,
+        "continuous": false,
+        "outer": null,
+        "inner": {
+          "tone": "hairline",
+          "width": 1.0,
+          "edges": "all",
+          "tail": 0.0,
+          "reach": 0.0
+        },
+        "shadow": null,
+        "solid": 0.99
+      }
+    },
+    "cardLayout": {
+      "width": 348.0,
+      "gap": 6.0,
+      "edge": 10.0,
+      "peek": 4.0,
+      "inset": 8.0,
+      "dim": 0.05,
+      "dimReach": 40.0
+    }
+  },
+  "motion": {
+    "liquid": false,
+    "pace": 1.25,
+    "entry": "zoom",
+    "bead": [
+      0.97,
+      0.97
+    ],
+    "panelGrow": [
+      760.0,
+      1.0
+    ],
+    "panelShrink": [
+      1100.0,
+      1.0
+    ],
+    "press": [
+      900.0,
+      1.0
+    ],
+    "switch": [
+      900.0,
+      1.0
+    ]
+  },
+  "icons": {
+    "tint": "original",
+    "weight": 1.0
+  },
+  "islandAspect": 2.0714285714285716,
+  "dock": {
+    "kin": "terminal",
+    "opacity": 0,
+    "radius": 0,
+    "border": false,
+    "gap": 3,
+    "iconSize": 36,
+    "magnify": true,
+    "magnifyAmount": 0.15,
+    "indicator": "none"
+  }
+}

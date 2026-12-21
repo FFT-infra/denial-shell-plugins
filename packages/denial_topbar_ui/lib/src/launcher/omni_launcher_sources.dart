@@ -158,6 +158,49 @@ Set<String> readOmniDockPinnedAppIds() {
   return out;
 }
 
+/// Reads an ordered, deduplicated list of canonical pinned application IDs
+/// (one entry per pinned app, stripping any `desktop:` prefix so taskbar and
+/// Start menu never render duplicate or broken fallback icons).
+List<String> readOmniDockPinnedAppList() {
+  final out = <String>[];
+  final seen = <String>{};
+  void addCanonical(String raw) {
+    var clean = raw.trim();
+    if (clean.isEmpty) return;
+    if (clean.toLowerCase().startsWith('desktop:')) {
+      clean = clean.substring('desktop:'.length).trim();
+    }
+    if (clean.isEmpty) return;
+    var stem = clean.toLowerCase();
+    if (stem.endsWith('.desktop')) {
+      stem = stem.substring(0, stem.length - '.desktop'.length);
+    }
+    if (stem.isEmpty || !seen.add(stem)) return;
+    out.add(clean);
+  }
+
+  final raw = KitJsonFileStore(
+    KitJsonFileStore.pluginFile('denial_dock.json'),
+  ).readSync();
+  final pinned = raw['pinnedApplications'];
+  if (pinned is List) {
+    for (final item in pinned) {
+      if (item is Map) {
+        final appId = item['appId']?.toString().trim() ?? '';
+        final id = item['id']?.toString().trim() ?? '';
+        addCanonical(appId.isNotEmpty ? appId : id);
+      }
+    }
+  }
+  final primary = shellSurfaceInstances.byId('primary');
+  if (primary?.pinnedApps != null) {
+    for (final id in primary!.pinnedApps!) {
+      addCanonical(id);
+    }
+  }
+  return out;
+}
+
 /// Runs bounded async `fd` file search scoped to `$HOME` (or explicit path)
 /// while excluding heavy build/cache trees and deterministically ranking hits
 /// with [rankOmniFiles].

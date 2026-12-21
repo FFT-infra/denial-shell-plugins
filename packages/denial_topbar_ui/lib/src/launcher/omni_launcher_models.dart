@@ -89,14 +89,18 @@ const Map<String, OmniLauncherSkin> _kPresetAutoSkins =
     };
 
 /// Resolves effective [OmniLauncherSkin] from configured preference
-/// (`'auto'|'spotlight'|'bento'|'grid'`) and active preset / archetype name.
+/// (`'auto'|'spotlight'|'fluent'|'terminal'|'bento'|'grid'`), active
+/// `KitChromeSpec.launcherSkin`, and legacy preset / archetype fallbacks.
 OmniLauncherSkin resolveOmniLauncherSkin({
   required String configuredSkin,
+  String? chromeLauncherSkin,
   String archetypeName = '',
   String presetId = '',
 }) {
   final explicit = OmniLauncherSkin.tryParse(configuredSkin);
   if (explicit != null) return explicit;
+  final fromChrome = OmniLauncherSkin.tryParse(chromeLauncherSkin);
+  if (fromChrome != null) return fromChrome;
   final presetKey = presetId.trim().toLowerCase();
   if (_kPresetAutoSkins.containsKey(presetKey)) {
     return _kPresetAutoSkins[presetKey]!;

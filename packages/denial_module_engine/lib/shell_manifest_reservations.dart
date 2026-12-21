@@ -269,7 +269,9 @@ ShellManifestReservationResult resolveManifestReservations({
         final axisInsets = edge.isHorizontal
             ? (insets.top + insets.bottom)
             : (insets.left + insets.right);
-        final effective = (surface.placement.thickness + axisInsets) * scale;
+        final baseThickness =
+            surface.placement.reserveThickness ?? surface.placement.thickness;
+        final effective = (baseThickness + axisInsets) * scale;
         final ownerId = _ownerIdFor(surface);
         if (surface.lifecycle.workAreaStackMode ==
             ShellWorkAreaStackMode.stack) {

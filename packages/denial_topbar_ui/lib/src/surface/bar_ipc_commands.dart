@@ -8,11 +8,14 @@ import 'package:denial_design/kit_material.dart' show KitTier;
 import 'package:denial_design/kit_output_target.dart'
     show resolveTargetOutputMonitorId;
 import 'package:denial_design/kit_settings.dart' show openKitSettingsPage;
+import 'package:denial_design/kit_store.dart' show kitStore;
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/settings.dart' show shellSettingsProvider;
 import 'package:denial_flutter_sdk/state.dart'
     show displayLayoutProvider, shellControllerProvider;
 import 'package:denial_module_engine/desktop_icons_spec.dart';
+import 'package:denial_module_engine/desktop_pack_loader.dart'
+    show desktopPackRuntime;
 import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
 import 'package:denial_module_engine/shell_preset.dart';
@@ -28,6 +31,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../bar_hud.dart';
 import '../bar_preferences.dart';
+import 'shell_window_frame_sync.dart' show setKitGtkWindowControlsSync;
 import '../bar_settings.dart';
 import '../desktop/desktop_icons_prefs.dart';
 import '../launcher/launchpad_warm_host.dart' show shellLaunchpadRuntime;
@@ -461,6 +465,21 @@ class BarIpcCommandDispatcher {
         return 'ok';
       case 'reload':
         final id = cmd.args.length > 1 ? cmd.args[1].trim() : '';
+        final root = kitStore.file?.parent;
+        if (root != null && root.existsSync()) {
+          final activeBefore = desktopPackRuntime.activePackId;
+          desktopPackRuntime.scanAndRegister(root, restoreActive: false);
+          if (activeBefore != null) {
+            final refreshed = desktopPackRuntime.byId(activeBefore);
+            if (refreshed != null) {
+              desktopPackRuntime.activate(
+                refreshed,
+                persist: false,
+                playStartupSound: false,
+              );
+            }
+          }
+        }
         if (id.isEmpty) {
           await shellScriptManager.reloadAll();
         } else {
@@ -587,18 +606,35 @@ class BarIpcCommandDispatcher {
         }
       case 'preset':
         if (words.length > 1) {
-          shellScriptManager.deactivateShell();
-          shellManifestRegistry.clearAllOverrides(persist: true);
+          final requestedId = words[1].trim();
+          var pack = desktopPackRuntime.byId(requestedId);
+          if (pack == null) {
+            final root = kitStore.file?.parent;
+            if (root != null && root.existsSync()) {
+              desktopPackRuntime.scanAndRegister(root, restoreActive: false);
+              pack = desktopPackRuntime.byId(requestedId);
+            }
+          }
+          if (pack != null) {
+            shellScriptManager.deactivateShell();
+            desktopPackRuntime.activate(pack, persist: true);
+            break;
+          }
           _preOverridePreset = null;
           final fresh =
               words.length > 2 && words[2].toLowerCase() == 'fresh';
-          applyShellPreset(ref, ShellPreset.byId(words[1]), fresh: fresh);
+          applyShellPreset(ref, ShellPreset.byId(requestedId), fresh: fresh);
         }
       case 'dock':
         if (words.length > 1 && words[1] == 'toggle') {
           kitDockEnabled.value = !kitDockEnabled.value;
         } else {
           kitDockEnabled.value = words.length < 2 || words[1] != 'off';
+        }
+      case 'windowcontrols':
+        if (words.length > 1) {
+          final arg = words[1].toLowerCase();
+          setKitGtkWindowControlsSync(arg == 'on' || arg == 'true' || arg == '1');
         }
       case 'glassfrost':
         final parsed = words.length > 1 ? double.tryParse(words[1]) : null;

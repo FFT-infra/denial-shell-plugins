@@ -94,7 +94,7 @@ class IslandFeel {
   /// [KitPanelEntry] and popup spring pace.
   static IslandFeel of(KitStyle style) {
     if (style.liquid) return liquid;
-    if (style.archetype == KitShellArchetype.macos) return macos;
+    if (style.chrome.islandMacMotion) return macos;
     return _made.putIfAbsent(style, () {
       final pace = islandPace(style.panelGrow.stiffness);
       final (growBase, shrinkBase, gulpBase) = switch (style.look.entry) {

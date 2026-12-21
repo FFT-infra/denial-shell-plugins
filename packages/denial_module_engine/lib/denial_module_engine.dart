@@ -1,4 +1,5 @@
 export 'desktop_icons_spec.dart';
+export 'desktop_pack_loader.dart';
 export 'island_engine.dart';
 export 'kit_module_runtime.dart';
 export 'kit_module_schema.dart';
