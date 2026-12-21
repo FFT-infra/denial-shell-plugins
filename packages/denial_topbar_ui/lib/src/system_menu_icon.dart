@@ -30,6 +30,7 @@ const List<SystemMenuIconMeta> systemMenuIconCatalog = <SystemMenuIconMeta>[
   SystemMenuIconMeta(id: 'grid', label: 'Apps Grid'),
   SystemMenuIconMeta(id: 'terminal', label: 'Terminal'),
   SystemMenuIconMeta(id: 'spark', label: 'Spark'),
+  SystemMenuIconMeta(id: 'power', label: 'Power'),
 ];
 
 /// System-menu mark rendered in [ink] (monochrome by default) or full brand
@@ -88,6 +89,9 @@ class SystemMenuGlyph extends StatelessWidget {
     }
     if (resolved == 'grid' && !colorful) {
       return BarGlyph(BarIcons.squareGrid, size: size, color: ink);
+    }
+    if (resolved == 'power') {
+      return BarGlyph(BarIcons.power, size: size, color: ink);
     }
     return KitCachedVector(
       cacheKey: ('sys_icon', resolved, ink.toARGB32(), colorful),

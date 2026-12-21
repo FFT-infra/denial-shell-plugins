@@ -338,7 +338,7 @@ ShellManifest _canonicalPanelSource(String family) => switch (family) {
   'cosmic' => cosmicShellManifest,
   'omarchy' => omarchyShellManifest,
   'capsule' => capsuleShellManifest,
-  'material' => materialShellManifest,
+  'material' || 'dux' || 'dms' => materialShellManifest,
   _ => macShellManifest,
 };
 

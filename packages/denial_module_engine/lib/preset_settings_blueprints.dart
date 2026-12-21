@@ -72,23 +72,25 @@ final ShellSettingsBlueprint kDenialSettingsBlueprint = _presetBlueprint(
   barPreferredTab: 'surfaces',
 );
 
-/// DankMaterialShell blueprint highlighting Wallpaper HCT & Material You theming.
+/// Dux Shell (DankMaterialShell) blueprint highlighting independent pill bar
+/// (`DBar`), 7-column Control Center, DDash dashboard, and gradient focus ring.
 final ShellSettingsBlueprint kDmsSettingsBlueprint = _presetBlueprint(
-  barTitle: 'DankBar & Desktop',
-  barZhTitle: 'DankBar 与桌面',
-  barSubtitle: 'Arrange DankBar modules, Bento dashboard layout, and desktop widgets.',
-  barZhSubtitle: '管理 DankBar 状态模块、Bento 仪表盘分区与桌面小组件。',
+  barTitle: 'Dux Pill Bar (DBar)',
+  barZhTitle: 'Dux 胶囊顶栏',
+  barSubtitle: 'Configure Dux independent dark frosted pills, workspace switcher, seconds clock, notepad, telemetry, and power menu.',
+  barZhSubtitle: '自定义 Dux 独立暗色磨砂胶囊、工作区药丸、秒级时钟、便签、系统监控与电源菜单。',
   dockTitle: 'Dock',
   dockZhTitle: '程序坞',
-  dockSubtitle: 'Adjust floating dock placement, icon scale, and visibility rules.',
-  dockZhSubtitle: '调整悬浮坞位置、图标缩放与显示触发规则。',
+  dockSubtitle: 'Dock is hidden by default for full-height Dux workspace.',
+  dockZhSubtitle: '默认隐藏底坞以保留完整纵向空间，可按需开启。',
   barHiddenTabs: const <String>['island'],
   barPreferredTab: 'layout',
+  hideDockHub: true,
   appearanceOverride: const ShellSettingsHubOverride(
-    title: 'Material You & Wallpaper',
-    zhTitle: '动态配色与壁纸质感',
-    subtitle: 'Tune wallpaper HCT palette extraction, surface tint, and subtle motion.',
-    zhSubtitle: '调整壁纸 HCT 取色、Material You 表面质感与轻盈动效。',
+    title: 'Dux Shell & Material Palette',
+    zhTitle: 'Dux 暗色磨砂与配色',
+    subtitle: 'Tune dark frosted pills, pastel accent, and gradient window focus border.',
+    zhSubtitle: '自定义暗色磨砂药丸、浅绿强调色与黄青渐变聚焦边框。',
     preferredTab: 'material',
   ),
 );
@@ -257,7 +259,7 @@ final ShellSettingsBlueprint kMaterialSettingsBlueprint = _presetBlueprint(
   ),
 );
 
-/// Lookup map of canonical built-in [ShellSettingsBlueprint]s for all 15 presets.
+/// Lookup map of canonical built-in [ShellSettingsBlueprint]s for all presets.
 final Map<String, ShellSettingsBlueprint> kBuiltinPresetSettingsBlueprints =
     Map<String, ShellSettingsBlueprint>.unmodifiable(
       <String, ShellSettingsBlueprint>{
@@ -266,6 +268,7 @@ final Map<String, ShellSettingsBlueprint> kBuiltinPresetSettingsBlueprints =
         'windows': kWindowsSettingsBlueprint,
         'taskbar': kWindowsSettingsBlueprint,
         'dms': kDmsSettingsBlueprint,
+        'dux': kDmsSettingsBlueprint,
         'noctalia': kNoctaliaSettingsBlueprint,
         'capsule': kNoctaliaSettingsBlueprint,
         'caelestia': kCaelestiaSettingsBlueprint,

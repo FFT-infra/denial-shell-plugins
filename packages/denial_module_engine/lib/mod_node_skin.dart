@@ -4,9 +4,12 @@
 /// pressed, and active state styling.
 library;
 
+import 'dart:async' show Timer;
 import 'dart:io' show File;
 import 'dart:math' as math;
 
+import 'package:denial_design/kit_glass.dart' show KitGlass, kitMaterialOf;
+import 'package:denial_design/kit_material.dart' show KitTier;
 import 'package:denial_design/kit_style.dart';
 import 'package:flutter/widgets.dart';
 
@@ -212,7 +215,29 @@ bool nodeHasRichSkin(KitModNode node) =>
     node.cornerRadii.length == 4 ||
     (node.boxShadow != null && node.boxShadow!.isNotEmpty) ||
     (node.nineSlice != null && node.nineSlice!.isNotEmpty) ||
-    (node.stateStyles != null && node.stateStyles!.isNotEmpty);
+    (node.stateStyles != null && node.stateStyles!.isNotEmpty) ||
+    node.glassProfile == 'dock' ||
+    node.glassProfile == 'popover';
+
+const Cubic _kFastSpatialCurve = Cubic(0.42, 1.67, 0.21, 0.90);
+const Cubic _kDefaultSpatialCurve = Cubic(0.38, 1.21, 0.22, 1.0);
+
+Curve _resolveSkinCurve(KitModNode node) =>
+    switch (node.animate?['curve']?.toString()) {
+      'linear' => Curves.linear,
+      'easeIn' => Curves.easeIn,
+      'easeOut' => Curves.easeOut,
+      'easeInOut' => Curves.easeInOut,
+      'defaultSpatial' => _kDefaultSpatialCurve,
+      'fastSpatial' => _kFastSpatialCurve,
+      _ => _kFastSpatialCurve,
+    };
+
+Duration _resolveSkinDuration(KitModNode node) {
+  final rawMs = node.animate?['durationMs'];
+  final ms = rawMs is num ? rawMs.round().clamp(60, 1200) : 180;
+  return Duration(milliseconds: ms);
+}
 
 /// Wraps [child] in a decorated box supporting gradients, 3D bevels, per-corner
 /// radii, shadows, 9-slice skins, and native hover/pressed/active state styles.
@@ -315,6 +340,12 @@ Widget _paintSkinnedBox(
       ? _parseSkinColor(context, statePatch['bg'], ctx)
       : baseBg;
   final effectiveBorder = bevel ?? baseBorder;
+  final glassTier = switch (node.glassProfile) {
+    'dock' => KitTier.dock,
+    'popover' || 'blur' || 'flat' => KitTier.popover,
+    _ => null,
+  };
+  final useStagecraftGlass = glassTier != null && gradient == null;
 
   Widget body = node.padding > 0
       ? Padding(padding: EdgeInsets.all(node.padding), child: child)
@@ -335,24 +366,66 @@ Widget _paintSkinnedBox(
 
   final hasDeco =
       gradient != null ||
-      stateBg != null ||
+      (!useStagecraftGlass && stateBg != null) ||
       effectiveBorder != null ||
       shadows != null;
 
-  Widget out = Container(
-    width: isSelfSized ? null : node.width,
-    height: isSelfSized ? null : node.height,
-    decoration: hasDeco
-        ? BoxDecoration(
-            color: gradient == null ? stateBg : null,
-            gradient: gradient,
-            border: effectiveBorder,
-            borderRadius: radius,
-            boxShadow: shadows,
-          )
-        : null,
-    child: body,
-  );
+  final animateBox =
+      (node.stateStyles != null && node.stateStyles!.isNotEmpty) ||
+      node.animate != null;
+
+  Widget out = animateBox
+      ? AnimatedContainer(
+          duration: _resolveSkinDuration(node),
+          curve: _resolveSkinCurve(node),
+          width: isSelfSized ? null : node.width,
+          height: isSelfSized ? null : node.height,
+          decoration: hasDeco
+              ? BoxDecoration(
+                  color: (gradient == null && !useStagecraftGlass)
+                      ? stateBg
+                      : null,
+                  gradient: gradient,
+                  border: effectiveBorder,
+                  borderRadius: radius,
+                  boxShadow: shadows,
+                )
+              : null,
+          child: body,
+        )
+      : Container(
+          width: isSelfSized ? null : node.width,
+          height: isSelfSized ? null : node.height,
+          decoration: hasDeco
+              ? BoxDecoration(
+                  color: (gradient == null && !useStagecraftGlass)
+                      ? stateBg
+                      : null,
+                  gradient: gradient,
+                  border: effectiveBorder,
+                  borderRadius: radius,
+                  boxShadow: shadows,
+                )
+              : null,
+          child: body,
+        );
+
+  if (useStagecraftGlass) {
+    final glassR = radius.topLeft.x;
+    out = ClipRRect(
+      borderRadius: radius,
+      child: KitGlass(
+        material: kitMaterialOf(context, glassTier),
+        radius: glassR,
+        fill: stateBg,
+        elevation: glassTier == KitTier.popover ? 1 : 0,
+        grouped: glassTier == KitTier.dock,
+        blur: true,
+        tier: glassTier,
+        child: out,
+      ),
+    );
+  }
 
   final stateOpacity = (statePatch?['opacity'] as num?)?.toDouble();
   if (stateOpacity != null && stateOpacity >= 0 && stateOpacity < 1) {
@@ -384,9 +457,30 @@ class _KitModStatefulSkinBox extends StatefulWidget {
   State<_KitModStatefulSkinBox> createState() => _KitModStatefulSkinBoxState();
 }
 
-class _KitModStatefulSkinBoxState extends State<_KitModStatefulSkinBox> {
+class _KitModStatefulSkinBoxState extends State<_KitModStatefulSkinBox>
+    with SingleTickerProviderStateMixin {
   bool _hovered = false;
   bool _pressed = false;
+  Timer? _pulseTimer;
+  Offset? _rippleOrigin;
+  late final AnimationController _rippleCtrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 280),
+  );
+
+  @override
+  void dispose() {
+    _pulseTimer?.cancel();
+    _rippleCtrl.dispose();
+    super.dispose();
+  }
+
+  void _releasePress() {
+    _pulseTimer?.cancel();
+    _pulseTimer = Timer(const Duration(milliseconds: 90), () {
+      if (mounted && _pressed) setState(() => _pressed = false);
+    });
+  }
 
   Map<String, Object?>? _resolveMergedPatch() {
     final styles = widget.node.stateStyles;
@@ -410,7 +504,78 @@ class _KitModStatefulSkinBoxState extends State<_KitModStatefulSkinBox> {
 
   @override
   Widget build(BuildContext context) {
+    final patch = _resolveMergedPatch();
+    final wantRipple =
+        widget.node.atomOptions['ripple'] == true ||
+        widget.node.stateStyles?['ripple'] == true;
+    final targetScale =
+        ((patch?['scale'] as num?)?.toDouble() ?? 1.0).clamp(0.85, 1.15);
+    final style = KitStyle.of(context);
+    final radius = resolveKitModBorderRadius(
+      widget.node,
+      style,
+      defaultRadius: widget.isBar ? 10 : 12,
+      stateOverride: patch,
+    );
+
+    Widget box = _paintSkinnedBox(
+      context,
+      node: widget.node,
+      ctx: widget.ctx,
+      child: widget.child,
+      baseBg: widget.baseBg,
+      baseBorder: widget.baseBorder,
+      isBar: widget.isBar,
+      isSelfSized: widget.isSelfSized,
+      statePatch: patch,
+    );
+
+    if (wantRipple) {
+      final rippleColor =
+          _parseSkinColor(context, patch?['rippleColor'], widget.ctx) ??
+          const Color(0xFFEBEEF0);
+      box = ClipRRect(
+        borderRadius: radius,
+        child: Stack(
+          fit: StackFit.passthrough,
+          children: <Widget>[
+            box,
+            Positioned.fill(
+              child: IgnorePointer(
+                child: AnimatedBuilder(
+                  animation: _rippleCtrl,
+                  builder: (_, _) => CustomPaint(
+                    painter: _KitModStateLayerPainter(
+                      origin: _rippleOrigin,
+                      progress: _rippleCtrl.value,
+                      color: rippleColor,
+                      hovered: _hovered,
+                      pressed: _pressed,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (targetScale != 1.0 ||
+        (widget.node.stateStyles?['pressed'] is Map &&
+            (widget.node.stateStyles!['pressed'] as Map).containsKey('scale'))) {
+      box = AnimatedScale(
+        scale: targetScale,
+        duration: _resolveSkinDuration(widget.node),
+        curve: _resolveSkinCurve(widget.node),
+        child: box,
+      );
+    }
+
     return MouseRegion(
+      cursor: widget.node.onTap != null
+          ? SystemMouseCursors.click
+          : SystemMouseCursors.basic,
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() {
         _hovered = false;
@@ -418,21 +583,64 @@ class _KitModStatefulSkinBoxState extends State<_KitModStatefulSkinBox> {
       }),
       child: Listener(
         behavior: HitTestBehavior.translucent,
-        onPointerDown: (_) => setState(() => _pressed = true),
-        onPointerUp: (_) => setState(() => _pressed = false),
-        onPointerCancel: (_) => setState(() => _pressed = false),
-        child: _paintSkinnedBox(
-          context,
-          node: widget.node,
-          ctx: widget.ctx,
-          child: widget.child,
-          baseBg: widget.baseBg,
-          baseBorder: widget.baseBorder,
-          isBar: widget.isBar,
-          isSelfSized: widget.isSelfSized,
-          statePatch: _resolveMergedPatch(),
-        ),
+        onPointerDown: (e) {
+          _pulseTimer?.cancel();
+          setState(() => _pressed = true);
+          if (wantRipple) {
+            _rippleOrigin = e.localPosition;
+            _rippleCtrl.forward(from: 0.0);
+          }
+        },
+        onPointerUp: (_) => _releasePress(),
+        onPointerCancel: (_) {
+          _pulseTimer?.cancel();
+          setState(() => _pressed = false);
+        },
+        child: box,
       ),
     );
   }
+}
+
+class _KitModStateLayerPainter extends CustomPainter {
+  const _KitModStateLayerPainter({
+    required this.origin,
+    required this.progress,
+    required this.color,
+    required this.hovered,
+    required this.pressed,
+  });
+
+  final Offset? origin;
+  final double progress;
+  final Color color;
+  final bool hovered;
+  final bool pressed;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (hovered) {
+      canvas.drawRect(
+        Offset.zero & size,
+        Paint()..color = color.withValues(alpha: pressed ? 0.11 : 0.06),
+      );
+    }
+    if (origin != null && progress > 0.0 && progress < 1.0) {
+      final eased = Curves.easeOutCubic.transform(progress);
+      final maxR = math.sqrt(size.width * size.width + size.height * size.height);
+      canvas.drawCircle(
+        origin!,
+        maxR * eased,
+        Paint()..color = color.withValues(alpha: (1.0 - progress) * 0.18),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _KitModStateLayerPainter old) =>
+      old.progress != progress ||
+      old.origin != origin ||
+      old.hovered != hovered ||
+      old.pressed != pressed ||
+      old.color != color;
 }

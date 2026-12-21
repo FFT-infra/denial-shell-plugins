@@ -14,6 +14,7 @@ const List<String> systemMenuIconIds = <String>[
   'grid',
   'terminal',
   'spark',
+  'power',
 ];
 
 const Set<String> knownSystemMenuIcons = <String>{
@@ -29,6 +30,7 @@ const Set<String> knownSystemMenuIcons = <String>{
   'grid',
   'terminal',
   'spark',
+  'power',
 };
 
 String? _cachedDetectedIconId;

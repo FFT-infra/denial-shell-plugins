@@ -76,7 +76,7 @@ const String kDenialScriptUiPrelude = r'''
     };
     var strFields = [
       'keyExpr', 'text', 'zhText', 'icon', 'imageUrl', 'valueExpr',
-      'seriesExpr', 'barStyle', 'orientation', 'fontWeight',
+      'seriesExpr', 'barStyle', 'orientation', 'fontWeight', 'fontFamily',
       'colorRole', 'bgRole', 'borderColorRole', 'glassProfile',
       'align', 'visibleWhen', 'atomId',
       'shape', 'placeholder', 'value', 'direction',
@@ -116,11 +116,18 @@ const String kDenialScriptUiPrelude = r'''
 
     if (Array.isArray(p.seriesExprs)) node.seriesExprs = _cloneJson(p.seriesExprs);
     if (Array.isArray(p.seriesColors)) node.seriesColors = _cloneJson(p.seriesColors);
+    if (Array.isArray(p.cornerRadii)) node.cornerRadii = _cloneJson(p.cornerRadii);
     if (Array.isArray(p.mimeTypes)) node.mimeTypes = _cloneJson(p.mimeTypes);
     if (Array.isArray(p.options)) node.options = _cloneJson(p.options);
     if (_isPlainObject(p.atomOptions)) node.atomOptions = _cloneJson(p.atomOptions);
     if (_isPlainObject(p.dragSource)) node.dragSource = _cloneJson(p.dragSource);
     if (_isPlainObject(p.animate)) node.animate = _cloneJson(p.animate);
+    if (_isPlainObject(p.gradient)) node.gradient = _cloneJson(p.gradient);
+    if (_isPlainObject(p.bevel)) node.bevel = _cloneJson(p.bevel);
+    if (_isPlainObject(p.boxShadow)) node.boxShadow = _cloneJson(p.boxShadow);
+    if (_isPlainObject(p.nineSlice)) node.nineSlice = _cloneJson(p.nineSlice);
+    if (_isPlainObject(p.stateStyles)) node.stateStyles = _cloneJson(p.stateStyles);
+    if (_isPlainObject(p.textShadow)) node.textShadow = _cloneJson(p.textShadow);
     if (Array.isArray(p.commands)) node.commands = _cloneJson(p.commands);
 
     var actionFields = [
@@ -134,6 +141,20 @@ const String kDenialScriptUiPrelude = r'''
       if (p[af] !== undefined) {
         var act = _normalizeAction(p[af]);
         if (act !== undefined) node[af] = act;
+      }
+    }
+    if (p.onSwipeLeft !== undefined) {
+      var swL = _normalizeAction(p.onSwipeLeft);
+      if (swL !== undefined) {
+        node.atomOptions = node.atomOptions || {};
+        node.atomOptions.onSwipeLeft = swL;
+      }
+    }
+    if (p.onSwipeRight !== undefined) {
+      var swR = _normalizeAction(p.onSwipeRight);
+      if (swR !== undefined) {
+        node.atomOptions = node.atomOptions || {};
+        node.atomOptions.onSwipeRight = swR;
       }
     }
 

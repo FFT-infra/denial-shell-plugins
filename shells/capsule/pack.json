@@ -22,15 +22,17 @@
     "barEdge": "top",
     "barShape": "floating",
     "includeIsland": false,
-    "workspaceStyle": "numbers",
+    "workspaceStyle": "dots",
     "barStart": [
       "system",
-      "workspaces"
+      "workspaces",
+      "app"
     ],
     "barCenter": [
       "clock"
     ],
     "barEnd": [
+      "vitals",
       "status"
     ],
     "dockKind": "none",

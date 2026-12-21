@@ -1304,35 +1304,55 @@ List<Widget> _buildWindowFrameEdges({
   );
 
   final edges = <Widget>[
-    if (topBorder > 0.0)
-      buildEdge(
-        left: 0.0,
-        top: 0.0,
-        right: 0.0,
-        height: topBorder,
-        radius: topRadius > 0.0
-            ? BorderRadius.vertical(top: Radius.circular(topRadius))
-            : null,
-      ),
-    if (margins.left > 0.0)
-      buildEdge(left: 0.0, top: topBorder, bottom: 0.0, width: margins.left),
-    if (margins.right > 0.0)
-      buildEdge(
-        top: topBorder,
-        right: 0.0,
-        bottom: 0.0,
-        width: margins.right,
-      ),
-    if (margins.bottom > 0.0)
-      buildEdge(
-        left: 0.0,
-        right: 0.0,
-        bottom: 0.0,
-        height: margins.bottom,
-        radius: bottomRadius > 0.0
-            ? BorderRadius.vertical(bottom: Radius.circular(bottomRadius))
-            : null,
-      ),
+    if (palette.borderGradient != null &&
+        palette.borderGradient!.colors.length >= 2 &&
+        !maximized)
+      Positioned.fill(
+        child: IgnorePointer(
+          child: CustomPaint(
+            painter: _GradientFrameBorderPainter(
+              gradient: palette.borderGradient!,
+              left: margins.left,
+              top: topBorder > 0.0 ? topBorder : margins.left,
+              right: margins.right,
+              bottom: margins.bottom,
+              topRadius: topRadius,
+              bottomRadius: bottomRadius,
+            ),
+          ),
+        ),
+      )
+    else ...<Widget>[
+      if (topBorder > 0.0)
+        buildEdge(
+          left: 0.0,
+          top: 0.0,
+          right: 0.0,
+          height: topBorder,
+          radius: topRadius > 0.0
+              ? BorderRadius.vertical(top: Radius.circular(topRadius))
+              : null,
+        ),
+      if (margins.left > 0.0)
+        buildEdge(left: 0.0, top: topBorder, bottom: 0.0, width: margins.left),
+      if (margins.right > 0.0)
+        buildEdge(
+          top: topBorder,
+          right: 0.0,
+          bottom: 0.0,
+          width: margins.right,
+        ),
+      if (margins.bottom > 0.0)
+        buildEdge(
+          left: 0.0,
+          right: 0.0,
+          bottom: 0.0,
+          height: margins.bottom,
+          radius: bottomRadius > 0.0
+              ? BorderRadius.vertical(bottom: Radius.circular(bottomRadius))
+              : null,
+        ),
+    ],
   ];
 
   if (!maximized && (outerColor != null || innerColor != null || isAero)) {
@@ -1377,6 +1397,83 @@ List<Widget> _buildWindowFrameEdges({
     }
   }
   return edges;
+}
+
+/// Gradient frame border ring painted for Niri/Material borderGradient specs.
+class _GradientFrameBorderPainter extends CustomPainter {
+  const _GradientFrameBorderPainter({
+    required this.gradient,
+    required this.left,
+    required this.top,
+    required this.right,
+    required this.bottom,
+    required this.topRadius,
+    required this.bottomRadius,
+  });
+
+  final KitWindowFrameGradient gradient;
+  final double left;
+  final double top;
+  final double right;
+  final double bottom;
+  final double topRadius;
+  final double bottomRadius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty || gradient.colors.length < 2) return;
+    final rect = Offset.zero & size;
+    final rad = gradient.angleDeg * math.pi / 180.0;
+    final dx = math.cos(rad);
+    final dy = math.sin(rad);
+    final shader = LinearGradient(
+      begin: Alignment(-dx, -dy),
+      end: Alignment(dx, dy),
+      colors: <Color>[for (final c in gradient.colors) Color(c)],
+      stops: gradient.stops != null &&
+              gradient.stops!.length == gradient.colors.length
+          ? gradient.stops
+          : null,
+    ).createShader(rect);
+
+    final outer = RRect.fromRectAndCorners(
+      rect,
+      topLeft: Radius.circular(topRadius),
+      topRight: Radius.circular(topRadius),
+      bottomLeft: Radius.circular(bottomRadius),
+      bottomRight: Radius.circular(bottomRadius),
+    );
+    final innerRect = Rect.fromLTRB(
+      left.clamp(0.0, size.width * 0.45),
+      top.clamp(0.0, size.height * 0.45),
+      (size.width - right).clamp(size.width * 0.55, size.width),
+      (size.height - bottom).clamp(size.height * 0.55, size.height),
+    );
+    final innerTopR = math.max(0.0, topRadius - math.max(left, top));
+    final innerBotR = math.max(0.0, bottomRadius - math.max(left, bottom));
+    final inner = RRect.fromRectAndCorners(
+      innerRect,
+      topLeft: Radius.circular(innerTopR),
+      topRight: Radius.circular(innerTopR),
+      bottomLeft: Radius.circular(innerBotR),
+      bottomRight: Radius.circular(innerBotR),
+    );
+    final path = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRRect(outer)
+      ..addRRect(inner);
+    canvas.drawPath(path, Paint()..shader = shader);
+  }
+
+  @override
+  bool shouldRepaint(covariant _GradientFrameBorderPainter old) =>
+      old.gradient != gradient ||
+      old.left != left ||
+      old.top != top ||
+      old.right != right ||
+      old.bottom != bottom ||
+      old.topRadius != topRadius ||
+      old.bottomRadius != bottomRadius;
 }
 
 /// Diagonal specular gloss streaks painted over `aeroGlass` title bars.

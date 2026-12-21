@@ -13,16 +13,16 @@
   },
   "density": 1.0,
   "corners": {
-    "scale": 0.85,
+    "scale": 0.9,
     "followShell": false
   },
   "border": {
     "width": 1.0,
     "tone": "hairline"
   },
-  "opaque": true,
-  "surfaceMode": "solid",
-  "panelStyle": "attached",
+  "opaque": false,
+  "surfaceMode": "blur",
+  "panelStyle": "floating",
   "archetype": "noctalia",
   "windowFrame": {
     "id": "capsule",
@@ -110,7 +110,7 @@
     }
   },
   "ccShowPowerRow": true,
-  "shadow": 0.45,
+  "shadow": 0.55,
   "materials": {
     "dock": {
       "dark": {
@@ -336,10 +336,52 @@
   "islandAspect": 2.0714285714285716,
   "dock": {
     "kin": "soft",
-    "opacity": 0.88,
+    "opacity": 0.8,
     "radius": 16,
     "iconSize": 48,
     "magnify": false,
     "indicator": "dot"
+  },
+  "chrome": {
+    "settingsSkin": "dux",
+    "squareCorners": false,
+    "sharpHeader": false,
+    "tintedTitles": false,
+    "m3Surface": false,
+    "macDarkHover": false,
+    "macFloatingCapable": false,
+    "discCorner": null,
+    "rowCorner": 12.0,
+    "rowPressScale": 0.985,
+    "sliderTrackHeight": 6.0,
+    "sliderKnobDiameter": 14.0,
+    "sliderAccentKnob": false,
+    "sliderAccentRing": false,
+    "sliderDenialCapsule": false,
+    "sliderMacGlassHold": true,
+    "dockTerminology": "dock",
+    "dockMenuHasTail": false,
+    "dockMenuMinWidth": 186.0,
+    "dockPreviewStyle": "macos",
+    "dockPreviewRadius": 14.0,
+    "dockPreviewCloseDangerRed": false,
+    "dockPreviewCloseRadius": 3.0,
+    "dockStackMacStyle": false,
+    "dockPlateMacGestures": false,
+    "dockWindowsTaskbarLayout": false,
+    "dockHoverLabelCompact": false,
+    "darkBarPlateRgb": null,
+    "wideActiveWorkspaceDot": false,
+    "workspaceStyle": "standard",
+    "hyprpanelStatusCell": false,
+    "cosmicSystemMenuPill": false,
+    "windowsStatusCluster": false,
+    "macHudLayout": false,
+    "islandMacMotion": false,
+    "islandDefaultObsidian": false,
+    "usesSystemGlassByDefault": false,
+    "contextMenuStyle": "capsule",
+    "launcherSkin": "bento",
+    "desktopIconsPolicy": "capsule"
   }
 }

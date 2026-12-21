@@ -32,6 +32,7 @@
       "indicators"
     ],
     "barEnd": [
+      "vitals",
       "status"
     ],
     "dockKind": "none",

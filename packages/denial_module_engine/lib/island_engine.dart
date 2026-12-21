@@ -402,9 +402,15 @@ class IslandLevelGate {
   bool _trusted = false;
   DateTime _quietUntil;
 
-  void _settling(DateTime now) {
-    final until = now.add(quiet);
+  void _settling(DateTime now, [Duration? duration]) {
+    final until = now.add(duration ?? quiet);
     if (until.isAfter(_quietUntil)) _quietUntil = until;
+  }
+
+  /// Extends the quiet settling window (e.g. across workspace switches or
+  /// display layout refreshes) without discarding the last trusted level.
+  void suppress(DateTime now, [Duration? duration]) {
+    _settling(now, duration);
   }
 
   bool feed(double? level, DateTime now, {double? from, bool loading = false}) {

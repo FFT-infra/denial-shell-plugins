@@ -138,7 +138,7 @@ void main() {
   _expect(
     preset.matches(
       look: preset.look,
-      bar: <String, Object?>{...bar, 'showWifi': false, 'groundOpacity': 1.0},
+      bar: <String, Object?>{...bar, 'showWifi': false, 'textScale': 1.0},
     ),
     'other keys do not count, and 1 is 1.0',
   );

@@ -24,7 +24,6 @@
     "includeIsland": false,
     "workspaceStyle": "numbers",
     "barStart": [
-      "system",
       "workspaces",
       "app"
     ],

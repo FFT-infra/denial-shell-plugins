@@ -30,6 +30,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../bar_mac_menu_strip.dart';
 import '../bar_preferences.dart';
 import '../bar_settings.dart';
+import '../dux/bar_pills_settings_section.dart';
 import '../island/island.dart'
     show kitIslandHideWhenIdle, setKitIslandHideWhenIdle;
 import '../l10n.dart';
@@ -174,21 +175,30 @@ class _ShellBarHubPageState extends ConsumerState<ShellBarHubPage> {
       ),
     ];
     final activeTab = tabs.any((t) => t.id == _tab) ? _tab : tabs.first.id;
+    final isPillBar =
+        primaryBar != null &&
+        (primaryBar.root.atomId == 'bar.pills' ||
+            primaryBar.root.atomId == 'dux.bar');
     final showBuiltinBarControls =
         !customBarSurface || kitSettingsBlueprint.showAllUnderlying;
 
     return KitSettingsScrollView(
       children: <Widget>[
         if (customBarSurface) ...<Widget>[
-          KitSettingsBanner(
-            accentTone: true,
-            icon: Icons.layers_outlined,
-            message: zh
-                ? '当前顶栏由桌面包「$activePackName」的声明式 JSON 布局接管，下方内置顶栏参数不作用于此自定义表面。'
-                : 'Top bar is rendered by "$activePackName" declarative JSON layout. Built-in bar options do not affect this custom surface.',
-            actionLabel: zh ? '管理桌面包' : 'Manage Pack',
-            onAction: () => openKitSettingsPage('profiles'),
-          ),
+          if (isPillBar)
+            BarPillsSettingsSection(
+              manifestDefaults: primaryBar.root.atomOptions,
+            )
+          else
+            KitSettingsBanner(
+              accentTone: true,
+              icon: Icons.layers_outlined,
+              message: zh
+                  ? '当前顶栏由桌面包「$activePackName」的声明式 JSON 布局接管，下方内置顶栏参数不作用于此自定义表面。'
+                  : 'Top bar is rendered by "$activePackName" declarative JSON layout. Built-in bar options do not affect this custom surface.',
+              actionLabel: zh ? '管理桌面包' : 'Manage Pack',
+              onAction: () => openKitSettingsPage('profiles'),
+            ),
           const ManifestSettingsForm(),
           const ShellBlueprintCustomSections(hubId: 'bar'),
         ] else if (isTaskbar)

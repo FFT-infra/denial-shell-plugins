@@ -217,14 +217,14 @@ void main() {
   // A look stops setting a dock value when the key is written as null, and
   // the store keeps that.
   final plasma = KitLook.builtin('plasma')!;
-  _expect(plasma.dock['iconSize'] == 40, 'the reference sets an icon size');
+  _expect(plasma.dock['iconSize'] == 38, 'the reference sets an icon size');
   final freed = plasma.change(<String, Object?>{
     'id': 'look-2',
     'base': 'plasma',
     'dock': <String, Object?>{'iconSize': null, 'radius': 'round'},
   });
   _expect(!freed.dock.containsKey('iconSize'), 'null drops the key');
-  _expect(freed.dock['radius'] == 8, 'a wrong kind keeps the base value');
+  _expect(freed.dock['radius'] == 14, 'a wrong kind keeps the base value');
   final kept = jsonDecode(jsonEncode(freed.toStored()));
   _expect(KitLook.stored('look-2', kept) == freed, 'and the store keeps it');
 

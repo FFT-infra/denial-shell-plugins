@@ -200,7 +200,9 @@ KitModNode modNodeFromJson(
     }
   }
   final rawBarStyle = raw['barStyle'] ?? raw['style'];
-  final barStyle = rawBarStyle == 'wavy' ? 'wavy' : 'solid';
+  final barStyle = rawBarStyle == 'wavy'
+      ? 'wavy'
+      : (rawBarStyle == 'm3Expressive' ? 'm3Expressive' : 'solid');
   final orientation = raw['orientation'] == 'vertical'
       ? 'vertical'
       : 'horizontal';

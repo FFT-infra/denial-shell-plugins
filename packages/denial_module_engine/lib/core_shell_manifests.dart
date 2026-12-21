@@ -34,6 +34,7 @@ void registerCoreShellManifests() {
     ..registerBuiltin(capsuleShellManifest)
     ..registerBuiltin(materialShellManifest)
     // Legacy migration aliases -> 8 flagship profiles
+    ..registerAlias('dux', 'material')
     ..registerAlias('macos', 'mac')
     ..registerAlias('denial', 'mac')
     ..registerAlias('segments', 'mac')
@@ -52,290 +53,190 @@ void registerCoreShellManifests() {
     ..loadPersistedOverrides();
 }
 
-/// Dynamic Material `ShellManifest` v1 (`id: 'material'`): live Wallpaper HCT
-/// M3 theming, floating pill top bar, and wide 3-column Bento dashboard.
+/// Dux Shell `ShellManifest` v1 (`id: 'material'`, aliases `'dms'`, `'dux'`):
+/// 1:1 source translation of `dux-shell` (`DBar` independent dark frosted pill
+/// widgets, `ControlCenter`, `DDash`, `PowerMenu`, `Notepad`, `ProcessList`,
+/// and `KitWindowFrameSpec.niri` yellow-to-cyan gradient focus border).
 final ShellManifest materialShellManifest = ShellManifest(
   schemaVersion: kSupportedShellManifestSchemaVersion,
   minEngineVersion: '0.6.14',
   id: 'material',
-  name: 'Dynamic Material',
-  zhName: '壁纸动态配色',
+  name: 'Dux Shell',
+  zhName: 'Dux Shell',
   look: 'dms',
   fallbackManifestId: 'mac',
   settingsBlueprint: kDmsSettingsBlueprint,
   defaults: const <String, Object?>{'paletteSource': 'wallpaperHct'},
   screenCorners: const ShellScreenCornersSpec(enabled: false),
   surfaces: <ShellSurfaceSpec>[
-    ...standardChromeSurfaces('material', barMaterial: ShellSurfaceMaterial.solid),
     ShellSurfaceSpec(
-      id: 'dms.dankdash',
+      id: 'material.topbar',
+      slot: 'primaryBar',
+      role: ShellSurfaceRole.bar,
+      enabled: true,
+      layer: ShellSurfaceLayerSpec.aboveWindows,
+      outputs: const ShellOutputSelector(scope: ShellOutputScope.all),
+      placement: const ShellSurfacePlacementSpec.edge(
+        edge: ShellSurfaceEdge.top,
+        order: 0,
+        thickness: 40,
+      ),
+      lifecycle: const ShellSurfaceLifecycleSpec(
+        reserveWorkArea: true,
+        autoHide: ShellAutoHideMode.never,
+        hideOnFullscreen: true,
+        showInOverview: true,
+        showOnDesktop: true,
+      ),
+      chrome: const ShellSurfaceChromeSpec(
+        material: ShellSurfaceMaterial.frameless,
+        cornerRadius: 0,
+        padding: 0,
+        edgeAttachment: ShellEdgeAttachment.topEdge,
+        motion: 'subtle',
+      ),
+      root: const KitModNode(
+        id: 'dux_bar_root',
+        kind: KitModNodeKind.atom,
+        atomId: 'bar.pills',
+        atomOptions: <String, Object?>{
+          'style': 'pills',
+          'pillHeight': 28.0,
+          'topMargin': 8.0,
+          'horizontalMargin': 10.0,
+          'pillGap': 8.0,
+          'borderless': true,
+          'frostOpacity': 0.78,
+          'blurSigma': 12.0,
+          'launcherIcon': 'distro',
+          'workspaceStyle': 'pills',
+          'focusedShowIcon': true,
+          'focusedShowChevron': false,
+          'clockShowSeconds': true,
+          'clockShowDate': true,
+          'leftWidgets': <String>['launcher', 'workspaces', 'focusedWindow'],
+          'centerWidgets': <String>['clock', 'notepad'],
+          'rightWidgets': <String>[
+            'tray',
+            'clipboard',
+            'systemMonitor',
+            'notifications',
+            'battery',
+            'controlCenter',
+            'power',
+          ],
+        },
+      ),
+    ),
+    ...standardChromeSurfaces(
+      'material',
+      barEnabled: false,
+      barThickness: 40,
+      barMaterial: ShellSurfaceMaterial.blur,
+      barRadius: 18,
+    ).where((s) => s.slot != 'primaryBar' && s.slot != 'primaryOsd'),
+    ShellSurfaceSpec(
+      id: 'dux.osd',
+      slot: 'primaryOsd',
+      role: ShellSurfaceRole.osd,
+      layer: ShellSurfaceLayerSpec.aboveWindows,
+      outputs: const ShellOutputSelector(scope: ShellOutputScope.active),
+      placement: const ShellSurfacePlacementSpec.anchor(
+        anchor: ShellSurfaceAnchor.topCenter,
+        width: 1,
+        maxHeight: 1,
+      ),
+      lifecycle: const ShellSurfaceLifecycleSpec(
+        clickThrough: true,
+        dismissOnOutsideTap: false,
+        hideOnFullscreen: false,
+        reserveWorkArea: false,
+        showOnDesktop: true,
+      ),
+      chrome: const ShellSurfaceChromeSpec(
+        material: ShellSurfaceMaterial.frameless,
+        cornerRadius: 0,
+        padding: 0,
+      ),
+      root: const KitModNode(
+        id: 'dux_osd_root',
+        kind: KitModNodeKind.atom,
+        atomId: 'osd.capsule',
+      ),
+    ),
+    ShellSurfaceSpec(
+      id: 'dux.control_center',
       slot: 'primaryPanel',
       role: ShellSurfaceRole.panel,
       layer: ShellSurfaceLayerSpec.overlay,
       outputs: const ShellOutputSelector(scope: ShellOutputScope.active),
       placement: const ShellSurfacePlacementSpec.anchor(
-        anchor: ShellSurfaceAnchor.topCenter,
-        width: 780,
-        maxHeight: 620,
-        insets: ShellSurfaceInsets(top: 8, left: 16, right: 16, bottom: 16),
+        anchor: ShellSurfaceAnchor.topTrailing,
+        width: 454,
+        maxHeight: 760,
+        insets: ShellSurfaceInsets(top: 6, left: 12, right: 8, bottom: 14),
       ),
       lifecycle: const ShellSurfaceLifecycleSpec(dismissOnOutsideTap: true),
       chrome: const ShellSurfaceChromeSpec(
-        material: ShellSurfaceMaterial.blur,
-        cornerRadius: 20,
-        padding: 14,
+        material: ShellSurfaceMaterial.frameless,
+        cornerRadius: 22,
+        padding: 0,
         edgeAttachment: ShellEdgeAttachment.none,
         motion: 'subtle',
       ),
       config: const <String, Object?>{
         'exclusiveGroup': 'primary',
-        'subpageTransition': 'slide',
       },
       subpages: standardShellSubpages('dms'),
-      root: KitModNode(
-        id: 'dms_root',
-        kind: KitModNodeKind.column,
-        gap: 10,
-        align: 'stretch',
-        children: <KitModNode>[
-          const KitModNode(
-            id: 'dms_header',
-            kind: KitModNodeKind.atom,
-            atomId: 'system.header',
-            atomOptions: <String, Object?>{'showBattery': true},
-          ),
-          KitModNode(
-            id: 'dms_tabs',
-            kind: KitModNodeKind.tabs,
-            valueExpr: 'state.dms_tab',
-            atomOptions: const <String, Object?>{'acceptExtensionDashTabs': true},
-            children: <KitModNode>[
-              KitModNode(
-                id: 'dms_tab_overview',
-                kind: KitModNodeKind.row,
-                text: 'Overview',
-                zhText: '概览',
-                gap: 10,
-                align: 'start',
-                children: <KitModNode>[
-                  const KitModNode(
-                    id: 'dms_col_left',
-                    kind: KitModNodeKind.column,
-                    flex: 3,
-                    gap: 10,
-                    align: 'stretch',
-                    children: <KitModNode>[
-                      KitModNode(
-                        id: 'dms_clock_card',
-                        kind: KitModNodeKind.card,
-                        bgRole: 'surface',
-                        radius: 16,
-                        padding: 12,
-                        align: 'stretch',
-                        children: <KitModNode>[
-                          KitModNode(
-                            id: 'dms_clock',
-                            kind: KitModNodeKind.atom,
-                            atomId: 'clock.digital',
-                          ),
-                        ],
-                      ),
-                      KitModNode(
-                        id: 'dms_weather',
-                        kind: KitModNodeKind.atom,
-                        atomId: 'weather.summary',
-                      ),
-                      KitModNode(
-                        id: 'dms_vitals',
-                        kind: KitModNodeKind.atom,
-                        atomId: 'vitals.strip',
-                      ),
-                    ],
-                  ),
-                  KitModNode(
-                    id: 'dms_col_center',
-                    kind: KitModNodeKind.column,
-                    flex: 4,
-                    gap: 10,
-                    align: 'stretch',
-                    children: <KitModNode>[
-                      editableCcTileGridNode(
-                        id: 'dms_toggles',
-                        tileSkin: 'bento',
-                        layoutScope: 'dms',
-                        columns: 4,
-                        gap: 8,
-                        cellHeight: 56.0,
-                        paginated: true,
-                        maxItemsPerPage: 6,
-                        defaultControls: const <String>[
-                          'wifi',
-                          'bluetooth',
-                          'airplane',
-                          'focus',
-                          'night',
-                          'powermode',
-                          'caffeine',
-                          'dark',
-                          'screenshot',
-                          'clipboard',
-                          'weather',
-                        ],
-                        defaultTileSizes: const <String>[
-                          'wifi:2x1',
-                          'bluetooth:2x1',
-                          'airplane:2x1',
-                          'focus:2x1',
-                          'night:2x1',
-                          'powermode:2x1',
-                          'caffeine:2x1',
-                          'dark:1x1',
-                          'screenshot:1x1',
-                          'clipboard:2x1',
-                          'weather:2x1',
-                        ],
-                      ),
-                      const KitModNode(
-                        id: 'dms_sliders_card',
-                        kind: KitModNodeKind.card,
-                        bgRole: 'surface',
-                        radius: 16,
-                        padding: 10,
-                        gap: 8,
-                        align: 'stretch',
-                        children: <KitModNode>[
-                          KitModNode(
-                            id: 'dms_vol',
-                            kind: KitModNodeKind.atom,
-                            atomId: 'audio.slider',
-                          ),
-                          KitModNode(
-                            id: 'dms_bright',
-                            kind: KitModNodeKind.atom,
-                            atomId: 'display.slider',
-                          ),
-                        ],
-                      ),
-                      const KitModNode(
-                        id: 'dms_calendar_card',
-                        kind: KitModNodeKind.card,
-                        bgRole: 'surface',
-                        radius: 16,
-                        padding: 10,
-                        align: 'stretch',
-                        children: <KitModNode>[
-                          KitModNode(
-                            id: 'dms_calendar',
-                            kind: KitModNodeKind.atom,
-                            atomId: 'calendar.month',
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                  const KitModNode(
-                    id: 'dms_col_right',
-                    kind: KitModNodeKind.column,
-                    flex: 3,
-                    gap: 10,
-                    align: 'stretch',
-                    children: <KitModNode>[
-                      KitModNode(
-                        id: 'dms_media_card',
-                        kind: KitModNodeKind.card,
-                        bgRole: 'surface',
-                        radius: 16,
-                        padding: 10,
-                        gap: 8,
-                        align: 'stretch',
-                        children: <KitModNode>[
-                          KitModNode(
-                            id: 'dms_media',
-                            kind: KitModNodeKind.atom,
-                            atomId: 'media.player',
-                          ),
-                          KitModNode(
-                            id: 'dms_waveform',
-                            kind: KitModNodeKind.atom,
-                            atomId: 'media.waveform',
-                          ),
-                          KitModNode(
-                            id: 'dms_spectrum',
-                            kind: KitModNodeKind.atom,
-                            atomId: 'audio.spectrum',
-                          ),
-                        ],
-                      ),
-                      KitModNode(
-                        id: 'dms_powermode',
-                        kind: KitModNodeKind.atom,
-                        atomId: 'powermode.toggle',
-                        atomOptions: <String, Object?>{'style': 'pill'},
-                      ),
-                      KitModNode(
-                        id: 'dms_caffeine',
-                        kind: KitModNodeKind.atom,
-                        atomId: 'caffeine.toggle',
-                        atomOptions: <String, Object?>{'style': 'pill'},
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-              const KitModNode(
-                id: 'dms_tab_monitor',
-                kind: KitModNodeKind.column,
-                text: 'Monitor',
-                zhText: '系统监测',
-                gap: 10,
-                align: 'stretch',
-                children: <KitModNode>[
-                  KitModNode(
-                    id: 'dms_vitals_rings',
-                    kind: KitModNodeKind.atom,
-                    atomId: 'vitals.rings',
-                  ),
-                  KitModNode(
-                    id: 'dms_vitals_graph',
-                    kind: KitModNodeKind.atom,
-                    atomId: 'vitals.graph',
-                    atomOptions: <String, Object?>{'showTemp': true, 'height': 60},
-                  ),
-                  KitModNode(
-                    id: 'dms_vitals_full',
-                    kind: KitModNodeKind.atom,
-                    atomId: 'vitals.monitor',
-                  ),
-                ],
-              ),
-              const KitModNode(
-                id: 'dms_tab_clipboard',
-                kind: KitModNodeKind.column,
-                text: 'Clipboard',
-                zhText: '剪贴板',
-                gap: 10,
-                align: 'stretch',
-                children: <KitModNode>[
-                  KitModNode(
-                    id: 'dms_clip_feed',
-                    kind: KitModNodeKind.atom,
-                    atomId: 'clipboard.feed',
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ],
+      root: const KitModNode(
+        id: 'dux_cc_root',
+        kind: KitModNodeKind.atom,
+        atomId: 'panel.tile_grid_2d',
+        atomOptions: <String, Object?>{
+          'columns': 7,
+          'tiles': <String>[
+            'wifi',
+            'bluetooth',
+            'audioOutput',
+            'audioInput',
+            'airplaneMode',
+            'diskUsage',
+            'doNotDisturb',
+            'idleInhibitor',
+            'nightMode',
+            'darkMode',
+          ],
+        },
       ),
     ),
-    buildFramedNotificationSurface(
-      id: 'dms.notifications',
-      prefix: 'dms',
-      anchor: ShellSurfaceAnchor.topCenter,
-      width: 440,
-      cornerRadius: 20,
-      material: ShellSurfaceMaterial.solid,
-      includeWeather: true,
+    ShellSurfaceSpec(
+      id: 'dux.notifications',
+      slot: 'notificationPanel',
+      role: ShellSurfaceRole.panel,
+      layer: ShellSurfaceLayerSpec.overlay,
+      outputs: const ShellOutputSelector(scope: ShellOutputScope.active),
+      placement: const ShellSurfacePlacementSpec.anchor(
+        anchor: ShellSurfaceAnchor.topTrailing,
+        width: 400,
+        maxHeight: 620,
+        insets: ShellSurfaceInsets(top: 6, left: 12, right: 8, bottom: 14),
+      ),
+      lifecycle: const ShellSurfaceLifecycleSpec(dismissOnOutsideTap: true),
+      chrome: const ShellSurfaceChromeSpec(
+        material: ShellSurfaceMaterial.frameless,
+        cornerRadius: 22,
+        padding: 0,
+        edgeAttachment: ShellEdgeAttachment.none,
+        motion: 'subtle',
+      ),
+      config: const <String, Object?>{
+        'exclusiveGroup': 'primary',
+      },
+      root: const KitModNode(
+        id: 'dux_nc_root',
+        kind: KitModNodeKind.atom,
+        atomId: 'panel.notifications_grouped',
+      ),
     ),
   ],
 );
@@ -361,7 +262,12 @@ final ShellManifest capsuleShellManifest = ShellManifest(
     outputs: ShellOutputSelector(scope: ShellOutputScope.all),
   ),
   surfaces: <ShellSurfaceSpec>[
-    ...standardChromeSurfaces('capsule', barMaterial: ShellSurfaceMaterial.solid),
+    ...standardChromeSurfaces(
+      'capsule',
+      barThickness: 34,
+      barMaterial: ShellSurfaceMaterial.blur,
+      barRadius: 16,
+    ),
     ShellSurfaceSpec(
       id: 'noctalia.drawer',
       slot: 'primaryPanel',
@@ -375,7 +281,7 @@ final ShellManifest capsuleShellManifest = ShellManifest(
       ),
       lifecycle: const ShellSurfaceLifecycleSpec(dismissOnOutsideTap: true),
       chrome: const ShellSurfaceChromeSpec(
-        material: ShellSurfaceMaterial.solid,
+        material: ShellSurfaceMaterial.blur,
         cornerRadius: 18,
         padding: 16,
         edgeAttachment: ShellEdgeAttachment.rightEdge,

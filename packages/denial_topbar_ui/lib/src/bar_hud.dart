@@ -672,6 +672,17 @@ class _BarHudWatcherState extends ConsumerState<BarHudWatcher> {
         _showVolumeHud(state.level, mutedOverride: state.muted || state.level <= 0.001);
       }
     });
+    ref.listen<int>(
+      widget.services.workspace(widget.monitorId).select((w) => w.active),
+      (prev, next) {
+        if (prev != null && prev != next) {
+          _brightnessGate.suppress(
+            _now,
+            const Duration(milliseconds: 2200),
+          );
+        }
+      },
+    );
     ref.listen<({double? level, bool loading})>(
       displayBrightnessProvider.select(
         (state) => (
@@ -697,7 +708,8 @@ class _BarHudWatcherState extends ConsumerState<BarHudWatcher> {
             null) {
           return;
         }
-        if (previous != null && next != null && (next - previous).abs() > 0.005) {
+        final changed = _brightnessGate.feed(next, _now, from: previous);
+        if (changed && next != null) {
           _showBrightnessHud(next);
         }
       },

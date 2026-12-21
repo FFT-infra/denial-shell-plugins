@@ -93,8 +93,8 @@ class _ShellPersonaSwitcherCardState
     'plasma' => 'KDE Plasma',
     'cosmic' => 'COSMIC',
     'omarchy' => 'Omarchy',
-    'capsule' => zh ? '悬浮胶囊' : 'Capsule',
-    'material' => 'Dux / Material',
+    'capsule' => 'Noctalia',
+    'material' => 'Dux Shell',
     _ => preset.label,
   };
 
@@ -519,7 +519,14 @@ class _ShellPersonaSwitcherCardState
   }
 }
 
-enum _MiniBarKind { none, macGlass, darkStrip, floatingCapsule, omarchyMono }
+enum _MiniBarKind {
+  none,
+  macGlass,
+  darkStrip,
+  floatingCapsule,
+  pillIslands,
+  omarchyMono,
+}
 
 enum _MiniDockKind {
   none,
@@ -537,6 +544,9 @@ enum _MiniWindowKind {
   win11Fluent,
   win7Aero,
   omarchyTiled,
+  niriGradient,
+  cosmicAccent,
+  plasmaBreeze,
   standard,
 }
 
@@ -595,7 +605,11 @@ class _MiniDesktopSpec {
           const <Color>[Color(0xFF181938), Color(0xFF382C6B), Color(0xFF6B4E9B)],
           const Color(0x55C49BFF),
         ),
-        'material' => (
+        'niri' => (
+          const <Color>[Color(0xFF102028), Color(0xFF18363B), Color(0xFF28554E)],
+          const Color(0x55A6E3A1),
+        ),
+        'material' || 'dms' => (
           const <Color>[Color(0xFF23283D), Color(0xFF3F486B), Color(0xFF7B7BA6)],
           const Color(0x55E2B7E8),
         ),
@@ -615,8 +629,8 @@ class _MiniDesktopSpec {
     final accent = Color(0xFF000000 | (style.look.accentRgb & 0x00FFFFFF));
     final (bg, glow) = _paletteForLook(preset.look, fallbackAccent);
     final showsBar = preset.barMode != 'hidden';
-    final isFloatingBar =
-        preset.bar['shape'] == 'floating' || preset.bar['shape'] == 'islands';
+    final isIslandsBar = preset.bar['shape'] == 'islands';
+    final isFloatingBar = preset.bar['shape'] == 'floating';
     final centerList = preset.bar['center'];
     final hasIsland =
         showsBar &&
@@ -632,6 +646,8 @@ class _MiniDesktopSpec {
         ? _MiniBarKind.none
         : preset.id == 'omarchy'
         ? _MiniBarKind.omarchyMono
+        : isIslandsBar
+        ? _MiniBarKind.pillIslands
         : isFloatingBar
         ? _MiniBarKind.floatingCapsule
         : preset.id == 'mac'
@@ -656,8 +672,14 @@ class _MiniDesktopSpec {
 
     final windowKind = frameSpec.material == KitWindowFrameMaterial.aeroGlass
         ? _MiniWindowKind.win7Aero
+        : frameSpec.darkActive.borderGradient != null
+        ? _MiniWindowKind.niriGradient
         : preset.id == 'omarchy'
         ? _MiniWindowKind.omarchyTiled
+        : preset.id == 'cosmic'
+        ? _MiniWindowKind.cosmicAccent
+        : preset.id == 'plasma'
+        ? _MiniWindowKind.plasmaBreeze
         : frameSpec.buttonStyle == KitWindowButtonStyle.trafficLights
         ? _MiniWindowKind.macTraffic
         : preset.id == 'taskbar'
@@ -673,7 +695,7 @@ class _MiniDesktopSpec {
       dockKind: dockKind,
       windowKind: windowKind,
       sharp: sharp,
-      darkWindow: preset.id == 'omarchy',
+      darkWindow: preset.id == 'omarchy' || preset.id == 'material',
     );
   }
 
@@ -1085,29 +1107,40 @@ class _MiniDesktopPreview extends StatelessWidget {
 
   Widget _buildSingleWindow() {
     final isAero = spec.windowKind == _MiniWindowKind.win7Aero;
+    final isNiri = spec.windowKind == _MiniWindowKind.niriGradient;
+    final isCosmic = spec.windowKind == _MiniWindowKind.cosmicAccent;
+    final isBreeze = spec.windowKind == _MiniWindowKind.plasmaBreeze;
     final isTraffic = spec.windowKind == _MiniWindowKind.macTraffic;
-    final r = spec.sharp ? 0.0 : (isAero ? 4.5 : 6.0);
+    final r = spec.sharp ? 0.0 : (isAero ? 4.5 : (isNiri ? 7.0 : 6.0));
     final bodyBg = spec.darkWindow
-        ? const Color(0xEA1A1E28)
+        ? const Color(0xDA141821)
         : const Color(0xF2FAFBFE);
 
-    return Container(
+    final framed = Container(
       decoration: BoxDecoration(
         color: bodyBg,
-        borderRadius: BorderRadius.circular(r),
-        border: Border.all(
-          color: isAero
-              ? const Color(0xDD7AC8FF)
-              : const Color(0x38FFFFFF),
-          width: isAero ? 1.4 : 0.7,
-        ),
-        boxShadow: const <BoxShadow>[
-          BoxShadow(
-            color: Color(0x52000000),
-            blurRadius: 10,
-            offset: Offset(0, 4),
-          ),
-        ],
+        borderRadius: BorderRadius.circular(isNiri ? r - 1.2 : r),
+        border: isNiri
+            ? null
+            : Border.all(
+                color: isAero
+                    ? const Color(0xDD7AC8FF)
+                    : isCosmic
+                    ? const Color(0xEE94EBEB)
+                    : isBreeze
+                    ? const Color(0xCC3DAEE9)
+                    : const Color(0x38FFFFFF),
+                width: (isAero || isCosmic || isBreeze) ? 1.3 : 0.7,
+              ),
+        boxShadow: isNiri
+            ? null
+            : const <BoxShadow>[
+                BoxShadow(
+                  color: Color(0x52000000),
+                  blurRadius: 10,
+                  offset: Offset(0, 4),
+                ),
+              ],
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(r > 0 ? r - 0.5 : 0),
@@ -1212,9 +1245,97 @@ class _MiniDesktopPreview extends StatelessWidget {
         ),
       ),
     );
+    if (!isNiri) return framed;
+    return Container(
+      padding: const EdgeInsets.all(1.5),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(r),
+        gradient: const LinearGradient(
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+          colors: <Color>[
+            Color(0xFFF2F08A),
+            Color(0xFF7DECE0),
+            Color(0xFF35D8F5),
+          ],
+        ),
+        boxShadow: const <BoxShadow>[
+          BoxShadow(
+            color: Color(0x52000000),
+            blurRadius: 10,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      child: framed,
+    );
   }
 
   Widget _buildTopBar() {
+    if (spec.barKind == _MiniBarKind.pillIslands) {
+      return Positioned(
+        left: 7,
+        right: 7,
+        top: 4,
+        height: 10,
+        child: Row(
+          children: <Widget>[
+            Container(
+              height: 10,
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              decoration: BoxDecoration(
+                color: const Color(0xD812161F),
+                borderRadius: BorderRadius.circular(5),
+                border: Border.all(color: const Color(0x22FFFFFF), width: 0.5),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  _pill(9, 4, spec.accent, radius: 2),
+                  const SizedBox(width: 2.5),
+                  _dot(3.2, const Color(0x70FFFFFF)),
+                  const SizedBox(width: 2),
+                  _dot(3.2, const Color(0x55FFFFFF)),
+                ],
+              ),
+            ),
+            const Spacer(),
+            Container(
+              width: 34,
+              height: 10,
+              decoration: BoxDecoration(
+                color: const Color(0xD812161F),
+                borderRadius: BorderRadius.circular(5),
+                border: Border.all(color: const Color(0x22FFFFFF), width: 0.5),
+              ),
+              child: Center(
+                child: _pill(18, 2.6, const Color(0xCCFFFFFF), radius: 1.5),
+              ),
+            ),
+            const Spacer(),
+            Container(
+              height: 10,
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              decoration: BoxDecoration(
+                color: const Color(0xD812161F),
+                borderRadius: BorderRadius.circular(5),
+                border: Border.all(color: const Color(0x22FFFFFF), width: 0.5),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  _dot(3.0, const Color(0xFF94E2D5)),
+                  const SizedBox(width: 2.5),
+                  _dot(3.0, const Color(0xFFF9E2AF)),
+                  const SizedBox(width: 2.5),
+                  _dot(3.0, const Color(0xCCFFFFFF)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     final isFloating = spec.barKind == _MiniBarKind.floatingCapsule;
     final isMacGlass = spec.barKind == _MiniBarKind.macGlass;
     final isMono = spec.barKind == _MiniBarKind.omarchyMono;

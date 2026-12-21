@@ -204,6 +204,17 @@ class _BarControlCentreSlotState extends ConsumerState<BarControlCentreSlot> {
     });
     final monId = widget.monitorId;
     if (monId != null) {
+      ref.listen<int>(
+        widget.services.workspace(monId).select((w) => w.active),
+        (prev, next) {
+          if (prev != null && prev != next) {
+            _brightnessGate.suppress(
+              DateTime.now(),
+              const Duration(milliseconds: 2200),
+            );
+          }
+        },
+      );
       ref.listen<({double? level, bool loading})>(
         displayBrightnessProvider.select(
           (state) => (

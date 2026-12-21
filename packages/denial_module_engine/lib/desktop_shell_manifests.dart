@@ -545,14 +545,14 @@ final ShellManifest plasmaShellManifest = ShellManifest(
       barThickness: 32,
       barMaterial: ShellSurfaceMaterial.translucent,
       dockEdge: ShellSurfaceEdge.bottom,
-      dockThickness: 44,
+      dockThickness: 48,
       dockLengthMode: ShellSurfaceLengthMode.full,
       dockReserveWorkArea: true,
       dockAutoHide: ShellAutoHideMode.never,
-      dockMaterial: ShellSurfaceMaterial.translucent,
-      dockCornerRadius: 0,
-      dockPadding: 0,
-      dockEdgeAttachment: ShellEdgeAttachment.bottomEdge,
+      dockMaterial: ShellSurfaceMaterial.blur,
+      dockCornerRadius: 14,
+      dockPadding: 4,
+      dockEdgeAttachment: ShellEdgeAttachment.none,
     ),
     ShellSurfaceSpec(
       id: 'plasma.control_center',
@@ -654,7 +654,11 @@ final ShellManifest cosmicShellManifest = ShellManifest(
   fallbackManifestId: 'mac',
   settingsBlueprint: kCosmicSettingsBlueprint,
   surfaces: <ShellSurfaceSpec>[
-    ...standardChromeSurfaces('cosmic', barMaterial: ShellSurfaceMaterial.solid),
+    ...standardChromeSurfaces(
+      'cosmic',
+      barThickness: 30,
+      barMaterial: ShellSurfaceMaterial.blur,
+    ),
     ShellSurfaceSpec(
       id: 'cosmic.control_center',
       slot: 'primaryPanel',
@@ -669,7 +673,7 @@ final ShellManifest cosmicShellManifest = ShellManifest(
       ),
       lifecycle: const ShellSurfaceLifecycleSpec(dismissOnOutsideTap: true),
       chrome: const ShellSurfaceChromeSpec(
-        material: ShellSurfaceMaterial.solid,
+        material: ShellSurfaceMaterial.blur,
         cornerRadius: 16,
         padding: 14,
         motion: 'springPop',

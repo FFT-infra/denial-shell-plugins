@@ -88,6 +88,7 @@ Widget buildTrayIcons(
   bool horizontal = true,
   double maxExtent = 240,
   double crossExtent = BarTokens.height,
+  bool? forceColor,
 }) {
   final style = KitStyle.of(context);
   final accentTint = style.look.iconTint == KitIconTint.accent;
@@ -135,7 +136,7 @@ Widget buildTrayIcons(
     constraints: horizontal
         ? BoxConstraints(maxWidth: maxExtent)
         : BoxConstraints(maxHeight: maxExtent, maxWidth: crossExtent),
-    child: settings.trayColour
+    child: (forceColor ?? settings.trayColour)
         ? build()
         : ColorFiltered(
             colorFilter: ColorFilter.matrix(

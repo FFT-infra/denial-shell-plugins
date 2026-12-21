@@ -22,6 +22,11 @@ import '../bar_preferences.dart';
 import '../bar_settings.dart';
 import '../bar_status_menus.dart';
 import '../bar_tokens.dart';
+import '../dux/dux_bar_surface.dart';
+import '../dux/dux_control_center.dart';
+import '../dux/dux_notifications.dart';
+import '../dux/dux_osd.dart';
+import '../dux/dux_qr_code.dart';
 import '../l10n.dart';
 import '../system_menu.dart';
 import '../system_menu_icon.dart';
@@ -176,6 +181,146 @@ void registerShellBarAtoms(ShellServices services) {
       },
     ),
     KitModAtomSpec(
+      id: 'bar.pills',
+      label: 'Capsule Pill Bar',
+      zhLabel: '独立胶囊顶栏',
+      icon: 'menubar.rectangle',
+      description:
+          'JSON-configured translucent capsule/segment/minimal bar with dynamic left/center/right widgets, distro launcher, workspaces, real-icon focused window, seconds clock, notepad, telemetry, battery, control center, and power menu',
+      builder: (context, {required host, required options, required compact}) {
+        final scope = ShellSurfaceHostScope.maybeOf(context);
+        if (scope == null) return const SizedBox.shrink();
+        return DuxBarSurface(
+          monitorId: scope.output.monitorId,
+          services: scope.services,
+          options: options,
+        );
+      },
+    ),
+    KitModAtomSpec(
+      id: 'dux.bar',
+      label: 'Dux Pill Bar (Alias)',
+      zhLabel: 'Dux 独立胶囊顶栏（别名）',
+      icon: 'menubar.rectangle',
+      description: 'Backwards-compatible alias for bar.pills',
+      builder: (context, {required host, required options, required compact}) {
+        final scope = ShellSurfaceHostScope.maybeOf(context);
+        if (scope == null) return const SizedBox.shrink();
+        return DuxBarSurface(
+          monitorId: scope.output.monitorId,
+          services: scope.services,
+          options: options,
+        );
+      },
+    ),
+    KitModAtomSpec(
+      id: 'panel.tile_grid_2d',
+      label: '7-Column Control Center Grid',
+      zhLabel: '7 列网格控制中心',
+      icon: 'switch.2',
+      description:
+          'JSON-configured 7-column Control Center with split icon-box toggles, inline accordion detail views, and live tile editor',
+      builder: (context, {required host, required options, required compact}) {
+        final panelScope = KitModPanelScope.of(context);
+        return DuxControlCenterPanel(
+          services: services,
+          output: panelScope.output,
+          options: options,
+        );
+      },
+    ),
+    KitModAtomSpec(
+      id: 'dux.control_center',
+      label: 'Dux Control Center (Alias)',
+      zhLabel: 'Dux 控制中心（别名）',
+      icon: 'switch.2',
+      description: 'Backwards-compatible alias for panel.tile_grid_2d',
+      builder: (context, {required host, required options, required compact}) {
+        final panelScope = KitModPanelScope.of(context);
+        return DuxControlCenterPanel(
+          services: services,
+          output: panelScope.output,
+          options: options,
+        );
+      },
+    ),
+    KitModAtomSpec(
+      id: 'panel.notifications_grouped',
+      label: 'Grouped Notification Center',
+      zhLabel: '分组通知中心',
+      icon: 'bell.badge',
+      description:
+          'Grouped notification center with DndPresets timed menu, Active/History tabs, and swipe-to-dismiss cards',
+      builder: (context, {required host, required options, required compact}) =>
+          const DuxNotificationCenterPanel(),
+    ),
+    KitModAtomSpec(
+      id: 'dux.notifications',
+      label: 'Dux Notification Center (Alias)',
+      zhLabel: 'Dux 通知中心（别名）',
+      icon: 'bell.badge',
+      description: 'Backwards-compatible alias for panel.notifications_grouped',
+      builder: (context, {required host, required options, required compact}) =>
+          const DuxNotificationCenterPanel(),
+    ),
+    KitModAtomSpec(
+      id: 'osd.capsule',
+      label: 'Interactive Capsule OSD',
+      zhLabel: '交互式胶囊 OSD',
+      icon: 'speaker.wave.3.fill',
+      description:
+          'Floating translucent capsule OSD for volume, brightness, mic mute, DND, and Keep Awake with live theme tonal adaptation',
+      builder: (context, {required host, required options, required compact}) {
+        final scope = ShellSurfaceHostScope.maybeOf(context);
+        if (scope == null) return const SizedBox.shrink();
+        return DuxOsdHost(
+          services: scope.services,
+          environment: scope.environment,
+        );
+      },
+    ),
+    KitModAtomSpec(
+      id: 'util.qr_code',
+      label: 'QR Code Matrix',
+      zhLabel: '二维码渲染器',
+      icon: 'qrcode',
+      description:
+          'Pure-Dart ISO/IEC 18004 QR code renderer for Wi-Fi sharing or URLs',
+      builder: (context, {required host, required options, required compact}) {
+        final data = '${options['data'] ?? ''}'.trim();
+        if (data.isEmpty) return const SizedBox.shrink();
+        final size = ((options['size'] as num?)?.toDouble() ?? 120.0)
+            .clamp(48.0, 260.0);
+        return Container(
+          width: size,
+          height: size,
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: const Color(0xFFFFFFFF),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: CustomPaint(
+            painter: DuxQrCodePainter(data),
+          ),
+        );
+      },
+    ),
+    KitModAtomSpec(
+      id: 'dux.osd',
+      label: 'Dux Capsule OSD (Alias)',
+      zhLabel: 'Dux 胶囊 OSD（别名）',
+      icon: 'speaker.wave.3.fill',
+      description: 'Backwards-compatible alias for osd.capsule',
+      builder: (context, {required host, required options, required compact}) {
+        final scope = ShellSurfaceHostScope.maybeOf(context);
+        if (scope == null) return const SizedBox.shrink();
+        return DuxOsdHost(
+          services: scope.services,
+          environment: scope.environment,
+        );
+      },
+    ),
+    KitModAtomSpec(
       id: 'bar.zone_layout',
       label: 'Three-Zone Bar Layout',
       zhLabel: '三区溢出布局容器',
@@ -288,6 +433,40 @@ void registerShellBarAtoms(ShellServices services) {
                       ),
                     ),
                 ],
+              );
+            },
+          ),
+    ),
+    KitModAtomSpec(
+      id: 'app.icon',
+      label: 'Application Icon',
+      zhLabel: '应用图标',
+      icon: 'macwindow',
+      description:
+          'Renders the native desktop application icon for an appId (or the focused window when omitted)',
+      builder: (context, {required host, required options, required compact}) =>
+          Consumer(
+            builder: (ctx, ref, _) {
+              final rawId = '${options['appId'] ?? ''}'.trim();
+              final size = ((options['size'] as num?)?.toDouble() ?? 15.0)
+                  .clamp(10.0, 64.0);
+              var appId = rawId;
+              if (appId.isEmpty) {
+                final mid = _monitorIdFor(ctx, ref);
+                final wins = ref.watch(services.windows(mid));
+                appId =
+                    wins.where((w) => w.active).firstOrNull?.appId.trim() ?? '';
+              }
+              if (appId.isEmpty) {
+                return BarGlyph(
+                  KitIcons.macwindow,
+                  size: size * 0.9,
+                  color: _barInk(ctx),
+                );
+              }
+              return SizedBox.square(
+                dimension: size,
+                child: services.buildApplicationIcon(ctx, appId),
               );
             },
           ),

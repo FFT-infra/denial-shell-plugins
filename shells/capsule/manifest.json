@@ -108,23 +108,23 @@
       "shape": "floating",
       "barSide": "auto",
       "cap": "round",
-      "ground": "plate",
-      "groundOpacity": 1,
+      "ground": "glass",
+      "groundOpacity": 0.72,
       "groundTint": "panel",
       "borderWidth": 0,
       "borderColour": "ink",
       "textScale": 1,
       "partGap": 6,
       "edgeMargin": 6,
-      "endInset": 48,
+      "endInset": 24,
       "contentPadding": 10,
-      "cornerRadius": 12,
-      "partPill": "none",
+      "cornerRadius": 16,
+      "partPill": "uniform",
       "barHeight": 34,
       "clockCustomFormat": null,
       "concaveEdge": false,
       "islandNotch": false,
-      "workspaceStyle": "numbers",
+      "workspaceStyle": "dots",
       "workspacePlacement": "leading",
       "collapseItems": false,
       "trayFold": "hover",
@@ -138,12 +138,14 @@
       "systemMenuIcon": "spark",
       "start": [
         "system",
-        "workspaces"
+        "workspaces",
+        "app"
       ],
       "center": [
         "clock"
       ],
       "end": [
+        "vitals",
         "status"
       ]
     },
@@ -198,7 +200,7 @@
         "mode": "edge",
         "edge": "top",
         "order": 0,
-        "thickness": 32.0,
+        "thickness": 34.0,
         "lengthMode": "full",
         "lengthPercent": 100.0,
         "align": "center",
@@ -221,8 +223,8 @@
         "dismissOnOutsideTap": true
       },
       "chrome": {
-        "material": "solid",
-        "cornerRadius": 0.0,
+        "material": "blur",
+        "cornerRadius": 16.0,
         "padding": 0.0,
         "edgeAttachment": "topEdge",
         "scrimOpacity": 0.0,
@@ -462,7 +464,7 @@
         "dismissOnOutsideTap": true
       },
       "chrome": {
-        "material": "solid",
+        "material": "blur",
         "cornerRadius": 18.0,
         "padding": 16.0,
         "edgeAttachment": "rightEdge",

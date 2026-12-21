@@ -34,7 +34,7 @@
       "status",
       "clock"
     ],
-    "dockKind": "taskbar",
+    "dockKind": "dock",
     "dockEdge": "bottom",
     "dockLeading": [
       "dock.launcher",

@@ -7,6 +7,7 @@ import 'package:denial_design/kit_motion.dart';
 import 'package:denial_design/kit_pressable.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/theme.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
 import 'mod_actions.dart';
@@ -118,13 +119,18 @@ Widget buildKitModBar(
         borderRadius: BorderRadius.circular(barW / 2),
       ),
       alignment: Alignment.bottomCenter,
-      child: FractionallySizedBox(
-        widthFactor: 1,
-        heightFactor: ratio,
-        child: Container(
-          decoration: BoxDecoration(
-            color: fg,
-            borderRadius: BorderRadius.circular(barW / 2),
+      child: TweenAnimationBuilder<double>(
+        tween: Tween<double>(end: ratio),
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOutCubic,
+        builder: (_, animR, _) => FractionallySizedBox(
+          widthFactor: 1,
+          heightFactor: animR.clamp(0.0, 1.0),
+          child: Container(
+            decoration: BoxDecoration(
+              color: fg,
+              borderRadius: BorderRadius.circular(barW / 2),
+            ),
           ),
         ),
       ),
@@ -140,13 +146,18 @@ Widget buildKitModBar(
       borderRadius: BorderRadius.circular(barH / 2),
     ),
     alignment: Alignment.centerLeft,
-    child: FractionallySizedBox(
-      widthFactor: ratio,
-      heightFactor: 1,
-      child: Container(
-        decoration: BoxDecoration(
-          color: fg,
-          borderRadius: BorderRadius.circular(barH / 2),
+    child: TweenAnimationBuilder<double>(
+      tween: Tween<double>(end: ratio),
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOutCubic,
+      builder: (_, animR, _) => FractionallySizedBox(
+        widthFactor: animR.clamp(0.0, 1.0),
+        heightFactor: 1,
+        child: Container(
+          decoration: BoxDecoration(
+            color: fg,
+            borderRadius: BorderRadius.circular(barH / 2),
+          ),
         ),
       ),
     ),
@@ -409,29 +420,56 @@ Widget buildKitModSlider(
   final norm = (evalKitModNumber(node.valueExpr, ctx) / maxV).clamp(0.0, 1.0);
   final action = node.onChanged ??
       const KitModAction(kind: KitModActionKind.setStateValue, key: 'value');
-  final slider = IgnorePointer(
-    ignoring: !interactive && onSelectNode == null,
-    child: KitSlider(
-      value: norm,
-      inList: true,
-      onChanged: onSelectNode != null
-          ? (_) => onSelectNode(node.id)
-          : interactive
-          ? (v) => unawaited(
-              runKitModAction(
-                context,
-                spec,
-                action,
-                evalContext: ctx,
-                newValue: (v * maxV).round(),
-                surfaceId: surfaceId.isNotEmpty ? surfaceId : null,
-                outputName: outputName.isNotEmpty ? outputName : null,
-                monitorId: monitorId,
-              ),
-            )
-          : (_) {},
-    ),
-  );
+  final ValueChanged<double> handleChange = onSelectNode != null
+      ? (_) => onSelectNode(node.id)
+      : interactive
+      ? (v) => unawaited(
+          runKitModAction(
+            context,
+            spec,
+            action,
+            evalContext: ctx,
+            newValue: (v * maxV).round(),
+            surfaceId: surfaceId.isNotEmpty ? surfaceId : null,
+            outputName: outputName.isNotEmpty ? outputName : null,
+            monitorId: monitorId,
+          ),
+        )
+      : (_) {};
+
+  final isM3Expressive =
+      node.barStyle == 'm3Expressive' ||
+      node.atomOptions['style'] == 'm3Expressive';
+  final Widget slider;
+  if (isM3Expressive) {
+    final theme = context.shellTheme;
+    final activeColor = node.colorRole.isNotEmpty
+        ? resolveKitModColor(context, node.colorRole, node.customColorRgb, ctx)
+        : theme.accent;
+    final trackColor = node.bgRole.isNotEmpty && node.bgRole != 'none'
+        ? resolveKitModColor(context, node.bgRole, null, ctx)
+        : theme.colors.textPrimary.withValues(alpha: 0.16);
+    final trackH = (node.height ?? 24.0).clamp(12.0, 48.0);
+    slider = IgnorePointer(
+      ignoring: !interactive && onSelectNode == null,
+      child: _M3ExpressiveSlider(
+        value: norm,
+        activeColor: activeColor,
+        trackColor: trackColor,
+        trackHeight: trackH,
+        onChanged: handleChange,
+      ),
+    );
+  } else {
+    slider = IgnorePointer(
+      ignoring: !interactive && onSelectNode == null,
+      child: KitSlider(
+        value: norm,
+        inList: true,
+        onChanged: handleChange,
+      ),
+    );
+  }
   if (node.orientation == 'vertical') {
     final trackLen = node.height ?? (isBar ? 80.0 : 120.0);
     final trackW = node.width ?? 28.0;
@@ -443,11 +481,194 @@ Widget buildKitModSlider(
   }
   return ConstrainedBox(
     constraints: BoxConstraints(
-      minWidth: isBar ? 64 : 110,
-      maxWidth: node.width ?? (isBar ? 110 : 320),
+      minWidth: isBar ? 64 : 88,
+      maxWidth: node.width ?? (isBar ? 110 : 380),
     ),
     child: slider,
   );
+}
+
+/// Generic Material 3 Expressive segmented thick-track slider with a vertical
+/// pill handle, handle gaps, crisp inner corners, and end-stop indicator dot.
+class _M3ExpressiveSlider extends StatefulWidget {
+  const _M3ExpressiveSlider({
+    required this.value,
+    required this.activeColor,
+    required this.trackColor,
+    required this.trackHeight,
+    required this.onChanged,
+  });
+
+  final double value;
+  final Color activeColor;
+  final Color trackColor;
+  final double trackHeight;
+  final ValueChanged<double> onChanged;
+
+  @override
+  State<_M3ExpressiveSlider> createState() => _M3ExpressiveSliderState();
+}
+
+class _M3ExpressiveSliderState extends State<_M3ExpressiveSlider> {
+  double? _dragValue;
+  bool _pressed = false;
+
+  void _updateFromLocalX(double dx, double width) {
+    if (width <= 1) return;
+    final next = (dx / width).clamp(0.0, 1.0);
+    setState(() => _dragValue = next);
+    widget.onChanged(next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final val = (_dragValue ?? widget.value).clamp(0.0, 1.0);
+    final totalH = widget.trackHeight + 10.0;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final w = constraints.maxWidth.isFinite ? constraints.maxWidth : 160.0;
+          return Listener(
+            behavior: HitTestBehavior.opaque,
+            onPointerSignal: (event) {
+              if (event is PointerScrollEvent && event.scrollDelta.dy != 0) {
+                final step = event.scrollDelta.dy < 0 ? 0.05 : -0.05;
+                final next = (val + step).clamp(0.0, 1.0);
+                widget.onChanged(next);
+              }
+            },
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapDown: (d) {
+                setState(() => _pressed = true);
+                _updateFromLocalX(d.localPosition.dx, w);
+              },
+              onTapUp: (_) => setState(() {
+                _pressed = false;
+                _dragValue = null;
+              }),
+              onHorizontalDragStart: (d) {
+                setState(() => _pressed = true);
+                _updateFromLocalX(d.localPosition.dx, w);
+              },
+              onHorizontalDragUpdate: (d) =>
+                  _updateFromLocalX(d.localPosition.dx, w),
+              onHorizontalDragEnd: (_) => setState(() {
+                _pressed = false;
+                _dragValue = null;
+              }),
+              onHorizontalDragCancel: () => setState(() {
+                _pressed = false;
+                _dragValue = null;
+              }),
+              child: SizedBox(
+                width: w,
+                height: totalH,
+                child: CustomPaint(
+                  painter: _M3ExpressiveSliderPainter(
+                    value: val,
+                    activeColor: widget.activeColor,
+                    trackColor: widget.trackColor,
+                    trackHeight: widget.trackHeight,
+                    pressed: _pressed,
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _M3ExpressiveSliderPainter extends CustomPainter {
+  const _M3ExpressiveSliderPainter({
+    required this.value,
+    required this.activeColor,
+    required this.trackColor,
+    required this.trackHeight,
+    required this.pressed,
+  });
+
+  final double value;
+  final Color activeColor;
+  final Color trackColor;
+  final double trackHeight;
+  final bool pressed;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final handleW = pressed ? 2.5 : 4.0;
+    const handleGap = 5.0;
+    const innerR = 2.5;
+    final outerR = trackHeight / 2;
+    final cy = size.height / 2;
+    final trackTop = cy - trackHeight / 2;
+    final trackBot = cy + trackHeight / 2;
+    final usableW = (size.width - handleW).clamp(1.0, double.infinity);
+    final handleCx = handleW / 2 + usableW * value;
+
+    final leftEnd = handleCx - handleW / 2 - handleGap;
+    if (leftEnd > 1.5) {
+      final activeRect = Rect.fromLTRB(0, trackTop, leftEnd, trackBot);
+      final rrect = RRect.fromRectAndCorners(
+        activeRect,
+        topLeft: Radius.circular(outerR),
+        bottomLeft: Radius.circular(outerR),
+        topRight: const Radius.circular(innerR),
+        bottomRight: const Radius.circular(innerR),
+      );
+      canvas.drawRRect(rrect, Paint()..color = activeColor);
+    }
+
+    final rightStart = handleCx + handleW / 2 + handleGap;
+    if (rightStart < size.width - 1.5) {
+      final inactiveRect = Rect.fromLTRB(
+        rightStart,
+        trackTop,
+        size.width,
+        trackBot,
+      );
+      final rrect = RRect.fromRectAndCorners(
+        inactiveRect,
+        topLeft: const Radius.circular(innerR),
+        bottomLeft: const Radius.circular(innerR),
+        topRight: Radius.circular(outerR),
+        bottomRight: Radius.circular(outerR),
+      );
+      canvas.drawRRect(rrect, Paint()..color = trackColor);
+      // M3 Expressive end-stop indicator dot (Theme.sliderStopSize = 4)
+      final stopCx = size.width - outerR.clamp(6.0, 12.0);
+      if (stopCx > rightStart + 3) {
+        canvas.drawCircle(
+          Offset(stopCx, cy),
+          2.0,
+          Paint()..color = activeColor.withValues(alpha: 0.78),
+        );
+      }
+    }
+
+    // Vertical pill handle (Theme.sliderHandleWidth = 4, sliderHandleHeightS = trackH + 10)
+    final handleRect = RRect.fromRectAndRadius(
+      Rect.fromCenter(
+        center: Offset(handleCx, cy),
+        width: handleW,
+        height: size.height,
+      ),
+      Radius.circular(handleW / 2),
+    );
+    canvas.drawRRect(handleRect, Paint()..color = activeColor);
+  }
+
+  @override
+  bool shouldRepaint(covariant _M3ExpressiveSliderPainter oldDelegate) =>
+      oldDelegate.value != value ||
+      oldDelegate.activeColor != activeColor ||
+      oldDelegate.trackColor != trackColor ||
+      oldDelegate.trackHeight != trackHeight ||
+      oldDelegate.pressed != pressed;
 }
 
 Widget buildKitModExpandable(
@@ -571,75 +792,153 @@ Widget buildKitModTabs(
         ? 0
         : (rawIdx is num ? rawIdx.toInt() : 0).clamp(0, count - 1);
     final accent = style.accent(theme);
+    final onAccent = style.onAccent(theme);
+    final isPills = node.atomOptions['tabStyle'] == 'pills';
+    const fastSpatial = Cubic(0.42, 1.67, 0.21, 0.90);
+    const defaultSpatial = Cubic(0.38, 1.21, 0.22, 1.0);
+
+    Widget buildTabLabel(KitModNode tabNode, bool selected) {
+      final localized =
+          kitIsChinese(ctx2) && tabNode.zhText.isNotEmpty
+          ? tabNode.zhText
+          : tabNode.text;
+      final labelStr = evalKitModTemplate(
+        localized.isNotEmpty ? localized : tabNode.id,
+        ctx,
+      );
+      final textColor = isPills
+          ? (selected ? onAccent : fg)
+          : (selected ? accent : fg);
+      final iconColor = isPills
+          ? (selected ? onAccent : theme.colors.textSecondary)
+          : textColor;
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          if (tabNode.icon.isNotEmpty) ...<Widget>[
+            Icon(kitIconForName(tabNode.icon), size: 13.5, color: iconColor),
+            const SizedBox(width: 5),
+          ],
+          Flexible(
+            child: Text(
+              labelStr,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12 * style.fontScale,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                color: textColor,
+                decoration: TextDecoration.none,
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         if (count > 0)
           Container(
-            padding: const EdgeInsets.all(2),
-            decoration: BoxDecoration(
-              color: theme.colors.textPrimary.withValues(alpha: 0.07),
-              borderRadius: BorderRadius.circular(style.corner(10)),
-            ),
+            padding: isPills ? EdgeInsets.zero : const EdgeInsets.all(2),
+            decoration: isPills
+                ? null
+                : BoxDecoration(
+                    color: theme.colors.textPrimary.withValues(alpha: 0.07),
+                    borderRadius: BorderRadius.circular(style.corner(10)),
+                  ),
             child: Row(
               children: <Widget>[
-                for (var i = 0; i < count; i++)
+                for (var i = 0; i < count; i++) ...<Widget>[
+                  if (isPills && i > 0) const SizedBox(width: 6),
                   Expanded(
-                    child: Pressable(
-                      onTap: onSelectNode != null
-                          ? () => onSelectNode(tabs[i].id)
-                          : interactive
-                          ? () => kitModules.setStateKey(spec.id, tabKey, i)
-                          : null,
-                      shape: BorderRadius.circular(style.corner(8)),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 5,
+                    child: Semantics(
+                      button: true,
+                      selected: i == activeIdx,
+                      label: kitIsChinese(ctx2) && tabs[i].zhText.isNotEmpty
+                          ? tabs[i].zhText
+                          : (tabs[i].text.isNotEmpty ? tabs[i].text : tabs[i].id),
+                      child: Pressable(
+                        onTap: onSelectNode != null
+                            ? () => onSelectNode(tabs[i].id)
+                            : interactive
+                            ? () => kitModules.setStateKey(spec.id, tabKey, i)
+                            : null,
+                        shape: BorderRadius.circular(
+                          isPills ? 17 : style.corner(8),
                         ),
-                        decoration: BoxDecoration(
-                          color: i == activeIdx
-                              ? accent.withValues(alpha: 0.22)
-                              : null,
-                          borderRadius: BorderRadius.circular(style.corner(8)),
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          evalKitModTemplate(
-                            () {
-                              final tabNode = tabs[i];
-                              final localized =
-                                  kitIsChinese(ctx2) &&
-                                      tabNode.zhText.isNotEmpty
-                                  ? tabNode.zhText
-                                  : tabNode.text;
-                              return localized.isNotEmpty
-                                  ? localized
-                                  : tabNode.id;
-                            }(),
-                            ctx,
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          curve: fastSpatial,
+                          height: isPills ? 34 : null,
+                          padding: isPills
+                              ? const EdgeInsets.symmetric(horizontal: 8)
+                              : const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 5,
+                                ),
+                          decoration: BoxDecoration(
+                            color: isPills
+                                ? (i == activeIdx
+                                      ? accent
+                                      : theme.colors.panelBackground.withValues(
+                                          alpha: 0.55,
+                                        ))
+                                : (i == activeIdx
+                                      ? accent.withValues(alpha: 0.22)
+                                      : null),
+                            borderRadius: BorderRadius.circular(
+                              isPills ? 17 : style.corner(8),
+                            ),
+                            border: isPills
+                                ? Border.all(
+                                    color: i == activeIdx
+                                        ? accent
+                                        : theme.colors.textPrimary.withValues(
+                                            alpha: 0.12,
+                                          ),
+                                  )
+                                : null,
                           ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12 * style.fontScale,
-                            fontWeight: i == activeIdx
-                                ? FontWeight.w600
-                                : FontWeight.w500,
-                            color: i == activeIdx ? accent : fg,
-                            decoration: TextDecoration.none,
-                          ),
+                          alignment: Alignment.center,
+                          child: buildTabLabel(tabs[i], i == activeIdx),
                         ),
                       ),
                     ),
                   ),
+                ],
               ],
             ),
           ),
         if (count > 0) ...<Widget>[
-          SizedBox(height: node.gap),
-          buildNode(ctx2, tabs[activeIdx], ctx),
+          SizedBox(height: node.gap > 0 ? node.gap : 10),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 220),
+            curve: defaultSpatial,
+            alignment: Alignment.topCenter,
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 200),
+              switchInCurve: defaultSpatial,
+              switchOutCurve: Curves.easeOutCubic,
+              transitionBuilder: (child, anim) => FadeTransition(
+                opacity: anim,
+                child: SlideTransition(
+                  position: Tween<Offset>(
+                    begin: const Offset(0.04, 0),
+                    end: Offset.zero,
+                  ).animate(anim),
+                  child: child,
+                ),
+              ),
+              child: KeyedSubtree(
+                key: ValueKey<int>(activeIdx),
+                child: buildNode(ctx2, tabs[activeIdx], ctx),
+              ),
+            ),
+          ),
         ],
       ],
     );

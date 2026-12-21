@@ -220,6 +220,7 @@ class KitWindowFrameStateColors {
     required this.closeHoverBgArgb,
     required this.closeHoverFgArgb,
     this.barGradient,
+    this.borderGradient,
     this.innerBorderArgb,
     this.outerBorderArgb,
     this.textShadowArgb,
@@ -239,6 +240,7 @@ class KitWindowFrameStateColors {
   final int barArgb;
   final KitWindowFrameGradient? barGradient;
   final int borderArgb;
+  final KitWindowFrameGradient? borderGradient;
   final int? innerBorderArgb;
   final int? outerBorderArgb;
   final int textArgb;
@@ -270,6 +272,7 @@ class KitWindowFrameStateColors {
       barArgb: barArgb,
       barGradient: barGradient,
       borderArgb: resolvedBorder,
+      borderGradient: borderGradient,
       innerBorderArgb: innerBorderArgb,
       outerBorderArgb: outerBorderArgb,
       textArgb: textArgb,
@@ -296,6 +299,7 @@ class KitWindowFrameStateColors {
     'bar': _formatArgb(barArgb),
     if (barGradient != null) 'barGradient': barGradient!.toJson(),
     'border': _formatArgb(borderArgb),
+    if (borderGradient != null) 'borderGradient': borderGradient!.toJson(),
     if (innerBorderArgb != null) 'innerBorder': _formatArgb(innerBorderArgb!),
     if (outerBorderArgb != null) 'outerBorder': _formatArgb(outerBorderArgb!),
     'text': _formatArgb(textArgb),
@@ -329,6 +333,9 @@ class KitWindowFrameStateColors {
           ? KitWindowFrameGradient.fromJson(raw['barGradient'])
           : fallback.barGradient,
       borderArgb: _parseArgb(raw['border']) ?? fallback.borderArgb,
+      borderGradient: raw.containsKey('borderGradient')
+          ? KitWindowFrameGradient.fromJson(raw['borderGradient'])
+          : fallback.borderGradient,
       innerBorderArgb: raw.containsKey('innerBorder')
           ? _parseArgb(raw['innerBorder'])
           : fallback.innerBorderArgb,
@@ -393,6 +400,7 @@ class KitWindowFramePalette {
     required this.trafficZoomArgb,
     required this.trafficGlyphArgb,
     this.barGradient,
+    this.borderGradient,
     this.innerBorderArgb,
     this.outerBorderArgb,
     this.textShadowArgb,
@@ -409,6 +417,7 @@ class KitWindowFramePalette {
   final int barArgb;
   final KitWindowFrameGradient? barGradient;
   final int borderArgb;
+  final KitWindowFrameGradient? borderGradient;
   final int? innerBorderArgb;
   final int? outerBorderArgb;
   final int textArgb;
@@ -919,6 +928,19 @@ class KitWindowFrameSpec {
     ),
   );
 
+  /// Niri-inspired compact dark translucent frame with signature diagonal
+  /// yellow-to-cyan glowing active focus gradient border (`borderGradient`).
+  static const KitWindowFrameSpec niri = kNiriWindowFrameSpec;
+
+  /// Authentic KDE Plasma 6 Breeze frame with circular hover caption buttons.
+  static const KitWindowFrameSpec breeze = kBreezeWindowFrameSpec;
+
+  /// Authentic GNOME Adwaita HeaderBar frame with flat matte header.
+  static const KitWindowFrameSpec adwaita = kAdwaitaWindowFrameSpec;
+
+  /// Authentic Pop!_OS COSMIC frame with signature cyan-teal Active Hint border.
+  static const KitWindowFrameSpec cosmic = kCosmicWindowFrameSpec;
+
   /// Built-in reference lookup by [KitWindowFrameStyle].
   static KitWindowFrameSpec fromStyle(KitWindowFrameStyle style) =>
       switch (style) {
@@ -933,23 +955,28 @@ class KitWindowFrameSpec {
         KitShellArchetype.macos ||
         KitShellArchetype.denial ||
         KitShellArchetype.cutefish => macos,
-        KitShellArchetype.windows || KitShellArchetype.plasma => windows,
+        KitShellArchetype.windows => windows,
+        KitShellArchetype.plasma => breeze,
+        KitShellArchetype.gnome => adwaita,
+        KitShellArchetype.cosmic => cosmic,
         KitShellArchetype.omarchy => omarchy,
         KitShellArchetype.material || KitShellArchetype.dms => materialTonal,
         KitShellArchetype.hyprpanel ||
         KitShellArchetype.caelestia ||
         KitShellArchetype.noctalia ||
         KitShellArchetype.axshell ||
-        KitShellArchetype.clavis ||
-        KitShellArchetype.gnome ||
-        KitShellArchetype.cosmic => capsule,
+        KitShellArchetype.clavis => capsule,
       };
 
-  /// Looks up a named built-in base spec (`macos`, `windows`, `omarchy`,
-  /// `capsule`, `material`).
+  /// Looks up a named built-in base spec (`macos`, `windows`, `breeze`,
+  /// `adwaita`, `cosmic`, `niri`, `omarchy`, `capsule`, `material`).
   static KitWindowFrameSpec? byId(String? id) => switch (id) {
     'macos' || 'mac' => macos,
     'windows' || 'win11' || 'fluent' => windows,
+    'breeze' || 'plasma' || 'kde' => breeze,
+    'adwaita' || 'gnome' => adwaita,
+    'cosmic' => cosmic,
+    'niri' || 'niri_pills' => niri,
     'omarchy' => omarchy,
     'capsule' => capsule,
     'material' || 'dms' => materialTonal,
@@ -1072,7 +1099,7 @@ class KitWindowFrameSpec {
       id: rawId.isNotEmpty ? rawId : base.id,
       titleBarHeight: _clampDouble(
         raw['titleBarHeight'],
-        22.0,
+        0.0,
         72.0,
         base.titleBarHeight,
       ),
@@ -1080,7 +1107,7 @@ class KitWindowFrameSpec {
           ? (raw['maximizedTitleBarHeight'] is num
                 ? _clampDouble(
                     raw['maximizedTitleBarHeight'],
-                    22.0,
+                    0.0,
                     72.0,
                     base.titleBarHeight,
                   )
@@ -1217,6 +1244,290 @@ class KitWindowFrameSpec {
     );
   }
 }
+
+/// Borderless rounded frame with luminous 5px cyan-to-gold perimeter focus
+/// gradient border (`borderGradient`), configurable via `window_frame.json`.
+const KitWindowFrameSpec kNiriWindowFrameSpec = KitWindowFrameSpec(
+  id: 'niri',
+  titleBarHeight: 0.0,
+  maximizedTitleBarHeight: 0.0,
+  borderLeft: 5.0,
+  borderRight: 5.0,
+  borderBottom: 5.0,
+  borderTop: 5.0,
+  resizeReach: 10.0,
+  cornerRadiusTop: 16.0,
+  cornerRadiusBottom: 16.0,
+  showAppIcon: true,
+  appIconSize: 14.0,
+  titleAlign: KitWindowTitleAlign.left,
+  titleFontSize: 12.0,
+  titleFontWeight: 500,
+  buttonSide: KitWindowCaptionSide.right,
+  buttonStyle: KitWindowButtonStyle.compact,
+  buttonOrder: <KitWindowButtonKind>[
+    KitWindowButtonKind.minimize,
+    KitWindowButtonKind.maximize,
+    KitWindowButtonKind.close,
+  ],
+  buttonWidth: 24.0,
+  buttonHeight: 20.0,
+  buttonRadius: 10.0,
+  buttonGap: 4.0,
+  buttonEdgePadding: 8.0,
+  showGlyphsOnGroupHoverOnly: false,
+  enableQuickTileOnZoom: true,
+  darkActive: KitWindowFrameStateColors(
+    barArgb: 0xEB232624,
+    borderArgb: 0xFFA0D9E2,
+    borderGradient: KitWindowFrameGradient(
+      colors: <int>[0xFFA0D9E2, 0xFFD9D19B, 0xFFEDCE82],
+      stops: <double>[0.0, 0.5, 1.0],
+      angleDeg: 18.0,
+    ),
+    textArgb: 0xF0E6EDF5,
+    buttonBgArgb: 0x16FFFFFF,
+    buttonHoverArgb: 0x2EFFFFFF,
+    closeHoverBgArgb: 0xFFE55353,
+    closeHoverFgArgb: 0xFFFFFFFF,
+  ),
+  darkInactive: KitWindowFrameStateColors(
+    barArgb: 0xE0101319,
+    borderArgb: 0x4D475569,
+    textArgb: 0x7A94A3B8,
+    buttonBgArgb: 0x0AFFFFFF,
+    buttonHoverArgb: 0x1FFFFFFF,
+    closeHoverBgArgb: 0xFFE55353,
+    closeHoverFgArgb: 0xFFFFFFFF,
+  ),
+  lightActive: KitWindowFrameStateColors(
+    barArgb: 0xF2EEF2F6,
+    borderArgb: 0xFF0891B2,
+    borderGradient: KitWindowFrameGradient(
+      colors: <int>[0xFFD4C64A, 0xFF14B8A6, 0xFF0284C7],
+      stops: <double>[0.0, 0.5, 1.0],
+      angleDeg: 135.0,
+    ),
+    textArgb: 0xE60F172A,
+    buttonBgArgb: 0x0D000000,
+    buttonHoverArgb: 0x1A000000,
+    closeHoverBgArgb: 0xFFE55353,
+    closeHoverFgArgb: 0xFFFFFFFF,
+  ),
+  lightInactive: KitWindowFrameStateColors(
+    barArgb: 0xECE5E9F0,
+    borderArgb: 0x3364748B,
+    textArgb: 0x75334155,
+    buttonBgArgb: 0x07000000,
+    buttonHoverArgb: 0x14000000,
+    closeHoverBgArgb: 0xFFE55353,
+    closeHoverFgArgb: 0xFFFFFFFF,
+  ),
+);
+
+/// Authentic KDE Plasma 6 Breeze frame with circular hover caption buttons,
+/// centered title, app icon, and subtle Breeze blue active accent border.
+const KitWindowFrameSpec kBreezeWindowFrameSpec = KitWindowFrameSpec(
+  id: 'breeze',
+  titleBarHeight: 34.0,
+  borderLeft: 1.5,
+  borderRight: 1.5,
+  borderBottom: 1.5,
+  borderTop: 1.5,
+  cornerRadiusTop: 8.0,
+  cornerRadiusBottom: 8.0,
+  showAppIcon: true,
+  appIconSize: 16.0,
+  titleAlign: KitWindowTitleAlign.center,
+  titleFontSize: 13.0,
+  titleFontWeight: 500,
+  buttonSide: KitWindowCaptionSide.right,
+  buttonStyle: KitWindowButtonStyle.compact,
+  buttonOrder: <KitWindowButtonKind>[
+    KitWindowButtonKind.minimize,
+    KitWindowButtonKind.maximize,
+    KitWindowButtonKind.close,
+  ],
+  buttonWidth: 26.0,
+  buttonHeight: 26.0,
+  buttonRadius: 13.0,
+  buttonGap: 4.0,
+  buttonEdgePadding: 8.0,
+  showGlyphsOnGroupHoverOnly: false,
+  enableQuickTileOnZoom: true,
+  darkActive: KitWindowFrameStateColors(
+    barArgb: 0xF52A2E32,
+    borderArgb: 0xCC3DAEE9,
+    textArgb: 0xF2EFF0F1,
+    buttonBgArgb: 0x00000000,
+    buttonHoverArgb: 0x26EFF0F1,
+    closeHoverBgArgb: 0xFFDA4453,
+    closeHoverFgArgb: 0xFFFFFFFF,
+    useAccentBorder: true,
+  ),
+  darkInactive: KitWindowFrameStateColors(
+    barArgb: 0xF0232629,
+    borderArgb: 0x33FFFFFF,
+    textArgb: 0x80EFF0F1,
+    buttonBgArgb: 0x00000000,
+    buttonHoverArgb: 0x1AFFFFFF,
+    closeHoverBgArgb: 0xFFDA4453,
+    closeHoverFgArgb: 0xFFFFFFFF,
+  ),
+  lightActive: KitWindowFrameStateColors(
+    barArgb: 0xF7EFF0F1,
+    borderArgb: 0xCC3DAEE9,
+    textArgb: 0xEB232629,
+    buttonBgArgb: 0x00000000,
+    buttonHoverArgb: 0x18000000,
+    closeHoverBgArgb: 0xFFDA4453,
+    closeHoverFgArgb: 0xFFFFFFFF,
+    useAccentBorder: true,
+  ),
+  lightInactive: KitWindowFrameStateColors(
+    barArgb: 0xF2E3E5E7,
+    borderArgb: 0x24000000,
+    textArgb: 0x7A232629,
+    buttonBgArgb: 0x00000000,
+    buttonHoverArgb: 0x12000000,
+    closeHoverBgArgb: 0xFFDA4453,
+    closeHoverFgArgb: 0xFFFFFFFF,
+  ),
+);
+
+/// Authentic GNOME Adwaita HeaderBar frame with flat matte header, generous
+/// 12px rounding, centered title, and circular pill close/min/max controls.
+const KitWindowFrameSpec kAdwaitaWindowFrameSpec = KitWindowFrameSpec(
+  id: 'adwaita',
+  titleBarHeight: 38.0,
+  borderLeft: 1.0,
+  borderRight: 1.0,
+  borderBottom: 1.0,
+  borderTop: 1.0,
+  cornerRadiusTop: 12.0,
+  cornerRadiusBottom: 12.0,
+  showAppIcon: false,
+  titleAlign: KitWindowTitleAlign.center,
+  titleFontSize: 13.0,
+  titleFontWeight: 600,
+  buttonSide: KitWindowCaptionSide.right,
+  buttonStyle: KitWindowButtonStyle.compact,
+  buttonOrder: <KitWindowButtonKind>[
+    KitWindowButtonKind.minimize,
+    KitWindowButtonKind.maximize,
+    KitWindowButtonKind.close,
+  ],
+  buttonWidth: 24.0,
+  buttonHeight: 24.0,
+  buttonRadius: 12.0,
+  buttonGap: 8.0,
+  buttonEdgePadding: 10.0,
+  showGlyphsOnGroupHoverOnly: false,
+  enableQuickTileOnZoom: true,
+  darkActive: KitWindowFrameStateColors(
+    barArgb: 0xFF303030,
+    borderArgb: 0x29FFFFFF,
+    textArgb: 0xF5FFFFFF,
+    buttonBgArgb: 0x18FFFFFF,
+    buttonHoverArgb: 0x2EFFFFFF,
+    closeHoverBgArgb: 0xFFC01C28,
+    closeHoverFgArgb: 0xFFFFFFFF,
+  ),
+  darkInactive: KitWindowFrameStateColors(
+    barArgb: 0xFF242424,
+    borderArgb: 0x18FFFFFF,
+    textArgb: 0x80FFFFFF,
+    buttonBgArgb: 0x0EFFFFFF,
+    buttonHoverArgb: 0x20FFFFFF,
+    closeHoverBgArgb: 0xFFC01C28,
+    closeHoverFgArgb: 0xFFFFFFFF,
+  ),
+  lightActive: KitWindowFrameStateColors(
+    barArgb: 0xFFEBEBEB,
+    borderArgb: 0x22000000,
+    textArgb: 0xE6000000,
+    buttonBgArgb: 0x12000000,
+    buttonHoverArgb: 0x22000000,
+    closeHoverBgArgb: 0xFFC01C28,
+    closeHoverFgArgb: 0xFFFFFFFF,
+  ),
+  lightInactive: KitWindowFrameStateColors(
+    barArgb: 0xFFF5F5F5,
+    borderArgb: 0x14000000,
+    textArgb: 0x7A000000,
+    buttonBgArgb: 0x0A000000,
+    buttonHoverArgb: 0x18000000,
+    closeHoverBgArgb: 0xFFC01C28,
+    closeHoverFgArgb: 0xFFFFFFFF,
+  ),
+);
+
+/// Authentic Pop!_OS COSMIC frame featuring signature Active Hint cyan-teal
+/// focus ring (`2px`), 10px corners, and compact title bar controls.
+const KitWindowFrameSpec kCosmicWindowFrameSpec = KitWindowFrameSpec(
+  id: 'cosmic',
+  titleBarHeight: 34.0,
+  borderLeft: 2.0,
+  borderRight: 2.0,
+  borderBottom: 2.0,
+  borderTop: 2.0,
+  cornerRadiusTop: 10.0,
+  cornerRadiusBottom: 10.0,
+  showAppIcon: false,
+  titleAlign: KitWindowTitleAlign.center,
+  titleFontSize: 13.0,
+  titleFontWeight: 600,
+  buttonSide: KitWindowCaptionSide.right,
+  buttonStyle: KitWindowButtonStyle.compact,
+  buttonOrder: <KitWindowButtonKind>[
+    KitWindowButtonKind.minimize,
+    KitWindowButtonKind.maximize,
+    KitWindowButtonKind.close,
+  ],
+  buttonWidth: 26.0,
+  buttonHeight: 24.0,
+  buttonRadius: 12.0,
+  buttonGap: 6.0,
+  buttonEdgePadding: 8.0,
+  showGlyphsOnGroupHoverOnly: false,
+  enableQuickTileOnZoom: true,
+  darkActive: KitWindowFrameStateColors(
+    barArgb: 0xF520262B,
+    borderArgb: 0xFF94EBEB,
+    textArgb: 0xF2F2F5F7,
+    buttonBgArgb: 0x14FFFFFF,
+    buttonHoverArgb: 0x2994EBEB,
+    closeHoverBgArgb: 0xFFE55353,
+    closeHoverFgArgb: 0xFFFFFFFF,
+  ),
+  darkInactive: KitWindowFrameStateColors(
+    barArgb: 0xEE181D21,
+    borderArgb: 0x33FFFFFF,
+    textArgb: 0x7AF2F5F7,
+    buttonBgArgb: 0x0AFFFFFF,
+    buttonHoverArgb: 0x1CFFFFFF,
+    closeHoverBgArgb: 0xFFE55353,
+    closeHoverFgArgb: 0xFFFFFFFF,
+  ),
+  lightActive: KitWindowFrameStateColors(
+    barArgb: 0xF7F2F5F7,
+    borderArgb: 0xFF008B9B,
+    textArgb: 0xE6181D21,
+    buttonBgArgb: 0x0D000000,
+    buttonHoverArgb: 0x22008B9B,
+    closeHoverBgArgb: 0xFFE55353,
+    closeHoverFgArgb: 0xFFFFFFFF,
+  ),
+  lightInactive: KitWindowFrameStateColors(
+    barArgb: 0xF0E6EAEE,
+    borderArgb: 0x24000000,
+    textArgb: 0x75181D21,
+    buttonBgArgb: 0x07000000,
+    buttonHoverArgb: 0x14000000,
+    closeHoverBgArgb: 0xFFE55353,
+    closeHoverFgArgb: 0xFFFFFFFF,
+  ),
+);
 
 /// Legacy helper retained for backward compatibility with callers/tests.
 KitWindowFrameStyle resolveKitWindowFrameStyle(KitShellArchetype archetype) =>

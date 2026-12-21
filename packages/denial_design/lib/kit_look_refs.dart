@@ -14,22 +14,21 @@ import 'kit_look.dart';
 import 'kit_material.dart';
 import 'kit_palette.dart';
 
-/// Noctalia default dark preset: indigo-tinted opaque surfaces with
-/// solid, softly rounded surfaces in a deep indigo with a pale gold accent,
-/// little shadow, panels that scale in.
+/// Noctalia frosted floating-capsule look: deep midnight translucent glass
+/// with wallpaper-extracted accents, smooth rounded pods, and crisp focus rings.
 const KitLook _noctalia = KitLook(
   id: 'noctalia',
   label: 'Noctalia style',
   palette: KitPalette.midnight,
   accentSource: KitAccentSource.wallpaper,
   scaleCorners: false,
-  opaque: true,
-  panelStyle: KitPanelStyle.attached,
+  surfaceMode: KitSurfaceMode.blur,
+  panelStyle: KitPanelStyle.floating,
   archetype: KitShellArchetype.noctalia,
   windowFrame: KitWindowFrameSpec.capsule,
   materials: KitMaterials.noctalia,
-  shadow: 0.45,
-  cornerScale: 0.85,
+  shadow: 0.55,
+  cornerScale: 0.9,
   accentMenuRows: true,
   panelGrow: KitSpringTuning(560, 0.92),
   beadWidth: 0.9,
@@ -41,7 +40,57 @@ const KitLook _noctalia = KitLook(
     'radius': 16,
     'indicator': 'dot',
     'iconSize': 48,
-    'opacity': 0.88,
+    'opacity': 0.80,
+    'magnify': false,
+  },
+);
+
+/// Niri Pills look: dark frosted independent pill islands, pastel-green active
+/// workspace pill (`#A6E3A1`), telemetry readouts, and yellow-to-cyan gradient
+/// focus border (`KitWindowFrameSpec.niri`).
+const KitLook _niri = KitLook(
+  id: 'niri',
+  label: 'Niri Pills style',
+  appearance: KitAppearance.dark,
+  palette: KitPalette.catppuccin,
+  accentSource: KitAccentSource.fixed,
+  accentRgb: 0xFFA6E3A1,
+  scaleCorners: false,
+  surfaceMode: KitSurfaceMode.blur,
+  panelStyle: KitPanelStyle.floating,
+  archetype: KitShellArchetype.noctalia,
+  windowFrame: KitWindowFrameSpec.niri,
+  chrome: KitChromeSpec(
+    settingsSkin: KitSettingsSkin.dux,
+    tintedTitles: true,
+    m3Surface: true,
+    rowCorner: 14.0,
+    dockTerminology: KitDockTerminology.dock,
+    dockPreviewStyle: KitDockPreviewStyle.macos,
+    dockPreviewRadius: 14.0,
+    wideActiveWorkspaceDot: true,
+    workspaceStyle: KitWorkspaceChromeStyle.tilingPill,
+    darkBarPlateRgb: 0x161922,
+    contextMenuStyle: 'capsule',
+    launcherSkin: 'noctalia',
+    desktopIconsPolicy: 'capsule',
+  ),
+  materials: KitMaterials.dms,
+  shadow: 0.55,
+  cornerScale: 0.95,
+  borderWidth: 1,
+  accentMenuRows: true,
+  panelGrow: KitSpringTuning(540, 0.88),
+  panelShrink: KitSpringTuning(760, 1),
+  pressTuning: KitSpringTuning(580, 0.78),
+  switchTuning: KitSpringTuning(600, 0.88),
+  entry: KitPanelEntry.zoom,
+  dockKin: 'soft',
+  dock: <String, Object?>{
+    'radius': 16,
+    'indicator': 'pill',
+    'iconSize': 42,
+    'opacity': 0.82,
     'magnify': false,
   },
 );
@@ -179,10 +228,10 @@ const KitLook _plasma = KitLook(
   surfaceMode: KitSurfaceMode.blur,
   panelStyle: KitPanelStyle.framed,
   archetype: KitShellArchetype.plasma,
-  windowFrame: KitWindowFrameSpec.windows,
+  windowFrame: KitWindowFrameSpec.breeze,
   materials: KitMaterials.plasma,
   shadow: 0.7,
-  cornerScale: 0.45,
+  cornerScale: 0.55,
   accentMenuRows: true,
   panelGrow: KitSpringTuning(640, 1),
   entry: KitPanelEntry.slide,
@@ -190,12 +239,12 @@ const KitLook _plasma = KitLook(
   switchTuning: KitSpringTuning(700, 1),
   dockKin: 'soft',
   dock: <String, Object?>{
-    'radius': 8,
+    'radius': 14,
     'indicator': 'line',
-    'iconSize': 40,
+    'iconSize': 38,
     'magnify': false,
-    'opacity': 0.8,
-    'edgeMargin': 6,
+    'opacity': 0.82,
+    'edgeMargin': 8,
     'defloatOnTouch': true,
   },
 );
@@ -212,7 +261,7 @@ const KitLook _gnome = KitLook(
   opaque: true,
   panelStyle: KitPanelStyle.anchored,
   archetype: KitShellArchetype.gnome,
-  windowFrame: KitWindowFrameSpec.capsule,
+  windowFrame: KitWindowFrameSpec.adwaita,
   materials: KitMaterials.gnome,
   shadow: 0.6,
   cornerScale: 0.95,
@@ -260,18 +309,18 @@ const KitLook _windows = KitLook(
   },
 );
 
-/// After COSMIC's default: a flat charcoal with a teal accent, solid, the
-/// "slightly round" corners, little shadow, panels that fade in.
+/// After COSMIC's default: frosted charcoal with signature cyan-teal Active
+/// Hint window borders, 10px corners, and crisp fade-in applets.
 const KitLook _cosmic = KitLook(
   id: 'cosmic',
   label: 'COSMIC style',
   palette: KitPalette.slate,
   accentSource: KitAccentSource.palette,
   scaleCorners: false,
-  opaque: true,
+  surfaceMode: KitSurfaceMode.blur,
   panelStyle: KitPanelStyle.anchored,
   archetype: KitShellArchetype.cosmic,
-  windowFrame: KitWindowFrameSpec.capsule,
+  windowFrame: KitWindowFrameSpec.cosmic,
   materials: KitMaterials.cosmic,
   shadow: 0.4,
   cornerScale: 0.55,
@@ -352,18 +401,36 @@ const KitLook _clavis = KitLook(
   },
 );
 
-/// DankMaterialShell + Materia-wal look: warm translucent frosted pods with
-/// dense telemetry pills and bottom capsule dock.
+/// Dux Shell (DankMaterialShell) look: dark translucent frosted pill surfaces,
+/// pastel-green workspace accent (`#A6E3A1`), and signature yellow-to-cyan
+/// gradient focus border (`KitWindowFrameSpec.niri`).
 const KitLook _dms = KitLook(
   id: 'dms',
-  label: 'DMS style',
-  palette: KitPalette.dms,
-  accentSource: KitAccentSource.wallpaper,
+  label: 'Dux Shell',
+  appearance: KitAppearance.dark,
+  palette: KitPalette.catppuccin,
+  accentSource: KitAccentSource.fixed,
+  accentRgb: 0xFFA6E3A1,
   scaleCorners: false,
   surfaceMode: KitSurfaceMode.blur,
-  panelStyle: KitPanelStyle.framed,
+  panelStyle: KitPanelStyle.floating,
   archetype: KitShellArchetype.dms,
-  windowFrame: KitWindowFrameSpec.materialTonal,
+  windowFrame: KitWindowFrameSpec.niri,
+  chrome: KitChromeSpec(
+    settingsSkin: KitSettingsSkin.dux,
+    tintedTitles: true,
+    m3Surface: true,
+    rowCorner: 14.0,
+    dockTerminology: KitDockTerminology.dock,
+    dockPreviewStyle: KitDockPreviewStyle.macos,
+    dockPreviewRadius: 14.0,
+    wideActiveWorkspaceDot: true,
+    workspaceStyle: KitWorkspaceChromeStyle.tilingPill,
+    darkBarPlateRgb: 0x141820,
+    contextMenuStyle: 'capsule',
+    launcherSkin: 'material',
+    desktopIconsPolicy: 'material',
+  ),
   materials: KitMaterials.dms,
   shadow: 0.6,
   cornerScale: 0.95,
@@ -388,6 +455,7 @@ const List<KitLook> kitReferenceLooks = <KitLook>[
   _clavis,
   _dms,
   _noctalia,
+  _niri,
   _material,
   _hyprpanel,
   _caelestia,

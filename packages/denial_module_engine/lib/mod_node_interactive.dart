@@ -264,6 +264,8 @@ Widget wrapKitModVisualAndEvents(
         'easeIn' => Curves.easeIn,
         'easeOut' => Curves.easeOut,
         'easeInOut' => Curves.easeInOut,
+        'fastSpatial' => const Cubic(0.42, 1.67, 0.21, 0.90),
+        'defaultSpatial' => const Cubic(0.38, 1.21, 0.22, 1.0),
         _ => Curves.easeOutCubic,
       };
       out = TweenAnimationBuilder<Matrix4>(
@@ -277,6 +279,24 @@ Widget wrapKitModVisualAndEvents(
     } else {
       out = Transform(alignment: Alignment.center, transform: matrix, child: out);
     }
+  }
+
+  final entrance = node.animate?['entrance']?.toString() ?? '';
+  if (entrance.isNotEmpty) {
+    final rawMs = node.animate?['durationMs'];
+    final ms = rawMs is num ? rawMs.round().clamp(60, 1200) : 220;
+    final curve = switch (node.animate?['curve']?.toString()) {
+      'linear' => Curves.linear,
+      'easeOut' => Curves.easeOutCubic,
+      'defaultSpatial' => const Cubic(0.38, 1.21, 0.22, 1.0),
+      _ => const Cubic(0.42, 1.67, 0.21, 0.90),
+    };
+    out = _KitModEntranceAnim(
+      mode: entrance,
+      duration: Duration(milliseconds: ms),
+      curve: curve,
+      child: out,
+    );
   }
 
   final tooltipMsg = node.tooltip.trim().isNotEmpty
@@ -319,6 +339,25 @@ Widget wrapKitModVisualAndEvents(
         items: node.contextMenu,
         onAction: trigger,
       ),
+      child: out,
+    );
+  }
+
+  final swipeLeft = KitModAction.fromJson(node.atomOptions['onSwipeLeft']);
+  final swipeRight = KitModAction.fromJson(node.atomOptions['onSwipeRight']);
+  if (interactive &&
+      ((swipeLeft != null && swipeLeft.isActive) ||
+          (swipeRight != null && swipeRight.isActive))) {
+    out = GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onHorizontalDragEnd: (details) {
+        final vx = details.primaryVelocity ?? 0.0;
+        if (vx < -200 && swipeLeft != null && swipeLeft.isActive) {
+          trigger(swipeLeft);
+        } else if (vx > 200 && swipeRight != null && swipeRight.isActive) {
+          trigger(swipeRight);
+        }
+      },
       child: out,
     );
   }
@@ -611,6 +650,63 @@ class _PanelScopedShortcutsState extends State<_PanelScopedShortcuts> {
     },
     child: widget.child,
   );
+}
+
+class _KitModEntranceAnim extends StatefulWidget {
+  const _KitModEntranceAnim({
+    required this.mode,
+    required this.duration,
+    required this.curve,
+    required this.child,
+  });
+
+  final String mode;
+  final Duration duration;
+  final Curve curve;
+  final Widget child;
+
+  @override
+  State<_KitModEntranceAnim> createState() => _KitModEntranceAnimState();
+}
+
+class _KitModEntranceAnimState extends State<_KitModEntranceAnim>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl = AnimationController(
+    vsync: this,
+    duration: widget.duration,
+  )..forward();
+
+  late final Animation<double> _curved = CurvedAnimation(
+    parent: _ctrl,
+    curve: widget.curve,
+  );
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    Widget w = FadeTransition(opacity: _ctrl, child: widget.child);
+    if (widget.mode == 'springDown' || widget.mode == 'springPop') {
+      w = ScaleTransition(
+        scale: Tween<double>(begin: 0.92, end: 1.0).animate(_curved),
+        child: w,
+      );
+    }
+    if (widget.mode == 'springDown') {
+      w = SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(0, -0.32),
+          end: Offset.zero,
+        ).animate(_curved),
+        child: w,
+      );
+    }
+    return w;
+  }
 }
 
 /// Parses a declarative shortcut chord such as `"Super+M"` or `"Ctrl+Shift+K"`

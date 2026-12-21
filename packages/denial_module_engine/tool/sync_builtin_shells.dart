@@ -97,6 +97,7 @@ void main(List<String> args) {
       final lookJson = <String, Object?>{
         ...look.toJson(),
         'id': look.id,
+        'chrome': look.effectiveChrome.toJson(),
         'windowFrame': wf.toJson(),
       };
 
