@@ -12,13 +12,11 @@ import 'package:denial_flutter_sdk/state.dart'
     show
         BluetoothState,
         NetworkConnectivityState,
-        SessionPowerAction,
         audioDevicesProvider,
         bluetoothProvider,
         desktopNotificationsProvider,
         networkConnectivityProvider,
-        screenRecordingProvider,
-        sessionPowerProvider;
+        screenRecordingProvider;
 import 'package:denial_services/caffeine.dart' show caffeineProvider;
 import 'package:denial_services/night_light.dart' show NightLight;
 import 'package:denial_services/screen_tools.dart' show ScreenTools;
@@ -96,22 +94,25 @@ class _OmarchyControlCenterPanelState
             const SizedBox(height: OmarchyMetrics.spaceLg),
             _QuickActions(
               zh: zh,
-              onScreenshot: () => unawaited(ScreenTools.captureRegion()),
-              onSettings: () => omarchyDispatch(
-                'dialog.open',
-                params: const <String, Object?>{'kind': 'settings'},
-              ),
-              onLock: () => unawaited(
-                ref
-                    .read(sessionPowerProvider.notifier)
-                    .request(SessionPowerAction.lock),
-              ),
-              onPower: () => unawaited(
-                ref
-                    .read(sessionPowerProvider.notifier)
-                    .request(SessionPowerAction.powerOff),
-              ),
+              powerExpanded: _expanded == 'power',
+              onScreenshot: () {
+                omarchyCloseSlot('primaryPanel');
+                unawaited(ScreenTools.captureRegion());
+              },
+              onSettings: () {
+                omarchyCloseSlot('primaryPanel');
+                omarchyDispatch('panel.settings');
+              },
+              onLock: () {
+                omarchyCloseSlot('primaryPanel');
+                omarchyDispatch('power.lock');
+              },
+              onPower: () => _toggleExpanded('power'),
             ),
+            if (_expanded == 'power') ...<Widget>[
+              const SizedBox(height: OmarchyMetrics.spaceMd),
+              _PowerInlineMenu(zh: zh),
+            ],
             const SizedBox(height: OmarchyMetrics.spaceXxl),
             OmarchySectionLabel(text: zh ? '主题' : 'Theme'),
             _ThemeStrip(activeId: entry.id),
@@ -285,6 +286,7 @@ class _Header extends StatelessWidget {
 class _QuickActions extends StatelessWidget {
   const _QuickActions({
     required this.zh,
+    required this.powerExpanded,
     required this.onScreenshot,
     required this.onSettings,
     required this.onLock,
@@ -292,6 +294,7 @@ class _QuickActions extends StatelessWidget {
   });
 
   final bool zh;
+  final bool powerExpanded;
   final VoidCallback onScreenshot;
   final VoidCallback onSettings;
   final VoidCallback onLock;
@@ -299,28 +302,33 @@ class _QuickActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final actions = <({IconData icon, String label, VoidCallback onTap})>[
-      (
-        icon: KitIcons.camera,
-        label: zh ? '截图' : 'Capture',
-        onTap: onScreenshot,
-      ),
-      (
-        icon: KitIcons.gear,
-        label: zh ? '设置' : 'Settings',
-        onTap: onSettings,
-      ),
-      (
-        icon: KitIcons.lock,
-        label: zh ? '锁定' : 'Lock',
-        onTap: onLock,
-      ),
-      (
-        icon: KitIcons.power,
-        label: zh ? '电源' : 'Power',
-        onTap: onPower,
-      ),
-    ];
+    final actions =
+        <({IconData icon, String label, bool selected, VoidCallback onTap})>[
+          (
+            icon: KitIcons.camera,
+            label: zh ? '截图' : 'Capture',
+            selected: false,
+            onTap: onScreenshot,
+          ),
+          (
+            icon: KitIcons.gear,
+            label: zh ? '设置' : 'Settings',
+            selected: false,
+            onTap: onSettings,
+          ),
+          (
+            icon: KitIcons.lock,
+            label: zh ? '锁定' : 'Lock',
+            selected: false,
+            onTap: onLock,
+          ),
+          (
+            icon: KitIcons.power,
+            label: zh ? '电源' : 'Power',
+            selected: powerExpanded,
+            onTap: onPower,
+          ),
+        ];
     return Row(
       children: <Widget>[
         for (var i = 0; i < actions.length; i++) ...<Widget>[
@@ -329,6 +337,7 @@ class _QuickActions extends StatelessWidget {
             child: _QuickAction(
               icon: actions[i].icon,
               label: actions[i].label,
+              selected: actions[i].selected,
               onTap: actions[i].onTap,
             ),
           ),
@@ -338,16 +347,106 @@ class _QuickActions extends StatelessWidget {
   }
 }
 
+class _PowerInlineMenu extends StatelessWidget {
+  const _PowerInlineMenu({required this.zh});
+
+  final bool zh;
+
+  void _trigger(String actionId) {
+    omarchyCloseSlot('primaryPanel');
+    omarchyDispatch(actionId);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = OmarchyColors.of(context);
+    final entries =
+        <({IconData icon, String label, String actionId, bool danger})>[
+          (
+            icon: KitIcons.lock,
+            label: zh ? '锁定' : 'LOCK',
+            actionId: 'power.lock',
+            danger: false,
+          ),
+          (
+            icon: KitIcons.moon,
+            label: zh ? '挂起' : 'SLEEP',
+            actionId: 'power.suspend',
+            danger: false,
+          ),
+          (
+            icon: KitIcons.arrowClockwise,
+            label: zh ? '重启' : 'REBOOT',
+            actionId: 'power.reboot',
+            danger: false,
+          ),
+          (
+            icon: KitIcons.power,
+            label: zh ? '关机' : 'POWEROFF',
+            actionId: 'power.poweroff',
+            danger: true,
+          ),
+        ];
+    return Container(
+      padding: const EdgeInsets.all(OmarchyMetrics.spaceMd),
+      decoration: BoxDecoration(
+        color: c.panel,
+        border: Border.all(color: c.accent.withValues(alpha: 0.6), width: 1),
+      ),
+      child: Row(
+        children: <Widget>[
+          for (var i = 0; i < entries.length; i++) ...<Widget>[
+            if (i > 0) const SizedBox(width: OmarchyMetrics.spaceSm),
+            Expanded(
+              child: OmarchyButton(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: OmarchyMetrics.spaceSm,
+                  vertical: OmarchyMetrics.spaceMd,
+                ),
+                semanticLabel: entries[i].label,
+                onTap: () => _trigger(entries[i].actionId),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    KitGlyph(
+                      entries[i].icon,
+                      size: 13,
+                      color: entries[i].danger ? c.red : c.text,
+                    ),
+                    const SizedBox(height: OmarchyMetrics.spaceXxs),
+                    Text(
+                      entries[i].label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: c.textStyle(
+                        size: OmarchyMetrics.fontCaption,
+                        weight: FontWeight.w700,
+                        color: entries[i].danger ? c.red : c.subtext,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class _QuickAction extends StatelessWidget {
   const _QuickAction({
     required this.icon,
     required this.label,
     required this.onTap,
+    this.selected = false,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onTap;
+  final bool selected;
 
   @override
   Widget build(BuildContext context) {
@@ -359,6 +458,7 @@ class _QuickAction extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           OmarchyButton(
+            active: selected,
             padding: const EdgeInsets.symmetric(
               horizontal: OmarchyMetrics.spaceXl,
               vertical: OmarchyMetrics.spaceXl,
@@ -367,7 +467,7 @@ class _QuickAction extends StatelessWidget {
             child: Icon(
               icon,
               size: 18,
-              color: c.text,
+              color: selected ? c.accent : c.text,
               semanticLabel: label,
             ),
           ),

@@ -129,7 +129,7 @@ class _GnomeQuickSettingsPanelState
               },
               onSettings: () {
                 _dismiss();
-                gnomeDispatch('settings.open');
+                gnomeDispatch('panel.settings');
               },
               onLock: () {
                 _dismiss();
@@ -263,7 +263,7 @@ class _GnomeQuickSettingsPanelState
                 icon: c.isDark ? KitIcons.moonFill : KitIcons.sunMax,
                 title: zh ? '深色样式' : 'Dark Style',
                 active: c.isDark,
-                onTap: () => gnomeDispatch('appearance.toggle'),
+                onTap: () => gnomeDispatch('theme.toggle'),
               ),
               right: _QuickTogglePill(
                 colors: c,

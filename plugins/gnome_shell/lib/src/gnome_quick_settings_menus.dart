@@ -9,8 +9,7 @@ import 'package:denial_flutter_sdk/state.dart'
         audioDevicesProvider,
         bluetoothProvider,
         desktopPowerModesProvider,
-        networkConnectivityProvider,
-        sessionPowerProvider;
+        networkConnectivityProvider;
 import 'package:denial_flutter_sdk/system_services.dart' show PowerProfile;
 import 'package:denial_services/signal.dart' show wifiSignalArcs;
 import 'package:flutter/widgets.dart';
@@ -203,9 +202,17 @@ class GnomePowerSubmenu extends ConsumerWidget {
   final bool zh;
   final VoidCallback onDismiss;
 
-  void _trigger(WidgetRef ref, SessionPowerAction action) {
+  void _trigger(SessionPowerAction action) {
     onDismiss();
-    unawaited(ref.read(sessionPowerProvider.notifier).request(action));
+    final actionId = switch (action) {
+      SessionPowerAction.lock => 'power.lock',
+      SessionPowerAction.suspend => 'power.suspend',
+      SessionPowerAction.reboot => 'power.reboot',
+      SessionPowerAction.powerOff => 'power.poweroff',
+      SessionPowerAction.logout => 'power.logout',
+      _ => null,
+    };
+    if (actionId != null) gnomeDispatch(actionId);
   }
 
   @override
@@ -222,19 +229,19 @@ class GnomePowerSubmenu extends ConsumerWidget {
             colors: c,
             leading: BarGlyph(KitIcons.moonFill, size: 15, color: c.text),
             title: zh ? '挂起' : 'Suspend',
-            onTap: () => _trigger(ref, SessionPowerAction.suspend),
+            onTap: () => _trigger(SessionPowerAction.suspend),
           ),
           GnomeSubmenuRow(
             colors: c,
             leading: BarGlyph(KitIcons.arrowClockwise, size: 15, color: c.text),
             title: zh ? '重新启动...' : 'Restart...',
-            onTap: () => _trigger(ref, SessionPowerAction.reboot),
+            onTap: () => _trigger(SessionPowerAction.reboot),
           ),
           GnomeSubmenuRow(
             colors: c,
             leading: BarGlyph(KitIcons.power, size: 15, color: c.danger),
             title: zh ? '关机...' : 'Power Off...',
-            onTap: () => _trigger(ref, SessionPowerAction.powerOff),
+            onTap: () => _trigger(SessionPowerAction.powerOff),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 4),
@@ -244,7 +251,7 @@ class GnomePowerSubmenu extends ConsumerWidget {
             colors: c,
             leading: BarGlyph(KitIcons.lock, size: 15, color: c.text),
             title: zh ? '注销...' : 'Log Out...',
-            onTap: () => _trigger(ref, SessionPowerAction.logout),
+            onTap: () => _trigger(SessionPowerAction.logout),
           ),
         ],
       ),

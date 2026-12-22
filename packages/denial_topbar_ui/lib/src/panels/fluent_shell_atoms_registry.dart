@@ -5,8 +5,10 @@ library;
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_module_engine/kit_module_runtime.dart';
 import 'package:denial_module_engine/kit_part.dart';
+import 'package:flutter/widgets.dart' show SizedBox;
 
 import 'fluent_calendar_focus_atom.dart';
+import 'fluent_osd.dart';
 import 'fluent_quick_settings_atoms.dart';
 import 'fluent_start_menu_atom.dart';
 import 'fluent_subpages.dart';
@@ -217,6 +219,22 @@ void registerFluentShellAtoms(ShellServices services) {
       description: 'Right-edge sliver button toggling Show Desktop',
       builder: (context, {required host, required options, required compact}) =>
           const TaskbarShowDesktopAtom(),
+    ),
+    KitModAtomSpec(
+      id: 'fluent.osd',
+      label: 'Windows 11 Hardware OSD',
+      zhLabel: 'Windows 11 硬件浮层 OSD',
+      icon: 'speaker.wave.3.fill',
+      description:
+          'Bottom-center Fluent 2 Acrylic hardware OSD for volume, brightness, mic, Focus, Airplane mode, and power profiles',
+      builder: (context, {required host, required options, required compact}) {
+        final scope = ShellSurfaceHostScope.maybeOf(context);
+        if (scope == null) return const SizedBox.shrink();
+        return FluentOsdHost(
+          services: scope.services,
+          environment: scope.environment,
+        );
+      },
     ),
   ]);
 

@@ -16,6 +16,7 @@ import 'package:denial_services/signal.dart' show wifiSignalArcs;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'cosmic_common.dart';
 import 'cosmic_controls.dart';
 import 'cosmic_theme.dart';
 
@@ -377,29 +378,33 @@ class CosmicSessionRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final c = colors;
     final state = ref.watch(sessionPowerProvider);
-    final ctrl = ref.read(sessionPowerProvider.notifier);
-    final actions = <({SessionPowerAction action, IconData icon, String label})>[
-      (
-        action: SessionPowerAction.lock,
-        icon: KitIcons.lock,
-        label: zh ? '锁定' : 'Lock',
-      ),
-      (
-        action: SessionPowerAction.suspend,
-        icon: KitIcons.moon,
-        label: zh ? '挂起' : 'Suspend',
-      ),
-      (
-        action: SessionPowerAction.reboot,
-        icon: KitIcons.arrowClockwise,
-        label: zh ? '重启' : 'Restart',
-      ),
-      (
-        action: SessionPowerAction.powerOff,
-        icon: KitIcons.power,
-        label: zh ? '关机' : 'Shutdown',
-      ),
-    ];
+    final actions =
+        <({SessionPowerAction action, String actionId, IconData icon, String label})>[
+          (
+            action: SessionPowerAction.lock,
+            actionId: 'power.lock',
+            icon: KitIcons.lock,
+            label: zh ? '锁定' : 'Lock',
+          ),
+          (
+            action: SessionPowerAction.suspend,
+            actionId: 'power.suspend',
+            icon: KitIcons.moon,
+            label: zh ? '挂起' : 'Suspend',
+          ),
+          (
+            action: SessionPowerAction.reboot,
+            actionId: 'power.reboot',
+            icon: KitIcons.arrowClockwise,
+            label: zh ? '重启' : 'Restart',
+          ),
+          (
+            action: SessionPowerAction.powerOff,
+            actionId: 'power.poweroff',
+            icon: KitIcons.power,
+            label: zh ? '关机' : 'Shutdown',
+          ),
+        ];
 
     return Row(
       children: <Widget>[
@@ -412,7 +417,10 @@ class CosmicSessionRow extends ConsumerWidget {
               label: actions[i].label,
               enabled: !state.busy &&
                   state.availabilityFor(actions[i].action).enabled,
-              onTap: () => unawaited(ctrl.request(actions[i].action)),
+              onTap: () {
+                cosmicDispatch('surface.close');
+                cosmicDispatch(actions[i].actionId);
+              },
             ),
           ),
         ],

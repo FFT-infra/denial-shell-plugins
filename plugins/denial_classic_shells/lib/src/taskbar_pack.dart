@@ -130,6 +130,27 @@ final ShellManifest taskbarShellManifest = ShellManifest(
       dockCornerRadius: 0,
       dockPadding: 0,
       dockEdgeAttachment: ShellEdgeAttachment.bottomEdge,
+    ).where((s) => s.slot != 'primaryOsd'),
+    const ShellSurfaceSpec(
+      id: 'windows.osd',
+      slot: 'primaryOsd',
+      role: ShellSurfaceRole.osd,
+      layer: ShellSurfaceLayerSpec.aboveWindows,
+      outputs: ShellOutputSelector(scope: ShellOutputScope.active),
+      placement: ShellSurfacePlacementSpec.anchor(
+        anchor: ShellSurfaceAnchor.fullScreen,
+      ),
+      lifecycle: ShellSurfaceLifecycleSpec(clickThrough: true),
+      chrome: ShellSurfaceChromeSpec(
+        material: ShellSurfaceMaterial.frameless,
+        cornerRadius: 0,
+        padding: 0,
+      ),
+      root: KitModNode(
+        id: 'win_osd_root',
+        kind: KitModNodeKind.atom,
+        atomId: 'fluent.osd',
+      ),
     ),
     ShellSurfaceSpec(
       id: 'windows.start_menu',

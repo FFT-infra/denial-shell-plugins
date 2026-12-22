@@ -7,11 +7,9 @@ import 'package:denial_flutter_sdk/models.dart' show DisplayOutput;
 import 'package:denial_flutter_sdk/services.dart' show ShellServices;
 import 'package:denial_flutter_sdk/state.dart'
     show
-        SessionPowerAction,
         bluetoothProvider,
         desktopNotificationsProvider,
         networkConnectivityProvider,
-        sessionPowerProvider,
         upowerProvider;
 import 'package:denial_services/caffeine.dart' show caffeineProvider;
 import 'package:denial_services/night_light.dart' show NightLight;
@@ -56,6 +54,7 @@ class NoctaliaDrawerSurface extends ConsumerStatefulWidget {
 class _NoctaliaDrawerSurfaceState extends ConsumerState<NoctaliaDrawerSurface> {
   NoctaliaDrawerTab _tab = NoctaliaDrawerTab.control;
   String? _expandedPod;
+  bool _powerMenuOpen = false;
 
   @override
   void initState() {
@@ -77,6 +76,10 @@ class _NoctaliaDrawerSurfaceState extends ConsumerState<NoctaliaDrawerSurface> {
     super.dispose();
   }
 
+  void _togglePowerMenu() {
+    setState(() => _powerMenuOpen = !_powerMenuOpen);
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = NoctaliaColors.of(context);
@@ -86,7 +89,15 @@ class _NoctaliaDrawerSurfaceState extends ConsumerState<NoctaliaDrawerSurface> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          _DrawerHero(services: widget.services),
+          _DrawerHero(
+            services: widget.services,
+            powerMenuOpen: _powerMenuOpen,
+            onTogglePowerMenu: _togglePowerMenu,
+          ),
+          if (_powerMenuOpen) ...<Widget>[
+            const SizedBox(height: NoctaliaMetrics.spaceSm),
+            _NoctaliaPowerMenu(color: c),
+          ],
           const SizedBox(height: NoctaliaMetrics.spaceMd),
           _TabSwitcher(
             selected: _tab,
@@ -114,7 +125,7 @@ class _NoctaliaDrawerSurfaceState extends ConsumerState<NoctaliaDrawerSurface> {
             ),
           },
           const SizedBox(height: NoctaliaMetrics.spaceMd),
-          _DrawerFooter(color: c),
+          _DrawerFooter(color: c, onTogglePowerMenu: _togglePowerMenu),
         ],
       ),
     );
@@ -122,9 +133,15 @@ class _NoctaliaDrawerSurfaceState extends ConsumerState<NoctaliaDrawerSurface> {
 }
 
 class _DrawerHero extends ConsumerWidget {
-  const _DrawerHero({required this.services});
+  const _DrawerHero({
+    required this.services,
+    required this.powerMenuOpen,
+    required this.onTogglePowerMenu,
+  });
 
   final ShellServices services;
+  final bool powerMenuOpen;
+  final VoidCallback onTogglePowerMenu;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -247,27 +264,26 @@ class _DrawerHero extends ConsumerWidget {
               NoctaliaCircleButton(
                 icon: KitIcons.gear,
                 label: 'Settings',
-                onTap: () => noctaliaDispatch('openSettings'),
+                onTap: () {
+                  noctaliaDispatch('surface.close');
+                  noctaliaDispatch('panel.settings');
+                },
               ),
               const SizedBox(width: NoctaliaMetrics.spaceSm),
               NoctaliaCircleButton(
                 icon: KitIcons.lock,
                 label: 'Lock',
-                onTap: () => unawaited(
-                  ref
-                      .read(sessionPowerProvider.notifier)
-                      .request(SessionPowerAction.lock),
-                ),
+                onTap: () {
+                  noctaliaDispatch('surface.close');
+                  noctaliaDispatch('power.lock');
+                },
               ),
               const SizedBox(width: NoctaliaMetrics.spaceSm),
               NoctaliaCircleButton(
                 icon: KitIcons.power,
                 label: 'Power',
-                onTap: () => unawaited(
-                  ref
-                      .read(sessionPowerProvider.notifier)
-                      .request(SessionPowerAction.powerOff),
-                ),
+                active: powerMenuOpen,
+                onTap: onTogglePowerMenu,
               ),
               const Spacer(),
               Text(
@@ -514,7 +530,7 @@ class _ControlTabState extends ConsumerState<_ControlTab> {
                   ? (zh ? '深色模式' : 'Dark mode')
                   : (zh ? '浅色模式' : 'Light mode'),
               active: c.isDark,
-              onTap: () => noctaliaDispatch('system.dark_mode'),
+              onTap: () => noctaliaDispatch('theme.toggle'),
             ),
           ],
         ),
@@ -1152,10 +1168,119 @@ class _MetricRow extends StatelessWidget {
   }
 }
 
-class _DrawerFooter extends StatelessWidget {
-  const _DrawerFooter({required this.color});
+class _NoctaliaPowerMenu extends StatelessWidget {
+  const _NoctaliaPowerMenu({required this.color});
 
   final NoctaliaColors color;
+
+  void _trigger(String actionId) {
+    noctaliaDispatch('surface.close');
+    noctaliaDispatch(actionId);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final zh = kitIsChinese(context);
+    final items = <({IconData icon, String label, String actionId, bool danger})>[
+      (
+        icon: KitIcons.lock,
+        label: zh ? '锁定' : 'Lock',
+        actionId: 'power.lock',
+        danger: false,
+      ),
+      (
+        icon: KitIcons.moonFill,
+        label: zh ? '挂起' : 'Suspend',
+        actionId: 'power.suspend',
+        danger: false,
+      ),
+      (
+        icon: KitIcons.arrowClockwise,
+        label: zh ? '重启' : 'Reboot',
+        actionId: 'power.reboot',
+        danger: false,
+      ),
+      (
+        icon: KitIcons.power,
+        label: zh ? '关机' : 'Power Off',
+        actionId: 'power.poweroff',
+        danger: true,
+      ),
+    ];
+    return Container(
+      padding: const EdgeInsets.all(NoctaliaMetrics.spaceSm),
+      decoration: BoxDecoration(
+        color: color.cardBg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: color.cardBorder, width: 1),
+      ),
+      child: Row(
+        children: <Widget>[
+          for (var i = 0; i < items.length; i++) ...<Widget>[
+            if (i > 0) const SizedBox(width: NoctaliaMetrics.spaceXs),
+            Expanded(
+              child: Semantics(
+                button: true,
+                label: items[i].label,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => _trigger(items[i].actionId),
+                  child: MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: NoctaliaMetrics.spaceSm,
+                      ),
+                      decoration: BoxDecoration(
+                        color: items[i].danger
+                            ? color.danger.withValues(alpha: 0.14)
+                            : color.surface.withValues(alpha: 0.65),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          BarGlyph(
+                            items[i].icon,
+                            size: 14,
+                            color: items[i].danger ? color.danger : color.text,
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            items[i].label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: NoctaliaMetrics.fontMini,
+                              fontWeight: FontWeight.w600,
+                              color: items[i].danger
+                                  ? color.danger
+                                  : color.textMuted,
+                              decoration: TextDecoration.none,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _DrawerFooter extends StatelessWidget {
+  const _DrawerFooter({
+    required this.color,
+    required this.onTogglePowerMenu,
+  });
+
+  final NoctaliaColors color;
+  final VoidCallback onTogglePowerMenu;
 
   @override
   Widget build(BuildContext context) {
@@ -1178,14 +1303,17 @@ class _DrawerFooter extends StatelessWidget {
           icon: KitIcons.gear,
           color: color,
           label: zh ? '设置' : 'Settings',
-          onTap: () => noctaliaDispatch('openSettings'),
+          onTap: () {
+            noctaliaDispatch('surface.close');
+            noctaliaDispatch('panel.settings');
+          },
         ),
         const SizedBox(width: NoctaliaMetrics.spaceSm),
         _FooterIcon(
           icon: KitIcons.power,
           color: color,
           label: zh ? '电源' : 'Power',
-          onTap: () => noctaliaDispatch('system.lock'),
+          onTap: onTogglePowerMenu,
         ),
       ],
     );

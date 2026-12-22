@@ -232,11 +232,9 @@ class _OmarchyMenuSurfaceState extends ConsumerState<OmarchyMenuSurface> {
           if (_matches(row.label, row.detail)) rows.add(row);
         }
       case _MenuMode.power:
-        void power(SessionPowerAction action) {
-          unawaited(
-            ref.read(sessionPowerProvider.notifier).request(action),
-          );
+        void power(String actionId) {
           _dismiss();
+          omarchyDispatch(actionId);
         }
 
         final powerRows = <_MenuRow>[
@@ -244,31 +242,31 @@ class _OmarchyMenuSurfaceState extends ConsumerState<OmarchyMenuSurface> {
             label: zh ? '锁定' : 'Lock',
             detail: 'power.lock',
             icon: KitIcons.lock,
-            onRun: () => power(SessionPowerAction.lock),
+            onRun: () => power('power.lock'),
           ),
           _MenuRow(
             label: zh ? '注销' : 'Log Out',
             detail: 'power.logout',
             icon: KitIcons.arrowUp,
-            onRun: () => power(SessionPowerAction.logout),
+            onRun: () => power('power.logout'),
           ),
           _MenuRow(
             label: zh ? '挂起' : 'Suspend',
             detail: 'power.suspend',
             icon: KitIcons.moon,
-            onRun: () => power(SessionPowerAction.suspend),
+            onRun: () => power('power.suspend'),
           ),
           _MenuRow(
             label: zh ? '重启' : 'Reboot',
             detail: 'power.reboot',
             icon: KitIcons.arrowClockwise,
-            onRun: () => power(SessionPowerAction.reboot),
+            onRun: () => power('power.reboot'),
           ),
           _MenuRow(
             label: zh ? '关机' : 'Shut Down',
-            detail: 'power.shutdown',
+            detail: 'power.poweroff',
             icon: KitIcons.power,
-            onRun: () => power(SessionPowerAction.powerOff),
+            onRun: () => power('power.poweroff'),
           ),
         ];
         for (final row in powerRows) {
@@ -487,29 +485,36 @@ class _MenuTabState extends State<_MenuTab> {
   @override
   Widget build(BuildContext context) {
     final c = OmarchyColors.of(context);
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: widget.onTap,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
-        child: Container(
-          height: 20,
-          padding: const EdgeInsets.symmetric(horizontal: OmarchyMetrics.spaceSm),
-          alignment: Alignment.center,
-          color: widget.active
-              ? c.accent
-              : _hovered
-              ? c.fillHover
-              : const Color(0x00000000),
-          child: Text(
-            widget.label,
-            style: c.textStyle(
-              size: OmarchyMetrics.fontCaption,
-              weight: FontWeight.w700,
-              color: widget.active ? c.onAccent : c.subtext,
-              letterSpacing: 0.5,
+    return Semantics(
+      button: true,
+      selected: widget.active,
+      label: widget.label,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() => _hovered = false),
+          child: Container(
+            height: 20,
+            padding: const EdgeInsets.symmetric(
+              horizontal: OmarchyMetrics.spaceSm,
+            ),
+            alignment: Alignment.center,
+            color: widget.active
+                ? c.accent
+                : _hovered
+                ? c.fillHover
+                : const Color(0x00000000),
+            child: Text(
+              widget.label,
+              style: c.textStyle(
+                size: OmarchyMetrics.fontCaption,
+                weight: FontWeight.w700,
+                color: widget.active ? c.onAccent : c.subtext,
+                letterSpacing: 0.5,
+              ),
             ),
           ),
         ),

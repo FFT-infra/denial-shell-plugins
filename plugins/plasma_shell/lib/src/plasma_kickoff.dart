@@ -5,8 +5,7 @@ import 'package:denial_design/kit_icons.dart' show BarGlyph, KitIcons;
 import 'package:denial_design/kit_l10n.dart' show kitIsChinese;
 import 'package:denial_flutter_sdk/services.dart'
     show LaunchableApplication, ShellServices;
-import 'package:denial_flutter_sdk/state.dart'
-    show SessionPowerAction, sessionPowerProvider;
+import 'package:denial_flutter_sdk/state.dart' show SessionPowerAction;
 import 'package:flutter/services.dart'
     show KeyDownEvent, LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
@@ -219,9 +218,16 @@ class _PlasmaKickoffSurfaceState extends ConsumerState<PlasmaKickoffSurface> {
   }
 
   Future<void> _requestPower(SessionPowerAction action) async {
-    final ctrl = ref.read(sessionPowerProvider.notifier);
     _dismiss();
-    await ctrl.request(action);
+    final actionId = switch (action) {
+      SessionPowerAction.lock => 'power.lock',
+      SessionPowerAction.suspend => 'power.suspend',
+      SessionPowerAction.reboot => 'power.reboot',
+      SessionPowerAction.powerOff => 'power.poweroff',
+      SessionPowerAction.logout => 'power.logout',
+      _ => null,
+    };
+    if (actionId != null) plasmaDispatch(actionId);
   }
 
   @override

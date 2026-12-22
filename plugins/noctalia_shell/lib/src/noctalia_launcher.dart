@@ -37,17 +37,22 @@ class _NoctaliaLauncherSurfaceState
   int _selected = 0;
 
   static const List<_QuickCommand> _commands = <_QuickCommand>[
-    _QuickCommand('Settings', '设置', KitIcons.gear, 'openSettings'),
+    _QuickCommand('Settings', '设置', KitIcons.gear, 'panel.settings'),
     _QuickCommand(
-      'Clipboard',
-      '剪贴板',
-      KitIcons.rectangleStack,
-      'panel.clipboard',
+      'Do Not Disturb',
+      '勿扰模式',
+      KitIcons.bellSlash,
+      'notifications.toggle_dnd',
     ),
-    _QuickCommand('Lock', '锁定', KitIcons.lock, 'system.lock'),
+    _QuickCommand('Lock', '锁定', KitIcons.lock, 'power.lock'),
     _QuickCommand('Screenshot', '截图', KitIcons.camera, 'capture.region'),
-    _QuickCommand('Dark Mode', '深色模式', KitIcons.moon, 'system.dark_mode'),
-    _QuickCommand('Night Light', '夜间模式', KitIcons.sunMax, 'system.night_light'),
+    _QuickCommand('Dark Mode', '深色模式', KitIcons.moon, 'theme.toggle'),
+    _QuickCommand(
+      'Night Light',
+      '夜间模式',
+      KitIcons.sunMax,
+      'display.toggle_night_light',
+    ),
   ];
 
   @override
