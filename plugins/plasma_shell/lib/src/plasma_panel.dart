@@ -204,6 +204,8 @@ class _KickoffButton extends StatelessWidget {
     final c = PlasmaColors.of(context);
     return PlasmaTappable(
       onTap: onTap,
+      onSecondaryTap: () =>
+          plasmaDispatch('omni_launcher.toggle', monitorId: monitorId),
       radius: 19,
       semanticLabel: zh ? '启动器' : 'Launcher',
       builder: (context, hovered, pressed) {

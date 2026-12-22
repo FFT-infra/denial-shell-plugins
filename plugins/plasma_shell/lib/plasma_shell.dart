@@ -14,6 +14,7 @@ import 'package:flutter/widgets.dart';
 
 import 'plasma_manifest.dart';
 import 'src/plasma_kickoff.dart';
+import 'src/plasma_krunner.dart';
 import 'src/plasma_notifications.dart';
 import 'src/plasma_osd.dart';
 import 'src/plasma_panel.dart';
@@ -113,6 +114,19 @@ final class PlasmaShellNativeExtension implements ShellNativeUiExtension {
           final scope = ShellSurfaceHostScope.maybeOf(ctx);
           final resolved = scope?.services ?? services;
           return PlasmaKickoffSurface(services: resolved, options: options);
+        },
+      ),
+      KitModAtomSpec(
+        id: 'plasma.krunner',
+        label: 'Plasma KRunner Command Bar',
+        zhLabel: 'Plasma KRunner 快捷命令栏',
+        icon: 'magnifyingglass',
+        description:
+            'Breeze top-center KRunner quick-command bar with instant application search, a live arithmetic calculator with Enter-to-copy, and Plasma system/session commands',
+        builder: (ctx, {required host, required options, required compact}) {
+          final scope = ShellSurfaceHostScope.maybeOf(ctx);
+          final resolved = scope?.services ?? services;
+          return PlasmaKRunnerSurface(services: resolved, options: options);
         },
       ),
       KitModAtomSpec(

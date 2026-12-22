@@ -409,6 +409,37 @@ final ShellManifest plasmaShellManifest = ShellManifest(
       ),
     ),
     ShellSurfaceSpec(
+      id: 'plasma.krunner',
+      slot: 'omniLauncher',
+      role: ShellSurfaceRole.panel,
+      layer: ShellSurfaceLayerSpec.overlay,
+      outputs: const ShellOutputSelector(scope: ShellOutputScope.active),
+      placement: const ShellSurfacePlacementSpec.anchor(
+        anchor: ShellSurfaceAnchor.topCenter,
+        width: 580,
+        maxHeight: 460,
+        insets: ShellSurfaceInsets(top: 72, right: 16, bottom: 16, left: 16),
+      ),
+      lifecycle: const ShellSurfaceLifecycleSpec(dismissOnOutsideTap: true),
+      chrome: const ShellSurfaceChromeSpec(
+        material: ShellSurfaceMaterial.frameless,
+        cornerRadius: 8,
+        padding: 0,
+        edgeAttachment: ShellEdgeAttachment.none,
+        motion: 'subtle',
+      ),
+      config: const <String, Object?>{
+        'exclusiveGroup': 'primary',
+        'fixedAnchor': true,
+        'disableEditContextMenu': true,
+      },
+      root: const KitModNode(
+        id: 'plasma_krunner_root',
+        kind: KitModNodeKind.atom,
+        atomId: 'plasma.krunner',
+      ),
+    ),
+    ShellSurfaceSpec(
       id: 'plasma.osd',
       slot: 'primaryOsd',
       role: ShellSurfaceRole.osd,

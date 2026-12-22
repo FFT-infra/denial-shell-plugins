@@ -9,6 +9,7 @@ import 'package:denial_module_engine/kit_tiles.dart';
 import 'package:denial_module_engine/kit_widgets.dart';
 import 'package:denial_module_engine/shell_preset.dart';
 import 'package:plasma_shell/plasma_manifest.dart';
+import 'package:plasma_shell/src/plasma_krunner_eval.dart';
 
 void _expect(bool ok, String msg) {
   if (!ok) throw StateError('plasma_shell_pack_test failed: $msg');
@@ -126,6 +127,53 @@ void main() {
         launcher?.placement.maxHeight == 580 &&
         launcher?.dismissOnOutsideTap == true,
     'launcherPanel is the bottom-leading 620x580 Kickoff surface',
+  );
+
+  final krunner = resolved.surfaceBySlot('omniLauncher');
+  _expect(
+    krunner?.id == 'plasma.krunner' &&
+        krunner?.root.atomId == 'plasma.krunner' &&
+        krunner?.placement.anchor == ShellSurfaceAnchor.topCenter &&
+        krunner?.placement.width == 580 &&
+        krunner?.placement.maxHeight == 460 &&
+        krunner?.dismissOnOutsideTap == true,
+    'omniLauncher is the top-center 580x460 Breeze KRunner surface',
+  );
+
+  // Pure-Dart KRunner math evaluator unit tests.
+  _expect(
+    plasmaEvaluateMath('1024 * 8')?.formatted == '8192',
+    'KRunner math evaluates multiplication cleanly as integer',
+  );
+  _expect(
+    plasmaEvaluateMath('(15 + 5) * 3 / 4')?.formatted == '15',
+    'KRunner math respects parentheses and operator precedence',
+  );
+  _expect(
+    plasmaEvaluateMath('10 / 4')?.formatted == '2.5',
+    'KRunner math trims trailing fractional zeroes',
+  );
+  _expect(
+    plasmaEvaluateMath('= 2^10')?.formatted == '1024',
+    'KRunner math handles leading = and exponentiation',
+  );
+  _expect(
+    plasmaEvaluateMath('12 × 3 ÷ 4')?.formatted == '9',
+    'KRunner math accepts unicode multiplication and division operators',
+  );
+  _expect(
+    plasmaEvaluateMath('42') == null,
+    'Plain numbers without operator or = prefix do not trigger calculator',
+  );
+  _expect(
+    plasmaEvaluateMath('=42')?.formatted == '42',
+    'Leading = forces calculator evaluation for single numbers',
+  );
+  _expect(
+    plasmaEvaluateMath('1 / 0') == null &&
+        plasmaEvaluateMath('firefox') == null &&
+        plasmaEvaluateMath('(2 + 3') == null,
+    'Invalid math, text queries, and division by zero return null safely',
   );
 
   final osd = resolved.surfaceBySlot('primaryOsd');
