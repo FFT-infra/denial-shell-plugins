@@ -23,11 +23,74 @@ abstract final class NightLight {
       ValueNotifier<NightLightSchedule>(const NightLightSchedule());
 
   static bool _synced = false;
+  static bool _clearedLegacyLut = false;
+  static NightLightApplyBackend? _nativeBackend;
 
   static final NightLightCoordinator _coordinator = NightLightCoordinator(
     applyBackend: _applyBackend,
     onStateChanged: _mirrorNotifiers,
+    syncChangesWhenDisabled: () => _nativeBackend != null,
   );
+
+  /// Whether Denial 0.7.7's native `display.nightLight` compositor backend is
+  /// currently attached.
+  static bool get hasNativeBackend => _nativeBackend != null;
+
+  /// Attaches or detaches Denial's native `display.nightLight` settings
+  /// backend. When attached, Night Light switches and warmth/schedule edits go
+  /// directly through `deniald` instead of loading a desktop `.cube` LUT.
+  static void attachNativeBackend(NightLightApplyBackend? backend) {
+    _nativeBackend = backend;
+    if (backend != null) {
+      _coordinator.updateDiagnostic(
+        NightLightDiagnostic(
+          checked: true,
+          available: true,
+          lastExitCode: 0,
+          checkedAt: DateTime.now(),
+        ),
+      );
+    }
+  }
+
+  /// Detaches [backend] only if it is still the active native backend, so an
+  /// older controller disposing after a replacement mounted never clears the
+  /// active bridge.
+  static void detachNativeBackend(NightLightApplyBackend backend) {
+    if (identical(_nativeBackend, backend)) {
+      _nativeBackend = null;
+    }
+  }
+
+  /// Mirrors live `display.nightLight` updates from `deniald` into the public
+  /// [ValueNotifier]s without re-triggering backend writes.
+  static void syncFromNative({
+    required bool enabled,
+    double? kelvin,
+    NightLightSchedule? schedule,
+  }) {
+    _coordinator.syncFromNative(
+      enabled: enabled,
+      kelvin: kelvin,
+      schedule: schedule,
+    );
+  }
+
+  /// Clears any leftover legacy `Top Bar Night Light` `.cube` LUT once after
+  /// upgrading to native `deniald` night light so the screen is never
+  /// double-tinted.
+  static Future<void> clearLegacyLutIfOwned() async {
+    if (_clearedLegacyLut) return;
+    _clearedLegacyLut = true;
+    try {
+      final current = await _currentLut();
+      if (current != null && current.startsWith(_title)) {
+        await _disable();
+      }
+    } on Object {
+      // Best-effort cleanup only.
+    }
+  }
 
   /// Ensures persisted `kelvin`, `gamma`, `contrast`, and `schedule` are loaded
   /// from `kitStore` into the public [ValueNotifier]s.
@@ -43,11 +106,21 @@ abstract final class NightLight {
 
   static NightLightDiagnostic get diagnostic => _coordinator.diagnostic;
 
-  /// Checks `denialctl` availability and updates [diagnostic].
+  /// Checks backend availability and updates [diagnostic].
   static Future<NightLightDiagnostic> checkAvailability({
     NightLightCommandRunner? runner,
     DateTime Function()? clock,
   }) async {
+    if (_nativeBackend != null && runner == null) {
+      final diag = NightLightDiagnostic(
+        checked: true,
+        available: true,
+        lastExitCode: 0,
+        checkedAt: (clock ?? DateTime.now)(),
+      );
+      _coordinator.updateDiagnostic(diag);
+      return diag;
+    }
     final diag = await probeNightLightAvailability(
       runner: runner,
       clock: clock,
@@ -135,6 +208,35 @@ abstract final class NightLight {
   }
 
   static Future<bool> _applyBackend(NightLightConfig cfg) async {
+    final native = _nativeBackend;
+    if (native != null) {
+      try {
+        final ok = await native(cfg);
+        _coordinator.updateDiagnostic(
+          NightLightDiagnostic(
+            checked: true,
+            available: ok,
+            lastExitCode: ok ? 0 : 1,
+            reason: ok ? '' : 'Failed to update native deniald night light',
+            zhReason: ok ? '' : '更新原生夜间模式设置失败',
+            checkedAt: DateTime.now(),
+          ),
+        );
+        return ok;
+      } on Object catch (err) {
+        _coordinator.updateDiagnostic(
+          NightLightDiagnostic(
+            checked: true,
+            available: false,
+            lastExitCode: 1,
+            reason: 'Native night light update failed: $err',
+            zhReason: '原生夜间模式同步失败：$err',
+            checkedAt: DateTime.now(),
+          ),
+        );
+        return false;
+      }
+    }
     try {
       return cfg.enabled ? await _enable(cfg) : await _disable();
     } on ProcessException catch (err) {
@@ -168,6 +270,10 @@ abstract final class NightLight {
     ensureHydrated();
     if (_synced) return;
     _synced = true;
+    if (_nativeBackend != null) {
+      await clearLegacyLutIfOwned();
+      return;
+    }
     try {
       final active = (await _currentLut())?.startsWith(_title) ?? false;
       _coordinator.syncCompositorEnabled(active);

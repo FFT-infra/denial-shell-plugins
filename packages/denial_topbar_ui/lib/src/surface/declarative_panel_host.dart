@@ -32,6 +32,7 @@ import '../panels/control_gallery.dart'
         controlGalleryInlineStateKey;
 import '../panels/nc_parts.dart' show NcLook;
 import '../panels/shell_notifications_hub.dart' show showCustomCcTileSheet;
+import 'declarative_panel_geometry.dart';
 import 'declarative_panel_layout.dart';
 import 'declarative_panel_motion.dart';
 import 'panel_context_menu.dart';
@@ -176,6 +177,11 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
   ValueChanged<bool Function(Offset? position)?>? _outsideIntercept;
   late final String _sessionKey = '${widget.output.name}::${widget.surface.id}';
   late final int _sessionToken = ++_nextSessionToken;
+  late final DeclarativePanelGeometryController _geoCtrl =
+      DeclarativePanelGeometryController(
+        surfaceId: widget.surface.id,
+        outputName: widget.output.name,
+      );
 
   static bool _hasControlsTileGrid(KitModNode node) {
     if (node.kind == KitModNodeKind.tileGrid &&
@@ -216,6 +222,7 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
     kitGlassFrost.addListener(_onStyleOrManifestChanged);
     kitGlassFollowSystem.addListener(_onStyleOrManifestChanged);
     kitActions.addListener(_onStyleOrManifestChanged);
+    _geoCtrl.attach();
     final initialEdit = shellSurfaceRuntime.isEditing(
       widget.output.name,
       widget.surface.id,
@@ -275,6 +282,7 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
     kitGlassFrost.removeListener(_onStyleOrManifestChanged);
     kitGlassFollowSystem.removeListener(_onStyleOrManifestChanged);
     kitActions.removeListener(_onStyleOrManifestChanged);
+    _geoCtrl.dispose();
     if (_activeSessionTokens[_sessionKey] == _sessionToken) {
       _activeSessionTokens.remove(_sessionKey);
       shellSurfaceRuntime.clearSubpages(
@@ -896,8 +904,25 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
         : barTop + surface.insets.top;
     final bottomPad = edgeToEdge ? 0.0 : barBottom + surface.insets.bottom;
 
+    final geoCfg = DeclarativePanelGeometryConfig.fromConfig(surface.config);
+    final minTop = edgeToEdge ? 0.0 : barTop + 8.0;
+    final stageMetrics = DeclarativePanelStageMetrics(
+      sceneWidth: scene.width,
+      sceneHeight: scene.height,
+      leftPad: leftPad,
+      rightPad: rightPad,
+      minTop: minTop,
+      defaultTop: topPad,
+      bottomPad: bottomPad,
+    );
+    _geoCtrl.syncStage(config: geoCfg, metrics: stageMetrics);
+    final useFreeGeometry =
+        geoCfg.enabled && layout.anchor == ShellSurfaceAnchor.topCenter;
     final availW = math.max(200.0, scene.width - leftPad - rightPad);
-    final availH = math.max(200.0, scene.height - topPad - bottomPad);
+    final availH = math.max(
+      200.0,
+      scene.height - (useFreeGeometry ? minTop : topPad) - bottomPad,
+    );
     final resolvedW = math.min(
       availW,
       surface.maxWidth != null
@@ -906,7 +931,7 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
     );
     final resolvedMaxH = math.min(availH, layout.maxHeight ?? availH);
 
-    final panel = KeyedSubtree(
+    final Widget rawPanel = KeyedSubtree(
       key: _panelKey,
       child: PanelContextMenuScope(
         handle: _menuHandle,
@@ -919,6 +944,13 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
         ),
       ),
     );
+    final Widget panel = !geoCfg.enabled
+        ? rawPanel
+        : DeclarativePanelGeometryScope(
+            controller: _geoCtrl,
+            config: geoCfg,
+            child: rawPanel,
+          );
     final anim = KitLayer.of(context).animation;
     final isSpotlightEntry = surface.config['motionStyle'] == 'spotlight';
     final isLaunchpadEntry = surface.config['motionStyle'] == 'launchpad';
@@ -1065,21 +1097,37 @@ class _DeclarativePanelHostState extends ConsumerState<_DeclarativePanelHost> {
       fit: StackFit.expand,
       children: <Widget>[
         if (edgeScrimLayer != null) edgeScrimLayer,
-        positionDeclarativeSurface(
-          key: const ValueKey<String>('declarative_panel_surface'),
-          child: presentedPanel,
-          anchor: layout.anchor,
-          width: resolvedW,
-          height: layout.height != null
-              ? math.min(availH, layout.height!)
-              : null,
-          leftPad: leftPad,
-          rightPad: rightPad,
-          topPad: topPad,
-          bottomPad: bottomPad,
-          sceneWidth: scene.width,
-          nearCenterDx: layout.nearCenterDx,
-        ),
+        if (useFreeGeometry)
+          Positioned.fill(
+            key: const ValueKey<String>('declarative_panel_surface'),
+            child: AnimatedBuilder(
+              animation: _geoCtrl.positionListenable,
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: presentedPanel,
+              ),
+              builder: (context, cachedPanel) => Transform.translate(
+                offset: _geoCtrl.resolveStageTranslation(),
+                child: cachedPanel,
+              ),
+            ),
+          )
+        else
+          positionDeclarativeSurface(
+            key: const ValueKey<String>('declarative_panel_surface'),
+            child: presentedPanel,
+            anchor: layout.anchor,
+            width: resolvedW,
+            height: layout.height != null
+                ? math.min(availH, layout.height!)
+                : null,
+            leftPad: leftPad,
+            rightPad: rightPad,
+            topPad: topPad,
+            bottomPad: bottomPad,
+            sceneWidth: scene.width,
+            nearCenterDx: layout.nearCenterDx,
+          ),
         if (inlineGalleryLayer != null) inlineGalleryLayer,
         if (_menuLifecycle.active case final req?)
           Positioned.fill(

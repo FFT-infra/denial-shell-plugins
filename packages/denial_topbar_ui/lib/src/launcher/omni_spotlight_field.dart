@@ -7,6 +7,9 @@ import 'package:flutter/gestures.dart' show TapDragUpDetails;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../surface/declarative_panel_geometry.dart'
+    show DeclarativePanelDragZone, DeclarativePanelGeometryController;
+
 /// Authentic macOS 26 Spotlight query field:
 /// - Bare [EditableText] wrapped in [DefaultTextEditingShortcuts] and pointer
 ///   selection gestures so it never requires a Material ancestor.
@@ -25,6 +28,7 @@ class OmniSpotlightField extends StatefulWidget {
     required this.onKey,
     required this.onSubmit,
     required this.rowHeight,
+    this.dragController,
     super.key,
   });
 
@@ -36,6 +40,7 @@ class OmniSpotlightField extends StatefulWidget {
   final FocusOnKeyEventCallback onKey;
   final VoidCallback onSubmit;
   final double rowHeight;
+  final DeclarativePanelGeometryController? dragController;
 
   @override
   State<OmniSpotlightField> createState() => _OmniSpotlightFieldState();
@@ -292,10 +297,59 @@ class _OmniSpotlightFieldState extends State<OmniSpotlightField>
                 ),
               ),
             ),
+            if (widget.dragController != null)
+              ValueListenableBuilder<TextEditingValue>(
+                valueListenable: widget.controller,
+                builder: (context, value, _) {
+                  final textW = _measureQueryWidth(
+                    value.text,
+                    queryStyle,
+                    Directionality.of(context),
+                    MediaQuery.textScalerOf(context),
+                  );
+                  final dragLeft = value.text.isEmpty ? 0.0 : textW + 24.0;
+                  return Positioned(
+                    left: dragLeft,
+                    right: 0,
+                    top: 0,
+                    bottom: 0,
+                    child: DeclarativePanelDragZone(
+                      controller: widget.dragController,
+                      cursor: value.text.isEmpty
+                          ? SystemMouseCursors.text
+                          : SystemMouseCursors.grab,
+                      onTap: () {
+                        widget.focusNode.requestFocus();
+                        final len = widget.controller.text.length;
+                        widget.controller.selection = TextSelection.collapsed(
+                          offset: len,
+                        );
+                      },
+                      child: const SizedBox.expand(),
+                    ),
+                  );
+                },
+              ),
           ],
         ),
       ),
     );
+  }
+
+  double _measureQueryWidth(
+    String text,
+    TextStyle style,
+    TextDirection dir,
+    TextScaler scaler,
+  ) {
+    if (text.isEmpty) return 0.0;
+    final tp = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: dir,
+      textScaler: scaler,
+      maxLines: 1,
+    )..layout();
+    return tp.width;
   }
 }
 

@@ -8,6 +8,35 @@ import 'package:denial_design/kit_store.dart';
 
 import 'detached_run.dart';
 
+/// Neutral and warmest color temperatures used by Denial 0.7.7's native
+/// `display.nightLight` stage (`warmth` 0..1 interpolated evenly in mireds).
+const double kNightLightNeutralKelvin = 6500.0;
+const double kNightLightWarmestKelvin = 2000.0;
+const double _kNeutralMired = 1e6 / kNightLightNeutralKelvin;
+const double _kWarmestMired = 1e6 / kNightLightWarmestKelvin;
+
+/// Converts color temperature in Kelvin (`2000..6500K`) to Denial's native
+/// mired-linear `warmth` (`0.0..1.0`).
+double nightLightKelvinToWarmth(double kelvin) {
+  final k = kelvin.isFinite
+      ? kelvin.clamp(kNightLightWarmestKelvin, kNightLightNeutralKelvin).toDouble()
+      : 4200.0;
+  final mired = 1e6 / k;
+  return ((mired - _kNeutralMired) / (_kWarmestMired - _kNeutralMired))
+      .clamp(0.0, 1.0)
+      .toDouble();
+}
+
+/// Converts Denial's native mired-linear `warmth` (`0.0..1.0`) back to Kelvin
+/// (`2000..6500K`).
+double nightLightWarmthToKelvin(double warmth) {
+  final w = warmth.isFinite ? warmth.clamp(0.0, 1.0).toDouble() : 0.4;
+  final mired = _kNeutralMired + (_kWarmestMired - _kNeutralMired) * w;
+  return (1e6 / mired)
+      .clamp(kNightLightWarmestKelvin, kNightLightNeutralKelvin)
+      .toDouble();
+}
+
 /// Runner signature for pure-Dart testing of `denialctl` availability probes.
 typedef NightLightCommandRunner =
     Future<DetachedResult> Function(
@@ -134,6 +163,24 @@ class NightLightSchedule {
   final int startMinute;
   final int endHour;
   final int endMinute;
+
+  String get startTimeString =>
+      '${startHour.toString().padLeft(2, '0')}:${startMinute.toString().padLeft(2, '0')}';
+
+  String get endTimeString =>
+      '${endHour.toString().padLeft(2, '0')}:${endMinute.toString().padLeft(2, '0')}';
+
+  /// Parses an `HH:MM` wall-clock string into `(hour, minute)` or `null`.
+  static (int hour, int minute)? tryParseTime(String raw) {
+    final parts = raw.trim().split(':');
+    if (parts.length != 2) return null;
+    final h = int.tryParse(parts[0]);
+    final m = int.tryParse(parts[1]);
+    if (h == null || m == null || h < 0 || h > 23 || m < 0 || m > 59) {
+      return null;
+    }
+    return (h, m);
+  }
 
   NightLightSchedule copyWith({
     bool? enabled,
@@ -264,6 +311,7 @@ class NightLightCoordinator {
     KitStore? store,
     this.storeKey = 'nightLight',
     this.onStateChanged,
+    this.syncChangesWhenDisabled,
     DateTime Function()? clock,
   }) : _store = store ?? kitStore,
        _clock = clock ?? DateTime.now;
@@ -272,6 +320,7 @@ class NightLightCoordinator {
   final KitStore _store;
   final String storeKey;
   final void Function(NightLightConfig config)? onStateChanged;
+  final bool Function()? syncChangesWhenDisabled;
   final DateTime Function() _clock;
 
   NightLightConfig _state = const NightLightConfig();
@@ -318,6 +367,28 @@ class NightLightCoordinator {
     onStateChanged?.call(_state);
   }
 
+  /// Mirrors authoritative native `display.nightLight` settings from `deniald`
+  /// without re-invoking [applyBackend].
+  void syncFromNative({
+    required bool enabled,
+    double? kelvin,
+    NightLightSchedule? schedule,
+  }) {
+    hydrate();
+    final next = _state.copyWith(
+      enabled: enabled,
+      kelvin: kelvin != null && kelvin.isFinite ? kelvin : null,
+      schedule: schedule,
+    );
+    if (next.enabled == _state.enabled &&
+        (next.kelvin - _state.kelvin).abs() < 1.0 &&
+        next.schedule == _state.schedule) {
+      return;
+    }
+    _state = next;
+    onStateChanged?.call(next);
+  }
+
   void _persist(NightLightConfig cfg) {
     _store.put(storeKey, cfg.toJson());
   }
@@ -352,8 +423,10 @@ class NightLightCoordinator {
     onStateChanged?.call(next);
 
     // If Night Light remains off and wasn't toggled on/off, simply persist the
-    // new preset tuning parameters so they take effect next time it is enabled.
-    final needsCompositorCall = prev.enabled || next.enabled;
+    // new preset tuning parameters unless a native settings backend wants every
+    // warmth/schedule edit synced live to `deniald`.
+    final syncWhileOff = syncChangesWhenDisabled?.call() ?? false;
+    final needsCompositorCall = prev.enabled || next.enabled || syncWhileOff;
     var ok = true;
     try {
       if (needsCompositorCall) {

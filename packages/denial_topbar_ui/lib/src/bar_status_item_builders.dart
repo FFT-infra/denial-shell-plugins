@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:denial_design/kit_haptics.dart';
 import 'package:denial_design/kit_icons.dart' show BarGlyph, BarIcons;
 import 'package:denial_design/kit_l10n.dart' show kitIsChinese;
 import 'package:denial_design/kit_style.dart';
@@ -24,6 +25,8 @@ import 'bar_status_items.dart';
 import 'bar_status_menus.dart';
 import 'bar_tokens.dart';
 import 'l10n.dart';
+import 'surface/declarative_panel_geometry_model.dart'
+    show declarativePanelGeometryStore;
 import 'surface/shell_bar_status_atoms.dart' show ShellBusTopicView;
 import 'surface/shell_data_bus_extra_bridge.dart'
     show notifyShellKeyboardImeChanged;
@@ -209,6 +212,11 @@ class BarSearchStatusItem extends StatelessWidget {
       ink: ink,
       width: width,
       onTap: onTap,
+      onLongPress: () {
+        KitHaptics.tick();
+        declarativePanelGeometryStore.resetBySuffix('.omni_launcher');
+        onTap();
+      },
       onSecondaryTapAt: onSecondaryTapAt,
       secondaryOpen: secondaryOpen,
       tooltip: context.tr('Search'),

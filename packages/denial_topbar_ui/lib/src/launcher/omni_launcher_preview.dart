@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:denial_design/kit_icons.dart';
@@ -8,15 +9,17 @@ import 'package:denial_design/kit_typography.dart';
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_flutter_sdk/wallpaper.dart';
+import 'package:denial_services/file_thumbs.dart'
+    show DockStackThumbs, dockThumbsRevision;
 import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 
 import 'omni_launcher_models.dart';
 import 'omni_launcher_sources.dart';
 
-/// Quick Look split preview pane for the currently highlighted
+/// Quick Look split/overlay preview pane for the currently highlighted
 /// [OmniLauncherEntry] (toggled with `Space` or always shown in Bento skin).
-class OmniLauncherPreviewPane extends StatelessWidget {
+class OmniLauncherPreviewPane extends StatefulWidget {
   const OmniLauncherPreviewPane({
     required this.entry,
     required this.services,
@@ -24,6 +27,7 @@ class OmniLauncherPreviewPane extends StatelessWidget {
     required this.onActivate,
     required this.onCopy,
     this.onToggleDockPin,
+    this.heroMaxHeight = 220.0,
     super.key,
   });
 
@@ -33,6 +37,61 @@ class OmniLauncherPreviewPane extends StatelessWidget {
   final VoidCallback onActivate;
   final VoidCallback onCopy;
   final VoidCallback? onToggleDockPin;
+  final double heroMaxHeight;
+
+  @override
+  State<OmniLauncherPreviewPane> createState() =>
+      _OmniLauncherPreviewPaneState();
+}
+
+class _OmniLauncherPreviewPaneState extends State<OmniLauncherPreviewPane> {
+  int _thumbRev = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    dockThumbsRevision.addListener(_onThumbRevision);
+    _warmThumbIfNeeded();
+  }
+
+  @override
+  void didUpdateWidget(covariant OmniLauncherPreviewPane oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.entry?.filePath != widget.entry?.filePath) {
+      _warmThumbIfNeeded();
+    }
+  }
+
+  @override
+  void dispose() {
+    dockThumbsRevision.removeListener(_onThumbRevision);
+    super.dispose();
+  }
+
+  void _onThumbRevision() {
+    if (mounted) setState(() => _thumbRev = dockThumbsRevision.value);
+  }
+
+  void _warmThumbIfNeeded() {
+    final fp = widget.filePreview;
+    final path = fp?.path ?? widget.entry?.filePath;
+    if (path == null || path.isEmpty) return;
+    final lower = path.toLowerCase();
+    if (lower.endsWith('.pdf') ||
+        lower.endsWith('.mp4') ||
+        lower.endsWith('.mkv') ||
+        lower.endsWith('.mov') ||
+        lower.endsWith('.webm')) {
+      unawaited(DockStackThumbs.request(<String>[path]));
+    }
+  }
+
+  OmniLauncherEntry? get entry => widget.entry;
+  ShellServices get services => widget.services;
+  OmniFilePreviewData? get filePreview => widget.filePreview;
+  VoidCallback get onActivate => widget.onActivate;
+  VoidCallback get onCopy => widget.onCopy;
+  VoidCallback? get onToggleDockPin => widget.onToggleDockPin;
 
   @override
   Widget build(BuildContext context) {
@@ -146,20 +205,34 @@ class OmniLauncherPreviewPane extends StatelessWidget {
   ) {
     final style = KitStyle.of(context);
     if (item.mode == OmniLauncherMode.calc) {
+      final zh = kitIsChinese(context);
       return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
         decoration: BoxDecoration(
           color: accent.withValues(alpha: dark ? 0.16 : 0.10),
-          borderRadius: BorderRadius.circular(style.corner(11)),
+          borderRadius: BorderRadius.circular(style.corner(12)),
           border: Border.all(color: accent.withValues(alpha: 0.35), width: 0.8),
         ),
-        child: Text(
-          item.mathResult ?? item.title,
-          style: KitTypography.display.copyWith(
-            fontSize: 26,
-            fontWeight: FontWeight.w700,
-            color: accent,
-          ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              item.mathResult ?? item.title,
+              style: KitTypography.display.copyWith(
+                fontSize: 30,
+                fontWeight: FontWeight.w700,
+                color: accent,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              zh ? '按 Enter 复制结果' : 'Press Enter to copy result',
+              style: KitTypography.caption.copyWith(
+                fontSize: 11,
+                color: theme.colors.textSecondary,
+              ),
+            ),
+          ],
         ),
       );
     }
@@ -189,44 +262,146 @@ class OmniLauncherPreviewPane extends StatelessWidget {
 
     if (item.mode == OmniLauncherMode.files &&
         filePreview != null &&
-        filePreview!.exists &&
-        filePreview!.isImage) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(style.corner(10)),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxHeight: 150),
-          child: Image.file(
-            File(filePreview!.path),
-            fit: BoxFit.contain,
-            cacheWidth: 480,
-            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+        filePreview!.exists) {
+      final fp = filePreview!;
+      if (fp.isImage) {
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(style.corner(10)),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: widget.heroMaxHeight),
+            child: Image.file(
+              File(fp.path),
+              fit: BoxFit.contain,
+              cacheWidth: 720,
+              errorBuilder: (_, _, _) => const SizedBox.shrink(),
+            ),
           ),
-        ),
-      );
+        );
+      }
+      if (fp.isPdf || fp.isVideo) {
+        final thumbPath = DockStackThumbs.preview(fp.path);
+        final rev = DockStackThumbs.revisionFor(fp.path) + _thumbRev * 0;
+        if (thumbPath != null) {
+          return Stack(
+            alignment: Alignment.center,
+            children: <Widget>[
+              Container(
+                decoration: BoxDecoration(
+                  color: fp.isPdf
+                      ? const Color(0xFFFFFFFF)
+                      : const Color(0xFF14161B),
+                  borderRadius: BorderRadius.circular(style.corner(10)),
+                  border: Border.all(
+                    color: theme.colors.textPrimary.withValues(alpha: 0.14),
+                    width: 0.8,
+                  ),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: widget.heroMaxHeight),
+                  child: Image.file(
+                    File(thumbPath),
+                    key: ValueKey<String>('$thumbPath#$rev'),
+                    fit: BoxFit.contain,
+                    cacheWidth: 640,
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                  ),
+                ),
+              ),
+              if (fp.isVideo)
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: const Color(0xAA000000),
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: const Color(0xCCFFFFFF),
+                      width: 1.2,
+                    ),
+                  ),
+                  child: const Icon(
+                    Icons.play_arrow_rounded,
+                    size: 24,
+                    color: Color(0xFFFFFFFF),
+                  ),
+                ),
+            ],
+          );
+        }
+      }
+      if (fp.isAudio) {
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+          decoration: BoxDecoration(
+            color: accent.withValues(alpha: dark ? 0.14 : 0.09),
+            borderRadius: BorderRadius.circular(style.corner(10)),
+            border: Border.all(color: accent.withValues(alpha: 0.25)),
+          ),
+          child: Row(
+            children: <Widget>[
+              Icon(Icons.audiotrack_rounded, size: 32, color: accent),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  fp.path.split('/').last,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: KitTypography.title.copyWith(
+                    fontSize: 13,
+                    color: theme.colors.textPrimary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      }
     }
 
     if (item.mode == OmniLauncherMode.apps && item.appId != null) {
+      final zh = kitIsChinese(context);
       return Row(
         children: <Widget>[
           SizedBox(
-            width: 48,
-            height: 48,
+            width: 56,
+            height: 56,
             child: services.buildApplicationIcon(context, item.appId!),
           ),
-          const SizedBox(width: 10),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: accent.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: Text(
-              item.badge,
-              style: KitTypography.caption.copyWith(
-                fontSize: 10.5,
-                fontWeight: FontWeight.w600,
-                color: accent,
-              ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    item.badge,
+                    style: KitTypography.caption.copyWith(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w600,
+                      color: accent,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  item.isPinnedToDock
+                      ? (zh ? '已固定在 Dock' : 'Pinned in Dock')
+                      : (zh ? '应用程序' : 'Application'),
+                  style: KitTypography.caption.copyWith(
+                    fontSize: 11,
+                    color: theme.colors.textSecondary,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -278,12 +453,14 @@ class OmniLauncherPreviewPane extends StatelessWidget {
   ) {
     final rows = <(String, String)>[];
     if (item.mode == OmniLauncherMode.apps) {
-      rows.add((zh ? '桌面 ID' : 'Desktop ID', item.desktopId ?? item.id));
-      rows.add((zh ? '应用 ID' : 'App ID', item.appId ?? ''));
-      rows.add((
-        zh ? 'Dock 固定' : 'Dock Pin',
-        item.isPinnedToDock ? (zh ? '已固定' : 'Pinned') : (zh ? '未固定' : 'Not pinned'),
-      ));
+      final desc = item.metadata['comment']?.toString().trim() ?? '';
+      if (desc.isNotEmpty) {
+        rows.add((zh ? '简介' : 'Summary', desc));
+      }
+      final id = (item.appId ?? item.desktopId ?? '').trim();
+      if (id.isNotEmpty) {
+        rows.add((zh ? '标识符' : 'Identifier', id));
+      }
     } else if (item.mode == OmniLauncherMode.files) {
       final fp = filePreview;
       rows.add((zh ? '路径' : 'Path', item.filePath ?? ''));
@@ -291,12 +468,22 @@ class OmniLauncherPreviewPane extends StatelessWidget {
         rows.add((
           zh ? '类型' : 'Kind',
           fp.isDirectory
-              ? (zh ? '文件夹' : 'Directory')
+              ? (zh
+                    ? '文件夹（${fp.directoryTotalCount}${fp.directoryTotalCount >= 200 ? '+' : ''} 项）'
+                    : 'Folder (${fp.directoryTotalCount}${fp.directoryTotalCount >= 200 ? '+' : ''} items)')
+              : fp.isPdf
+              ? 'PDF'
+              : fp.isVideo
+              ? (zh ? '视频' : 'Video')
+              : fp.isAudio
+              ? (zh ? '音频' : 'Audio')
               : fp.isImage
               ? (zh ? '图像' : 'Image')
               : (zh ? '文件' : 'File'),
         ));
-        rows.add((zh ? '大小' : 'Size', _formatBytes(fp.sizeBytes)));
+        if (!fp.isDirectory) {
+          rows.add((zh ? '大小' : 'Size', _formatBytes(fp.sizeBytes)));
+        }
         if (fp.modified != null) {
           rows.add((
             zh ? '修改时间' : 'Modified',
@@ -363,6 +550,55 @@ class OmniLauncherPreviewPane extends StatelessWidget {
                 ],
               ),
             ),
+        if (item.mode == OmniLauncherMode.files &&
+            filePreview != null &&
+            filePreview!.isDirectory &&
+            filePreview!.directoryChildren.isNotEmpty) ...<Widget>[
+          const SizedBox(height: 6),
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: ink.withValues(alpha: 0.045),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: ink.withValues(alpha: 0.08),
+                width: 0.7,
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                for (final child in filePreview!.directoryChildren)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2.5),
+                    child: Row(
+                      children: <Widget>[
+                        Icon(
+                          child.isDir
+                              ? Icons.folder_rounded
+                              : Icons.insert_drive_file_outlined,
+                          size: 13.5,
+                          color: child.isDir ? const Color(0xFF4AA3FF) : muted,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            child.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: KitTypography.caption.copyWith(
+                              fontSize: 11.2,
+                              color: ink,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
         if (textSnippet.isNotEmpty) ...<Widget>[
           const SizedBox(height: 6),
           Container(

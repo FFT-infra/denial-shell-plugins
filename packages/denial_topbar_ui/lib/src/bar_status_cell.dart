@@ -25,6 +25,7 @@ class BarStatusCell extends StatelessWidget {
     required this.ink,
     required this.width,
     this.onTap,
+    this.onLongPress,
     this.onSecondaryTapAt,
     this.tooltip,
     this.open = false,
@@ -38,6 +39,7 @@ class BarStatusCell extends StatelessWidget {
   final Color ink;
   final double width;
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
   final ValueChanged<Offset>? onSecondaryTapAt;
   final String? tooltip;
   final bool open;
@@ -47,6 +49,7 @@ class BarStatusCell extends StatelessWidget {
   Widget build(BuildContext context) {
     return BarButton(
       onTap: onTap,
+      onLongPress: onLongPress,
       onSecondaryTapAt: onSecondaryTapAt,
       open: open,
       secondaryOpen: secondaryOpen,

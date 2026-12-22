@@ -30,6 +30,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../surface/shell_drag_handle.dart' show ShellDragYieldScope;
 
+import 'omni_file_index.dart';
 import 'omni_launcher_cards.dart';
 import 'omni_launcher_models.dart';
 import 'omni_launcher_preview.dart';
@@ -57,6 +58,11 @@ class OmniLauncherView extends ConsumerStatefulWidget {
 }
 
 class _OmniLauncherViewState extends ConsumerState<OmniLauncherView> {
+  static const Duration _kRecallWindow = Duration(seconds: 90);
+  static String _lastClosedQuery = '';
+  static OmniLauncherMode _lastClosedMode = OmniLauncherMode.all;
+  static DateTime? _lastClosedAt;
+
   final TextEditingController _searchCtrl = TextEditingController();
   final FocusNode _searchFocus = FocusNode(debugLabel: 'OmniLauncherSearch');
   final Map<int, GlobalKey> _itemKeys = <int, GlobalKey>{};
@@ -92,6 +98,7 @@ class _OmniLauncherViewState extends ConsumerState<OmniLauncherView> {
     super.initState();
     shellOmniFrecency.load();
     shellSpotlightPrefs.ensureLoaded();
+    shellOmniFileIndex.ensureWarm();
     _pinnedDockApps = readOmniDockPinnedAppIds();
     kitOmniLauncherSkin.addListener(_onPrefChanged);
     shellSpotlightPrefs.addListener(_onPrefChanged);
@@ -114,6 +121,9 @@ class _OmniLauncherViewState extends ConsumerState<OmniLauncherView> {
 
   @override
   void dispose() {
+    _lastClosedQuery = _searchCtrl.text;
+    _lastClosedMode = _mode;
+    _lastClosedAt = DateTime.now();
     _debounce?.cancel();
     kitOmniLauncherSkin.removeListener(_onPrefChanged);
     shellSpotlightPrefs.removeListener(_onPrefChanged);
@@ -139,14 +149,37 @@ class _OmniLauncherViewState extends ConsumerState<OmniLauncherView> {
     final state = shellSurfaceRuntime.localState(outName, surfaceId);
     final rawMode = state['mode']?.toString();
     final parsedMode = OmniLauncherMode.tryParse(rawMode);
+    var explicitParam = false;
     if (parsedMode != null) {
+      explicitParam = true;
       _mode = parsedMode;
       shellSurfaceRuntime.setLocalState(outName, surfaceId, 'mode', null);
     }
     final rawQuery = state['query']?.toString();
     if (rawQuery != null && rawQuery.isNotEmpty) {
+      explicitParam = true;
       _searchCtrl.text = rawQuery;
       shellSurfaceRuntime.setLocalState(outName, surfaceId, 'query', null);
+    }
+    // Native macOS Spotlight short-window recall: reopening within 90s restores
+    // the previous query fully selected so typing replaces it immediately and
+    // pressing Enter re-runs it effortlessly.
+    final closedAt = _lastClosedAt;
+    if (!explicitParam &&
+        closedAt != null &&
+        DateTime.now().difference(closedAt) <= _kRecallWindow &&
+        (_lastClosedQuery.isNotEmpty ||
+            _lastClosedMode != OmniLauncherMode.all)) {
+      _mode = _lastClosedMode;
+      if (_lastClosedQuery.isNotEmpty) {
+        _searchCtrl.value = TextEditingValue(
+          text: _lastClosedQuery,
+          selection: TextSelection(
+            baseOffset: 0,
+            extentOffset: _lastClosedQuery.length,
+          ),
+        );
+      }
     }
   }
 
@@ -339,6 +372,17 @@ class _OmniLauncherViewState extends ConsumerState<OmniLauncherView> {
         }
       case OmniLauncherMode.actions:
         _closeLauncher();
+        final openUrl = entry.metadata['openUrl'];
+        if (openUrl is String && openUrl.isNotEmpty) {
+          unawaited(
+            runDetached(
+              'xdg-open',
+              <String>[openUrl],
+              timeout: const Duration(seconds: 4),
+            ),
+          );
+          return;
+        }
         final actionId = entry.actionId;
         if (actionId != null && actionId.isNotEmpty) {
           final mid = KitModPanelScope.of(context).output?.monitorId;

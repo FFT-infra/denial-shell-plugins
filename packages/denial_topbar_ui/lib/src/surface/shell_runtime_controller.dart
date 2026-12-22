@@ -74,6 +74,7 @@ import 'shell_action_handlers.dart';
 import 'shell_data_bus_bridge.dart';
 import 'shell_dialog_router.dart';
 import 'shell_host_locale_bridge.dart';
+import 'shell_night_light_bridge.dart';
 import 'shell_ipc_event_bridge.dart';
 import 'shell_manifest_appearance_sync.dart';
 import 'shell_manifest_work_area.dart';
@@ -132,27 +133,18 @@ class _ShellRuntimeControllerState
   ShellWindowFrameSync? _windowFrameSync;
   ProviderSubscription<Map<String, Object?>>? _hostPluginOptionsSub;
   ShellHostLocaleBridge? _hostLocaleBridge;
+  ShellNightLightBridge? _nightLightBridge;
 
   int get _monitorId => widget.environment.output.monitorId;
 
-  PanelEdge _effectiveSide(BarSettings settings) {
-    final primaryBar = shellManifestRegistry
-        .resolveActive(kitPreset.value)
-        ?.surfaceBySlot('primaryBar');
-    return resolveBarStripPanelEdge(
-      surface: primaryBar,
-      configuredSide: settings.barSide,
-      layout: widget.environment.settings.layout,
-      isOverrideActive: shellManifestRegistry.activeOverrideId != null,
-    );
-  }
+  PanelEdge _effectiveSide(BarSettings settings) =>
+      _resolveControllerBarSide(settings, widget.environment.settings.layout);
 
-  double _effectiveBodyHeight(BarSettings settings) {
-    final thickness =
-        settings.barHeight ?? widget.environment.settings.layout.systemBarThickness;
-    final margin = settings.shape == BarShape.strip ? 0.0 : settings.edgeMargin;
-    return margin + math.max(BarTokens.height, thickness - margin * 2);
-  }
+  double _effectiveBodyHeight(BarSettings settings) =>
+      _resolveControllerBarBodyHeight(
+        settings,
+        widget.environment.settings.layout,
+      );
 
   void _scheduleWorkAreaSync() {
     if (_workAreaSyncQueued || !mounted || !widget.environment.isMainOutput) {
@@ -753,6 +745,7 @@ class _ShellRuntimeControllerState
     if (!mounted || !widget.environment.isMainOutput) return;
     _nightLightScheduleTimer?.cancel();
     _nightLightScheduleTimer = null;
+    if (NightLight.hasNativeBackend) return;
     if (!NightLight.schedule.value.enabled) return;
     unawaited(NightLight.evaluateSchedule());
     _nightLightScheduleTimer = Timer.periodic(
@@ -898,6 +891,10 @@ class _ShellRuntimeControllerState
       startDebugRemote();
       debugCommand.addListener(_onDebug);
       NightLight.ensureHydrated();
+      _nightLightBridge = ShellNightLightBridge(
+        ref: ref,
+        isMounted: () => mounted,
+      )..start();
       NightLight.schedule.addListener(_syncNightLightSchedule);
       unawaited(
         NightLight.sync().then((_) {
@@ -1022,6 +1019,8 @@ class _ShellRuntimeControllerState
       unawaited(KitIpcServer.instance.stop(owner: this));
       debugCommand.removeListener(_onDebug);
       NightLight.schedule.removeListener(_syncNightLightSchedule);
+      _nightLightBridge?.dispose();
+      _nightLightBridge = null;
       _nightLightScheduleTimer?.cancel();
       _nightLightScheduleTimer = null;
     }
@@ -1142,4 +1141,28 @@ bool _manifestUsesNativeOsd(ShellManifest? manifest) {
 
 void _closeKitDialogOrForce(String key) {
   if (!closeKitDialog(key)) forceCloseKitLayer(key);
+}
+
+PanelEdge _resolveControllerBarSide(
+  BarSettings settings,
+  ShellLayoutSettings layout,
+) {
+  final primaryBar = shellManifestRegistry
+      .resolveActive(kitPreset.value)
+      ?.surfaceBySlot('primaryBar');
+  return resolveBarStripPanelEdge(
+    surface: primaryBar,
+    configuredSide: settings.barSide,
+    layout: layout,
+    isOverrideActive: shellManifestRegistry.activeOverrideId != null,
+  );
+}
+
+double _resolveControllerBarBodyHeight(
+  BarSettings settings,
+  ShellLayoutSettings layout,
+) {
+  final thickness = settings.barHeight ?? layout.systemBarThickness;
+  final margin = settings.shape == BarShape.strip ? 0.0 : settings.edgeMargin;
+  return margin + math.max(BarTokens.height, thickness - margin * 2);
 }

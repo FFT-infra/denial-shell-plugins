@@ -176,9 +176,8 @@ List<ShellSurfaceSpec> standardChromeSurfaces(
       outputs: const ShellOutputSelector(scope: ShellOutputScope.active),
       placement: const ShellSurfacePlacementSpec.anchor(
         anchor: ShellSurfaceAnchor.topCenter,
-        width: 940,
-        maxHeight: 620,
-        insets: ShellSurfaceInsets(top: 24, right: 24, bottom: 24, left: 24),
+        width: 1280,
+        insets: ShellSurfaceInsets(top: 16, right: 16, bottom: 16, left: 16),
       ),
       lifecycle: const ShellSurfaceLifecycleSpec(dismissOnOutsideTap: true),
       chrome: const ShellSurfaceChromeSpec(
@@ -192,6 +191,13 @@ List<ShellSurfaceSpec> standardChromeSurfaces(
         'disableEditContextMenu': true,
         'motionStyle': 'spotlight',
         'topFraction': 203 / 982,
+        'draggable': true,
+        'resizable': true,
+        'rememberGeometry': true,
+        'minWidth': 520.0,
+        'maxWidth': 1240.0,
+        'minHeight': 220.0,
+        'maxHeight': 920.0,
       },
       root: KitModNode(
         id: '${prefix}_omni_launcher_root',

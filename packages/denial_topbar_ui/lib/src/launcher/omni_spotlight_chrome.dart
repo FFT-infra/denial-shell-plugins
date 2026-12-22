@@ -11,6 +11,8 @@ import 'package:denial_module_engine/kit_module_schema.dart'
 import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 
+import '../surface/declarative_panel_geometry.dart'
+    show DeclarativePanelDragZone, DeclarativePanelGeometryController;
 import 'omni_launcher_cards.dart' show buildOmniEntryArtwork;
 import 'omni_launcher_models.dart';
 import 'omni_launcher_preview.dart';
@@ -20,6 +22,7 @@ import 'omni_spotlight_grids.dart';
 import 'omni_spotlight_logic.dart';
 import 'omni_spotlight_motion.dart';
 import 'omni_spotlight_prefs.dart';
+import 'omni_spotlight_quick_look.dart';
 import 'omni_spotlight_rows.dart';
 
 /// Top 56px Spotlight header bar matching native macOS 26:
@@ -49,6 +52,8 @@ class OmniSpotlightHeaderBar extends StatelessWidget {
     required this.showMoreButton,
     required this.moreMenuOpen,
     required this.onToggleMoreMenu,
+    this.dragController,
+    this.onResetPosition,
     super.key,
   });
 
@@ -71,92 +76,117 @@ class OmniSpotlightHeaderBar extends StatelessWidget {
   final bool showMoreButton;
   final bool moreMenuOpen;
   final VoidCallback onToggleMoreMenu;
+  final DeclarativePanelGeometryController? dragController;
+  final VoidCallback? onResetPosition;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    height: fieldHeight,
-    child: Row(
-      children: <Widget>[
-        const SizedBox(width: 21),
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: canClearScope ? onClearScope : null,
-          child: OmniSpotlightScopeGlyph(
-            mode: leadingMode,
-            size: 23,
-            color: theme.colors.textSecondary,
-          ),
-        ),
-        const SizedBox(width: 15),
-        Expanded(
-          child: OmniSpotlightField(
-            controller: controller,
-            focusNode: focusNode,
-            placeholder: placeholder,
-            ghostCompletion: ghost,
-            ghostActionHint: ghostActionHint,
-            onKey: onKey,
-            onSubmit: onSubmit,
-            rowHeight: fieldHeight,
-          ),
-        ),
-        if (selectedIconEntry != null) ...<Widget>[
-          const SizedBox(width: 10),
-          Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(8),
-              boxShadow: <BoxShadow>[
-                BoxShadow(
-                  color: const Color(0xFF000000).withValues(alpha: 0.14),
-                  blurRadius: 6,
-                  offset: const Offset(0, 1.5),
+  Widget build(BuildContext context) {
+    Widget wrapDrag(Widget child) {
+      if (dragController == null) return child;
+      return DeclarativePanelDragZone(
+        controller: dragController,
+        onResetPosition: onResetPosition,
+        child: child,
+      );
+    }
+
+    return SizedBox(
+      height: fieldHeight,
+      child: Row(
+        children: <Widget>[
+          wrapDrag(
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                const SizedBox(width: 21),
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: canClearScope ? onClearScope : null,
+                  onDoubleTap: onResetPosition,
+                  child: OmniSpotlightScopeGlyph(
+                    mode: leadingMode,
+                    size: 23,
+                    color: theme.colors.textSecondary,
+                  ),
                 ),
+                const SizedBox(width: 15),
               ],
             ),
-            child: buildOmniEntryArtwork(
-              context: context,
-              entry: selectedIconEntry!,
-              services: services,
-              accent: accent,
-              dark: dark,
-              size: 28,
+          ),
+          Expanded(
+            child: OmniSpotlightField(
+              controller: controller,
+              focusNode: focusNode,
+              placeholder: placeholder,
+              ghostCompletion: ghost,
+              ghostActionHint: ghostActionHint,
+              onKey: onKey,
+              onSubmit: onSubmit,
+              rowHeight: fieldHeight,
+              dragController: dragController,
             ),
           ),
-        ],
-        if (showMoreButton)
-          Padding(
-            padding: const EdgeInsets.only(left: 10, right: 16),
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () {
-                KitHaptics.tick();
-                onToggleMoreMenu();
-              },
-              child: Container(
-                width: 28,
-                height: 28,
-                decoration: BoxDecoration(
-                  color: moreMenuOpen
-                      ? (dark
-                            ? const Color(0xFFFFFFFF).withValues(alpha: 0.14)
-                            : const Color(0xFF000000).withValues(alpha: 0.08))
-                      : const Color(0x00000000),
-                  shape: BoxShape.circle,
-                ),
-                alignment: Alignment.center,
-                child: Icon(
-                  Icons.more_horiz_rounded,
-                  size: 20,
-                  color: theme.colors.textSecondary,
+          if (selectedIconEntry != null)
+            wrapDrag(
+              Padding(
+                padding: const EdgeInsets.only(left: 10),
+                child: Container(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(8),
+                    boxShadow: <BoxShadow>[
+                      BoxShadow(
+                        color: const Color(0xFF000000).withValues(alpha: 0.14),
+                        blurRadius: 6,
+                        offset: const Offset(0, 1.5),
+                      ),
+                    ],
+                  ),
+                  child: buildOmniEntryArtwork(
+                    context: context,
+                    entry: selectedIconEntry!,
+                    services: services,
+                    accent: accent,
+                    dark: dark,
+                    size: 28,
+                  ),
                 ),
               ),
             ),
-          )
-        else
-          const SizedBox(width: 20),
-      ],
-    ),
-  );
+          if (showMoreButton)
+            Padding(
+              padding: const EdgeInsets.only(left: 10, right: 16),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  KitHaptics.tick();
+                  onToggleMoreMenu();
+                },
+                child: Container(
+                  width: 28,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color: moreMenuOpen
+                        ? (dark
+                              ? const Color(0xFFFFFFFF).withValues(alpha: 0.14)
+                              : const Color(0xFF000000).withValues(alpha: 0.08))
+                        : const Color(0x00000000),
+                    shape: BoxShape.circle,
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(
+                    Icons.more_horiz_rounded,
+                    size: 20,
+                    color: theme.colors.textSecondary,
+                  ),
+                ),
+              ),
+            )
+          else
+            wrapDrag(const SizedBox(width: 20, height: double.infinity)),
+        ],
+      ),
+    );
+  }
 }
 
 /// Compact macOS-style inline options menu opened from the header `...` button.
@@ -359,6 +389,13 @@ class OmniSpotlightExpandedPanel extends StatelessWidget {
     required this.showTopHairline,
     required this.fixedCanvasHeight,
     required this.showPreview,
+    this.showGridQuickLook = false,
+    this.splitRatio = 0.52,
+    this.onSplitRatioChanged,
+    this.selectedIndex = 0,
+    this.totalCount = 0,
+    this.onStepQuickLook,
+    this.onCloseQuickLook,
     required this.showAppCategories,
     required this.appCategory,
     required this.availableAppCategories,
@@ -396,6 +433,13 @@ class OmniSpotlightExpandedPanel extends StatelessWidget {
   final bool showTopHairline;
   final bool fixedCanvasHeight;
   final bool showPreview;
+  final bool showGridQuickLook;
+  final double splitRatio;
+  final ValueChanged<double>? onSplitRatioChanged;
+  final int selectedIndex;
+  final int totalCount;
+  final ValueChanged<int>? onStepQuickLook;
+  final VoidCallback? onCloseQuickLook;
   final bool showAppCategories;
   final String appCategory;
   final Set<String> availableAppCategories;
@@ -433,101 +477,135 @@ class OmniSpotlightExpandedPanel extends StatelessWidget {
         child: mainPane,
       ),
     );
-    final Widget bodyContent;
-    if (showPreview) {
-      bodyContent = SizedBox(
-        height: maxListHeight,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Expanded(flex: 11, child: animatedMain),
-            Container(
-              width: 1,
-              margin: const EdgeInsets.symmetric(vertical: 10),
-              color: theme.colors.hairline,
+    Widget buildBody({required bool fillExpanded, required double? splitH}) {
+      if (showPreview && !showGridQuickLook) {
+        final previewHeroH = ((splitH ?? maxListHeight) * 0.48)
+            .clamp(160.0, 340.0);
+        return OmniSpotlightResizableSplit(
+          height: fillExpanded ? null : maxListHeight,
+          splitRatio: splitRatio,
+          onSplitRatioChanged: onSplitRatioChanged,
+          left: animatedMain,
+          right: Padding(
+            padding: const EdgeInsets.all(12),
+            child: OmniLauncherPreviewPane(
+              entry: selectedEntry,
+              services: services,
+              filePreview: filePreview,
+              heroMaxHeight: previewHeroH,
+              onActivate: () {
+                if (selectedEntry != null) onActivateEntry(selectedEntry!);
+              },
+              onCopy: () {
+                if (selectedEntry != null) onCopyEntry(selectedEntry!);
+              },
+              onToggleDockPin: selectedEntry?.supportsDockPin == true
+                  ? () => unawaited(onToggleDockPin(selectedEntry!))
+                  : null,
             ),
-            Expanded(
-              flex: 10,
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: OmniLauncherPreviewPane(
-                  entry: selectedEntry,
-                  services: services,
-                  filePreview: filePreview,
-                  onActivate: () {
-                    if (selectedEntry != null) onActivateEntry(selectedEntry!);
-                  },
-                  onCopy: () {
-                    if (selectedEntry != null) onCopyEntry(selectedEntry!);
-                  },
-                  onToggleDockPin: selectedEntry?.supportsDockPin == true
-                      ? () => unawaited(onToggleDockPin(selectedEntry!))
-                      : null,
-                ),
-              ),
+          ),
+        );
+      }
+      if (showGridQuickLook) {
+        final overlayStack = Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            animatedMain,
+            OmniSpotlightGridQuickLookOverlay(
+              entry: selectedEntry,
+              services: services,
+              filePreview: filePreview,
+              selectedIndex: selectedIndex,
+              totalCount: totalCount,
+              zh: zh,
+              onActivate: () {
+                if (selectedEntry != null) onActivateEntry(selectedEntry!);
+              },
+              onCopy: () {
+                if (selectedEntry != null) onCopyEntry(selectedEntry!);
+              },
+              onToggleDockPin: onToggleDockPin,
+              onStep: onStepQuickLook ?? (_) {},
+              onClose: onCloseQuickLook ?? () {},
             ),
           ],
-        ),
-      );
-    } else if (fixedCanvasHeight) {
-      bodyContent = SizedBox(
-        height: maxListHeight,
-        child: Align(
+        );
+        return fillExpanded
+            ? overlayStack
+            : SizedBox(height: maxListHeight, child: overlayStack);
+      }
+      if (fillExpanded) {
+        return Align(
           alignment: Alignment.topCenter,
           child: animatedMain,
-        ),
-      );
-    } else {
-      bodyContent = animatedMain;
+        );
+      }
+      return animatedMain;
     }
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        if (showTopHairline) const OmniSpotlightHairline(),
-        if (showAppCategories)
-          OmniSpotlightAppCategoryBar(
-            activeCategory: appCategory,
-            availableCategories: availableAppCategories,
-            zh: zh,
-            onSelect: onSelectAppCategory,
-          ),
-        if (showFileFilters)
-          OmniSpotlightFileFilterBar(
-            activeFilter: fileFilter,
-            availableFilters: availableFileFilters,
-            zh: zh,
-            onSelect: onSelectFileFilter,
-          ),
-        if (showGlobalFilters)
-          OmniSpotlightGlobalFilterBar(
-            activeModeFilter: globalFilter,
-            availableModes: availableGlobalModes,
-            zh: zh,
-            onSelect: onSelectGlobalFilter,
-          ),
-        Flexible(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: maxListHeight),
-            child: bodyContent,
-          ),
-        ),
-        if (showFooter) ...<Widget>[
-          const OmniSpotlightHairline(),
-          OmniSpotlightFooter(
-            zh: zh,
-            inActionsMenu: inActionsMenu,
-            previewOpen: showPreview,
-            holdingModifier: holdingModifier,
-            modifierPath: spotlightPathForEntry(selectedEntry),
-            armedActionLabel: armedActionLabel,
-            primaryLabel: primaryLabel,
-            canReveal: canReveal,
-            hasResults: hasResults,
-          ),
-        ],
-      ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final fillExpanded =
+            constraints.hasTightHeight ||
+            (fixedCanvasHeight &&
+                constraints.hasBoundedHeight &&
+                constraints.maxHeight.isFinite);
+        final bodyContent = buildBody(
+          fillExpanded: fillExpanded,
+          splitH: fillExpanded ? constraints.maxHeight : maxListHeight,
+        );
+        return Column(
+          mainAxisSize: fillExpanded ? MainAxisSize.max : MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            if (showTopHairline) const OmniSpotlightHairline(),
+            if (showAppCategories)
+              OmniSpotlightAppCategoryBar(
+                activeCategory: appCategory,
+                availableCategories: availableAppCategories,
+                zh: zh,
+                onSelect: onSelectAppCategory,
+              ),
+            if (showFileFilters)
+              OmniSpotlightFileFilterBar(
+                activeFilter: fileFilter,
+                availableFilters: availableFileFilters,
+                zh: zh,
+                onSelect: onSelectFileFilter,
+              ),
+            if (showGlobalFilters)
+              OmniSpotlightGlobalFilterBar(
+                activeModeFilter: globalFilter,
+                availableModes: availableGlobalModes,
+                zh: zh,
+                onSelect: onSelectGlobalFilter,
+              ),
+            if (fillExpanded)
+              Expanded(child: bodyContent)
+            else
+              Flexible(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: maxListHeight),
+                  child: bodyContent,
+                ),
+              ),
+            if (showFooter) ...<Widget>[
+              const OmniSpotlightHairline(),
+              OmniSpotlightFooter(
+                zh: zh,
+                inActionsMenu: inActionsMenu,
+                previewOpen: showPreview,
+                holdingModifier: holdingModifier,
+                modifierPath: spotlightPathForEntry(selectedEntry),
+                armedActionLabel: armedActionLabel,
+                primaryLabel: primaryLabel,
+                canReveal: canReveal,
+                hasResults: hasResults,
+              ),
+            ],
+          ],
+        );
+      },
     );
   }
 }

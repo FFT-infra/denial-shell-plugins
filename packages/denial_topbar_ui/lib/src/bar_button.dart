@@ -51,6 +51,7 @@ class BarButton extends StatefulWidget {
   const BarButton({
     required this.child,
     this.onTap,
+    this.onLongPress,
     this.onSecondaryTap,
     this.onSecondaryTapAt,
     this.open = false,
@@ -68,6 +69,7 @@ class BarButton extends StatefulWidget {
 
   final Widget child;
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
   final VoidCallback? onSecondaryTap;
   final ValueChanged<Offset>? onSecondaryTapAt;
 
@@ -341,10 +343,19 @@ class _BarButtonState extends State<BarButton> {
     );
 
     if (widget.onTap != null ||
+        widget.onLongPress != null ||
         widget.onSecondaryTap != null ||
         widget.onSecondaryTapAt != null) {
       content = GestureDetector(
         behavior: HitTestBehavior.opaque,
+        onLongPress: widget.onLongPress == null
+            ? null
+            : () {
+                _hideTip();
+                _panelOnTapDown = null;
+                setState(() => _pressed = false);
+                widget.onLongPress!();
+              },
         onTapDown: widget.onTap == null
             ? null
             : (_) {

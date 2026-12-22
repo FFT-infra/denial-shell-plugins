@@ -16,15 +16,25 @@ import 'package:denial_flutter_sdk/wallpaper.dart';
 import 'package:denial_module_engine/kit_module_schema.dart'
     show shellSurfaceInstances;
 import 'package:denial_services/detached_run.dart';
+import 'package:denial_services/file_thumbs.dart' show DockStackThumbs;
 import 'package:denial_services/kit_action_registry.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'omni_file_index.dart';
 import 'omni_file_rank.dart';
 import 'omni_launcher_models.dart';
 import 'omni_math_converter.dart';
 import 'omni_spotlight_logic.dart' show formatSpotlightActionSubtitle;
 import 'omni_spotlight_prefs.dart';
+
+/// One child entry displayed inside a Quick Look directory preview.
+class OmniDirectoryPreviewChild {
+  const OmniDirectoryPreviewChild({required this.name, required this.isDir});
+
+  final String name;
+  final bool isDir;
+}
 
 /// Quick Look file preview metadata and bounded content snippet.
 class OmniFilePreviewData {
@@ -33,18 +43,28 @@ class OmniFilePreviewData {
     required this.exists,
     required this.isDirectory,
     required this.isImage,
+    this.isPdf = false,
+    this.isVideo = false,
+    this.isAudio = false,
     required this.sizeBytes,
     this.modified,
     this.snippet = '',
+    this.directoryChildren = const <OmniDirectoryPreviewChild>[],
+    this.directoryTotalCount = 0,
   });
 
   final String path;
   final bool exists;
   final bool isDirectory;
   final bool isImage;
+  final bool isPdf;
+  final bool isVideo;
+  final bool isAudio;
   final int sizeBytes;
   final DateTime? modified;
   final String snippet;
+  final List<OmniDirectoryPreviewChild> directoryChildren;
+  final int directoryTotalCount;
 }
 
 const Set<String> _imageExts = <String>{
@@ -55,10 +75,32 @@ const Set<String> _imageExts = <String>{
   '.gif',
   '.bmp',
   '.ico',
+  '.avif',
+  '.svg',
 };
 
-/// Reads bounded file stats and a safe UTF-8 text preview (or image flag) for
-/// Quick Look without loading large binaries into memory.
+const Set<String> _videoExts = <String>{
+  '.mp4',
+  '.mkv',
+  '.mov',
+  '.webm',
+  '.avi',
+  '.m4v',
+};
+
+const Set<String> _audioExts = <String>{
+  '.mp3',
+  '.flac',
+  '.wav',
+  '.ogg',
+  '.m4a',
+  '.opus',
+  '.aac',
+};
+
+/// Reads bounded file stats, directory entries, or safe UTF-8 text preview for
+/// Quick Look without loading large binaries into memory. Also warms shared
+/// `DockStackThumbs` for PDFs and videos.
 Future<OmniFilePreviewData> readOmniFilePreview(String rawPath) async {
   final path = _expandHome(rawPath);
   try {
@@ -73,7 +115,32 @@ Future<OmniFilePreviewData> readOmniFilePreview(String rawPath) async {
       );
     }
     if (type == FileSystemEntityType.directory) {
-      final stat = await Directory(path).stat();
+      final dir = Directory(path);
+      final stat = await dir.stat();
+      final visible = <OmniDirectoryPreviewChild>[];
+      var totalCount = 0;
+      try {
+        await for (final entity in dir.list(followLinks: false)) {
+          totalCount++;
+          final name = entity.path.split('/').last;
+          if (name.isEmpty || name.startsWith('.')) continue;
+          if (visible.length < 48) {
+            visible.add(
+              OmniDirectoryPreviewChild(
+                name: name,
+                isDir: entity is Directory,
+              ),
+            );
+          }
+          if (totalCount >= 200) break;
+        }
+      } on Object {
+        // Ignore unreadable directory listings gracefully.
+      }
+      visible.sort((a, b) {
+        if (a.isDir != b.isDir) return a.isDir ? -1 : 1;
+        return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      });
       return OmniFilePreviewData(
         path: path,
         exists: true,
@@ -81,14 +148,22 @@ Future<OmniFilePreviewData> readOmniFilePreview(String rawPath) async {
         isImage: false,
         sizeBytes: stat.size,
         modified: stat.modified,
+        directoryChildren: visible.take(12).toList(growable: false),
+        directoryTotalCount: totalCount,
       );
     }
     final file = File(path);
     final stat = await file.stat();
     final lower = path.toLowerCase();
     final isImg = _imageExts.any(lower.endsWith);
+    final isPdf = lower.endsWith('.pdf');
+    final isVideo = _videoExts.any(lower.endsWith);
+    final isAudio = _audioExts.any(lower.endsWith);
+    if (isPdf || isVideo) {
+      unawaited(DockStackThumbs.request(<String>[path]));
+    }
     var snippet = '';
-    if (!isImg && stat.size > 0) {
+    if (!isImg && !isPdf && !isVideo && !isAudio && stat.size > 0) {
       final bytes = <int>[];
       await for (final chunk in file.openRead(0, 4096)) {
         bytes.addAll(chunk);
@@ -104,6 +179,9 @@ Future<OmniFilePreviewData> readOmniFilePreview(String rawPath) async {
       exists: true,
       isDirectory: false,
       isImage: isImg,
+      isPdf: isPdf,
+      isVideo: isVideo,
+      isAudio: isAudio,
       sizeBytes: stat.size,
       modified: stat.modified,
       snippet: snippet,
@@ -703,9 +781,18 @@ List<OmniLauncherEntry> collectSyncOmniEntries({
     }
   }
 
-  // 7. Files (already fetched asynchronously via `fd`)
+  // 7. Files (instant shallow memory index merged with async `fd` hits)
   if (wants(OmniLauncherMode.files)) {
-    for (final fileEntry in cachedFiles) {
+    final seenPaths = <String>{};
+    final instantFiles = needle.isNotEmpty || activeMode == OmniLauncherMode.files
+        ? shellOmniFileIndex.querySync(
+            needle,
+            maxResults: activeMode == OmniLauncherMode.files ? 30 : 12,
+          )
+        : const <OmniLauncherEntry>[];
+    for (final fileEntry in <OmniLauncherEntry>[...cachedFiles, ...instantFiles]) {
+      final fp = fileEntry.filePath;
+      if (fp != null && fp.isNotEmpty && !seenPaths.add(fp)) continue;
       final score = shellOmniFrecency.scoreEntry(
         needle,
         fileEntry,
@@ -714,6 +801,17 @@ List<OmniLauncherEntry> collectSyncOmniEntries({
       if (score > 0 || activeMode == OmniLauncherMode.files) {
         out.add(fileEntry.copyWith(score: score > 0 ? score : 120));
       }
+    }
+  }
+
+  // 8. Smart URL recognition & web search fallback in global mode.
+  if (activeMode == OmniLauncherMode.all && needle.isNotEmpty) {
+    final urlEntry = buildSpotlightUrlEntry(needle, zh: zh);
+    if (urlEntry != null) {
+      out.add(urlEntry);
+    } else {
+      final webEntry = buildSpotlightWebSearchEntry(needle, zh: zh);
+      if (webEntry != null) out.add(webEntry);
     }
   }
 

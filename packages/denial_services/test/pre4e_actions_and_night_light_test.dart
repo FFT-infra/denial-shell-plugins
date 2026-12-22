@@ -209,5 +209,49 @@ Future<void> main() async {
     'crossing end boundary disables Night Light automatically',
   );
 
+  // 4. Native Denial 0.7.7 mired warmth <-> Kelvin conversion and live sync.
+  _expect(
+    nightLightKelvinToWarmth(6500.0) == 0.0 &&
+        nightLightKelvinToWarmth(2000.0) == 1.0,
+    'mired warmth endpoints match 6500K..2000K',
+  );
+  final roundTripK = nightLightWarmthToKelvin(nightLightKelvinToWarmth(3500.0));
+  _expect(
+    (roundTripK - 3500.0).abs() < 0.5,
+    'mired warmth round-trips Kelvin accurately ($roundTripK)',
+  );
+  _expect(
+    NightLightSchedule.tryParseTime('21:30') == (21, 30) &&
+        NightLightSchedule.tryParseTime('invalid') == null &&
+        const NightLightSchedule(
+          enabled: true,
+          startHour: 7,
+          startMinute: 5,
+        ).startTimeString ==
+            '07:05',
+    'NightLightSchedule HH:MM format and parse helpers work',
+  );
+
+  final callsBeforeNativeSync = backendCalls.length;
+  coord.syncFromNative(
+    enabled: true,
+    kelvin: 3400.0,
+    schedule: const NightLightSchedule(
+      enabled: true,
+      startHour: 20,
+      startMinute: 30,
+      endHour: 6,
+      endMinute: 45,
+    ),
+  );
+  _expect(
+    coord.state.enabled &&
+        (coord.state.kelvin - 3400.0).abs() < 0.1 &&
+        coord.state.schedule.startTimeString == '20:30' &&
+        coord.state.schedule.endTimeString == '06:45' &&
+        backendCalls.length == callsBeforeNativeSync,
+    'syncFromNative mirrors state without feedback-looping backend',
+  );
+
   print('pre4e_actions_and_night_light_test: all assertions passed');
 }
