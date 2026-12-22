@@ -46,28 +46,12 @@ class GnomeBarSurface extends ConsumerStatefulWidget {
 }
 
 class _GnomeBarSurfaceState extends ConsumerState<GnomeBarSurface> {
-  Timer? _clockTimer;
-  DateTime _now = DateTime.now();
   DateTime _lastHotCornerTrigger = DateTime.fromMillisecondsSinceEpoch(0);
 
   double get _thickness =>
       ((widget.options['thickness'] as num?)?.toDouble() ??
               GnomeMetrics.barHeight)
           .clamp(28.0, 42.0);
-
-  @override
-  void initState() {
-    super.initState();
-    _clockTimer = Timer.periodic(const Duration(seconds: 10), (_) {
-      if (mounted) setState(() => _now = DateTime.now());
-    });
-  }
-
-  @override
-  void dispose() {
-    _clockTimer?.cancel();
-    super.dispose();
-  }
 
   void _cycleWorkspace(double dy) {
     final status = ref.read(widget.services.workspace(widget.monitorId));
@@ -104,104 +88,157 @@ class _GnomeBarSurfaceState extends ConsumerState<GnomeBarSurface> {
   Widget build(BuildContext context) {
     final c = GnomeColors.of(context);
     final zh = kitIsChinese(context);
-    final notifications = ref.watch(desktopNotificationsProvider);
-    final unread = notifications.history.length;
-    final dnd = notifications.doNotDisturb;
 
-    return SizedBox(
-      height: _thickness,
-      child: ColoredBox(
-        color: c.barBg,
-        child: Stack(
-          children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: Stack(
-                alignment: Alignment.center,
-                children: <Widget>[
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: _ActivitiesPill(
-                      colors: c,
-                      monitorId: widget.monitorId,
-                      services: widget.services,
-                      onWheel: _cycleWorkspace,
-                    ),
-                  ),
-              Align(
-                alignment: Alignment.center,
-                child: _BarPillButton(
-                  key: const ValueKey<String>('gnome.bar.clock'),
-                  colors: c,
-                  onTap: () => gnomeToggleSlot(
-                    'notificationPanel',
-                    monitorId: widget.monitorId,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Text(
-                        gnomeBarDateTime(_now, zh: zh),
-                        style: TextStyle(
-                          fontSize: 13.0,
-                          fontWeight: FontWeight.w600,
-                          color: c.barFg,
-                          letterSpacing: 0.1,
-                          decoration: TextDecoration.none,
-                          fontFeatures: const <FontFeature>[
-                            FontFeature.tabularFigures(),
-                          ],
-                        ),
+    return RepaintBoundary(
+      child: SizedBox(
+        height: _thickness,
+        child: ColoredBox(
+          color: c.barBg,
+          child: Stack(
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: <Widget>[
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: _ActivitiesPill(
+                        colors: c,
+                        monitorId: widget.monitorId,
+                        services: widget.services,
+                        onWheel: _cycleWorkspace,
                       ),
-                      if (unread > 0 || dnd) ...<Widget>[
-                        const SizedBox(width: 7),
-                        if (dnd)
-                          BarGlyph(
-                            KitIcons.bellSlash,
-                            size: 12,
-                            color: c.barFg.withValues(alpha: 0.72),
-                          )
-                        else
-                          Container(
-                            width: 6,
-                            height: 6,
-                            decoration: BoxDecoration(
-                              color: c.accent,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                      ],
-                    ],
-                  ),
+                    ),
+                    Align(
+                      alignment: Alignment.center,
+                      child: _GnomeClockPill(
+                        colors: c,
+                        zh: zh,
+                        monitorId: widget.monitorId,
+                      ),
+                    ),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: _SystemIndicatorsPill(
+                        colors: c,
+                        monitorId: widget.monitorId,
+                        services: widget.services,
+                        onWheelVolume: _adjustVolume,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              Align(
-                alignment: Alignment.centerRight,
-                child: _SystemIndicatorsPill(
-                  colors: c,
-                  monitorId: widget.monitorId,
-                  services: widget.services,
-                  onWheelVolume: _adjustVolume,
+              // Authentic GNOME top-left Activities hot corner (6x6px hover
+              // trigger on the top-left screen edge, independent of macOS
+              // 4-corner hotcorners).
+              Positioned(
+                left: 0,
+                top: 0,
+                width: 6,
+                height: 6,
+                child: MouseRegion(
+                  onEnter: (_) => _onTopLeftHotCornerEnter(),
+                  child: const SizedBox.expand(),
                 ),
               ),
             ],
           ),
         ),
-            // Authentic GNOME top-left Activities hot corner (6x6px hover
-            // trigger on the top-left screen edge, independent of macOS
-            // 4-corner hotcorners).
-            Positioned(
-              left: 0,
-              top: 0,
-              width: 6,
-              height: 6,
-              child: MouseRegion(
-                onEnter: (_) => _onTopLeftHotCornerEnter(),
-                child: const SizedBox.expand(),
-              ),
+      ),
+    );
+  }
+}
+
+class _GnomeClockPill extends ConsumerStatefulWidget {
+  const _GnomeClockPill({
+    required this.colors,
+    required this.zh,
+    required this.monitorId,
+  });
+
+  final GnomeColors colors;
+  final bool zh;
+  final int monitorId;
+
+  @override
+  ConsumerState<_GnomeClockPill> createState() => _GnomeClockPillState();
+}
+
+class _GnomeClockPillState extends ConsumerState<_GnomeClockPill> {
+  Timer? _clockTimer;
+  DateTime _now = DateTime.now();
+
+  @override
+  void initState() {
+    super.initState();
+    _clockTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (!mounted) return;
+      final next = DateTime.now();
+      if (next.minute != _now.minute ||
+          next.hour != _now.hour ||
+          next.day != _now.day) {
+        setState(() => _now = next);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _clockTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.colors;
+    final hasUnread = ref.watch(
+      desktopNotificationsProvider.select((s) => s.history.isNotEmpty),
+    );
+    final dnd = ref.watch(
+      desktopNotificationsProvider.select((s) => s.doNotDisturb),
+    );
+    return _BarPillButton(
+      key: const ValueKey<String>('gnome.bar.clock'),
+      colors: c,
+      onTap: () => gnomeToggleSlot(
+        'notificationPanel',
+        monitorId: widget.monitorId,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Text(
+            gnomeBarDateTime(_now, zh: widget.zh),
+            style: TextStyle(
+              fontSize: 13.0,
+              fontWeight: FontWeight.w600,
+              color: c.barFg,
+              letterSpacing: 0.1,
+              decoration: TextDecoration.none,
+              fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
             ),
+          ),
+          if (hasUnread || dnd) ...<Widget>[
+            const SizedBox(width: 7),
+            if (dnd)
+              BarGlyph(
+                KitIcons.bellSlash,
+                size: 12,
+                color: c.barFg.withValues(alpha: 0.72),
+              )
+            else
+              Container(
+                width: 6,
+                height: 6,
+                decoration: BoxDecoration(
+                  color: c.accent,
+                  shape: BoxShape.circle,
+                ),
+              ),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -304,7 +341,9 @@ class _SystemIndicatorsPill extends ConsumerWidget {
     final plugged = ref.watch(
       upowerProvider.select((s) => s.snapshot?.onBattery == false),
     );
-    final mic = ref.watch(microphonesProvider);
+    final micMuted = ref.watch(
+      microphonesProvider.select((m) => m != null && m.muted),
+    );
     final focused = ref.watch(
       shellControllerProvider.select((s) => s.foregroundWindow?.windowId),
     );
@@ -361,7 +400,7 @@ class _SystemIndicatorsPill extends ConsumerWidget {
                 return Row(
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
-                    if (mic != null && mic.muted) ...<Widget>[
+                    if (micMuted) ...<Widget>[
                       BarGlyph(
                         KitIcons.speakerSlashFill,
                         size: 13,

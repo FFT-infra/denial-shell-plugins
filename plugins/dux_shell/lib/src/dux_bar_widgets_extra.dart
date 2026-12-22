@@ -3,7 +3,8 @@ import 'dart:async';
 import 'package:denial_design/kit_icons.dart' show BarGlyph, BarIcons, KitIcons;
 import 'package:denial_design/kit_l10n.dart' show kitIsChinese;
 import 'package:denial_flutter_sdk/services.dart' show ShellServices;
-import 'package:denial_flutter_sdk/state.dart' show shellControllerProvider;
+import 'package:denial_flutter_sdk/state.dart'
+    show microphonesProvider, shellControllerProvider, upowerProvider;
 import 'package:denial_services/caffeine.dart'
     show CaffeineDuration, caffeineProvider;
 import 'package:denial_services/keyboard_ime_probe.dart'
@@ -20,7 +21,9 @@ import 'package:denial_services/vpn_service.dart'
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'dux_bar_popouts_extra.dart' show DuxBatteryHistoryStore;
 import 'dux_bar_surface.dart' show BarPillsConfig;
+import 'dux_battery_meter.dart';
 import 'dux_theme.dart';
 
 String _formatBytesPerSec(double bytes) {
@@ -894,6 +897,128 @@ class DuxIdleInhibitorPopout extends ConsumerWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Active microphone indicator pill.
+class DuxPrivacyPill extends ConsumerWidget {
+  const DuxPrivacyPill({required this.cfg, super.key});
+
+  final BarPillsConfig cfg;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final active = ref.watch(
+      microphonesProvider.select(
+        (mic) => !(mic?.muted ?? true) && (mic?.level ?? 0) > 0.01,
+      ),
+    );
+    if (!active) return const SizedBox.shrink();
+    final c = DuxThemeColors.of(
+      context,
+      frostOpacity: cfg.frostOpacity,
+      borderless: cfg.borderless,
+    );
+    return DuxBarPillSurface(
+      circular: true,
+      pillHeight: cfg.pillHeight,
+      frostOpacity: cfg.frostOpacity,
+      blurSigma: cfg.blurSigma,
+      borderless: cfg.borderless,
+      minimal: cfg.minimal,
+      segmented: cfg.segmented,
+      semanticLabel: 'Microphone Active',
+      child: Container(
+        width: 8,
+        height: 8,
+        decoration: BoxDecoration(color: c.warning, shape: BoxShape.circle),
+      ),
+    );
+  }
+}
+
+/// Caffeine / Keep-Awake pill.
+class DuxIdleInhibitorPill extends ConsumerWidget {
+  const DuxIdleInhibitorPill({
+    required this.cfg,
+    this.onSecondaryTap,
+    super.key,
+  });
+
+  final BarPillsConfig cfg;
+  final VoidCallback? onSecondaryTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = DuxThemeColors.of(
+      context,
+      frostOpacity: cfg.frostOpacity,
+      borderless: cfg.borderless,
+    );
+    final active = ref.watch(caffeineProvider.select((s) => s.active));
+    return DuxBarPillSurface(
+      circular: true,
+      active: active,
+      pillHeight: cfg.pillHeight,
+      frostOpacity: cfg.frostOpacity,
+      blurSigma: cfg.blurSigma,
+      borderless: cfg.borderless,
+      minimal: cfg.minimal,
+      segmented: cfg.segmented,
+      semanticLabel: 'Keep Awake',
+      onTap: () => unawaited(ref.read(caffeineProvider.notifier).toggle()),
+      onSecondaryTap: onSecondaryTap,
+      child: BarGlyph(
+        BarIcons.boltFill,
+        size: 13,
+        color: active ? c.primary : c.text,
+      ),
+    );
+  }
+}
+
+/// Battery meter pill with live UPower charging state.
+class DuxBatteryPill extends ConsumerWidget {
+  const DuxBatteryPill({
+    required this.services,
+    required this.cfg,
+    required this.onTap,
+    super.key,
+  });
+
+  final ShellServices services;
+  final BarPillsConfig cfg;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final bat = ref.watch(services.battery);
+    final plugged = ref.watch(
+      upowerProvider.select((s) => s.snapshot?.onBattery == false),
+    );
+    final cap = bat.capacity;
+    final charging = bat.charging || bat.held || plugged;
+    if (cap != null) {
+      DuxBatteryHistoryStore.record(cap, charging);
+    }
+
+    return DuxBarPillSurface(
+      horizontalPadding: 8,
+      pillHeight: cfg.pillHeight,
+      frostOpacity: cfg.frostOpacity,
+      blurSigma: cfg.blurSigma,
+      borderless: cfg.borderless,
+      minimal: cfg.minimal,
+      segmented: cfg.segmented,
+      semanticLabel: 'Battery ${cap ?? 0}%',
+      onTap: onTap,
+      child: DuxBatteryMeter(
+        level: cap,
+        charging: charging,
+        available: cap != null,
+        scale: (cfg.pillHeight / DuxBarMetrics.pillHeight).clamp(0.85, 1.15),
       ),
     );
   }

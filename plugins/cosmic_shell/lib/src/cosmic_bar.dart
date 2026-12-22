@@ -46,9 +46,6 @@ class CosmicBarSurface extends ConsumerStatefulWidget {
 }
 
 class _CosmicBarSurfaceState extends ConsumerState<CosmicBarSurface> {
-  Timer? _clockTimer;
-  DateTime _now = DateTime.now();
-
   double get _thickness =>
       ((widget.options['thickness'] as num?)?.toDouble() ?? 32.0).clamp(
         28.0,
@@ -57,20 +54,6 @@ class _CosmicBarSurfaceState extends ConsumerState<CosmicBarSurface> {
   bool _flag(String key, {bool fallback = true}) {
     final raw = widget.options[key];
     return raw is bool ? raw : fallback;
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _clockTimer = Timer.periodic(const Duration(seconds: 10), (_) {
-      if (mounted) setState(() => _now = DateTime.now());
-    });
-  }
-
-  @override
-  void dispose() {
-    _clockTimer?.cancel();
-    super.dispose();
   }
 
   void _openPanel(CosmicPanelTab tab) =>
@@ -89,69 +72,71 @@ class _CosmicBarSurfaceState extends ConsumerState<CosmicBarSurface> {
     final zh = kitIsChinese(context);
     final height = _thickness;
 
-    return SizedBox(
-      height: height,
-      child: ColoredBox(
-        color: c.panel,
-        child: Stack(
-          children: <Widget>[
-            Positioned.fill(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: CosmicMetrics.barPadding,
-                ),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: _LeftCluster(
-                    monitorId: widget.monitorId,
-                    services: widget.services,
-                    colors: c,
-                    zh: zh,
-                    showWorkspaces: _flag('showWorkspaces'),
-                    showAppButton: _flag('showAppButton'),
-                  ),
-                ),
-              ),
-            ),
-            if (_flag('showClock'))
+    return RepaintBoundary(
+      child: SizedBox(
+        height: height,
+        child: ColoredBox(
+          color: c.panel,
+          child: Stack(
+            children: <Widget>[
               Positioned.fill(
-                child: Center(
-                  child: _ClockButton(
-                    label: cosmicClockLabel(_now, chinese: zh),
-                    colors: c,
-                    onTap: () => cosmicToggleSlot(
-                      'notificationPanel',
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: CosmicMetrics.barPadding,
+                  ),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: _LeftCluster(
                       monitorId: widget.monitorId,
+                      services: widget.services,
+                      colors: c,
+                      zh: zh,
+                      showWorkspaces: _flag('showWorkspaces'),
+                      showAppButton: _flag('showAppButton'),
                     ),
                   ),
                 ),
               ),
-            Positioned.fill(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: CosmicMetrics.barPadding,
+              if (_flag('showClock'))
+                Positioned.fill(
+                  child: Center(
+                    child: _ClockButton(
+                      zh: zh,
+                      colors: c,
+                      onTap: () => cosmicToggleSlot(
+                        'notificationPanel',
+                        monitorId: widget.monitorId,
+                      ),
+                    ),
+                  ),
                 ),
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: _RightCluster(
-                    monitorId: widget.monitorId,
-                    services: widget.services,
-                    colors: c,
-                    zh: zh,
-                    showTiling: _flag('showTiling'),
-                    showAudio: _flag('showAudio'),
-                    showNetwork: _flag('showNetwork'),
-                    showBluetooth: _flag('showBluetooth'),
-                    showBattery: _flag('showBattery'),
-                    showNotifications: _flag('showNotifications'),
-                    showPower: _flag('showPower'),
-                    onOpenPanel: _openPanel,
-                    onAdjustVolume: _adjustVolume,
+              Positioned.fill(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: CosmicMetrics.barPadding,
+                  ),
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: _RightCluster(
+                      monitorId: widget.monitorId,
+                      services: widget.services,
+                      colors: c,
+                      zh: zh,
+                      showTiling: _flag('showTiling'),
+                      showAudio: _flag('showAudio'),
+                      showNetwork: _flag('showNetwork'),
+                      showBluetooth: _flag('showBluetooth'),
+                      showBattery: _flag('showBattery'),
+                      showNotifications: _flag('showNotifications'),
+                      showPower: _flag('showPower'),
+                      onOpenPanel: _openPanel,
+                      onAdjustVolume: _adjustVolume,
+                    ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -336,23 +321,52 @@ class _WorkspacePillState extends State<_WorkspacePill> {
   }
 }
 
-class _ClockButton extends StatelessWidget {
+class _ClockButton extends StatefulWidget {
   const _ClockButton({
-    required this.label,
+    required this.zh,
     required this.colors,
     required this.onTap,
   });
 
-  final String label;
+  final bool zh;
   final CosmicColors colors;
   final VoidCallback onTap;
 
   @override
+  State<_ClockButton> createState() => _ClockButtonState();
+}
+
+class _ClockButtonState extends State<_ClockButton> {
+  Timer? _clockTimer;
+  DateTime _now = DateTime.now();
+
+  @override
+  void initState() {
+    super.initState();
+    _clockTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (!mounted) return;
+      final next = DateTime.now();
+      if (next.minute != _now.minute ||
+          next.hour != _now.hour ||
+          next.day != _now.day) {
+        setState(() => _now = next);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _clockTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final label = cosmicClockLabel(_now, chinese: widget.zh);
     return CosmicAppletButton(
-      colors: colors,
+      colors: widget.colors,
       semanticLabel: label,
-      onTap: onTap,
+      onTap: widget.onTap,
       horizontalPadding: CosmicMetrics.spaceM,
       child: Text(
         label,
@@ -360,7 +374,7 @@ class _ClockButton extends StatelessWidget {
         style: TextStyle(
           fontSize: CosmicMetrics.fontSize,
           fontWeight: FontWeight.w600,
-          color: colors.text,
+          color: widget.colors.text,
           decoration: TextDecoration.none,
         ),
       ),

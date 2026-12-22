@@ -322,6 +322,7 @@ class NoctaliaCapsule extends StatefulWidget {
     this.horizontalPadding = NoctaliaMetrics.capsulePadding,
     this.frostOpacity = 0.80,
     this.transparent = false,
+    this.blur = true,
     this.semanticLabel,
     super.key,
   });
@@ -337,6 +338,7 @@ class NoctaliaCapsule extends StatefulWidget {
   final double horizontalPadding;
   final double frostOpacity;
   final bool transparent;
+  final bool blur;
   final String? semanticLabel;
 
   @override
@@ -384,20 +386,21 @@ class _NoctaliaCapsuleState extends State<NoctaliaCapsule> {
       child: widget.child,
     );
 
-    Widget surface = ClipRRect(
-      borderRadius: BorderRadius.circular(freeRadius),
-      child: KitGlass(
-        material: kitMaterialOf(context, KitTier.dock),
-        radius: freeRadius,
-        fill: bg,
-        elevation: widget.active ? 1.4 : 0.9,
-        grouped: true,
-        blur: !widget.transparent,
-        blurScale: 0.8,
-        tier: KitTier.dock,
-        child: content,
-      ),
-    );
+    // KitGlass already applies rounded ClipRRect when blurring, so avoid a
+    // redundant outer ClipRRect pass on every capsule.
+    Widget surface = widget.blur && !widget.transparent
+        ? KitGlass(
+            material: kitMaterialOf(context, KitTier.dock),
+            radius: freeRadius,
+            fill: bg,
+            elevation: widget.active ? 1.4 : 0.9,
+            grouped: true,
+            blur: true,
+            blurScale: 0.8,
+            tier: KitTier.dock,
+            child: content,
+          )
+        : content;
 
     final hasGesture =
         widget.onTap != null ||

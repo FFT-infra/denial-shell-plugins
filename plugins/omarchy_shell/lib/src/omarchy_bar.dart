@@ -40,9 +40,6 @@ class OmarchyBarSurface extends ConsumerStatefulWidget {
 }
 
 class _OmarchyBarSurfaceState extends ConsumerState<OmarchyBarSurface> {
-  Timer? _clockTimer;
-  DateTime _now = DateTime.now();
-
   double get _thickness =>
       ((widget.options['thickness'] as num?)?.toDouble() ?? 28.0).clamp(
         26.0,
@@ -52,24 +49,6 @@ class _OmarchyBarSurfaceState extends ConsumerState<OmarchyBarSurface> {
   bool get _showSeconds => widget.options['clockShowSeconds'] == true;
 
   @override
-  void initState() {
-    super.initState();
-    _clockTimer = Timer.periodic(
-      Duration(seconds: _showSeconds ? 1 : 20),
-      (_) {
-        if (!mounted) return;
-        setState(() => _now = DateTime.now());
-      },
-    );
-  }
-
-  @override
-  void dispose() {
-    _clockTimer?.cancel();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final c = OmarchyColors.of(context);
     final theme = context.shellTheme;
@@ -77,62 +56,63 @@ class _OmarchyBarSurfaceState extends ConsumerState<OmarchyBarSurface> {
     final stripHeight = ((widget.options['stripHeight'] as num?)?.toDouble() ??
             26.0)
         .clamp(24.0, thickness);
-    return SizedBox(
-      height: thickness,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: c.background,
-          border: Border(
-            bottom: BorderSide(
-              color: theme.brightness == Brightness.dark
-                  ? c.outline.withValues(alpha: 0.8)
-                  : c.outline,
-              width: 1,
+    return RepaintBoundary(
+      child: SizedBox(
+        height: thickness,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: c.background,
+            border: Border(
+              bottom: BorderSide(
+                color: theme.brightness == Brightness.dark
+                    ? c.outline.withValues(alpha: 0.8)
+                    : c.outline,
+                width: 1,
+              ),
             ),
           ),
-        ),
-        child: Center(
-          child: SizedBox(
-            height: stripHeight,
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: ((widget.options['contentPadding'] as num?)
-                            ?.toDouble() ??
-                        8.0)
-                    .clamp(4.0, 16.0),
-              ),
-              child: LayoutBuilder(
-                builder: (context, box) {
-                  final wide = box.maxWidth >= 900;
-                  final compact = box.maxWidth < 720;
-                  return Stack(
-                    alignment: Alignment.center,
-                    children: <Widget>[
-                      Row(
-                        children: <Widget>[
-                          _LeftCluster(
-                            monitorId: widget.monitorId,
-                            services: widget.services,
-                            showTitle: !compact,
-                          ),
-                          const Spacer(),
-                          _RightCluster(
-                            monitorId: widget.monitorId,
-                            services: widget.services,
-                            showTelemetry: wide,
-                            showTray: box.maxWidth >= 640,
-                          ),
-                        ],
-                      ),
-                      _CenterClock(
-                        now: _now,
-                        showSeconds: _showSeconds,
-                        showDate: widget.options['clockShowDate'] != false,
-                        monitorId: widget.monitorId,
-                      ),
-                    ],
-                  );
-                },
+          child: Center(
+            child: SizedBox(
+              height: stripHeight,
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: ((widget.options['contentPadding'] as num?)
+                              ?.toDouble() ??
+                          8.0)
+                      .clamp(4.0, 16.0),
+                ),
+                child: LayoutBuilder(
+                  builder: (context, box) {
+                    final wide = box.maxWidth >= 900;
+                    final compact = box.maxWidth < 720;
+                    return Stack(
+                      alignment: Alignment.center,
+                      children: <Widget>[
+                        Row(
+                          children: <Widget>[
+                            _LeftCluster(
+                              monitorId: widget.monitorId,
+                              services: widget.services,
+                              showTitle: !compact,
+                            ),
+                            const Spacer(),
+                            _RightCluster(
+                              monitorId: widget.monitorId,
+                              services: widget.services,
+                              showTelemetry: wide,
+                              showTray: box.maxWidth >= 640,
+                            ),
+                          ],
+                        ),
+                        _CenterClock(
+                          showSeconds: _showSeconds,
+                          showDate: widget.options['clockShowDate'] != false,
+                          monitorId: widget.monitorId,
+                        ),
+                      ],
+                    );
+                  },
+                ),
               ),
             ),
           ),
@@ -312,23 +292,70 @@ class _WorkspaceCellState extends State<_WorkspaceCell> {
 }
 
 /// Clustered update / recording / DND indicators plus the centered clock.
-class _CenterClock extends ConsumerWidget {
+class _CenterClock extends ConsumerStatefulWidget {
   const _CenterClock({
-    required this.now,
     required this.showSeconds,
     required this.showDate,
     required this.monitorId,
   });
 
-  final DateTime now;
   final bool showSeconds;
   final bool showDate;
   final int monitorId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_CenterClock> createState() => _CenterClockState();
+}
+
+class _CenterClockState extends ConsumerState<_CenterClock> {
+  Timer? _clockTimer;
+  DateTime _now = DateTime.now();
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleTimer();
+  }
+
+  @override
+  void didUpdateWidget(covariant _CenterClock oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.showSeconds != widget.showSeconds) {
+      _clockTimer?.cancel();
+      _scheduleTimer();
+    }
+  }
+
+  void _scheduleTimer() {
+    _clockTimer = Timer.periodic(
+      Duration(seconds: widget.showSeconds ? 1 : 15),
+      (_) {
+        if (!mounted) return;
+        final next = DateTime.now();
+        if (widget.showSeconds ||
+            next.minute != _now.minute ||
+            next.hour != _now.hour ||
+            next.day != _now.day) {
+          setState(() => _now = next);
+        }
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _clockTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final c = OmarchyColors.of(context);
     final zh = omarchyChinese(context);
+    final now = _now;
+    final showSeconds = widget.showSeconds;
+    final showDate = widget.showDate;
+    final monitorId = widget.monitorId;
     final recording = ref.watch(
       screenRecordingProvider.select((s) => s.recording),
     );
@@ -429,14 +456,6 @@ class _RightCluster extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final c = OmarchyColors.of(context);
     final zh = omarchyChinese(context);
-    final telemetry = ref.watch(systemTelemetryProvider);
-    final cpuSeries = ref.watch(services.cpu);
-    final cpu = telemetry.cpuUsage ?? cpuSeries.current;
-    final cpuPct = cpu == null ? null : (cpu * 100).round().clamp(0, 100);
-    final memory = telemetry.memory;
-    final ramPct = memory.ramTotalBytes > 0
-        ? (memory.ramUsageRatio * 100).round().clamp(0, 100)
-        : null;
     final wifi = ref.watch(services.connectedWifi);
     final volume = ref.watch(services.volume);
     final muted = ref.watch(services.muted);
@@ -449,26 +468,10 @@ class _RightCluster extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
         if (showTelemetry) ...<Widget>[
-          _TelemetryReadout(
-            icon: KitIcons.cpu,
-            value: cpuPct == null ? '--' : '$cpuPct%',
-            color: _loadColor(c, cpuPct),
-            semanticLabel: zh ? 'CPU 占用' : 'CPU usage',
-            onTap: () => omarchyToggleSlot(
-              'primaryPanel',
-              monitorId: monitorId,
-            ),
-          ),
-          const SizedBox(width: OmarchyMetrics.spaceSm),
-          _TelemetryReadout(
-            icon: KitIcons.rectangleStack,
-            value: ramPct == null ? '--' : '$ramPct%',
-            color: _loadColor(c, ramPct),
-            semanticLabel: zh ? '内存占用' : 'Memory usage',
-            onTap: () => omarchyToggleSlot(
-              'primaryPanel',
-              monitorId: monitorId,
-            ),
+          _OmarchyTelemetryStrip(
+            monitorId: monitorId,
+            services: services,
+            zh: zh,
           ),
           const SizedBox(width: OmarchyMetrics.spaceLg),
           Container(width: 1, height: 12, color: c.outline),
@@ -610,13 +613,6 @@ class _RightCluster extends ConsumerWidget {
     );
   }
 
-  static Color _loadColor(OmarchyColors c, int? pct) {
-    if (pct == null) return c.faint;
-    if (pct >= 90) return c.danger;
-    if (pct >= 70) return c.warning;
-    return c.subtext;
-  }
-
   static IconData _batteryGlyph(int? capacity) {
     if (capacity == null || capacity <= 15) return KitIcons.batteryEmpty;
     if (capacity <= 60) return KitIcons.battery75;
@@ -628,6 +624,76 @@ class _RightCluster extends ConsumerWidget {
     if (capacity <= 15) return c.danger;
     if (capacity <= 30) return c.warning;
     return c.subtext;
+  }
+}
+
+class _OmarchyTelemetryStrip extends ConsumerWidget {
+  const _OmarchyTelemetryStrip({
+    required this.monitorId,
+    required this.services,
+    required this.zh,
+  });
+
+  final int monitorId;
+  final ShellServices services;
+  final bool zh;
+
+  static Color _loadColor(OmarchyColors c, int? pct) {
+    if (pct == null) return c.faint;
+    if (pct >= 90) return c.danger;
+    if (pct >= 70) return c.warning;
+    return c.subtext;
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = OmarchyColors.of(context);
+    final telCpuPct = ref.watch(
+      systemTelemetryProvider.select(
+        (t) => t.cpuUsage == null ? null : (t.cpuUsage! * 100).round().clamp(0, 100),
+      ),
+    );
+    final fallbackCpuPct = telCpuPct != null
+        ? null
+        : ref.watch(
+            services.cpu.select(
+              (s) => s.current == null ? null : (s.current! * 100).round().clamp(0, 100),
+            ),
+          );
+    final cpuPct = telCpuPct ?? fallbackCpuPct;
+    final ramPct = ref.watch(
+      systemTelemetryProvider.select(
+        (t) => t.memory.ramTotalBytes > 0
+            ? (t.memory.ramUsageRatio * 100).round().clamp(0, 100)
+            : null,
+      ),
+    );
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        _TelemetryReadout(
+          icon: KitIcons.cpu,
+          value: cpuPct == null ? '--' : '$cpuPct%',
+          color: _loadColor(c, cpuPct),
+          semanticLabel: zh ? 'CPU 占用' : 'CPU usage',
+          onTap: () => omarchyToggleSlot(
+            'primaryPanel',
+            monitorId: monitorId,
+          ),
+        ),
+        const SizedBox(width: OmarchyMetrics.spaceSm),
+        _TelemetryReadout(
+          icon: KitIcons.rectangleStack,
+          value: ramPct == null ? '--' : '$ramPct%',
+          color: _loadColor(c, ramPct),
+          semanticLabel: zh ? '内存占用' : 'Memory usage',
+          onTap: () => omarchyToggleSlot(
+            'primaryPanel',
+            monitorId: monitorId,
+          ),
+        ),
+      ],
+    );
   }
 }
 

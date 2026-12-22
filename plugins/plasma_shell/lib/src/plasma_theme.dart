@@ -251,6 +251,7 @@ class PlasmaPlate extends StatelessWidget {
     this.fill,
     this.border,
     this.blur = true,
+    this.grouped = false,
     this.tier = KitTier.popover,
     this.elevation = 1,
     super.key,
@@ -262,6 +263,7 @@ class PlasmaPlate extends StatelessWidget {
   final Color? fill;
   final Color? border;
   final bool blur;
+  final bool grouped;
   final KitTier tier;
   final double elevation;
 
@@ -275,7 +277,7 @@ class PlasmaPlate extends StatelessWidget {
       fill: fill ?? c.cardFill,
       blur: blur,
       elevation: elevation,
-      grouped: true,
+      grouped: grouped,
       tier: tier,
       child: Container(
         padding: padding,

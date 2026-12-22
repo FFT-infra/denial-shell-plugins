@@ -37,9 +37,6 @@ class NoctaliaBarSurface extends ConsumerStatefulWidget {
 }
 
 class _NoctaliaBarSurfaceState extends ConsumerState<NoctaliaBarSurface> {
-  late final Timer _clockTimer;
-  DateTime _now = DateTime.now();
-
   double get _thickness =>
       ((widget.options['thickness'] as num?)?.toDouble() ??
               NoctaliaMetrics.barThickness)
@@ -64,70 +61,57 @@ class _NoctaliaBarSurfaceState extends ConsumerState<NoctaliaBarSurface> {
   bool get _showDate => widget.options['clockShowDate'] != false;
 
   @override
-  void initState() {
-    super.initState();
-    _clockTimer = Timer.periodic(Duration(seconds: _showSeconds ? 1 : 20), (_) {
-      if (mounted) setState(() => _now = DateTime.now());
-    });
-  }
-
-  @override
-  void dispose() {
-    _clockTimer.cancel();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final c = NoctaliaColors.of(context, frostOpacity: _frost);
-    return BackdropGroup(
-      child: SizedBox(
-        height: _thickness,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(_endInset, _edgeMargin, _endInset, 0),
-          child: Stack(
-            children: <Widget>[
-              Positioned.fill(
-                child: CustomPaint(
-                  painter: NoctaliaConcaveCornerPainter(
-                    fill: c.barPlate,
-                    border: c.cardBorder.withValues(alpha: 0.7),
-                    radius: NoctaliaMetrics.plateRadius,
-                    concaveRadius: _concave ? NoctaliaMetrics.concaveRadius : 0,
-                    concaveBottom: _concave,
-                    borderWidth: 1,
+    return RepaintBoundary(
+      child: BackdropGroup(
+        child: SizedBox(
+          height: _thickness,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(_endInset, _edgeMargin, _endInset, 0),
+            child: Stack(
+              children: <Widget>[
+                Positioned.fill(
+                  child: CustomPaint(
+                    painter: NoctaliaConcaveCornerPainter(
+                      fill: c.barPlate,
+                      border: c.cardBorder.withValues(alpha: 0.7),
+                      radius: NoctaliaMetrics.plateRadius,
+                      concaveRadius: _concave ? NoctaliaMetrics.concaveRadius : 0,
+                      concaveBottom: _concave,
+                      borderWidth: 1,
+                    ),
                   ),
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: NoctaliaMetrics.barPadding - 6,
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: NoctaliaMetrics.barPadding - 6,
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      _LeftPod(
+                        monitorId: widget.monitorId,
+                        services: widget.services,
+                        frost: _frost,
+                      ),
+                      const Spacer(),
+                      _CenterPod(
+                        services: widget.services,
+                        showSeconds: _showSeconds,
+                        showDate: _showDate,
+                        frost: _frost,
+                      ),
+                      const Spacer(),
+                      _RightPod(
+                        monitorId: widget.monitorId,
+                        services: widget.services,
+                        frost: _frost,
+                      ),
+                    ],
+                  ),
                 ),
-                child: Row(
-                  children: <Widget>[
-                    _LeftPod(
-                      monitorId: widget.monitorId,
-                      services: widget.services,
-                      frost: _frost,
-                    ),
-                    const Spacer(),
-                    _CenterPod(
-                      services: widget.services,
-                      now: _now,
-                      showSeconds: _showSeconds,
-                      showDate: _showDate,
-                      frost: _frost,
-                    ),
-                    const Spacer(),
-                    _RightPod(
-                      monitorId: widget.monitorId,
-                      services: widget.services,
-                      frost: _frost,
-                    ),
-                  ],
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -365,36 +349,80 @@ class _FocusedAppPod extends ConsumerWidget {
   }
 }
 
-class _CenterPod extends ConsumerWidget {
+class _CenterPod extends ConsumerStatefulWidget {
   const _CenterPod({
     required this.services,
-    required this.now,
     required this.showSeconds,
     required this.showDate,
     required this.frost,
   });
 
   final ShellServices services;
-  final DateTime now;
   final bool showSeconds;
   final bool showDate;
   final double frost;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final c = NoctaliaColors.of(context, frostOpacity: frost);
+  ConsumerState<_CenterPod> createState() => _CenterPodState();
+}
+
+class _CenterPodState extends ConsumerState<_CenterPod> {
+  Timer? _clockTimer;
+  DateTime _now = DateTime.now();
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleTimer();
+  }
+
+  @override
+  void didUpdateWidget(covariant _CenterPod oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.showSeconds != widget.showSeconds) {
+      _clockTimer?.cancel();
+      _scheduleTimer();
+    }
+  }
+
+  void _scheduleTimer() {
+    _clockTimer = Timer.periodic(
+      Duration(seconds: widget.showSeconds ? 1 : 15),
+      (_) {
+        if (!mounted) return;
+        final next = DateTime.now();
+        if (widget.showSeconds ||
+            next.minute != _now.minute ||
+            next.hour != _now.hour ||
+            next.day != _now.day) {
+          setState(() => _now = next);
+        }
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _clockTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = NoctaliaColors.of(context, frostOpacity: widget.frost);
     final zh = kitIsChinese(context);
+    final now = _now;
     final dateLabel = _dateLabel(zh, now);
     return NoctaliaCapsule(
-      frostOpacity: frost,
+      frostOpacity: widget.frost,
       horizontalPadding: 12,
-      semanticLabel: 'Clock ${noctaliaClock(now, seconds: showSeconds)}',
+      semanticLabel: 'Clock ${noctaliaClock(now, seconds: widget.showSeconds)}',
       onTap: () => noctaliaToggleSlot('notificationPanel'),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           Text(
-            noctaliaClock(now, seconds: showSeconds),
+            noctaliaClock(now, seconds: widget.showSeconds),
             style: TextStyle(
               fontSize: NoctaliaMetrics.fontCaption,
               fontWeight: FontWeight.w700,
@@ -403,7 +431,7 @@ class _CenterPod extends ConsumerWidget {
               decoration: TextDecoration.none,
             ),
           ),
-          if (showDate) ...<Widget>[
+          if (widget.showDate) ...<Widget>[
             const SizedBox(width: NoctaliaMetrics.spaceSm),
             Text(
               dateLabel,
@@ -416,7 +444,7 @@ class _CenterPod extends ConsumerWidget {
             ),
           ],
           const SizedBox(width: NoctaliaMetrics.spaceSm),
-          _MediaTicker(services: services, frost: frost),
+          _MediaTicker(services: widget.services, frost: widget.frost),
         ],
       ),
     );
@@ -545,8 +573,32 @@ class _MediaTickerState extends ConsumerState<_MediaTicker>
   }
 }
 
-class _RightPod extends ConsumerWidget {
+class _RightPod extends StatelessWidget {
   const _RightPod({
+    required this.monitorId,
+    required this.services,
+    required this.frost,
+  });
+
+  final int monitorId;
+  final ShellServices services;
+  final double frost;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        _VitalsPod(monitorId: monitorId, services: services, frost: frost),
+        const SizedBox(width: NoctaliaMetrics.widgetSpacing),
+        _StatusPods(monitorId: monitorId, services: services, frost: frost),
+      ],
+    );
+  }
+}
+
+class _VitalsPod extends ConsumerWidget {
+  const _VitalsPod({
     required this.monitorId,
     required this.services,
     required this.frost,
@@ -559,16 +611,93 @@ class _RightPod extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = NoctaliaColors.of(context, frostOpacity: frost);
-    final telemetry = ref.watch(systemTelemetryProvider);
-    final cpuSeries = ref.watch(services.cpu);
-    final cpu = telemetry.cpuUsage ?? cpuSeries.current;
-    final cpuPct = cpu == null ? null : (cpu * 100).round().clamp(0, 100);
-    final mem = telemetry.memory;
-    final ramPct = mem.ramTotalBytes > 0
-        ? (mem.ramUsageRatio * 100).round().clamp(0, 100)
-        : null;
+    final telCpuPct = ref.watch(
+      systemTelemetryProvider.select(
+        (t) => t.cpuUsage == null ? null : (t.cpuUsage! * 100).round().clamp(0, 100),
+      ),
+    );
+    final fallbackCpuPct = telCpuPct != null
+        ? null
+        : ref.watch(
+            services.cpu.select(
+              (s) => s.current == null ? null : (s.current! * 100).round().clamp(0, 100),
+            ),
+          );
+    final cpuPct = telCpuPct ?? fallbackCpuPct;
+    final ramPct = ref.watch(
+      systemTelemetryProvider.select(
+        (t) => t.memory.ramTotalBytes > 0
+            ? (t.memory.ramUsageRatio * 100).round().clamp(0, 100)
+            : null,
+      ),
+    );
+
+    return NoctaliaCapsule(
+      frostOpacity: frost,
+      horizontalPadding: 9,
+      semanticLabel: 'CPU ${cpuPct ?? 0}% RAM ${ramPct ?? 0}%',
+      onTap: () {
+        noctaliaDrawerTabRequest.value = NoctaliaDrawerTab.system;
+        noctaliaToggleSlot('primaryPanel', monitorId: monitorId);
+      },
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          BarGlyph(
+            KitIcons.cpu,
+            size: 13,
+            color: _level(c, cpuPct, 60, 80),
+          ),
+          const SizedBox(width: 4),
+          _metric(c, cpuPct),
+          const SizedBox(width: 8),
+          BarGlyph(
+            KitIcons.rectangleStack,
+            size: 13,
+            color: _level(c, ramPct, 75, 90),
+          ),
+          const SizedBox(width: 4),
+          _metric(c, ramPct),
+        ],
+      ),
+    );
+  }
+
+  Widget _metric(NoctaliaColors c, int? pct) => Text(
+    pct == null ? '--%' : '$pct%',
+    style: TextStyle(
+      fontSize: NoctaliaMetrics.fontMini,
+      fontWeight: FontWeight.w600,
+      color: c.text,
+      fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+      decoration: TextDecoration.none,
+    ),
+  );
+
+  Color _level(NoctaliaColors c, int? pct, int warn, int danger) {
+    if (pct == null) return c.textMuted;
+    if (pct > danger) return c.danger;
+    if (pct > warn) return c.warning;
+    return c.text;
+  }
+}
+
+class _StatusPods extends ConsumerWidget {
+  const _StatusPods({
+    required this.monitorId,
+    required this.services,
+    required this.frost,
+  });
+
+  final int monitorId;
+  final ShellServices services;
+  final double frost;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = NoctaliaColors.of(context, frostOpacity: frost);
     final wifi = ref.watch(services.connectedWifi);
-    final bt = ref.watch(bluetoothProvider);
+    final btPowered = ref.watch(bluetoothProvider.select((s) => s.powered));
     final volume = ref.watch(services.volume);
     final muted = ref.watch(services.muted);
     final battery = ref.watch(services.battery);
@@ -579,36 +708,6 @@ class _RightPod extends ConsumerWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        NoctaliaCapsule(
-          frostOpacity: frost,
-          horizontalPadding: 9,
-          semanticLabel: 'CPU ${cpuPct ?? 0}% RAM ${ramPct ?? 0}%',
-          onTap: () {
-            noctaliaDrawerTabRequest.value = NoctaliaDrawerTab.system;
-            noctaliaToggleSlot('primaryPanel', monitorId: monitorId);
-          },
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              BarGlyph(
-                KitIcons.cpu,
-                size: 13,
-                color: _level(c, cpuPct, 60, 80),
-              ),
-              const SizedBox(width: 4),
-              _metric(c, cpuPct),
-              const SizedBox(width: 8),
-              BarGlyph(
-                KitIcons.rectangleStack,
-                size: 13,
-                color: _level(c, ramPct, 75, 90),
-              ),
-              const SizedBox(width: 4),
-              _metric(c, ramPct),
-            ],
-          ),
-        ),
-        const SizedBox(width: NoctaliaMetrics.widgetSpacing),
         NoctaliaCapsule(
           circular: true,
           frostOpacity: frost,
@@ -624,13 +723,13 @@ class _RightPod extends ConsumerWidget {
         NoctaliaCapsule(
           circular: true,
           frostOpacity: frost,
-          active: bt.powered,
-          semanticLabel: 'Bluetooth ${bt.powered ? 'on' : 'off'}',
+          active: btPowered,
+          semanticLabel: 'Bluetooth ${btPowered ? 'on' : 'off'}',
           onTap: () => noctaliaToggleSlot('primaryPanel', monitorId: monitorId),
           child: BarGlyph(
             KitIcons.bluetooth,
             size: 13,
-            color: bt.powered ? c.accent : c.textFaint,
+            color: btPowered ? c.accent : c.textFaint,
           ),
         ),
         const SizedBox(width: NoctaliaMetrics.widgetSpacing),
@@ -706,24 +805,6 @@ class _RightPod extends ConsumerWidget {
         ),
       ],
     );
-  }
-
-  Widget _metric(NoctaliaColors c, int? pct) => Text(
-    pct == null ? '--%' : '$pct%',
-    style: TextStyle(
-      fontSize: NoctaliaMetrics.fontMini,
-      fontWeight: FontWeight.w600,
-      color: c.text,
-      fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
-      decoration: TextDecoration.none,
-    ),
-  );
-
-  Color _level(NoctaliaColors c, int? pct, int warn, int danger) {
-    if (pct == null) return c.textMuted;
-    if (pct > danger) return c.danger;
-    if (pct > warn) return c.warning;
-    return c.text;
   }
 
   IconData _batteryIcon(int? capacity) {

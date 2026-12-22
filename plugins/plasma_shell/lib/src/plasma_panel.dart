@@ -44,9 +44,6 @@ class PlasmaPanelSurface extends ConsumerStatefulWidget {
 }
 
 class _PlasmaPanelSurfaceState extends ConsumerState<PlasmaPanelSurface> {
-  Timer? _tick;
-  DateTime _now = DateTime.now();
-
   bool get _showLauncher => widget.options['showLauncher'] != false;
   bool get _showPager => widget.options['showPager'] != false;
   bool get _showTasks => widget.options['showTasks'] != false;
@@ -55,30 +52,19 @@ class _PlasmaPanelSurfaceState extends ConsumerState<PlasmaPanelSurface> {
   bool get _showPeek => widget.options['showPeek'] != false;
   bool get _showDate => widget.options['clockShowDate'] != false;
 
-  @override
-  void initState() {
-    super.initState();
-    _tick = Timer.periodic(const Duration(seconds: 10), (_) {
-      if (!mounted) return;
-      setState(() => _now = DateTime.now());
-    });
-  }
-
-  @override
-  void dispose() {
-    _tick?.cancel();
-    super.dispose();
-  }
-
   bool _touchesPanel() {
-    final state = ref.watch(shellControllerProvider);
-    for (final DenialWindow w in state.openAppWindows) {
-      if (!w.isUserApp || w.minimized || w.monitorId != widget.monitorId) {
-        continue;
-      }
-      if (w.maximized || w.fullscreen) return true;
-    }
-    return false;
+    final monitorId = widget.monitorId;
+    return ref.watch(
+      shellControllerProvider.select((state) {
+        for (final DenialWindow w in state.openAppWindows) {
+          if (!w.isUserApp || w.minimized || w.monitorId != monitorId) {
+            continue;
+          }
+          if (w.maximized || w.fullscreen) return true;
+        }
+        return false;
+      }),
+    );
   }
 
   @override
@@ -86,102 +72,96 @@ class _PlasmaPanelSurfaceState extends ConsumerState<PlasmaPanelSurface> {
     final c = PlasmaColors.of(context);
     final zh = kitIsChinese(context);
     final attached = _touchesPanel();
-    final clockValue = ref.watch(widget.services.clock).value;
-    final now = clockValue ?? _now;
-    final workspace = ref.watch(widget.services.workspace(widget.monitorId));
-    final windows = ref.watch(widget.services.windows(widget.monitorId));
-    final unread = ref.watch(
-      desktopNotificationsProvider.select((s) => s.unreadCount),
-    );
-    return Align(
-      alignment: Alignment.bottomCenter,
-      child: TweenAnimationBuilder<double>(
-        tween: Tween<double>(end: attached ? 1.0 : 0.0),
-        duration: PlasmaMetrics.defloat,
-        curve: PlasmaMetrics.curve,
-        builder: (context, progress, _) {
-          final gap = plasmaPanelMargin(1 - progress);
-          final radius = plasmaPanelRadius(1 - progress);
-          final height =
-              PlasmaMetrics.panelHeight + PlasmaMetrics.floatMargin * progress;
-          return Padding(
-            padding: EdgeInsets.fromLTRB(gap, 0, gap, gap),
-            child: SizedBox(
-              height: height,
-              child: PlasmaPlate(
-                radius: radius,
-                fill: c.panelFill,
-                border: c.cardBorder,
-                tier: KitTier.dock,
-                elevation: 1.2,
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: Row(
-                  children: <Widget>[
-                    if (_showLauncher) ...<Widget>[
-                      _KickoffButton(
-                        zh: zh,
-                        monitorId: widget.monitorId,
-                        onTap: () => plasmaToggleSlot(
-                          'launcherPanel',
-                          monitorId: widget.monitorId,
-                        ),
-                      ),
-                      const SizedBox(width: 2),
-                    ],
-                    if (_showPager) ...<Widget>[
-                      _WorkspacePager(
-                        monitorId: widget.monitorId,
-                        services: widget.services,
-                        count: workspace.count,
-                        active: workspace.active,
-                        occupied: workspace.occupied,
-                      ),
-                      const SizedBox(width: 6),
-                    ],
-                    if (_showTasks)
-                      Expanded(
-                        child: _TaskManager(
-                          monitorId: widget.monitorId,
-                          services: widget.services,
-                          windows: windows,
-                        ),
-                      )
-                    else
-                      const Spacer(),
-                    if (_showTray)
-                      _TrayCluster(
-                        monitorId: widget.monitorId,
-                        services: widget.services,
-                        unread: unread,
-                      ),
-                    if (_showClock) ...<Widget>[
-                      const SizedBox(width: 2),
-                      _PanelClock(
-                        now: now,
-                        showDate: _showDate,
-                        zh: zh,
-                        onTap: () => plasmaToggleSlot(
-                          'notificationPanel',
-                          monitorId: widget.monitorId,
-                        ),
-                      ),
-                    ],
-                    if (_showPeek) ...<Widget>[
-                      const SizedBox(width: 2),
-                      PlasmaIconButton(
-                        icon: KitIcons.desktopcomputer,
-                        label: zh ? '显示桌面' : 'Peek at Desktop',
-                        size: 34,
-                        iconSize: 16,
-                        onTap: widget.services.toggleDesktop,
-                      ),
-                    ],
-                  ],
+    return RepaintBoundary(
+      child: BackdropGroup(
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: TweenAnimationBuilder<double>(
+            tween: Tween<double>(end: attached ? 1.0 : 0.0),
+            duration: PlasmaMetrics.defloat,
+            curve: PlasmaMetrics.curve,
+            builder: (context, progress, _) {
+              final gap = plasmaPanelMargin(1 - progress);
+              final radius = plasmaPanelRadius(1 - progress);
+              final height =
+                  PlasmaMetrics.panelHeight +
+                  PlasmaMetrics.floatMargin * progress;
+              return Padding(
+                padding: EdgeInsets.fromLTRB(gap, 0, gap, gap),
+                child: SizedBox(
+                  height: height,
+                  child: PlasmaPlate(
+                    radius: radius,
+                    fill: c.panelFill,
+                    border: c.cardBorder,
+                    grouped: true,
+                    tier: KitTier.dock,
+                    elevation: 1.2,
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Row(
+                      children: <Widget>[
+                        if (_showLauncher) ...<Widget>[
+                          _KickoffButton(
+                            zh: zh,
+                            monitorId: widget.monitorId,
+                            onTap: () => plasmaToggleSlot(
+                              'launcherPanel',
+                              monitorId: widget.monitorId,
+                            ),
+                          ),
+                          const SizedBox(width: 2),
+                        ],
+                        if (_showPager) ...<Widget>[
+                          _WorkspacePager(
+                            monitorId: widget.monitorId,
+                            services: widget.services,
+                          ),
+                          const SizedBox(width: 6),
+                        ],
+                        if (_showTasks)
+                          Expanded(
+                            child: _TaskManager(
+                              monitorId: widget.monitorId,
+                              services: widget.services,
+                            ),
+                          )
+                        else
+                          const Spacer(),
+                        if (_showTray)
+                          _TrayCluster(
+                            monitorId: widget.monitorId,
+                            services: widget.services,
+                          ),
+                        if (_showClock) ...<Widget>[
+                          const SizedBox(width: 2),
+                          _PanelClock(
+                            services: widget.services,
+                            showDate: _showDate,
+                            zh: zh,
+                            onTap: () => plasmaToggleSlot(
+                              'notificationPanel',
+                              monitorId: widget.monitorId,
+                            ),
+                          ),
+                        ],
+                        if (_showPeek) ...<Widget>[
+                          const SizedBox(width: 2),
+                          PlasmaIconButton(
+                            icon: KitIcons.desktopcomputer,
+                            label: zh ? '显示桌面' : 'Peek at Desktop',
+                            size: 34,
+                            iconSize: 16,
+                            onTap: widget.services.toggleDesktop,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
                 ),
-              ),
-            ),
-          );
-        },
+              );
+            },
+          ),
+        ),
       ),
     );
   }
@@ -288,26 +268,20 @@ class PlasmaKickoffEmblemPainter extends CustomPainter {
 
 /// Breeze workspace pager: miniature desktop boxes; click to switch and wheel
 /// to cycle workspaces.
-class _WorkspacePager extends StatelessWidget {
+class _WorkspacePager extends ConsumerWidget {
   const _WorkspacePager({
     required this.monitorId,
     required this.services,
-    required this.count,
-    required this.active,
-    required this.occupied,
   });
 
   final int monitorId;
   final ShellServices services;
-  final int count;
-  final int active;
-  final Set<int> occupied;
 
   void _switch(int index) {
     services.switchWorkspace(monitorId: monitorId, workspaceId: index);
   }
 
-  void _wheel(double dy) {
+  void _wheel(int count, int active, double dy) {
     if (count <= 1) return;
     final delta = dy > 0 ? 1 : -1;
     final next = (active + delta) % count;
@@ -315,14 +289,18 @@ class _WorkspacePager extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final c = PlasmaColors.of(context);
+    final workspace = ref.watch(services.workspace(monitorId));
+    final count = workspace.count;
+    final active = workspace.active;
+    final occupied = workspace.occupied;
     final total = count <= 0 ? 4 : count;
     final shown = math.min(total, 6);
     final columns = shown <= 2 ? shown : 2;
     final rows = (shown / columns).ceil();
     return PlasmaTappable(
-      onWheel: _wheel,
+      onWheel: (dy) => _wheel(count, active, dy),
       radius: PlasmaMetrics.controlRadius,
       semanticLabel: 'Workspaces',
       builder: (context, hovered, pressed) {
@@ -422,15 +400,14 @@ class _TaskManager extends ConsumerWidget {
   const _TaskManager({
     required this.monitorId,
     required this.services,
-    required this.windows,
   });
 
   final int monitorId;
   final ShellServices services;
-  final List<ApplicationWindow> windows;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final windows = ref.watch(services.windows(monitorId));
     if (windows.isEmpty) {
       return const SizedBox.shrink();
     }
@@ -632,12 +609,10 @@ class _TrayCluster extends ConsumerWidget {
   const _TrayCluster({
     required this.monitorId,
     required this.services,
-    required this.unread,
   });
 
   final int monitorId;
   final ShellServices services;
-  final int unread;
 
   void _scrollVolume(WidgetRef ref, double dy) {
     final current = ref.read(services.volume);
@@ -651,6 +626,9 @@ class _TrayCluster extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final unread = ref.watch(
+      desktopNotificationsProvider.select((s) => s.unreadCount),
+    );
     final volume = ref.watch(services.volume);
     final muted = ref.watch(services.muted);
     final volumeAvailable = ref.watch(services.volumeAvailable);
@@ -813,24 +791,55 @@ class _BatteryStatus extends StatelessWidget {
 
 /// Digital clock: `HH:mm` over the short date; opens the notification and
 /// calendar panel.
-class _PanelClock extends StatelessWidget {
+class _PanelClock extends ConsumerStatefulWidget {
   const _PanelClock({
-    required this.now,
+    required this.services,
     required this.showDate,
     required this.zh,
     required this.onTap,
   });
 
-  final DateTime now;
+  final ShellServices services;
   final bool showDate;
   final bool zh;
   final VoidCallback onTap;
 
   @override
+  ConsumerState<_PanelClock> createState() => _PanelClockState();
+}
+
+class _PanelClockState extends ConsumerState<_PanelClock> {
+  Timer? _tick;
+  DateTime _now = DateTime.now();
+
+  @override
+  void initState() {
+    super.initState();
+    _tick = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (!mounted) return;
+      final next = DateTime.now();
+      if (next.minute != _now.minute ||
+          next.hour != _now.hour ||
+          next.day != _now.day) {
+        setState(() => _now = next);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final c = PlasmaColors.of(context);
+    final now = ref.watch(widget.services.clock).value ?? _now;
+    final showDate = widget.showDate;
+    final zh = widget.zh;
     return PlasmaTappable(
-      onTap: onTap,
+      onTap: widget.onTap,
       radius: PlasmaMetrics.controlRadius,
       semanticLabel: 'Clock',
       builder: (context, hovered, pressed) {

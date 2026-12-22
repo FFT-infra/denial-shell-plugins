@@ -564,7 +564,9 @@ class _FluentTaskbarSurfaceState extends ConsumerState<FluentTaskbarSurface> {
     final accent = KitStyle.of(context).accent(theme);
     final zh = kitIsChinese(context);
 
-    final shellState = ref.watch(shellControllerProvider);
+    final winSnap = ref.watch(
+      shellControllerProvider.select(_FluentTaskbarWindowSnapshot.fromState),
+    );
     final apps = ref.watch(widget.services.applications);
     final trayItems = ref.watch(widget.services.trayItemIds);
 
@@ -583,21 +585,8 @@ class _FluentTaskbarSurfaceState extends ConsumerState<FluentTaskbarSurface> {
       }
     }
 
-    final activeWinId = shellState.foregroundWindow?.objectId;
-    final openWindows = shellState.openAppWindows
-        .where((w) => w.isUserApp)
-        .toList(growable: false);
-    final windowRefs = <FluentTaskbarWindowRef>[
-      for (final w in openWindows)
-        FluentTaskbarWindowRef(
-          objectId: w.objectId,
-          appId: w.appId,
-          title: w.title,
-          isActive: w.objectId == activeWinId,
-          isMinimized: w.minimized,
-          wantsAttention: w.wantsAttention,
-        ),
-    ];
+    final openWindows = winSnap.openWindows;
+    final windowRefs = winSnap.windowRefs;
 
     final effectivePins = _effectivePins(apps);
     _lastEffectivePins = effectivePins;
@@ -748,10 +737,11 @@ class _FluentTaskbarSurfaceState extends ConsumerState<FluentTaskbarSurface> {
       ],
     );
 
-    return ApplicationDropTarget(
-      mimeTypes: const <String>['text/uri-list'],
-      onDrop: (drop) => _handleDesktopDrop(drop, appByKey, effectivePins),
-      builder: (context, fileDropHovered) => GestureDetector(
+    return RepaintBoundary(
+      child: ApplicationDropTarget(
+        mimeTypes: const <String>['text/uri-list'],
+        onDrop: (drop) => _handleDesktopDrop(drop, appByKey, effectivePins),
+        builder: (context, fileDropHovered) => GestureDetector(
         behavior: HitTestBehavior.translucent,
         onSecondaryTapUp: (details) =>
             _showTaskbarEmptyMenu(details.globalPosition, effectivePins, zh),
@@ -796,8 +786,75 @@ class _FluentTaskbarSurfaceState extends ConsumerState<FluentTaskbarSurface> {
           ),
         ),
       ),
+      ),
     );
   }
+}
+
+/// Value-compared slice of [ShellState] for the Windows 11 taskbar.
+///
+/// Ignores transient window geometry (`bounds` / `surface`) so 120Hz window
+/// dragging and resizing never rebuild the taskbar surface.
+final class _FluentTaskbarWindowSnapshot {
+  const _FluentTaskbarWindowSnapshot({
+    required this.activeWindowId,
+    required this.openWindows,
+    required this.windowRefs,
+  });
+
+  factory _FluentTaskbarWindowSnapshot.fromState(ShellState state) {
+    final activeId = state.foregroundWindow?.objectId;
+    final open = <DenialWindow>[
+      for (final w in state.openAppWindows)
+        if (w.isUserApp) w,
+    ];
+    final refs = <FluentTaskbarWindowRef>[
+      for (final w in open)
+        FluentTaskbarWindowRef(
+          objectId: w.objectId,
+          appId: w.appId,
+          title: w.title,
+          isActive: w.objectId == activeId,
+          isMinimized: w.minimized,
+          wantsAttention: w.wantsAttention,
+        ),
+    ];
+    return _FluentTaskbarWindowSnapshot(
+      activeWindowId: activeId,
+      openWindows: open,
+      windowRefs: refs,
+    );
+  }
+
+  final int? activeWindowId;
+  final List<DenialWindow> openWindows;
+  final List<FluentTaskbarWindowRef> windowRefs;
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! _FluentTaskbarWindowSnapshot) return false;
+    if (activeWindowId != other.activeWindowId ||
+        windowRefs.length != other.windowRefs.length) {
+      return false;
+    }
+    for (var i = 0; i < windowRefs.length; i++) {
+      final a = windowRefs[i];
+      final b = other.windowRefs[i];
+      if (a.objectId != b.objectId ||
+          a.appId != b.appId ||
+          a.title != b.title ||
+          a.isActive != b.isActive ||
+          a.isMinimized != b.isMinimized ||
+          a.wantsAttention != b.wantsAttention) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  @override
+  int get hashCode => Object.hash(activeWindowId, windowRefs.length);
 }
 
 class _WindowsStartButton extends StatelessWidget {
