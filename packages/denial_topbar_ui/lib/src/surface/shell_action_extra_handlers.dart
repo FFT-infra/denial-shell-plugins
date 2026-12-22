@@ -211,10 +211,23 @@ void registerShellExtraActionHandlers({
       'layout': cur?.layout ?? 'us',
       'layoutLabel': cur?.label ?? 'English (US)',
     };
+    final layoutEntries = <({String layout, String label})>[
+      for (final l in layouts) (layout: l.layout, label: l.label),
+    ];
+    final glyph = formatMacImeGlyph(data);
+    final label = formatMacImeLabel(data, zh: zh);
     showMacImeSwitchHud(
       badge: formatMacImeBadge(data),
-      label: formatMacImeLabel(data, zh: zh),
+      glyph: glyph,
+      label: label,
       imActive: false,
+      sources: buildMacImeSwitchSources(
+        activeGlyph: glyph,
+        activeLabel: label,
+        imActive: false,
+        zh: zh,
+        layouts: layoutEntries,
+      ),
     );
     return ShellActionResult.okResult;
   });
@@ -233,10 +246,26 @@ void registerShellExtraActionHandlers({
           'imName': ime.imName,
           'layout': 'us',
         };
+        final cfg = ref.read(keyboardConfigurationProvider).configuration;
+        final layoutEntries = <({String layout, String label})>[
+          for (final l in cfg?.layouts ?? const [])
+            (layout: l.layout, label: l.label),
+        ];
+        final glyph = formatMacImeGlyph(data);
+        final label = formatMacImeLabel(data, zh: zh);
         showMacImeSwitchHud(
           badge: formatMacImeBadge(data),
-          label: formatMacImeLabel(data, zh: zh),
+          glyph: glyph,
+          label: label,
           imActive: ime.imActive,
+          sources: buildMacImeSwitchSources(
+            activeGlyph: glyph,
+            activeLabel: label,
+            imActive: ime.imActive,
+            zh: zh,
+            rememberedImName: ime.imName,
+            layouts: layoutEntries,
+          ),
         );
       }
     }

@@ -204,13 +204,13 @@ void main() {
     );
   }
 
-  // The macOS 26 Tahoe look: balanced 58 pt plate (42 pt icon + 8 pt padding),
-  // 51 pt pitch, 28.5 pt divider room, 4 pt marker 4 pt above the plate's edge.
+  // The calibrated macOS look: balanced 56 pt plate (42 pt icon + 7 pt padding),
+  // 51 pt pitch, 28 pt divider room, 4 pt marker 4.5 pt above the plate's edge.
   const mac = DockMetrics.mac;
-  _expect(_near(mac.iconSize + mac.padding * 2, 58), 'mac plate');
+  _expect(_near(mac.iconSize + mac.padding * 2, 56), 'mac plate');
   _expect(_near(mac.iconSize + mac.gap, 51), 'mac pitch');
-  _expect(_near(mac.gap * 2 + mac.dividerSpan, 28.5), 'mac divider room');
-  _expect(mac.markerSize == 4 && mac.markerInset == 4, 'mac marker');
+  _expect(_near(mac.gap * 2 + mac.dividerSpan, 28), 'mac divider room');
+  _expect(mac.markerSize == 4 && mac.markerInset == 3.5, 'mac marker');
   _expect(
     (65 * mac.dividerLength - 47).abs() < 0.5,
     'mac divider length',
@@ -226,9 +226,9 @@ void main() {
   );
   _expect(
     mac.menuRowHeight == 24 &&
-        mac.menuRadius == 14 &&
-        mac.menuRowRadius == 8 &&
-        mac.menuSeparator == 10,
+        mac.menuRadius == 13 &&
+        mac.menuRowRadius == 7 &&
+        mac.menuSeparator == 11,
     'mac Tahoe concentric menu',
   );
   // Its spacing follows its icons; the others keep theirs.

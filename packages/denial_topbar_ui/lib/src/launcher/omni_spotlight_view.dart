@@ -11,9 +11,6 @@ import 'package:denial_design/kit_springs.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/theme.dart';
-import 'package:denial_module_engine/kit_module_schema.dart'
-    show ShellActionEnvelope, shellActions;
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -28,18 +25,6 @@ import 'omni_spotlight_prefs.dart';
 import 'omni_spotlight_rows.dart';
 
 const List<OmniLauncherMode> _kSpotlightScopes = kSpotlightAllScopes;
-
-IconData _spotlightScopeIcon(OmniLauncherMode mode) => switch (mode) {
-  OmniLauncherMode.apps => Icons.grid_view_outlined,
-  OmniLauncherMode.files => Icons.folder_outlined,
-  OmniLauncherMode.actions => Icons.layers_outlined,
-  OmniLauncherMode.clipboard => Icons.content_copy_rounded,
-  OmniLauncherMode.calc => Icons.calculate_rounded,
-  OmniLauncherMode.wallpaper => Icons.wallpaper_rounded,
-  OmniLauncherMode.settings => Icons.tune_rounded,
-  OmniLauncherMode.scripts => Icons.terminal_rounded,
-  OmniLauncherMode.all => Icons.search_rounded,
-};
 
 String _spotlightPlaceholder(OmniLauncherMode mode, {required bool zh}) =>
     switch (mode) {
@@ -153,15 +138,40 @@ class OmniSpotlightView extends StatefulWidget {
   static const double buttonSize = 54.0;
   static const double buttonGap = 10.0;
   static const double baseWidth = 640.0;
-  static const double gridWidth = 740.0;
+  static const double gridWidth = 844.0;
   static const double previewWidth = 780.0;
-  static const int appGridColumns = 6;
+  static const int appGridColumns = 7;
   static const int fileGridColumns = 5;
   static const double maxListHeight = 410.0;
   static const double _maxBodyHeight = maxListHeight + 82.0;
 
   @override
   State<OmniSpotlightView> createState() => _OmniSpotlightViewState();
+}
+
+({double maxSafeWidth, double effectiveMaxBodyH}) _clampSpotlightViewport(
+  Size viewportSize, {
+  double? parentMaxWidth,
+}) {
+  final maxSafeWidth = clampSpotlightStageWidth(
+    targetWidth: viewportSize.width > 0
+        ? math.max(320.0, viewportSize.width - 32.0)
+        : OmniSpotlightView.gridWidth,
+    viewportWidth: viewportSize.width,
+    parentMaxWidth: parentMaxWidth,
+  );
+  final maxSafeBodyH = viewportSize.height > 0
+      ? math.max(
+          180.0,
+          (viewportSize.height * (1.0 - 203 / 982)) -
+              OmniSpotlightView.fieldHeight -
+              28.0,
+        )
+      : OmniSpotlightView._maxBodyHeight;
+  return (
+    maxSafeWidth: maxSafeWidth,
+    effectiveMaxBodyH: math.min(OmniSpotlightView._maxBodyHeight, maxSafeBodyH),
+  );
 }
 
 class _OmniSpotlightViewState extends State<OmniSpotlightView>
@@ -181,10 +191,10 @@ class _OmniSpotlightViewState extends State<OmniSpotlightView>
   );
   static const Duration _absorbDuration = Duration(milliseconds: 140);
 
-  static const KitSpringTuning _widthTuning = KitSpringTuning(240, 0.88);
-  static const KitSpringTuning _heightTuning = KitSpringTuning(260, 0.86);
-  static const KitSpringTuning _giveWayTuning = KitSpringTuning(210, 0.80);
-  static const KitSpringTuning _absorbTuning = KitSpringTuning(320, 0.90);
+  static const KitSpringTuning _widthTuning = KitSpringTuning(260, 0.94);
+  static const KitSpringTuning _heightTuning = KitSpringTuning(280, 0.94);
+  static const KitSpringTuning _giveWayTuning = KitSpringTuning(230, 0.92);
+  static const KitSpringTuning _absorbTuning = KitSpringTuning(320, 0.94);
 
   late final KitSpring _widthSpring = KitSpring(
     OmniSpotlightView.baseWidth,
@@ -245,6 +255,7 @@ class _OmniSpotlightViewState extends State<OmniSpotlightView>
 
   int _selectedIdx = 0;
   bool _previewOpen = false;
+  bool _lastAutoOpenPreview = false;
   bool _moreMenuOpen = false;
   bool _hasNavigatedResults = false;
   bool _holdingModifier = false;
@@ -279,6 +290,8 @@ class _OmniSpotlightViewState extends State<OmniSpotlightView>
     super.initState();
     _wasBare = _isBare;
     shellSpotlightPrefs.ensureLoaded();
+    _lastAutoOpenPreview = shellSpotlightPrefs.autoOpenPreview;
+    _previewOpen = _lastAutoOpenPreview;
     shellSpotlightPrefs.addListener(_onPrefsOrCategoriesChanged);
     shellSpotlightHistory.load();
     shellSpotlightAppCategories.addListener(_onPrefsOrCategoriesChanged);
@@ -302,7 +315,13 @@ class _OmniSpotlightViewState extends State<OmniSpotlightView>
   }
 
   void _onPrefsOrCategoriesChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    final nextAuto = shellSpotlightPrefs.autoOpenPreview;
+    if (nextAuto != _lastAutoOpenPreview) {
+      _lastAutoOpenPreview = nextAuto;
+      _previewOpen = nextAuto;
+    }
+    setState(() {});
   }
 
   @override
@@ -564,12 +583,13 @@ class _OmniSpotlightViewState extends State<OmniSpotlightView>
         ordered.isNotEmpty;
     final isFileGrid =
         widget.rawMode == OmniLauncherMode.files &&
+        shellSpotlightPrefs.fileViewMode == 'grid' &&
         _actionsFor == null &&
         !_previewOpen &&
         ordered.isNotEmpty;
     final gridCols = isAppGrid
         ? shellSpotlightPrefs.appGridColumns
-        : (isFileGrid ? OmniSpotlightView.fileGridColumns : 0);
+        : (isFileGrid ? shellSpotlightPrefs.fileGridColumns : 0);
 
     // Accept inline ghost completion with Right Arrow in list mode when caret
     // sits at the end of text; in Grid mode, Right Arrow selects the next tile
@@ -671,6 +691,7 @@ class _OmniSpotlightViewState extends State<OmniSpotlightView>
     //   Ctrl+1..4), after navigating results with arrows, or when Quick Look is
     //   already open (while still allowing normal spaces mid-typing).
     final plainSpaceQuickLook =
+        shellSpotlightPrefs.spaceQuickLook &&
         key == LogicalKeyboardKey.space &&
         (ctrl ||
             meta ||
@@ -879,7 +900,9 @@ class _OmniSpotlightViewState extends State<OmniSpotlightView>
         kAlwaysCompleteAnimation;
 
     final prefs = shellSpotlightPrefs;
-    final activeScopes = prefs.enabledScopes;
+    final activeScopes = prefs.showScopeButtons
+        ? prefs.enabledScopes
+        : const <OmniLauncherMode>[];
     final appGridCols = prefs.appGridColumns;
     final vm = _resolveSpotlightLayout(
       entries: widget.entries,
@@ -914,17 +937,20 @@ class _OmniSpotlightViewState extends State<OmniSpotlightView>
       dark: dark,
       wallpaperDark: widget.wallpaperDark,
       listed: vm.listed,
+      glassTone: prefs.glassTone,
     );
     if (vm.bodySignature != _measuredSignature) {
       _measuredSignature = vm.bodySignature;
       _measuredBodyH = null;
     }
-    final targetBodyH = vm.listed ? (_measuredBodyH ?? vm.estimatedBodyH) : 0.0;
-    final viewportW = MediaQuery.sizeOf(context).width;
-    final maxSafeWidth = viewportW > 0
-        ? math.max(320.0, viewportW - 32.0)
-        : OmniSpotlightView.previewWidth;
-    final clampedTargetWidth = math.min(vm.targetWidth, maxSafeWidth);
+    final clamp = _clampSpotlightViewport(MediaQuery.sizeOf(context));
+    final rawTargetBodyH = vm.listed
+        ? (_measuredBodyH ?? vm.estimatedBodyH)
+        : 0.0;
+    final targetBodyH = rawTargetBodyH
+        .clamp(0.0, clamp.effectiveMaxBodyH)
+        .toDouble();
+    final clampedTargetWidth = math.min(vm.targetWidth, clamp.maxSafeWidth);
     _syncShellSprings(
       targetWidth: clampedTargetWidth,
       targetBodyH: targetBodyH,
@@ -953,8 +979,13 @@ class _OmniSpotlightViewState extends State<OmniSpotlightView>
       services: widget.services,
       showAppGrid: vm.showAppGrid,
       showFileGrid: vm.showFileGrid,
+      hasQuery: vm.hasQuery,
       showSuggestedDivider: vm.showSuggestedDivider,
       appGridColumns: appGridCols,
+      fileGridColumns: prefs.fileGridColumns,
+      fileGrouping: prefs.fileGrouping,
+      fileLiveThumbnails: prefs.fileLiveThumbnails,
+      fileTypeBadges: prefs.fileTypeBadges,
       actionsFor: _actionsFor,
       actionsList: _actionsList,
       actionIdx: _actionIdx,
@@ -991,7 +1022,7 @@ class _OmniSpotlightViewState extends State<OmniSpotlightView>
     );
     final mainPane =
         widget.rawMode == OmniLauncherMode.clipboard && _actionsFor == null
-        ? _SpotlightClipboardPane(
+        ? OmniSpotlightClipboardPane(
             count: vm.ordered.length,
             zh: zh,
             accent: accent,
@@ -1009,7 +1040,7 @@ class _OmniSpotlightViewState extends State<OmniSpotlightView>
       accent: accent,
       dark: dark,
       services: widget.services,
-      leadingIcon: _spotlightScopeIcon(widget.activeMode),
+      leadingMode: widget.activeMode,
       canClearScope: widget.rawMode != OmniLauncherMode.all,
       onClearScope: () => widget.onSelectMode(OmniLauncherMode.all),
       controller: widget.searchController,
@@ -1041,12 +1072,18 @@ class _OmniSpotlightViewState extends State<OmniSpotlightView>
       open: _moreMenuOpen && vm.listed,
       zh: zh,
       rawMode: widget.rawMode,
-      appViewMode: prefs.appViewMode,
+      appViewMode: widget.rawMode == OmniLauncherMode.files
+          ? prefs.fileViewMode
+          : prefs.appViewMode,
       canPreview: vm.ordered.isNotEmpty || _previewOpen,
       previewOpen: _previewOpen,
       canOpenActions: vm.ordered.isNotEmpty && _actionsFor == null,
       onToggleAppView: () {
-        prefs.appViewMode = prefs.appViewMode == 'grid' ? 'list' : 'grid';
+        if (widget.rawMode == OmniLauncherMode.files) {
+          prefs.fileViewMode = prefs.fileViewMode == 'grid' ? 'list' : 'grid';
+        } else {
+          prefs.appViewMode = prefs.appViewMode == 'grid' ? 'list' : 'grid';
+        }
         setState(() => _moreMenuOpen = false);
       },
       onTogglePreview: () => setState(() {
@@ -1079,7 +1116,7 @@ class _OmniSpotlightViewState extends State<OmniSpotlightView>
                 scrollController: _scroll,
                 maxListHeight: OmniSpotlightView.maxListHeight,
                 showTopHairline: vm.showTopHairline,
-                fixedCanvasHeight: vm.showAppGrid || vm.showFileGrid,
+                fixedCanvasHeight: false,
                 showPreview: vm.showPreview,
                 showAppCategories: vm.showAppCategories,
                 appCategory: _appCategory,
@@ -1089,7 +1126,8 @@ class _OmniSpotlightViewState extends State<OmniSpotlightView>
                   _selectedIdx = 0;
                 }),
                 showFileFilters: vm.showFileFilters,
-                fileFilter: _fileFilter,
+                fileFilter: vm.activeFileFilter,
+                availableFileFilters: vm.availableFileFilters,
                 onSelectFileFilter: (id) => setState(() {
                   _fileFilter = id;
                   _selectedIdx = 0;
@@ -1148,7 +1186,6 @@ class _OmniSpotlightViewState extends State<OmniSpotlightView>
         if (_moreMenuOpen) setState(() => _moreMenuOpen = false);
       },
       onClose: widget.onClose,
-      scopeIconOf: _spotlightScopeIcon,
       onHoverScope: (next) {
         if (_hoveredScope != next) setState(() => _hoveredScope = next);
       },
@@ -1184,7 +1221,6 @@ class _OmniSpotlightStage extends StatelessWidget {
     required this.moreMenuOverlay,
     required this.onDismissMoreMenu,
     required this.onClose,
-    required this.scopeIconOf,
     required this.onHoverScope,
     required this.onSelectScope,
   });
@@ -1214,86 +1250,85 @@ class _OmniSpotlightStage extends StatelessWidget {
   final Widget? moreMenuOverlay;
   final VoidCallback onDismissMoreMenu;
   final VoidCallback onClose;
-  final IconData Function(OmniLauncherMode mode) scopeIconOf;
   final ValueChanged<OmniLauncherMode?> onHoverScope;
   final ValueChanged<OmniLauncherMode> onSelectScope;
 
   @override
   Widget build(BuildContext context) {
-    final scopeIcons = <IconData>[
-      for (final m in activeScopes) scopeIconOf(m),
-    ];
     final buttonsWidth =
         activeScopes.length *
         (OmniSpotlightView.buttonSize + OmniSpotlightView.buttonGap);
 
-    return Align(
-      alignment: Alignment.topCenter,
-      child: AnimatedBuilder(
-        animation: springs,
-        builder: (context, _) {
-          final viewportW = MediaQuery.sizeOf(context).width;
-          final maxSafeWidth = viewportW > 0
-              ? math.max(320.0, viewportW - 32.0)
-              : OmniSpotlightView.previewWidth;
-          final minSafeWidth = math.min(
-            OmniSpotlightView.baseWidth,
-            maxSafeWidth,
-          );
-          final currentWidth = widthSpring.value.clamp(
-            minSafeWidth,
-            maxSafeWidth,
-          );
-          final currentBodyH = heightSpring.value.clamp(
-            0.0,
-            OmniSpotlightView._maxBodyHeight,
-          );
-          final yieldVal = math.max(0.0, yieldSpring.value);
-          final room = currentWidth >= 2 * buttonsWidth ? buttonsWidth : 0.0;
-          final rightInset = room * yieldVal;
-          final capsuleW = math.max(120.0, currentWidth - rightInset);
+    return LayoutBuilder(
+      builder: (context, constraints) => Align(
+        alignment: Alignment.topCenter,
+        child: AnimatedBuilder(
+          animation: springs,
+          builder: (context, _) {
+            final clamp = _clampSpotlightViewport(
+              MediaQuery.sizeOf(context),
+              parentMaxWidth: constraints.maxWidth,
+            );
+            final effectiveMaxBodyH = clamp.effectiveMaxBodyH;
+            final minSafeWidth = math.min(
+              math.min(targetWidth, OmniSpotlightView.baseWidth),
+              clamp.maxSafeWidth,
+            );
+            final currentWidth = widthSpring.value.clamp(
+              minSafeWidth,
+              clamp.maxSafeWidth,
+            );
+            final safeBodyWidth = math.min(targetWidth, clamp.maxSafeWidth);
+            final currentBodyH = heightSpring.value.clamp(
+              0.0,
+              effectiveMaxBodyH,
+            );
+            final yieldVal = math.max(0.0, yieldSpring.value);
+            final room = currentWidth >= 2 * buttonsWidth ? buttonsWidth : 0.0;
+            final rightInset = room * yieldVal;
+            final capsuleW = math.max(120.0, currentWidth - rightInset);
 
-          Widget bodySlot = const SizedBox.shrink();
-          if (currentBodyH > 0.5) {
-            if (!listed) {
-              bodySlot = SizedBox(height: currentBodyH);
-            } else {
-              final double bodyReveal = targetBodyH <= 1.0
-                  ? 1.0
-                  : ((currentBodyH / targetBodyH) - 0.14).clamp(0.0, 0.86) /
-                        0.86;
-              Widget content = cachedExpandedBody;
-              if (bodyReveal < 0.995) {
-                final sigma = (1.0 - bodyReveal) * 2.8;
-                if (sigma > 0.25) {
-                  content = ImageFiltered(
-                    imageFilter: ui.ImageFilter.blur(
-                      sigmaX: sigma,
-                      sigmaY: sigma,
-                    ),
+            Widget bodySlot = const SizedBox.shrink();
+            if (currentBodyH > 0.5) {
+              if (!listed) {
+                bodySlot = SizedBox(height: currentBodyH);
+              } else {
+                final double bodyReveal = targetBodyH <= 1.0
+                    ? 1.0
+                    : ((currentBodyH / targetBodyH) - 0.14).clamp(0.0, 0.86) /
+                          0.86;
+                Widget content = cachedExpandedBody;
+                if (bodyReveal < 0.995) {
+                  final sigma = (1.0 - bodyReveal) * 2.8;
+                  if (sigma > 0.25) {
+                    content = ImageFiltered(
+                      imageFilter: ui.ImageFilter.blur(
+                        sigmaX: sigma,
+                        sigmaY: sigma,
+                      ),
+                      child: content,
+                    );
+                  }
+                  content = FadeTransition(
+                    opacity: AlwaysStoppedAnimation<double>(bodyReveal),
                     child: content,
                   );
                 }
-                content = FadeTransition(
-                  opacity: AlwaysStoppedAnimation<double>(bodyReveal),
-                  child: content,
+                bodySlot = ClipRect(
+                  child: SizedBox(
+                    height: currentBodyH,
+                    child: OverflowBox(
+                      alignment: Alignment.topCenter,
+                      minWidth: safeBodyWidth,
+                      maxWidth: safeBodyWidth,
+                      minHeight: 0.0,
+                      maxHeight: effectiveMaxBodyH,
+                      child: content,
+                    ),
+                  ),
                 );
               }
-              bodySlot = ClipRect(
-                child: SizedBox(
-                  height: currentBodyH,
-                  child: OverflowBox(
-                    alignment: Alignment.topCenter,
-                    minWidth: targetWidth,
-                    maxWidth: targetWidth,
-                    minHeight: 0.0,
-                    maxHeight: OmniSpotlightView._maxBodyHeight,
-                    child: content,
-                  ),
-                ),
-              );
             }
-          }
 
           return ShellDragYieldScope(
             surfaceId: 'omni_launcher',
@@ -1370,7 +1405,7 @@ class _OmniSpotlightStage extends StatelessWidget {
                       right: 0,
                       child: OmniSpotlightAbsorbIcons(
                         progress: absorbCtrl,
-                        icons: scopeIcons,
+                        modes: activeScopes,
                         buttonSize: OmniSpotlightView.buttonSize,
                         buttonGap: OmniSpotlightView.buttonGap,
                         iconColor: bareIconColor ?? fallbackIconColor,
@@ -1387,7 +1422,6 @@ class _OmniSpotlightStage extends StatelessWidget {
                       minOpacity: bareFloor,
                       iconColor: bareIconColor,
                       zh: zh,
-                      scopeIconOf: scopeIconOf,
                       onHoverScope: onHoverScope,
                       onSelectScope: onSelectScope,
                     ),
@@ -1402,7 +1436,8 @@ class _OmniSpotlightStage extends StatelessWidget {
             ),
             ),
           );
-        },
+          },
+        ),
       ),
     );
   }
@@ -1419,7 +1454,6 @@ class _OmniSpotlightScopeButtonsRow extends StatelessWidget {
     required this.minOpacity,
     required this.iconColor,
     required this.zh,
-    required this.scopeIconOf,
     required this.onHoverScope,
     required this.onSelectScope,
   });
@@ -1433,7 +1467,6 @@ class _OmniSpotlightScopeButtonsRow extends StatelessWidget {
   final double minOpacity;
   final Color? iconColor;
   final bool zh;
-  final IconData Function(OmniLauncherMode mode) scopeIconOf;
   final ValueChanged<OmniLauncherMode?> onHoverScope;
   final ValueChanged<OmniLauncherMode> onSelectScope;
 
@@ -1463,7 +1496,7 @@ class _OmniSpotlightScopeButtonsRow extends StatelessWidget {
                   );
                 },
                 child: OmniSpotlightScopeButton(
-                  icon: scopeIconOf(activeScopes[i]),
+                  mode: activeScopes[i],
                   label: activeScopes[i].label(zh: zh),
                   fill: fill,
                   minOpacity: minOpacity,
@@ -1488,6 +1521,8 @@ class _SpotlightResolvedLayout {
     required this.hasQuery,
     required this.showAppCategories,
     required this.showFileFilters,
+    required this.availableFileFilters,
+    required this.activeFileFilter,
     required this.availableAppCategories,
     required this.availableGlobalModes,
     required this.showGlobalFilters,
@@ -1515,6 +1550,8 @@ class _SpotlightResolvedLayout {
   final bool hasQuery;
   final bool showAppCategories;
   final bool showFileFilters;
+  final List<String> availableFileFilters;
+  final String activeFileFilter;
   final Set<String> availableAppCategories;
   final List<OmniLauncherMode> availableGlobalModes;
   final bool showGlobalFilters;
@@ -1565,7 +1602,21 @@ _SpotlightResolvedLayout _resolveSpotlightLayout({
       rawMode == OmniLauncherMode.apps &&
       !hasQuery &&
       !inActionsMenu;
-  final showFileFilters = rawMode == OmniLauncherMode.files && !inActionsMenu;
+  final availableFileFilters =
+      prefs.showFileFilterChips &&
+          rawMode == OmniLauncherMode.files &&
+          !inActionsMenu
+      ? availableSpotlightFileFilters(entries)
+      : const <String>[];
+  final activeFileFilter =
+      fileFilter != 'all' && availableFileFilters.contains(fileFilter)
+      ? fileFilter
+      : 'all';
+  final showFileFilters =
+      prefs.showFileFilterChips &&
+      rawMode == OmniLauncherMode.files &&
+      !inActionsMenu &&
+      (availableFileFilters.length >= 2 || activeFileFilter != 'all');
   final availableAppCategories = showAppCategories
       ? <String>{
           for (final e in entries) shellSpotlightAppCategories.categoryFor(e),
@@ -1587,7 +1638,7 @@ _SpotlightResolvedLayout _resolveSpotlightLayout({
   final filteredEntries = _filterSpotlightEntries(
     entries,
     showFileFilters: showFileFilters,
-    fileFilter: fileFilter,
+    fileFilter: activeFileFilter,
     showAppCategories: showAppCategories,
     appCategory: appCategory,
     globalFilter: activeGlobalFilter,
@@ -1620,13 +1671,15 @@ _SpotlightResolvedLayout _resolveSpotlightLayout({
       : (hasQuery ? SpotlightFocusVisual.implicit : SpotlightFocusVisual.none);
 
   final ghost =
-      !inActionsMenu &&
+      prefs.showInlineCompletion &&
+          !inActionsMenu &&
           selectedEntry != null &&
           selectedEntry.mode != OmniLauncherMode.calc
       ? computeSpotlightInlineCompletion(rawQuery, selectedEntry.title)
       : '';
   final ghostActionHint =
-      !inActionsMenu &&
+      prefs.showInlineCompletion &&
+          !inActionsMenu &&
           hasQuery &&
           selectedEntry != null &&
           selectedEntry.mode != OmniLauncherMode.calc
@@ -1649,6 +1702,7 @@ _SpotlightResolvedLayout _resolveSpotlightLayout({
       !showPreview &&
       !inActionsMenu &&
       rawMode == OmniLauncherMode.files &&
+      prefs.fileViewMode == 'grid' &&
       ordered.isNotEmpty;
   final showSuggestedDivider =
       showAppGrid &&
@@ -1661,24 +1715,23 @@ _SpotlightResolvedLayout _resolveSpotlightLayout({
     SpotlightFooterMode.auto =>
       holdingModifier || inActionsMenu || armedActionId != null,
   };
-  final showTopHairline =
-      !(showAppGrid && !hasQuery && showAppCategories) &&
-      !(rawMode == OmniLauncherMode.all && showGlobalFilters);
+  const showTopHairline = true;
 
+  final widthPreset = prefs.panelWidth;
   final targetWidth = showPreview
-      ? OmniSpotlightView.previewWidth
+      ? widthPreset.previewWidth
       : ((showAppGrid || showFileGrid)
-            ? OmniSpotlightView.gridWidth
-            : OmniSpotlightView.baseWidth);
+            ? widthPreset.gridWidth
+            : widthPreset.baseWidth);
   final paneModeKey = inActionsMenu
       ? 'actions'
       : showAppGrid
-      ? 'app_grid:$appCategory'
+      ? 'app_grid:$appCategory:${prefs.appGridColumns}'
       : showFileGrid
-      ? 'file_grid:$fileFilter'
+      ? 'file_grid:$activeFileFilter:$hasQuery:${prefs.fileGridColumns}:${prefs.fileGrouping.name}'
       : 'list:${rawMode.name}:${activeGlobalFilter?.name ?? 'all'}';
   final bodySignature = listed
-      ? '$paneModeKey|$showPreview|$showFooter|${ordered.length}|$actionsCount|${availableAppCategories.length}|$showGlobalFilters'
+      ? '$paneModeKey|$showPreview|$showFooter|${ordered.length}|$actionsCount|${availableAppCategories.length}|${availableFileFilters.length}|$showGlobalFilters|${widthPreset.name}'
       : 'bare';
   final estimatedBodyH = estimateSpotlightBodyHeight(
     listed: listed,
@@ -1692,8 +1745,10 @@ _SpotlightResolvedLayout _resolveSpotlightLayout({
     showFileFilters: showFileFilters,
     showGlobalFilters: showGlobalFilters,
     showFooter: showFooter,
+    showSuggestedDivider: showSuggestedDivider,
+    hasQuery: hasQuery,
     appGridColumns: prefs.appGridColumns,
-    fileGridColumns: OmniSpotlightView.fileGridColumns,
+    fileGridColumns: prefs.fileGridColumns,
     maxListHeight: OmniSpotlightView.maxListHeight,
     maxBodyHeight: OmniSpotlightView._maxBodyHeight,
     ordered: ordered,
@@ -1704,6 +1759,8 @@ _SpotlightResolvedLayout _resolveSpotlightLayout({
     hasQuery: hasQuery,
     showAppCategories: showAppCategories,
     showFileFilters: showFileFilters,
+    availableFileFilters: availableFileFilters,
+    activeFileFilter: activeFileFilter,
     availableAppCategories: availableAppCategories,
     availableGlobalModes: availableGlobalModes,
     showGlobalFilters: showGlobalFilters,
@@ -1741,16 +1798,32 @@ _computeSpotlightGlassPalette({
   required bool dark,
   required bool wallpaperDark,
   required bool listed,
+  required SpotlightGlassTone glassTone,
 }) {
-  final glassBase = dark ? const Color(0xFF1C1E24) : const Color(0xFFFFFFFF);
+  final glassBase = dark ? const Color(0xFF202126) : const Color(0xFFFFFFFF);
   final lightOverDarkWall =
       !dark && wallpaperDark && theme.backdropBlurEnabled;
-  final bareFloor = !theme.backdropBlurEnabled
-      ? 0.92
-      : (lightOverDarkWall ? 0.26 : 0.0);
-  final expandedFloor = theme.backdropBlurEnabled
-      ? (dark ? 0.34 : 0.38)
-      : 0.92;
+  final double bareFloor;
+  final double expandedFloor;
+  if (!theme.backdropBlurEnabled) {
+    bareFloor = 0.92;
+    expandedFloor = 0.92;
+  } else if (dark) {
+    bareFloor = glassTone == SpotlightGlassTone.frosted ? 0.78 : 0.0;
+    expandedFloor = glassTone == SpotlightGlassTone.frosted ? 0.82 : 0.0;
+  } else {
+    switch (glassTone) {
+      case SpotlightGlassTone.system:
+        bareFloor = 0.0;
+        expandedFloor = 0.0;
+      case SpotlightGlassTone.luminous:
+        bareFloor = 0.62;
+        expandedFloor = 0.74;
+      case SpotlightGlassTone.frosted:
+        bareFloor = 0.76;
+        expandedFloor = 0.86;
+    }
+  }
   final cardFloor = listed ? expandedFloor : bareFloor;
   return (
     cardFill: glassBase.withValues(alpha: math.max(cardFloor, 0.24)),
@@ -1777,7 +1850,8 @@ Widget? _buildSpotlightMoreMenu({
   if (!open) return null;
   return OmniSpotlightMoreMenu(
     zh: zh,
-    showAppViewToggle: rawMode == OmniLauncherMode.apps,
+    showAppViewToggle:
+        rawMode == OmniLauncherMode.apps || rawMode == OmniLauncherMode.files,
     isAppGrid: appViewMode == 'grid',
     canPreview: canPreview,
     previewOpen: previewOpen,
@@ -1794,8 +1868,13 @@ Widget _buildSpotlightMainPane({
   required ShellServices services,
   required bool showAppGrid,
   required bool showFileGrid,
+  required bool hasQuery,
   required bool showSuggestedDivider,
   required int appGridColumns,
+  required int fileGridColumns,
+  required SpotlightFileGrouping fileGrouping,
+  required bool fileLiveThumbnails,
+  required bool fileTypeBadges,
   required OmniLauncherEntry? actionsFor,
   required List<OmniItemAction> actionsList,
   required int actionIdx,
@@ -1838,7 +1917,11 @@ Widget _buildSpotlightMainPane({
       entries: ordered,
       selectedIndex: safeIdx,
       focusVisual: focusVisual,
-      columns: OmniSpotlightView.fileGridColumns,
+      columns: fileGridColumns,
+      hasQuery: hasQuery,
+      grouping: fileGrouping,
+      liveThumbnails: fileLiveThumbnails,
+      showTypeBadges: fileTypeBadges,
       zh: zh,
       searchingAsync: searchingAsync,
       rowKeyFor: rowKeyFor,
@@ -1869,72 +1952,6 @@ Widget _buildSpotlightMainPane({
     onStartClipboardDrag: onStartClipboardDrag,
     instantSelection: instantSelection,
   );
-}
-
-class _SpotlightClipboardPane extends StatelessWidget {
-  const _SpotlightClipboardPane({
-    required this.count,
-    required this.zh,
-    required this.accent,
-    required this.child,
-  });
-
-  final int count;
-  final bool zh;
-  final Color accent;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 16, 4),
-          child: Row(
-            children: <Widget>[
-              Text(
-                zh ? '剪贴板历史 ($count)' : 'Clipboard History ($count)',
-                style: OmniSpotType.section(
-                  context,
-                ).copyWith(color: theme.colors.textSecondary),
-              ),
-              const Spacer(),
-              if (count > 0)
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () {
-                    KitHaptics.tick();
-                    unawaited(
-                      shellActions.dispatch(
-                        const ShellActionEnvelope(id: 'clipboard.clear'),
-                      ),
-                    );
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    child: Text(
-                      zh ? '清空全部' : 'Clear All',
-                      style: OmniSpotType.detail(context).copyWith(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                        color: accent,
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        Flexible(child: child),
-      ],
-    );
-  }
 }
 
 class _SmoothStepCurve extends Curve {

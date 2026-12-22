@@ -59,11 +59,93 @@ abstract final class OmniSpotType {
       _base(context, 12, FontWeight.w600);
 }
 
+/// Authentic monochrome glyph for each Spotlight scope, including a bespoke
+/// macOS 26/27 App Store `A` emblem for Applications (`Ctrl+1`).
+class OmniSpotlightScopeGlyph extends StatelessWidget {
+  const OmniSpotlightScopeGlyph({
+    required this.mode,
+    required this.color,
+    this.size = 22.0,
+    super.key,
+  });
+
+  final OmniLauncherMode mode;
+  final Color color;
+  final double size;
+
+  static IconData fallbackIconFor(OmniLauncherMode mode) => switch (mode) {
+    OmniLauncherMode.apps => Icons.apps_rounded,
+    OmniLauncherMode.files => Icons.folder_outlined,
+    OmniLauncherMode.actions => Icons.layers_outlined,
+    OmniLauncherMode.clipboard => Icons.file_copy_outlined,
+    OmniLauncherMode.calc => Icons.calculate_rounded,
+    OmniLauncherMode.wallpaper => Icons.wallpaper_rounded,
+    OmniLauncherMode.settings => Icons.tune_rounded,
+    OmniLauncherMode.scripts => Icons.terminal_rounded,
+    OmniLauncherMode.all => Icons.search_rounded,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    if (mode == OmniLauncherMode.apps) {
+      return SizedBox.square(
+        dimension: size,
+        child: CustomPaint(painter: _MacAppsEmblemPainter(color: color)),
+      );
+    }
+    return Icon(fallbackIconFor(mode), size: size, color: color);
+  }
+}
+
+class _MacAppsEmblemPainter extends CustomPainter {
+  const _MacAppsEmblemPainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.shortestSide;
+    final p = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = (s * 0.095).clamp(1.6, 2.5)
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    // Left diagonal leg (top-center-right down to bottom-left).
+    canvas.drawLine(
+      Offset(s * 0.53, s * 0.15),
+      Offset(s * 0.21, s * 0.78),
+      p,
+    );
+    // Right diagonal leg (top-center-left down to bottom-right).
+    canvas.drawLine(
+      Offset(s * 0.44, s * 0.15),
+      Offset(s * 0.79, s * 0.78),
+      p,
+    );
+    // Horizontal crossbar broken cleanly right of the right leg.
+    canvas.drawLine(
+      Offset(s * 0.14, s * 0.63),
+      Offset(s * 0.62, s * 0.63),
+      p,
+    );
+    canvas.drawLine(
+      Offset(s * 0.74, s * 0.63),
+      Offset(s * 0.86, s * 0.63),
+      p,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_MacAppsEmblemPainter oldDelegate) =>
+      oldDelegate.color != color;
+}
+
 /// 54px circular Liquid Glass scope button budding beside the 56px Spotlight
 /// capsule (Applications, Files, Actions, Clipboard).
 class OmniSpotlightScopeButton extends StatefulWidget {
   const OmniSpotlightScopeButton({
-    required this.icon,
+    required this.mode,
     required this.label,
     required this.fill,
     required this.fade,
@@ -76,7 +158,7 @@ class OmniSpotlightScopeButton extends StatefulWidget {
     super.key,
   });
 
-  final IconData icon;
+  final OmniLauncherMode mode;
   final String label;
   final Color fill;
   final double minOpacity;
@@ -153,7 +235,11 @@ class _OmniSpotlightScopeButtonState extends State<OmniSpotlightScopeButton> {
                 child: FadeTransition(
                   opacity: widget.glyph,
                   child: Center(
-                    child: Icon(widget.icon, size: 22, color: fg),
+                    child: OmniSpotlightScopeGlyph(
+                      mode: widget.mode,
+                      size: 22,
+                      color: fg,
+                    ),
                   ),
                 ),
               ),
@@ -167,37 +253,61 @@ class _OmniSpotlightScopeButtonState extends State<OmniSpotlightScopeButton> {
 
 /// 20px inset hairline separator matching macOS 26 Spotlight geometry.
 class OmniSpotlightHairline extends StatelessWidget {
-  const OmniSpotlightHairline({super.key});
+  const OmniSpotlightHairline({this.horizontalInset = 20, super.key});
+
+  final double horizontalInset;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 20),
-    child: SizedBox(
-      height: 1,
-      child: ColoredBox(color: context.shellTheme.colors.hairline),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final dark = context.shellTheme.brightness == Brightness.dark;
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: horizontalInset),
+      child: SizedBox(
+        height: 1,
+        child: ColoredBox(
+          color: (dark ? const Color(0xFFFFFFFF) : const Color(0xFF000000))
+              .withValues(alpha: dark ? 0.12 : 0.09),
+        ),
+      ),
+    );
+  }
 }
 
-/// Quiet 12px section header (`Top Hit`, `Applications`, `Files`, ...).
+/// Quiet 12.5px section header (`Suggested`, `Top Hit`, `Applications`, ...).
 class OmniSpotlightSectionHeader extends StatelessWidget {
-  const OmniSpotlightSectionHeader({required this.title, super.key});
+  const OmniSpotlightSectionHeader({
+    required this.title,
+    this.showBottomRule = false,
+    super.key,
+  });
 
   final String title;
+  final bool showBottomRule;
 
   @override
   Widget build(BuildContext context) {
     final theme = context.shellTheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(22, 8, 22, 4),
-      child: Text(
-        title,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: OmniSpotType.section(
-          context,
-        ).copyWith(color: theme.colors.textTertiary),
-      ),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(22, 10, 22, 6),
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: OmniSpotType.section(context).copyWith(
+              fontSize: 12.5,
+              color: theme.colors.textPrimary.withValues(alpha: 0.78),
+            ),
+          ),
+        ),
+        if (showBottomRule) ...<Widget>[
+          const OmniSpotlightHairline(horizontalInset: 20),
+          const SizedBox(height: 4),
+        ],
+      ],
     );
   }
 }
@@ -225,28 +335,37 @@ class OmniSpotlightCalcHeroRow extends StatelessWidget {
     final dark = theme.brightness == Brightness.dark;
     final active = focusVisual == SpotlightFocusVisual.active;
     final implicit = focusVisual == SpotlightFocusVisual.implicit;
+    final softMacSel = style.chrome.spotlightSoftSelection;
     final bg = active
-        ? accent.withValues(alpha: dark ? 0.88 : 0.94)
+        ? (softMacSel
+              ? (dark
+                    ? const Color(0xFFFFFFFF).withValues(alpha: 0.16)
+                    : const Color(0xFF000000).withValues(alpha: 0.095))
+              : accent.withValues(alpha: dark ? 0.88 : 0.94))
         : implicit
         ? (dark
-              ? const Color(0xFFFFFFFF).withValues(alpha: 0.13)
-              : const Color(0xFF000000).withValues(alpha: 0.08))
+              ? const Color(0xFFFFFFFF).withValues(alpha: 0.11)
+              : const Color(0xFF000000).withValues(alpha: 0.065))
         : const Color(0x00000000);
-    final primaryInk = active
+    final useWhiteInk = active && !softMacSel;
+    final primaryInk = useWhiteInk
         ? const Color(0xFFFFFFFF)
         : theme.colors.textPrimary;
-    final secondaryInk = active
+    final secondaryInk = useWhiteInk
         ? const Color(0xFFFFFFFF).withValues(alpha: 0.82)
         : theme.colors.textSecondary;
-    final tertiaryInk = active
-        ? const Color(0xFFFFFFFF).withValues(alpha: 0.72)
-        : theme.colors.textTertiary;
     final primaryText = entry.mathResult ?? entry.title;
     final rawBreak = entry.conversionBreakdown ?? '';
     final subText =
         rawBreak.isEmpty || rawBreak == 'Math evaluation'
         ? entry.subtitle
         : rawBreak;
+    final eqIdx = subText.indexOf('=');
+    final exprCaption = subText.isEmpty
+        ? ''
+        : (eqIdx > 0
+              ? '${subText.substring(0, eqIdx).trim()} ='
+              : (subText.endsWith('=') ? subText : '$subText ='));
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -261,62 +380,63 @@ class OmniSpotlightCalcHeroRow extends StatelessWidget {
             behavior: HitTestBehavior.opaque,
             onTap: onActivate,
           child: Container(
-            height: 64,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+            height: 68,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
             decoration: ShapeDecoration(
               color: bg,
               shape: ContinuousCorners(radius: style.corner(18)),
             ),
             child: Row(
               children: <Widget>[
-                Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    color: active
-                        ? const Color(0xFFFFFFFF).withValues(alpha: 0.22)
-                        : accent.withValues(alpha: dark ? 0.22 : 0.14),
-                    borderRadius: BorderRadius.circular(9),
-                  ),
-                  alignment: Alignment.center,
-                  child: Icon(
-                    Icons.calculate_rounded,
-                    size: 20,
-                    color: active ? const Color(0xFFFFFFFF) : accent,
-                  ),
-                ),
-                const SizedBox(width: 16),
                 Expanded(
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      Text(
-                        primaryText,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: OmniSpotType.calc(
-                          context,
-                        ).copyWith(color: primaryInk),
-                      ),
-                      if (subText.isNotEmpty)
+                      if (exprCaption.isNotEmpty)
                         Text(
-                          subText,
+                          exprCaption,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: OmniSpotType.detail(
                             context,
-                          ).copyWith(color: secondaryInk),
+                          ).copyWith(fontSize: 12.5, color: secondaryInk),
                         ),
+                      const SizedBox(height: 2),
+                      Text(
+                        primaryText,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: OmniSpotType.calc(context).copyWith(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w600,
+                          color: primaryInk,
+                        ),
+                      ),
                     ],
                   ),
                 ),
                 const SizedBox(width: 12),
-                Text(
-                  '=',
-                  style: OmniSpotType.calc(
-                    context,
-                  ).copyWith(color: tertiaryInk),
+                Container(
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(
+                    color: useWhiteInk
+                        ? const Color(0xFFFFFFFF).withValues(alpha: 0.22)
+                        : (dark
+                                  ? const Color(0xFFFFFFFF)
+                                  : const Color(0xFF000000))
+                              .withValues(alpha: dark ? 0.12 : 0.07),
+                    shape: BoxShape.circle,
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(
+                    Icons.content_copy_rounded,
+                    size: 14,
+                    color: useWhiteInk
+                        ? const Color(0xFFFFFFFF)
+                        : theme.colors.textSecondary,
+                  ),
                 ),
               ],
             ),
@@ -388,15 +508,21 @@ class OmniSpotlightResultRow extends StatelessWidget {
     final active = focusVisual == SpotlightFocusVisual.active;
     final implicit = focusVisual == SpotlightFocusVisual.implicit;
     final highlighted = active || implicit;
+    final softMacSel = style.chrome.spotlightSoftSelection;
     final selBg = active
-        ? accent.withValues(alpha: dark ? 0.88 : 0.94)
+        ? (softMacSel
+              ? (dark
+                    ? const Color(0xFFFFFFFF).withValues(alpha: 0.16)
+                    : const Color(0xFF000000).withValues(alpha: 0.095))
+              : accent.withValues(alpha: dark ? 0.88 : 0.94))
         : implicit
         ? (dark
-              ? const Color(0xFFFFFFFF).withValues(alpha: 0.13)
-              : const Color(0xFF000000).withValues(alpha: 0.08))
+              ? const Color(0xFFFFFFFF).withValues(alpha: 0.11)
+              : const Color(0xFF000000).withValues(alpha: 0.065))
         : const Color(0x00000000);
-    final ink = active ? const Color(0xFFFFFFFF) : theme.colors.textPrimary;
-    final sub = active
+    final useWhiteInk = active && !softMacSel;
+    final ink = useWhiteInk ? const Color(0xFFFFFFFF) : theme.colors.textPrimary;
+    final sub = useWhiteInk
         ? const Color(0xFFFFFFFF).withValues(alpha: 0.82)
         : theme.colors.textSecondary;
     final visibleSub = _visibleSubtitle(entry, zh: zh);
@@ -423,11 +549,11 @@ class OmniSpotlightResultRow extends StatelessWidget {
                   ? Duration.zero
                   : KitMotion.duration(context, KitMotion.tap),
               curve: KitMotion.outCubic,
-              height: 54,
-              padding: const EdgeInsets.symmetric(horizontal: 11),
+              height: softMacSel ? 54 : 52,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
               decoration: ShapeDecoration(
                 color: selBg,
-                shape: ContinuousCorners(radius: style.corner(18)),
+                shape: ContinuousCorners(radius: style.corner(16)),
               ),
               child: Row(
                 children: <Widget>[
@@ -437,9 +563,9 @@ class OmniSpotlightResultRow extends StatelessWidget {
                     services: services,
                     accent: accent,
                     dark: dark,
-                    size: 34,
+                    size: softMacSel ? 36 : 32,
                   ),
-                  const SizedBox(width: 14),
+                  const SizedBox(width: 13),
                   Expanded(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -450,6 +576,7 @@ class OmniSpotlightResultRow extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: OmniSpotType.title(context).copyWith(
+                            fontSize: 15.5,
                             color: ink,
                             fontWeight: active
                                 ? FontWeight.w500
@@ -457,13 +584,16 @@ class OmniSpotlightResultRow extends StatelessWidget {
                           ),
                         ),
                         if (visibleSub.isNotEmpty)
-                          Text(
-                            visibleSub,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: OmniSpotType.subtitle(
-                              context,
-                            ).copyWith(color: sub),
+                          Padding(
+                            padding: const EdgeInsets.only(top: 1.5),
+                            child: Text(
+                              visibleSub,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: OmniSpotType.subtitle(
+                                context,
+                              ).copyWith(fontSize: 12.5, color: sub),
+                            ),
                           ),
                       ],
                     ),
@@ -477,10 +607,10 @@ class OmniSpotlightResultRow extends StatelessWidget {
                         onQuickCopy!();
                       },
                       child: Container(
-                        width: 30,
-                        height: 30,
+                        width: softMacSel ? 29 : 30,
+                        height: softMacSel ? 29 : 30,
                         decoration: BoxDecoration(
-                          color: active
+                          color: useWhiteInk
                               ? const Color(0xFFFFFFFF).withValues(alpha: 0.22)
                               : (dark
                                         ? const Color(0xFFFFFFFF)
@@ -492,7 +622,7 @@ class OmniSpotlightResultRow extends StatelessWidget {
                         child: Icon(
                           Icons.content_copy_rounded,
                           size: 14,
-                          color: active
+                          color: useWhiteInk
                               ? const Color(0xFFFFFFFF)
                               : theme.colors.textSecondary,
                         ),
@@ -508,7 +638,7 @@ class OmniSpotlightResultRow extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: OmniSpotType.detail(context).copyWith(
-                            color: active
+                            color: useWhiteInk
                                 ? const Color(0xFFFFFFFF).withValues(alpha: 0.80)
                                 : theme.colors.textTertiary,
                           ),
@@ -522,19 +652,19 @@ class OmniSpotlightResultRow extends StatelessWidget {
                         vertical: 2.5,
                       ),
                       decoration: BoxDecoration(
-                        color: active
+                        color: useWhiteInk
                             ? const Color(0xFFFFFFFF).withValues(alpha: 0.22)
                             : (dark
                                   ? const Color(0xFFFFFFFF).withValues(alpha: 0.14)
-                                  : const Color(0xFFFFFFFF).withValues(alpha: 0.86)),
+                                  : const Color(0xFFFFFFFF).withValues(alpha: 0.88)),
                         borderRadius: BorderRadius.circular(6),
                         border: Border.all(
-                          color: active
+                          color: useWhiteInk
                               ? const Color(0xFFFFFFFF).withValues(alpha: 0.28)
                               : (dark
                                         ? const Color(0xFFFFFFFF)
                                         : const Color(0xFF000000))
-                                    .withValues(alpha: 0.08),
+                                    .withValues(alpha: dark ? 0.12 : 0.09),
                           width: 0.6,
                         ),
                       ),
@@ -543,9 +673,35 @@ class OmniSpotlightResultRow extends StatelessWidget {
                         style: OmniSpotType.detail(context).copyWith(
                           fontSize: 11,
                           fontWeight: FontWeight.w500,
-                          color: active
+                          color: useWhiteInk
                               ? const Color(0xFFFFFFFF)
                               : theme.colors.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ] else if (entry.mode == OmniLauncherMode.actions &&
+                      softMacSel) ...<Widget>[
+                    const SizedBox(width: 10),
+                    Container(
+                      height: 24,
+                      padding: const EdgeInsets.symmetric(horizontal: 9),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: (dark
+                                ? const Color(0xFFFFFFFF)
+                                : const Color(0xFF000000))
+                            .withValues(alpha: dark ? 0.09 : 0.055),
+                        borderRadius: BorderRadius.circular(7),
+                      ),
+                      child: Text(
+                        (entry.metadata['shortcut'] as String?)?.isNotEmpty ==
+                                true
+                            ? entry.metadata['shortcut'] as String
+                            : (zh ? '运行操作' : 'Run'),
+                        maxLines: 1,
+                        style: OmniSpotType.detail(context).copyWith(
+                          fontSize: 11.5,
+                          color: theme.colors.textTertiary,
                         ),
                       ),
                     ),
@@ -817,7 +973,7 @@ class OmniSpotlightAppGridPane extends StatelessWidget {
     final theme = context.shellTheme;
     final dark = theme.brightness == Brightness.dark;
     final rowCount = (entries.length + columns - 1) ~/ columns;
-    final iconSize = columns >= 7 ? 52.0 : 56.0;
+    final iconSize = columns >= 7 ? 62.0 : 64.0;
     final showDividerAfterFirstRow = showSuggestedDivider && rowCount > 1;
     return RawScrollbar(
       controller: controller,
@@ -831,22 +987,28 @@ class OmniSpotlightAppGridPane extends StatelessWidget {
         behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
         child: SingleChildScrollView(
           controller: controller,
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+          padding: const EdgeInsets.fromLTRB(22, 14, 22, 16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               for (var r = 0; r < rowCount; r++) ...<Widget>[
                 if (r > 0 && !(showDividerAfterFirstRow && r == 1))
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 10),
                 if (showDividerAfterFirstRow && r == 1)
                   Padding(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 10,
+                      horizontal: 4,
+                      vertical: 12,
                     ),
                     child: SizedBox(
                       height: 1,
-                      child: ColoredBox(color: theme.colors.hairline),
+                      child: ColoredBox(
+                        color:
+                            (dark
+                                    ? const Color(0xFFFFFFFF)
+                                    : const Color(0xFF000000))
+                                .withValues(alpha: dark ? 0.12 : 0.09),
+                      ),
                     ),
                   ),
                 Row(
@@ -918,7 +1080,10 @@ class OmniSpotlightAppGridCell extends StatelessWidget {
     final dark = theme.brightness == Brightness.dark;
     final active = focusVisual == SpotlightFocusVisual.active;
     final implicit = focusVisual == SpotlightFocusVisual.implicit;
-    final ringRadius = (iconSize * 0.28).clamp(13.0, 17.0);
+    final effectiveIconSize = style.chrome.spotlightSoftSelection
+        ? iconSize
+        : (iconSize > 56.0 ? 56.0 : iconSize);
+    final ringRadius = (effectiveIconSize * 0.28).clamp(13.0, 20.0);
     final ringColor = active
         ? accent
         : implicit
@@ -971,17 +1136,17 @@ class OmniSpotlightAppGridCell extends StatelessWidget {
                     services: services,
                     accent: accent,
                     dark: dark,
-                    size: iconSize,
+                    size: effectiveIconSize,
                   ),
                 ),
-                const SizedBox(height: 5),
+                const SizedBox(height: 6),
                 Text(
                   entry.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
                   style: OmniSpotType.detail(context).copyWith(
-                    fontSize: 12,
+                    fontSize: 12.5,
                     color: theme.colors.textPrimary,
                     fontWeight: active ? FontWeight.w500 : FontWeight.w400,
                   ),
@@ -1008,135 +1173,96 @@ class OmniSpotlightAppGridCell extends StatelessWidget {
   }
 }
 
-/// macOS 26 Spotlight file-type quick filter pill strip shown inside Files scope.
+/// macOS 27 Spotlight dynamic Files filter chip strip: compact content-hugging
+/// frosted chips above a clean hairline separator (tapping an active chip clears
+/// back to `'all'`, matching native macOS 27 with no loud full-width blue tab).
 class OmniSpotlightFileFilterBar extends StatelessWidget {
   const OmniSpotlightFileFilterBar({
     required this.activeFilter,
+    required this.availableFilters,
     required this.zh,
     required this.onSelect,
     super.key,
   });
 
   final String activeFilter;
+  final List<String> availableFilters;
   final bool zh;
   final ValueChanged<String> onSelect;
 
-  static const List<({String id, String en, String zh})> filters =
-      <({String id, String en, String zh})>[
-        (id: 'all', en: 'All', zh: '全部'),
-        (id: 'image', en: 'Images', zh: '图片'),
-        (id: 'pdf', en: 'PDF', zh: 'PDF'),
-        (id: 'doc', en: 'Documents', zh: '文档'),
-        (id: 'code', en: 'Code', zh: '代码'),
-      ];
-
-  static bool matchesFilter(OmniLauncherEntry entry, String filter) {
-    if (filter == 'all') return true;
-    final p = (entry.filePath ?? entry.title).toLowerCase();
-    final dot = p.lastIndexOf('.');
-    final ext = dot > 0 ? p.substring(dot + 1) : '';
-    return switch (filter) {
-      'image' => const <String>{
-        'png',
-        'jpg',
-        'jpeg',
-        'webp',
-        'gif',
-        'svg',
-        'bmp',
-      }.contains(ext),
-      'pdf' => ext == 'pdf',
-      'doc' => const <String>{
-        'md',
-        'txt',
-        'doc',
-        'docx',
-        'rtf',
-        'odt',
-        'csv',
-        'xlsx',
-        'pptx',
-      }.contains(ext),
-      'code' => const <String>{
-        'dart',
-        'rs',
-        'py',
-        'js',
-        'ts',
-        'tsx',
-        'json',
-        'yaml',
-        'yml',
-        'toml',
-        'sh',
-        'c',
-        'h',
-        'cpp',
-        'go',
-        'html',
-        'css',
-      }.contains(ext),
-      _ => true,
-    };
-  }
+  static bool matchesFilter(OmniLauncherEntry entry, String filter) =>
+      matchesSpotlightFileFilter(entry, filter);
 
   @override
   Widget build(BuildContext context) {
+    if (availableFilters.length < 2 && activeFilter == 'all') {
+      return const SizedBox.shrink();
+    }
     final theme = context.shellTheme;
     final dark = theme.brightness == Brightness.dark;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-      child: Row(
-        children: <Widget>[
-          for (var i = 0; i < filters.length; i++) ...<Widget>[
-            if (i > 0) const SizedBox(width: 8),
-            Expanded(
-              child: GestureDetector(
+    final style = KitStyle.of(context);
+    final accent = style.accent(theme);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        SizedBox(
+          height: 40,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(20, 7, 20, 7),
+            itemCount: availableFilters.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 7),
+            itemBuilder: (context, i) {
+              final id = availableFilters[i];
+              final selected = activeFilter == id;
+              return GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: () {
                   KitHaptics.tick();
-                  onSelect(filters[i].id);
+                  onSelect(selected ? 'all' : id);
                 },
                 child: Container(
-                  height: 30,
+                  height: 26,
+                  padding: const EdgeInsets.symmetric(horizontal: 11),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: activeFilter == filters[i].id
-                        ? (dark
-                              ? const Color(0xFFFFFFFF).withValues(alpha: 0.22)
-                              : const Color(0xFFFFFFFF).withValues(alpha: 0.90))
+                    color: selected
+                        ? accent.withValues(alpha: dark ? 0.86 : 0.90)
                         : (dark
-                              ? const Color(0xFFFFFFFF).withValues(alpha: 0.08)
-                              : const Color(0xFFFFFFFF).withValues(alpha: 0.45)),
-                    borderRadius: BorderRadius.circular(15),
+                              ? const Color(0xFFFFFFFF).withValues(alpha: 0.11)
+                              : const Color(0xFFFFFFFF).withValues(alpha: 0.68)),
+                    borderRadius: BorderRadius.circular(8),
                     border: Border.all(
-                      color: (dark
-                              ? const Color(0xFFFFFFFF)
-                              : const Color(0xFF000000))
-                          .withValues(
-                            alpha: activeFilter == filters[i].id ? 0.14 : 0.05,
-                          ),
+                      color: selected
+                          ? accent
+                          : (dark
+                                    ? const Color(0xFFFFFFFF)
+                                    : const Color(0xFF000000))
+                                .withValues(alpha: dark ? 0.10 : 0.065),
                       width: 0.6,
                     ),
                   ),
                   child: Text(
-                    zh ? filters[i].zh : filters[i].en,
+                    spotlightFileFilterLabel(id, zh: zh),
                     maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: OmniSpotType.detail(context).copyWith(
-                      fontSize: 12.5,
-                      fontWeight: activeFilter == filters[i].id
-                          ? FontWeight.w600
-                          : FontWeight.w400,
-                      color: theme.colors.textPrimary,
+                      fontSize: 12,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                      color: selected
+                          ? const Color(0xFFFFFFFF)
+                          : theme.colors.textPrimary.withValues(
+                              alpha: dark ? 0.88 : 0.78,
+                            ),
                     ),
                   ),
                 ),
-              ),
-            ),
-          ],
-        ],
-      ),
+              );
+            },
+          ),
+        ),
+        const OmniSpotlightHairline(horizontalInset: 20),
+      ],
     );
   }
 }

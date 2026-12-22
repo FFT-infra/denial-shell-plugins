@@ -79,8 +79,13 @@ void showBarPanel({
   final defaultPopoverGap =
       placement == BarPanelAnchor.statusFlip &&
           (barSettings?.shape ?? BarShape.strip) == BarShape.strip
-      ? BarTokens.statusPopoverAttachedGap
+      ? (style.chrome.barMenuCompact ? 1.0 : BarTokens.statusPopoverAttachedGap)
       : BarTokens.popoverGap;
+  final effectiveWidth = isStatusPopover &&
+          style.chrome.popoverWidth != null &&
+          panelId != 'shortcuts'
+      ? style.chrome.popoverWidth!
+      : width;
   final (
     bool? resolvedFadeOnly,
     Size? resolvedBead,
@@ -125,9 +130,14 @@ void showBarPanel({
     anchor: kitSceneRect(anchor),
     edge: side.kitEdge,
     hostExtent: barHeight,
-    gap: gap ?? (menu ? BarTokens.menuDropOffsetY : defaultPopoverGap),
-    radius: radius ?? (menu ? BarTokens.menuRadius : BarTokens.popoverRadius),
-    width: width,
+    gap: gap ?? (menu ? (style.chrome.barMenuCompact ? 1.0 : BarTokens.menuDropOffsetY) : defaultPopoverGap),
+    radius: radius ??
+        (menu
+            ? (style.chrome.barMenuCompact ? 13.0 : BarTokens.menuRadius)
+            : (style.chrome.popoverWidth != null
+                  ? 18.0
+                  : BarTokens.popoverRadius)),
+    width: effectiveWidth,
     kind: menu ? KitPanelKind.menu : KitPanelKind.popover,
     align: switch (placement) {
       BarPanelAnchor.dropdown => KitPanelAlign.anchorStart,

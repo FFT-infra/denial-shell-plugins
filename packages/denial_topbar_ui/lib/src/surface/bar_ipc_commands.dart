@@ -135,12 +135,20 @@ class BarIpcCommandDispatcher {
         KitRequests.send(BarRequests.forceQuit);
         return 'ok';
       case 'ime_hud':
-        final mode = cmd.args.isNotEmpty ? cmd.args.first.trim().toLowerCase() : 'zh';
+        final mode = cmd.args.isNotEmpty
+            ? cmd.args.first.trim().toLowerCase()
+            : 'zh';
         final active = mode != 'en' && mode != 'abc';
+        final styleOv = cmd.args.length > 1
+            ? ImeSwitchHudStyle.parse(cmd.args[1])
+            : null;
         showMacImeSwitchHud(
           badge: active ? '拼' : 'ABC',
-          label: active ? '简体拼音' : 'ABC 英文',
+          glyph: active ? '拼' : 'A',
+          label: active ? '简体拼音' : 'ABC',
           imActive: active,
+          styleOverride: styleOv,
+          forcePreview: true,
           hold: const Duration(milliseconds: 2200),
         );
         return 'ok';
@@ -190,8 +198,10 @@ class BarIpcCommandDispatcher {
       case 'palette':
       case 'usb':
       case 'launcher':
+      case 'spotlight':
       case 'shortcut':
       case 'wallpaper':
+      case 'switcher':
         final target = _resolveTargetOutput();
         final extraReply = await dispatchExtraIpcCommand(
           cmd,

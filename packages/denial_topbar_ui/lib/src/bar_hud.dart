@@ -10,6 +10,8 @@ import 'package:denial_flutter_sdk/surfaces.dart'
 import 'package:denial_flutter_sdk/system_services.dart' show AudioLevelState;
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_design/kit_controls.dart' show KitSlider;
+import 'package:denial_design/kit_convex_glass.dart'
+    show kitHighContrastDarkGlassColors;
 import 'package:denial_design/kit_glass.dart' show KitGlass, kitMaterialOf;
 import 'package:denial_design/kit_l10n.dart' show kitIsChinese;
 import 'package:denial_design/kit_layer.dart' show kitOpenPanel, kitSceneRect;
@@ -129,7 +131,7 @@ class BarHudHost {
   static Timer? _morphTimer;
   static bool _hovered = false;
   static bool _dragging = false;
-  static Duration _lastHold = const Duration(milliseconds: 2000);
+  static Duration _lastHold = const Duration(milliseconds: 3200);
 
   /// Shows or updates the macOS 26 Tahoe HUD capsule anchored beneath
   /// [anchorRect] (falling back to the top-right status edge).
@@ -142,7 +144,13 @@ class BarHudHost {
     Rect? anchorRect,
     int? targetMonitorId,
   }) {
-    _lastHold = hold;
+    final effectiveHold =
+        kitStyle.value.chrome.macHudLayout &&
+            (next.kind == BarHudKind.volume ||
+                next.kind == BarHudKind.brightness)
+        ? const Duration(milliseconds: 3200)
+        : hold;
+    _lastHold = effectiveHold;
     _holdTimer?.cancel();
     _closeTimer?.cancel();
     _morphTimer?.cancel();
@@ -159,7 +167,7 @@ class BarHudHost {
     mounted.value = true;
 
     if (!_hovered && !_dragging) {
-      _scheduleHide(hold);
+      _scheduleHide(effectiveHold);
     }
   }
 
@@ -870,9 +878,8 @@ String _trLookup(BuildContext context, String key) {
   };
 }
 
-/// Clear macOS 26 Tahoe Liquid Glass recipe matching our Control Centre
-/// floating glass capsules (crystal-clear refraction + specular rim, zero
-/// chalky opaque veil).
+/// macOS 27 `NSGlassEffectView.Style.clear` Liquid Glass recipe for floating
+/// HUD capsules (6.0pt Clear blur, 20pt lens rim, live `kitGlassFrost`).
 KitMaterial _hudFloatingMaterial(BuildContext context) {
   final base = kitMaterialOf(context, KitTier.popover);
   final style = KitStyle.of(context);
@@ -883,32 +890,25 @@ KitMaterial _hudFloatingMaterial(BuildContext context) {
     return base;
   }
   final dark = context.shellTheme.brightness == Brightness.dark;
-  final tuning = kitResolveEffectiveMacLiquidGlass(
+  final t = kitResolveEffectiveMacLiquidGlass(
     KitTier.popover,
     dark: dark,
+    hudPill: true,
   );
   return KitMaterial(
-    fill: KitTone(dark ? 0x24262A : 0x52565E, tuning.fillOpacity * 0.88),
-    saturation: tuning.saturation,
+    fill: KitTone(KitTone.white, t.fillOpacity),
+    saturation: t.saturation,
     radius: base.radius,
     continuous: base.continuous,
-    outer: KitLine(
-      KitTone(KitTone.black, tuning.outerRimAlpha),
-      width: tuning.outerRimWidth,
-      edges: KitEdges.all,
-    ),
+    outer: KitLine(KitTone(KitTone.black, t.outerRimAlpha), width: 0.55),
     inner: KitLine(
-      KitTone(KitTone.white, tuning.innerRimAlpha),
-      width: tuning.innerRimWidth,
-      edges: KitEdges.specular,
-      tail: tuning.innerRimTail,
-      reach: tuning.innerRimReach,
+      KitTone(KitTone.white, t.innerRimAlpha),
+      width: t.innerRimWidth,
+      edges: KitEdges.all,
+      tail: t.innerRimTail,
+      reach: t.innerRimReach,
     ),
-    shadow: const KitShadow(
-      KitTone(KitTone.black, 0.20),
-      blur: 28,
-      dy: 8,
-    ),
+    shadow: KitShadow(KitTone(KitTone.black, dark ? 0.24 : 0.10), blur: 18, dy: 4),
   );
 }
 
@@ -945,7 +945,7 @@ class _BarHudLayerState extends State<_BarHudLayer>
   //   with ~1.5% organic overshoot) while glass materializes briskly (~160ms).
   // - Exit: stays grounded in place (scale 1.0 -> 0.985, zero fly-back!) and
   //   purely dissolves the Liquid Glass smoothly over ~340ms.
-  static const KitSpringTuning _enterSpring = KitSpringTuning(300, 0.80);
+  static const KitSpringTuning _enterSpring = KitSpringTuning(420, 1.0);
   static const KitSpringTuning _exitHoldSpring = KitSpringTuning(420, 1.0);
 
   late final KitSpring _bloom = KitSpring(0.0, _enterSpring);
@@ -953,8 +953,8 @@ class _BarHudLayerState extends State<_BarHudLayer>
 
   late final AnimationController _fadeController = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 160),
-    reverseDuration: const Duration(milliseconds: 340),
+    duration: const Duration(milliseconds: 110),
+    reverseDuration: const Duration(milliseconds: 480),
   );
   late final Animation<double> _fadeCurve = CurvedAnimation(
     parent: _fadeController,
@@ -1047,7 +1047,9 @@ class _BarHudLayerState extends State<_BarHudLayer>
     return ValueListenableBuilder<double?>(
       valueListenable: kitShellScale,
       builder: (context, override, _) {
+        final hostScale = widget.baseScale > 0 ? widget.baseScale : 1.0;
         final effectiveScale = resolveKitScale(widget.baseScale, override);
+        final relativeScale = effectiveScale / hostScale;
         final localAnchor = place.anchorRect == null
             ? null
             : Rect.fromLTWH(
@@ -1064,7 +1066,7 @@ class _BarHudLayerState extends State<_BarHudLayer>
               side: place.side,
               barHeight: place.barHeight,
               anchor: localAnchor,
-              sceneWidth: rect.width / effectiveScale,
+              sceneWidth: rect.width / relativeScale,
               snap: snap,
             );
           },
@@ -1073,12 +1075,12 @@ class _BarHudLayerState extends State<_BarHudLayer>
           effectiveScale: effectiveScale,
           child: body,
         );
-        return (effectiveScale - 1.0).abs() <= 1e-4
+        return (relativeScale - 1.0).abs() <= 0.005
             ? MediaQuery(
                 data: MediaQuery.of(context).copyWith(size: rect.size),
                 child: scaled,
               )
-            : ShellScaleViewport(scale: effectiveScale, child: scaled);
+            : ShellScaleViewport(scale: relativeScale, child: scaled);
       },
     );
   }
@@ -1109,8 +1111,8 @@ class _BarHudLayerState extends State<_BarHudLayer>
     // Extra 6px top/left padding keeps the overhanging top-left `×` button
     // cleanly inside ShellInputRegion without clipping.
     const closePad = 6.0;
-    final hudWidth = isLevel ? 296.0 : 236.0;
-    final edgeGap = barHeight + 6.0 - closePad;
+    final hudWidth = isLevel ? 290.0 : 236.0;
+    final edgeGap = barHeight + 11.0 - closePad;
     final double? anchoredLeft =
         anchor != null && (side == PanelEdge.top || side == PanelEdge.bottom)
         ? (anchor.center.dx - hudWidth / 2 - closePad).clamp(
@@ -1623,16 +1625,149 @@ class _BarHudCardState extends State<_BarHudCard> {
     Widget capsule;
     if (isLevel) {
       final level = (snap.level ?? 0.0).clamp(0.0, 1.0);
-      const double pillRadius = 34.0;
+      const double pillRadius = 31.5;
+      Widget levelBody = Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.only(left: 2),
+              child: Text(
+                snap.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: BarType.title.copyWith(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  height: 1.15,
+                  color: fg,
+                  decoration: TextDecoration.none,
+                  shadows: useTahoeGlass
+                      ? const <Shadow>[
+                          Shadow(color: Color(0x28000000), blurRadius: 3.0, offset: Offset(0, 0.5)),
+                        ]
+                      : null,
+                ),
+              ),
+            ),
+            const SizedBox(height: 5),
+            SizedBox(
+              height: 22,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: <Widget>[
+                  SizedBox(
+                    width: 20,
+                    child: Center(
+                      child:
+                          snap.kind == BarHudKind.volume &&
+                              snap.leadingIcon != BarIcons.headphones
+                          ? AnimatedVolumeGlyph(
+                              volume: level,
+                              muted: snap.muted,
+                              size: 17.5,
+                              showWaves: false,
+                              color: fg.withValues(alpha: snap.muted ? 0.72 : 0.96),
+                            )
+                          : snap.kind == BarHudKind.brightness
+                          ? AnimatedBrightnessGlyph(
+                              level: 0.15 + level * 0.25,
+                              size: 15.0,
+                              color: fg.withValues(alpha: 0.92),
+                            )
+                          : BarGlyph(
+                              snap.leadingIcon,
+                              size: 16.0,
+                              color: fg.withValues(alpha: snap.muted ? 0.72 : 0.96),
+                            ),
+                    ),
+                  ),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      alignment: Alignment.center,
+                      children: <Widget>[
+                        // Live-measured macOS 27 Tahoe precision dots:
+                        // 17 crisp 1.9pt dots sitting 3.5pt beneath the
+                        // centered 4.0pt white track (fading out on hover).
+                        Positioned(
+                          left: 2,
+                          right: 2,
+                          top: 15.0,
+                          child: AnimatedOpacity(
+                            duration: KitMotion.duration(
+                              context,
+                              const Duration(milliseconds: 150),
+                            ),
+                            opacity: _isHovered ? 0.0 : 1.0,
+                            child: SizedBox(
+                              height: 3,
+                              child: CustomPaint(
+                                painter: _NativeOsdTickDotsPainter(
+                                  color: fg.withValues(
+                                    alpha: dark ? 0.44 : 0.58,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        KitSlider(
+                          value: level,
+                          height: 16,
+                          enabled: true,
+                          showKnob: _isHovered,
+                          onChangeStart: snap.onChangeStart,
+                          onChanged: snap.onChanged ?? (_) {},
+                          onChangeEnd: snap.onChangeEnd,
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (snap.trailingIcon != null) ...<Widget>[
+                    const SizedBox(width: 7),
+                    SizedBox(
+                      width: 20,
+                      child: Center(
+                        child: snap.kind == BarHudKind.brightness
+                            ? AnimatedBrightnessGlyph(
+                                level: 0.55 + level * 0.45,
+                                size: 17.5,
+                                color: fg.withValues(alpha: 0.96),
+                              )
+                            : BarGlyph(
+                                snap.trailingIcon!,
+                                size: 17.5,
+                                color: fg.withValues(alpha: 0.96),
+                              ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+      if (useTahoeGlass) {
+        levelBody = ShellTheme(
+          data: theme.copyWith(colors: kitHighContrastDarkGlassColors),
+          child: levelBody,
+        );
+      }
       capsule = SizedBox(
-        width: 296,
-        height: 68,
+        width: 290,
+        height: 63,
         child: KitGlass(
           material: material,
           radius: style.outer(theme, pillRadius),
           fill: material.fill.fixed
               ? null
               : style.panelFill(theme.panelColor(theme.colors.panelBackground)),
+          hudPill: useTahoeGlass,
           elevation: 1.0,
           tier: KitTier.popover,
           fade: widget.fade,
@@ -1646,136 +1781,7 @@ class _BarHudCardState extends State<_BarHudCard> {
               if (dy == 0) return;
               snap.onStepDelta!(dy < 0 ? 0.05 : -0.05);
             },
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(18, 9, 18, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Padding(
-                    padding: const EdgeInsets.only(left: 2),
-                    child: Text(
-                      snap.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: BarType.title.copyWith(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                        color: fg,
-                        decoration: TextDecoration.none,
-                        shadows: useTahoeGlass
-                            ? const <Shadow>[
-                                Shadow(
-                                  color: Color(0x2e000000),
-                                  blurRadius: 4,
-                                  offset: Offset(0, 0.5),
-                                ),
-                              ]
-                            : null,
-                      ),
-                    ),
-                  ),
-                  const Spacer(),
-                  SizedBox(
-                    height: 26,
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: <Widget>[
-                        SizedBox(
-                          width: 18,
-                          child: Center(
-                            child:
-                                snap.kind == BarHudKind.volume &&
-                                    snap.leadingIcon != BarIcons.headphones
-                                ? AnimatedVolumeGlyph(
-                                    volume: level,
-                                    muted: snap.muted,
-                                    size: 15.0,
-                                    showWaves: false,
-                                    color: fg.withValues(
-                                      alpha: snap.muted ? 0.72 : 0.94,
-                                    ),
-                                  )
-                                : snap.kind == BarHudKind.brightness
-                                ? AnimatedBrightnessGlyph(
-                                    level: 0.15 + level * 0.25,
-                                    size: 14.0,
-                                    color: fg.withValues(alpha: 0.90),
-                                  )
-                                : BarGlyph(
-                                    snap.leadingIcon,
-                                    size: 14.5,
-                                    color: fg.withValues(
-                                      alpha: snap.muted ? 0.72 : 0.94,
-                                    ),
-                                  ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Stack(
-                            clipBehavior: Clip.none,
-                            alignment: Alignment.center,
-                            children: <Widget>[
-                              // 16-step precision macOS Tahoe tick dots beneath
-                              // the track while at rest; fades away on hover
-                              // when the draggable white capsule knob reveals.
-                              Positioned(
-                                left: 2,
-                                right: 2,
-                                bottom: 0,
-                                child: AnimatedOpacity(
-                                  duration: KitMotion.duration(
-                                    context,
-                                    const Duration(milliseconds: 150),
-                                  ),
-                                  opacity: _isHovered ? 0.0 : 1.0,
-                                  child: SizedBox(
-                                    height: 4,
-                                    child: CustomPaint(
-                                      painter: _TahoeTickDotsPainter(
-                                        color: fg.withValues(alpha: 0.30),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              KitSlider(
-                                value: level,
-                                height: 18,
-                                enabled: true,
-                                showKnob: _isHovered,
-                                onChangeStart: snap.onChangeStart,
-                                onChanged: snap.onChanged ?? (_) {},
-                                onChangeEnd: snap.onChangeEnd,
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (snap.trailingIcon != null) ...<Widget>[
-                          const SizedBox(width: 8),
-                          SizedBox(
-                            width: 18,
-                            child: Center(
-                              child: snap.kind == BarHudKind.brightness
-                                  ? AnimatedBrightnessGlyph(
-                                      level: 0.55 + level * 0.45,
-                                      size: 16.5,
-                                      color: fg.withValues(alpha: 0.96),
-                                    )
-                                  : BarGlyph(
-                                      snap.trailingIcon!,
-                                      size: 15.5,
-                                      color: fg.withValues(alpha: 0.94),
-                                    ),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            child: levelBody,
           ),
         ),
       );
@@ -1827,6 +1833,11 @@ class _BarHudCardState extends State<_BarHudCard> {
         fill: material.fill.fixed
             ? null
             : style.panelFill(theme.panelColor(theme.colors.panelBackground)),
+        hudPill:
+            !kitGlassTint.value &&
+            !style.usesSystemGlass &&
+            style.surfaceMode == KitSurfaceMode.liquidGlass &&
+            style.chrome.macHudLayout,
         elevation: 1.0,
         tier: KitTier.popover,
         fade: widget.fade,
@@ -1948,18 +1959,18 @@ class _BarHudCardState extends State<_BarHudCard> {
   }
 }
 
-class _TahoeTickDotsPainter extends CustomPainter {
-  const _TahoeTickDotsPainter({required this.color});
+class _NativeOsdTickDotsPainter extends CustomPainter {
+  const _NativeOsdTickDotsPainter({required this.color});
 
   final Color color;
-  static const int _count = 16;
+  static const int _count = 17;
 
   @override
   void paint(Canvas canvas, Size size) {
     if (size.width <= 0) return;
     final paint = Paint()..color = color;
     final cy = size.height / 2;
-    const r = 1.05;
+    const r = 0.95;
     final span = size.width - r * 2;
     for (var i = 0; i < _count; i++) {
       final x = r + span * (i / (_count - 1));
@@ -1968,5 +1979,5 @@ class _TahoeTickDotsPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_TahoeTickDotsPainter old) => old.color != color;
+  bool shouldRepaint(_NativeOsdTickDotsPainter old) => old.color != color;
 }

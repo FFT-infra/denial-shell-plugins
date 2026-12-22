@@ -21,6 +21,7 @@ ImageFilterConfig kitLiquidGlassFilterFor(
   String? surfaceId,
   bool controlCenter = false,
   bool systemDark = false,
+  bool hudPill = false,
   bool useSystemGlass = false,
   KitLiquidGlassTuning? macTuning,
   double strength = 1.0,
@@ -41,8 +42,12 @@ ImageFilterConfig kitLiquidGlassFilterFor(
   final rimFocusScale = 1.0 - 0.38 * unfocused;
   final dark = theme.brightness == Brightness.dark;
   final accentTint = kitGlassTint.value;
-  final corner = cornerRadius > 0
-      ? Radius.circular(cornerRadius)
+  final effectiveCornerRadius =
+      opticalSizeHint != null && opticalSizeHint > 0
+      ? math.min(cornerRadius, opticalSizeHint * 0.5)
+      : cornerRadius;
+  final corner = effectiveCornerRadius > 0
+      ? Radius.circular(effectiveCornerRadius)
       : Radius.zero;
 
   if (useSystemGlass) {
@@ -111,11 +116,12 @@ ImageFilterConfig kitLiquidGlassFilterFor(
         dark: dark,
         controlCenter: controlCenter,
         systemDark: systemDark,
+        hudPill: hudPill,
       );
   final tintDark = controlCenter ? systemDark : dark;
   final tintColor = accentTint
       ? theme.kitAccent
-      : controlCenter
+      : (controlCenter || hudPill)
       ? const Color(0xff000000)
       : (tintDark ? const Color(0xff1c1c1e) : const Color(0xffffffff));
   final sizeScales = kitResolveSizeAdaptiveGlassScales(opticalSizeHint);
@@ -158,6 +164,7 @@ ImageFilterConfig kitLiquidGlassFilterFor(
                   dark: dark,
                   controlCenter: controlCenter,
                   systemDark: systemDark,
+                  hudPill: hudPill,
                 ) *
                 cs +
                 (controlCenter ? 0.028 * p : 0.032 * p))
@@ -165,10 +172,10 @@ ImageFilterConfig kitLiquidGlassFilterFor(
               ShellGlassConfiguration.minimumBrightness,
               ShellGlassConfiguration.maximumBrightness,
             ),
-    // macOS 26/27 Control Centre tiles and horizontal Dock capsules use a
-    // vertical (90 deg, 12 & 6 o'clock) symmetric specular axis so adaptive
-    // rim glow highlights top/bottom horizontal bevels evenly.
-    lightAngle: (controlCenter || tier == KitTier.dock)
+    // macOS 26/27 Control Centre tiles, horizontal Dock capsules, and Clear OSD
+    // pills use a vertical (90 deg, 12 & 6 o'clock) symmetric specular axis so
+    // adaptive rim glow highlights top/bottom horizontal bevels evenly.
+    lightAngle: (controlCenter || tier == KitTier.dock || hudPill)
         ? math.pi / 2
         : g.lightAngle * math.pi / 180,
     lightIntensity: (tuning.lightIntensity * s + 0.34 * p).clamp(
@@ -214,6 +221,7 @@ double kitLiquidGlassOpacity(
   String? surfaceId,
   bool controlCenter = false,
   bool systemDark = false,
+  bool hudPill = false,
   bool useSystemGlass = false,
   KitLiquidGlassTuning? macTuning,
   double minOpacity = 0,
@@ -236,6 +244,7 @@ double kitLiquidGlassOpacity(
         dark: dark,
         controlCenter: controlCenter,
         systemDark: systemDark,
+        hudPill: hudPill,
       );
   return math.max(minOpacity, tuning.fillOpacity);
 }
@@ -248,6 +257,7 @@ Color kitApplyLiquidAlpha(
   String? surfaceId,
   bool controlCenter = false,
   bool systemDark = false,
+  bool hudPill = false,
   bool useSystemGlass = false,
   KitLiquidGlassTuning? macTuning,
   double minOpacity = 0,
@@ -258,6 +268,7 @@ Color kitApplyLiquidAlpha(
     surfaceId: surfaceId,
     controlCenter: controlCenter,
     systemDark: systemDark,
+    hudPill: hudPill,
     useSystemGlass: useSystemGlass,
     macTuning: macTuning,
     minOpacity: minOpacity,
@@ -322,6 +333,7 @@ ImageFilterConfig kitStandardGlassFilterFor(
   KitSurfaceMode? surfaceMode,
   bool controlCenter = false,
   bool systemDark = false,
+  bool hudPill = false,
   KitLiquidGlassTuning? macTuning,
   double blurScale = 1,
   double? effectScale,
@@ -350,6 +362,7 @@ ImageFilterConfig kitStandardGlassFilterFor(
               dark: theme.brightness == Brightness.dark,
               controlCenter: controlCenter,
               systemDark: systemDark,
+              hudPill: hudPill,
             ));
   final plan = KitBlurMath.plan(
     material,
@@ -372,8 +385,10 @@ ImageFilterConfig kitStandardGlassFilterFor(
           material.sigma != null &&
           effectiveScale > 1e-3
       ? plan.sigma / effectiveScale
-      : (plan.mode == KitSurfaceMode.liquidGlass && resolvedMacTuning != null)
-      ? resolvedMacTuning.blurSigma * blurScale
+      : (plan.mode == KitSurfaceMode.liquidGlass &&
+            resolvedMacTuning != null &&
+            effectiveScale > 1e-3)
+      ? (resolvedMacTuning.blurSigma * blurScale) / effectiveScale
       : plan.sigma;
   final resolvedStrength = effectScale != null && blurScale > 1e-4
       ? (plan.strength * (effectScale / blurScale)).clamp(0.0, 1.0).toDouble()
@@ -390,6 +405,7 @@ ImageFilterConfig kitStandardGlassFilterFor(
       surfaceId: surfaceId,
       controlCenter: controlCenter,
       systemDark: systemDark,
+      hudPill: hudPill,
       useSystemGlass: useSystemGlass,
       macTuning: resolvedMacTuning,
       strength: resolvedStrength,

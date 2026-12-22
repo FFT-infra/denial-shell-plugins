@@ -903,7 +903,11 @@ extension _DockItemInteractions on _DockItemWidgetState {
     }
     final dashes = style == DockIndicatorStyle.dashes;
     final pill = style == DockIndicatorStyle.pill;
-    final dotCount = pill ? 1 : math.min(dashes ? 4 : 3, math.max(1, count));
+    final dotCount = pill
+        ? 1
+        : dashes
+        ? math.min(4, math.max(1, count))
+        : (widget.multiWindowDots ? math.min(3, math.max(1, count)) : 1);
     final stretch = front && dotCount == 1 ? metrics.markerFrontStretch : 1.0;
     final length =
         (dashes

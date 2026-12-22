@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import 'package:denial_design/kit_controls.dart' show KitSwitch;
+import 'package:denial_design/kit_controls.dart'
+    show KitSegmentOption, KitSwitch;
 import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_settings.dart';
 import 'package:denial_design/kit_settings_ui.dart';
@@ -14,6 +15,25 @@ import 'package:flutter/widgets.dart';
 
 import '../surface/shell_ime_candidate_overlay.dart'
     show kitImeCustomPanelEnabled, setKitImeCustomPanelEnabled;
+import '../surface/shell_ime_switch_hud.dart'
+    show
+        ImeSwitchHudStyle,
+        formatMacImeBadge,
+        formatMacImeGlyph,
+        formatMacImeLabel,
+        isBaseImeHudTakenOverByPack,
+        kitImeSwitchHudStyle,
+        setKitImeSwitchHudStyle,
+        showMacImeSwitchHud;
+import '../surface/window_switcher_overlay.dart'
+    show
+        WindowSwitcherGroupOverride,
+        WindowSwitcherStyleOverride,
+        isBaseWindowSwitcherTakenOverByPack,
+        kitWindowSwitcherGroup,
+        kitWindowSwitcherStyle,
+        setKitWindowSwitcherGroup,
+        setKitWindowSwitcherStyle;
 import 'system_hero_cards.dart';
 
 /// Canonical Hub 6 (`shell.system`) with 2 sub-tabs:
@@ -595,6 +615,57 @@ class _NetworkInputTabState extends State<_NetworkInputTab> {
                 kitStore.put('keyboardLedOsd', v);
               },
             ),
+            if (isBaseImeHudTakenOverByPack())
+              KitSettingsRow(
+                label: zh ? '输入法切换提示样式' : 'IME Switch Indicator Style',
+                note: zh
+                    ? '当前桌面包已通过 imeHud 槽位原生接管输入法切换提示。'
+                    : 'Managed natively by the active desktop pack via the imeHud slot.',
+                trailing: Text(
+                  zh ? '桌面包接管' : 'Pack Managed',
+                  style: KitSettingsType.value(context),
+                ),
+              )
+            else
+              ValueListenableBuilder<ImeSwitchHudStyle>(
+                valueListenable: kitImeSwitchHudStyle,
+                builder: (context, hudStyle, _) =>
+                    KitSettingsSegmentedRow<ImeSwitchHudStyle>(
+                      label: zh ? '输入法切换提示样式' : 'IME Switch Indicator Style',
+                      note: zh
+                          ? '支持 macOS 原生紧凑胶囊、Control+Space 列表切换器、居中大卡片或关闭；选择后即时预览。'
+                          : 'Choose between macOS compact capsule, Control+Space source switcher, centered card, or off; previews immediately.',
+                      value: hudStyle,
+                      options: <KitSegmentOption<ImeSwitchHudStyle>>[
+                        for (final opt in ImeSwitchHudStyle.values)
+                          KitSegmentOption<ImeSwitchHudStyle>(
+                            value: opt,
+                            label: opt.label(zh: zh),
+                          ),
+                      ],
+                      onChanged: (next) {
+                        setKitImeSwitchHudStyle(next);
+                        if (next != ImeSwitchHudStyle.off) {
+                          final sample = <String, Object?>{
+                            'imActive': _ime.imActive,
+                            'imName': _ime.imName.isNotEmpty
+                                ? _ime.imName
+                                : 'pinyin',
+                            'layout': 'us',
+                          };
+                          showMacImeSwitchHud(
+                            badge: formatMacImeBadge(sample),
+                            glyph: formatMacImeGlyph(sample),
+                            label: formatMacImeLabel(sample, zh: zh),
+                            imActive: _ime.imActive,
+                            styleOverride: next,
+                            forcePreview: true,
+                            hold: const Duration(milliseconds: 1600),
+                          );
+                        }
+                      },
+                    ),
+              ),
             ValueListenableBuilder<bool>(
               valueListenable: kitImeCustomPanelEnabled,
               builder: (context, customIme, _) => KitSettingsToggle(
@@ -608,6 +679,57 @@ class _NetworkInputTabState extends State<_NetworkInputTab> {
                 onChanged: setKitImeCustomPanelEnabled,
               ),
             ),
+            if (isBaseWindowSwitcherTakenOverByPack())
+              KitSettingsRow(
+                label: zh ? '应用切换器样式 (Cmd+Tab)' : 'App Switcher Style',
+                note: zh
+                    ? '当前桌面包已通过 windowSwitcher 槽位原生接管应用切换器。'
+                    : 'Managed natively by the active desktop pack via the windowSwitcher slot.',
+                trailing: Text(
+                  zh ? '桌面包接管' : 'Pack Managed',
+                  style: KitSettingsType.value(context),
+                ),
+              )
+            else ...<Widget>[
+              ValueListenableBuilder<WindowSwitcherStyleOverride>(
+                valueListenable: kitWindowSwitcherStyle,
+                builder: (context, swStyle, _) =>
+                    KitSettingsSegmentedRow<WindowSwitcherStyleOverride>(
+                      label: zh ? '应用切换器样式 (Cmd+Tab)' : 'App Switcher Style',
+                      note: zh
+                          ? '默认跟随当前预设（macOS 药丸图标条 / Windows 11 卡片 / 紧凑列表），可按喜好自由覆盖。'
+                          : 'Follows the active preset by default, or override with macOS Icon Bar, Win11 Cards, or Compact List.',
+                      value: swStyle,
+                      options: <KitSegmentOption<WindowSwitcherStyleOverride>>[
+                        for (final opt in WindowSwitcherStyleOverride.values)
+                          KitSegmentOption<WindowSwitcherStyleOverride>(
+                            value: opt,
+                            label: opt.label(zh: zh),
+                          ),
+                      ],
+                      onChanged: setKitWindowSwitcherStyle,
+                    ),
+              ),
+              ValueListenableBuilder<WindowSwitcherGroupOverride>(
+                valueListenable: kitWindowSwitcherGroup,
+                builder: (context, swGroup, _) =>
+                    KitSettingsSegmentedRow<WindowSwitcherGroupOverride>(
+                      label: zh ? '切换器窗口聚合' : 'Switcher Window Grouping',
+                      note: zh
+                          ? 'macOS 风格默认按应用聚合为单个图标；Windows 11 卡片默认列出全部窗口。'
+                          : 'macOS style groups windows by app by default; Win11 cards list every window.',
+                      value: swGroup,
+                      options: <KitSegmentOption<WindowSwitcherGroupOverride>>[
+                        for (final opt in WindowSwitcherGroupOverride.values)
+                          KitSegmentOption<WindowSwitcherGroupOverride>(
+                            value: opt,
+                            label: opt.label(zh: zh),
+                          ),
+                      ],
+                      onChanged: setKitWindowSwitcherGroup,
+                    ),
+              ),
+            ],
           ],
         ),
       ],

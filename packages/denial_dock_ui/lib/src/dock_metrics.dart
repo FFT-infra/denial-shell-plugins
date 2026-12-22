@@ -114,7 +114,7 @@ class DockMetrics {
   /// restrained 0.4× magnification wave, and subtle running dots.
   static const DockMetrics mac = DockMetrics(
     iconSize: 42,
-    padding: 8,
+    padding: 7,
     gap: 9,
     endInset: 0,
     scaleSpacing: true,
@@ -124,7 +124,7 @@ class DockMetrics {
     markerSize: 4,
     markerLength: 4,
     markerFrontStretch: 1,
-    markerInset: 4,
+    markerInset: 3.5,
     markerAlpha: 0.5,
     markerAlphaLight: 0.6,
     markerFrontAlpha: null,
@@ -133,7 +133,7 @@ class DockMetrics {
     activePlate: false,
     pressScale: 1,
     hop: true,
-    dividerSpan: 10.5,
+    dividerSpan: 10.0,
     dividerLength: 0.72,
     dividerAlpha: 0.26,
     dividerAlphaLight: 0.3,
@@ -143,9 +143,9 @@ class DockMetrics {
     labelWeight: 500,
     menuWidth: 224,
     menuRowHeight: 24,
-    menuRadius: 14,
-    menuRowRadius: 8,
-    menuSeparator: 10,
+    menuRadius: 13,
+    menuRowRadius: 7,
+    menuSeparator: 11,
     menuTail: true,
   );
 

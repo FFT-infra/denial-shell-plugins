@@ -378,6 +378,9 @@ buildSpotlightSections(
       ],
     );
   }
+  if (activeMode == OmniLauncherMode.actions && !hasQuery) {
+    return buildSpotlightActionSections(entries, zh: zh);
+  }
   if (activeMode != OmniLauncherMode.all || !hasQuery || entries.length <= 2) {
     return (
       ordered: entries,
@@ -684,10 +687,289 @@ String formatSpotlightFileSubtitle(
 }
 
 /// Trailing inline `tab` action label on the selected Spotlight row
-/// (e.g. `搜索 Folio` for apps, matching macOS 26 Spotlight).
+/// (e.g. `操作 Folio` for apps, matching macOS 26 Spotlight).
 String spotlightTabHintLabel(OmniLauncherEntry entry, {required bool zh}) =>
     switch (entry.mode) {
       OmniLauncherMode.apps =>
         zh ? '操作 ${entry.title}' : 'Actions for ${entry.title}',
       _ => zh ? '操作' : 'Actions',
     };
+
+/// Human-readable category metadata for a Denial shell action ID so Spotlight
+/// Actions never leaks raw dot-separated identifiers like `workspace.prev`.
+({String id, String label, int order}) spotlightActionCategoryGroup(
+  String actionId, {
+  required bool zh,
+}) {
+  final dot = actionId.indexOf('.');
+  final prefix = (dot > 0 ? actionId.substring(0, dot) : actionId)
+      .toLowerCase();
+  return switch (prefix) {
+    'capture' => (id: 'capture', label: zh ? '截图与取色' : 'Capture', order: 1),
+    'system' => (id: 'system', label: zh ? '系统' : 'System', order: 2),
+    'panel' || 'omni_launcher' || 'launchpad' => (
+      id: 'panel',
+      label: zh ? '系统面板' : 'Panels',
+      order: 3,
+    ),
+    'media' => (id: 'media', label: zh ? '媒体播放' : 'Media', order: 4),
+    'audio' => (id: 'audio', label: zh ? '声音' : 'Sound', order: 5),
+    'brightness' || 'display' => (
+      id: 'display',
+      label: zh ? '显示器' : 'Display',
+      order: 6,
+    ),
+    'workspace' || 'window' => (
+      id: 'workspace',
+      label: zh ? '工作区与窗口' : 'Workspaces',
+      order: 7,
+    ),
+    'dock' => (id: 'dock', label: zh ? '程序坞' : 'Dock', order: 8),
+    'power' => (id: 'power', label: zh ? '电池与电源' : 'Power', order: 9),
+    'keyboard' => (id: 'keyboard', label: zh ? '键盘与输入法' : 'Keyboard', order: 10),
+    'shell' || 'preset' => (
+      id: 'shell',
+      label: zh ? '桌面与预设' : 'Desktop',
+      order: 11,
+    ),
+    _ => (id: 'other', label: zh ? '快捷操作' : 'Quick Action', order: 12),
+  };
+}
+
+/// Curated set of high-frequency quick actions surfaced in the top `建议 /
+/// Suggested` group of Spotlight's empty Actions scope (`Ctrl+3`).
+const List<String> kSpotlightSuggestedActionIds = <String>[
+  'capture.region',
+  'capture.full',
+  'capture.color_picker',
+  'system.toggle_dark_mode',
+  'system.dnd',
+  'system.lock',
+];
+
+/// Clean localized subtitle for one Spotlight Action row.
+String formatSpotlightActionSubtitle(
+  String actionId, {
+  required bool zh,
+}) => spotlightActionCategoryGroup(actionId, zh: zh).label;
+
+/// Groups empty-query Spotlight Actions into a macOS 26 style `Suggested`
+/// section followed by clean category sections (`Capture`, `System`, `Panels`,
+/// `Media`, `Workspaces`, `Dock`, ...), with zero duplicate entries.
+({List<OmniLauncherEntry> ordered, List<OmniSpotlightSection> sections})
+buildSpotlightActionSections(
+  List<OmniLauncherEntry> entries, {
+  required bool zh,
+}) {
+  if (entries.isEmpty) {
+    return (
+      ordered: const <OmniLauncherEntry>[],
+      sections: const <OmniSpotlightSection>[],
+    );
+  }
+  final byActionId = <String, OmniLauncherEntry>{};
+  for (final e in entries) {
+    final key = (e.actionId ?? e.id).trim();
+    byActionId.putIfAbsent(key, () => e);
+  }
+  final ordered = <OmniLauncherEntry>[];
+  final sections = <OmniSpotlightSection>[];
+  final usedKeys = <String>{};
+
+  final suggested = <OmniLauncherEntry>[];
+  for (final id in kSpotlightSuggestedActionIds) {
+    final hit = byActionId[id];
+    if (hit != null && usedKeys.add(id)) {
+      suggested.add(hit);
+    }
+  }
+  if (suggested.isNotEmpty) {
+    sections.add(
+      OmniSpotlightSection(
+        id: 'suggested',
+        title: zh ? '建议' : 'Suggested',
+        startIndex: ordered.length,
+        entries: suggested,
+      ),
+    );
+    ordered.addAll(suggested);
+  }
+
+  final buckets =
+      <String, ({String label, int order, List<OmniLauncherEntry> items})>{};
+  for (final entry in entries) {
+    final key = (entry.actionId ?? entry.id).trim();
+    if (!usedKeys.add(key)) continue;
+    final grp = spotlightActionCategoryGroup(key, zh: zh);
+    final bucket = buckets.putIfAbsent(
+      grp.id,
+      () => (
+        label: grp.label,
+        order: grp.order,
+        items: <OmniLauncherEntry>[],
+      ),
+    );
+    bucket.items.add(entry);
+  }
+  final sortedGroups = buckets.entries.toList()
+    ..sort((a, b) => a.value.order.compareTo(b.value.order));
+  for (final grp in sortedGroups) {
+    if (grp.value.items.isEmpty) continue;
+    sections.add(
+      OmniSpotlightSection(
+        id: 'act_${grp.key}',
+        title: grp.value.label,
+        startIndex: ordered.length,
+        entries: grp.value.items,
+      ),
+    );
+    ordered.addAll(grp.value.items);
+  }
+  return (ordered: ordered, sections: sections);
+}
+
+/// Clamps Spotlight's rendered stage width safely to both the screen viewport
+/// and the hosting surface's real layout constraint so grid views never clip
+/// left/right edges at any DPI or shell scale.
+double clampSpotlightStageWidth({
+  required double targetWidth,
+  required double viewportWidth,
+  double? parentMaxWidth,
+}) {
+  var safe = viewportWidth > 0 ? viewportWidth - 32.0 : targetWidth;
+  if (safe < 320.0) safe = 320.0;
+  if (parentMaxWidth != null && parentMaxWidth.isFinite && parentMaxWidth > 0) {
+    if (parentMaxWidth < safe) safe = parentMaxWidth;
+  }
+  return targetWidth < safe ? targetWidth : safe;
+}
+
+/// Computes a calm, content-fitted canvas height for Spotlight's Applications
+/// and Files grids so sparse machines (e.g. 10 installed apps) never display a
+/// giant empty gray slab while dense machines fill [maxListHeight] cleanly.
+double computeSpotlightGridCanvasHeight({
+  required int itemCount,
+  required int columns,
+  required double rowHeight,
+  required double rowGap,
+  required double verticalPadding,
+  required double maxListHeight,
+  bool showDivider = false,
+  bool hasQuery = false,
+}) {
+  final cols = columns < 1 ? 1 : columns;
+  final rows = itemCount <= 0 ? 1 : (itemCount + cols - 1) ~/ cols;
+  final dividerH = (showDivider && rows > 1) ? 24.0 : 0.0;
+  final gapCount = rows <= 1 ? 0 : rows - 1 - ((showDivider && rows > 1) ? 1 : 0);
+  final natural =
+      verticalPadding + rows * rowHeight + gapCount * rowGap + dividerH;
+  final minCalm = hasQuery
+      ? (verticalPadding + 2 * rowHeight + rowGap)
+      : (verticalPadding + rowHeight);
+  final desired = natural > minCalm ? natural : minCalm;
+  return desired > maxListHeight ? maxListHeight : desired;
+}
+
+/// Ordered candidate filter IDs for Spotlight's Files scope chip strip.
+const List<String> spotlightFileFilterOrder = <String>[
+  'folder',
+  'doc',
+  'pdf',
+  'image',
+  'audio',
+  'video',
+  'code',
+  'archive',
+];
+
+/// Localized macOS-style label for a Spotlight Files filter chip ID.
+String spotlightFileFilterLabel(String filterId, {required bool zh}) =>
+    switch (filterId) {
+      'folder' => zh ? '文件夹' : 'Folders',
+      'doc' => zh ? '文稿' : 'Documents',
+      'pdf' => 'PDF',
+      'image' => zh ? '图片' : 'Images',
+      'audio' => zh ? '音频' : 'Audio',
+      'video' => zh ? '视频' : 'Videos',
+      'code' => zh ? '代码' : 'Code',
+      'archive' => zh ? '压缩包' : 'Archives',
+      _ => zh ? '全部' : 'All',
+    };
+
+/// Classifies a file entry into a Spotlight Files filter bucket.
+String spotlightFileFilterBucketFor(OmniLauncherEntry entry) {
+  if (entry.badge == 'Folder' || entry.iconName == 'folder') return 'folder';
+  final p = (entry.filePath ?? entry.title).toLowerCase();
+  final dot = p.lastIndexOf('.');
+  final ext = dot > 0 ? p.substring(dot + 1) : '';
+  return switch (ext) {
+    'png' || 'jpg' || 'jpeg' || 'webp' || 'gif' || 'svg' || 'bmp' || 'heic' =>
+      'image',
+    'pdf' => 'pdf',
+    'mp3' || 'flac' || 'wav' || 'ogg' || 'm4a' || 'aac' || 'opus' => 'audio',
+    'mp4' || 'mkv' || 'mov' || 'webm' || 'avi' || 'm4v' => 'video',
+    'zip' || 'tar' || 'gz' || 'xz' || '7z' || 'rar' || 'bz2' || 'zst' =>
+      'archive',
+    'dart' ||
+    'rs' ||
+    'py' ||
+    'js' ||
+    'ts' ||
+    'tsx' ||
+    'jsx' ||
+    'json' ||
+    'yaml' ||
+    'yml' ||
+    'toml' ||
+    'sh' ||
+    'c' ||
+    'h' ||
+    'cpp' ||
+    'go' ||
+    'html' ||
+    'css' ||
+    'swift' ||
+    'kt' => 'code',
+    'md' ||
+    'txt' ||
+    'doc' ||
+    'docx' ||
+    'rtf' ||
+    'odt' ||
+    'csv' ||
+    'xlsx' ||
+    'pptx' ||
+    'pages' ||
+    'numbers' ||
+    'key' => 'doc',
+    _ => 'doc',
+  };
+}
+
+/// Returns whether [entry] matches Spotlight Files filter [filterId].
+bool matchesSpotlightFileFilter(OmniLauncherEntry entry, String filterId) {
+  if (filterId == 'all' || filterId.isEmpty) return true;
+  return spotlightFileFilterBucketFor(entry) == filterId;
+}
+
+/// Computes the dynamic macOS 27 Spotlight Files filter chip list from the
+/// current [entries], ordered by descending match frequency with stable tie
+/// breaking by [spotlightFileFilterOrder].
+List<String> availableSpotlightFileFilters(List<OmniLauncherEntry> entries) {
+  if (entries.isEmpty) return const <String>[];
+  final counts = <String, int>{};
+  for (final e in entries) {
+    final bucket = spotlightFileFilterBucketFor(e);
+    counts[bucket] = (counts[bucket] ?? 0) + 1;
+  }
+  final ids = counts.keys.toList()
+    ..sort((a, b) {
+      final cmp = (counts[b] ?? 0).compareTo(counts[a] ?? 0);
+      if (cmp != 0) return cmp;
+      return spotlightFileFilterOrder
+          .indexOf(a)
+          .compareTo(spotlightFileFilterOrder.indexOf(b));
+    });
+  return ids;
+}
+

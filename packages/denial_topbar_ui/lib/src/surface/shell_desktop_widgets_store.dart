@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:denial_design/desktop_snap_engine.dart';
 import 'package:denial_design/kit_desktop_widgets.dart';
 import 'package:denial_design/kit_store.dart';
+import 'package:denial_design/kit_style.dart' show kitStyle;
 import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:denial_module_engine/kit_widgets.dart';
 import 'package:flutter/foundation.dart' show ValueNotifier;
@@ -323,6 +324,22 @@ void notifyDesktopSurfaceGeoChanged() {
 ({double width, double? height}) desktopWidgetDefaultDimensions(
   KitDesktopWidgetItem item,
 ) {
+  if (kitStyle.value.chrome.macWidgetGrid) {
+    final sizeKey = item.normalizedSizePreset;
+    if (sizeKey == 'S') return (width: 164.0, height: 164.0);
+    if (sizeKey == 'L') return (width: 344.0, height: 344.0);
+    if (item.widgetId.isNotEmpty) {
+      final spec = kitWidgetRegistry.byId(item.widgetId);
+      final defSize = spec?.defaultSize ?? KitWidgetSize.medium;
+      if (defSize.w == 1 && defSize.h == 1) {
+        return (width: 164.0, height: 164.0);
+      }
+      if (defSize.w >= 2 && defSize.h >= 2) {
+        return (width: 344.0, height: 344.0);
+      }
+    }
+    return (width: 344.0, height: 164.0);
+  }
   if (item.widgetId.isNotEmpty) {
     final spec = kitWidgetRegistry.byId(item.widgetId);
     final defSize = spec?.defaultSize ?? KitWidgetSize.medium;
@@ -929,9 +946,9 @@ List<ShellSurfaceSpec> buildUserDesktopWidgetSurfaces([
           width: dims.width,
           height: dims.height,
         ),
-        chrome: const ShellSurfaceChromeSpec(
+        chrome: ShellSurfaceChromeSpec(
           material: ShellSurfaceMaterial.blur,
-          cornerRadius: 18,
+          cornerRadius: kitStyle.value.chrome.macWidgetGrid ? 28 : 18,
           padding: 0,
         ),
         config: <String, Object?>{

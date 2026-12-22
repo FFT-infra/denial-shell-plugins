@@ -159,7 +159,7 @@ void main() {
         mac.dock.dark.fill.alpha == 0.36 &&
         mac.dock.light.fill.rgb == 0x979797 &&
         mac.dock.light.fill.alpha == 0.25 &&
-        mac.dock.dark.radius == 22 &&
+        mac.dock.dark.radius == 20 &&
         mac.dock.dark.shadow == null &&
         mac.dock.dark.inner!.edges == KitEdges.topBottom &&
         mac.dock.dark.outer!.edges == KitEdges.ends,
@@ -168,13 +168,14 @@ void main() {
   _expect(
     mac.popover.dark.fill.rgb == 0x454545 &&
         mac.popover.dark.sigma == 10 &&
+        mac.popover.dark.radius == 18 &&
         mac.popover.dark.outer!.width == 0.5 &&
         mac.popover.dark.inner!.width == 1 &&
         mac.popover.dark.shadow!.dy == 8 &&
         mac.menu.dark.sigma == 13 &&
-        mac.menu.dark.radius == 11 &&
+        mac.menu.dark.radius == 13 &&
         mac.card.light.sigma == 12 &&
-        mac.card.dark.radius == 19,
+        mac.card.dark.radius == 28,
     'mac popover, menu and card',
   );
   final cards = mac.cardLayout;
@@ -362,8 +363,68 @@ void main() {
     dark: false,
   );
   _expect(
-    popClear.fillOpacity < 0.30 && popTinted.fillOpacity > 0.72,
-    'popover spans clear crystal (0.24) to frosted sheet (0.80)',
+    popClear.fillOpacity >= 0.40 &&
+        popClear.fillOpacity <= 0.48 &&
+        popTinted.fillOpacity > 0.72,
+    'popover spans macOS 27 regular clear (0.44) to frosted sheet (0.80)',
+  );
+
+  // HUD Clear Liquid Glass pill calibrated to macOS 27 NSGlassEffectView.Style.clear
+  // + 3-stop color-bar measurements: crisp 3pt Clear blur -> 18pt Tinted frost,
+  // deep 20pt lens rim, neutral saturation (1.0), and appearance-invariant curve.
+  final hudClearLight = kitResolveMacLiquidGlass(
+    frost: 0.0,
+    tier: KitTier.popover,
+    dark: false,
+    hudPill: true,
+  );
+  final hudTintedLight = kitResolveMacLiquidGlass(
+    frost: 1.0,
+    tier: KitTier.popover,
+    dark: false,
+    hudPill: true,
+  );
+  final hudClearDark = kitResolveMacLiquidGlass(
+    frost: 0.0,
+    tier: KitTier.popover,
+    dark: true,
+    hudPill: true,
+  );
+  final hudBriLight = kitResolveLiquidGlassBrightness(
+    frost: 0.0,
+    tier: KitTier.popover,
+    dark: false,
+    hudPill: true,
+  );
+  final hudBriDark = kitResolveLiquidGlassBrightness(
+    frost: 0.0,
+    tier: KitTier.popover,
+    dark: true,
+    hudPill: true,
+  );
+  final hudTransferSlopeLight =
+      (1.0 - hudClearLight.fillOpacity) *
+      (1.0 - hudClearLight.tintStrength) *
+      (1.0 + hudBriLight);
+  _expect(
+    _near(hudClearLight.blurSigma, 3.0, 0.2) &&
+        hudClearLight.blurSigma < hudTintedLight.blurSigma &&
+        hudTintedLight.blurSigma >= 16.0 &&
+        hudClearLight.fillOpacity >= 0.10 &&
+        hudClearLight.fillOpacity <= 0.15 &&
+        hudTintedLight.fillOpacity <= 0.26 &&
+        hudClearLight.fillOpacity < hudTintedLight.fillOpacity &&
+        hudClearLight.refraction >= 0.40 &&
+        hudClearLight.refraction > hudTintedLight.refraction &&
+        _near(hudClearLight.saturation, 1.0, 0.01) &&
+        hudClearLight.rimWidth >= 2.0 &&
+        hudClearLight.innerRimReach >= 5.5 &&
+        hudClearLight.outerRimAlpha >= 0.18 &&
+        _near(hudClearDark.fillOpacity, hudClearLight.fillOpacity, 0.005) &&
+        _near(hudBriDark, hudBriLight, 0.005) &&
+        hudTransferSlopeLight >= 0.64 &&
+        hudTransferSlopeLight <= 0.72,
+    'HUD Clear pill reproduces macOS 27 3-stop Clear Liquid Glass curve and frost ramp',
   );
 
   // Control Centre floating glass responds smoothly across Clear / Balanced / Tinted.

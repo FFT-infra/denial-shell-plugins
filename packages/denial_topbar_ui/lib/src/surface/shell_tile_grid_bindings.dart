@@ -621,11 +621,14 @@ class _WidgetsGridBinding extends KitModTileGridBinding {
         final sup = widgetSupportedTileSizes(id);
         if (sup.length > 1) supported[id] = sup;
       }
+      final macGrid = KitStyle.of(ctx).chrome.macWidgetGrid;
+      final gridWidth = macGrid ? 344.0 : 356.0;
+      final gridGap = macGrid ? 16.0 : NcMotion.widgetGap;
       final cellW = columns == NcMotion.widgetColumns
-          ? NcMotion.widgetCell(356)
-          : math.max(120.0, (356 - (columns - 1) * NcMotion.widgetGap) / columns);
+          ? NcMotion.widgetCell(gridWidth, gap: gridGap)
+          : math.max(120.0, (gridWidth - (columns - 1) * gridGap) / columns);
       final cellH = columns == 1
-          ? NcMotion.widgetCell(356)
+          ? NcMotion.widgetCell(gridWidth, gap: gridGap)
           : (columns == 3 ? math.max(cellW, 148.0) : cellW);
       return builder(
         ctx,
@@ -848,7 +851,10 @@ class ShellNcWidgetCard extends ConsumerWidget {
         shellActions.dispatch(const ShellActionEnvelope(id: 'surface.close')),
       ),
     );
-    final radius = style.outer(theme, NcLook.widgetRadius);
+    final radius = style.outer(
+      theme,
+      style.chrome.macWidgetGrid ? 28.0 : NcLook.widgetRadius,
+    );
     if (fill == null && wStyle == KitWidgetStyle.glass && floating) {
       return Listener(
         behavior: HitTestBehavior.opaque,

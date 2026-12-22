@@ -131,10 +131,29 @@ class BarMenuMetrics {
   final double? minOpacityDark;
   final double? minOpacityLight;
 
+  /// Calibrated macOS menu-bar dropdown geometry matching live `AXMenu`:
+  /// `rowHeight = 24 pt`, `radius = 13 pt`, `rowRadius = 7 pt`, `inset = 5 pt`,
+  /// `separatorHeight = 11 pt`.
+  static const BarMenuMetrics macBar = BarMenuMetrics(
+    rowHeight: 24,
+    minWidth: 220,
+    maxWidth: 440,
+    radius: 13,
+    rowRadius: 7,
+    inset: 5,
+    horizontalPadding: 11,
+    leadingWidth: 24,
+    shortcutGap: 18,
+    separatorInset: 11,
+    separatorPadding: 5,
+    showShortcuts: true,
+    flushWithoutLeading: false,
+  );
+
   /// Roomier macOS Finder context-menu geometry: restrained corner radius,
   /// sparse leading icons, and high-legibility frosted glass opacity floor.
   static const BarMenuMetrics desktop = BarMenuMetrics(
-    rowHeight: 25,
+    rowHeight: 24,
     minWidth: 256,
     maxWidth: 400,
     radius: 13,
@@ -557,7 +576,10 @@ class _MenuTreeState extends State<_MenuTree> {
     const margin = 6.0;
     final anchor = KitLayerSpace.rectIn(context, widget.anchor);
     final rootMaxHeight = scene.height - margin * 2;
-    final metrics = widget.metrics ?? const BarMenuMetrics();
+    final compactMac = KitStyle.of(context).chrome.barMenuCompact;
+    final metrics =
+        widget.metrics ??
+        (compactMac ? BarMenuMetrics.macBar : const BarMenuMetrics());
     final openRowKey = _openIndex == null ? null : _rowKeyFor(_openIndex!);
 
     final root = _MenuCard(
@@ -588,6 +610,7 @@ class _MenuTreeState extends State<_MenuTree> {
             vertical: widget.vertical,
             fromRight: widget.fromRight,
             margin: margin,
+            gap: compactMac ? 1.0 : 4.0,
             inset: metrics.inset,
             minWidth: widget.minWidth ?? metrics.minWidth,
             maxWidth: metrics.maxWidth,
@@ -627,6 +650,7 @@ class _MenuLayout extends MultiChildLayoutDelegate {
     required this.vertical,
     required this.fromRight,
     required this.margin,
+    this.gap = 4.0,
     required this.inset,
     required this.minWidth,
     required this.maxWidth,
@@ -640,6 +664,7 @@ class _MenuLayout extends MultiChildLayoutDelegate {
   final bool vertical;
   final bool fromRight;
   final double margin;
+  final double gap;
   final double inset;
   final double minWidth;
   final double maxWidth;
@@ -717,7 +742,7 @@ class _MenuLayout extends MultiChildLayoutDelegate {
         vertical: vertical,
         fromRight: fromRight,
         margin: margin,
-        gap: 4,
+        gap: gap,
         sideGap: 6,
         sideLift: inset,
       );
@@ -1017,7 +1042,7 @@ class _Row extends StatelessWidget {
                   padding: EdgeInsets.only(left: m.shortcutGap),
                   child: Text(
                     item.shortcut!,
-                    style: BarType.menuRow.copyWith(color: dim),
+                    style: BarType.shortcut.copyWith(color: dim),
                   ),
                 ),
               if (item.submenu != null)

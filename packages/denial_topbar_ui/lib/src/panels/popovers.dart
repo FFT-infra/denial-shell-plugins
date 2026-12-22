@@ -58,14 +58,13 @@ class _Popover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final density = KitStyle.of(context).density.clamp(0.75, 1.35);
+    final style = KitStyle.of(context);
+    final density = style.density.clamp(0.75, 1.35);
+    final padX = (style.chrome.popoverPadding ?? 10.0) * density;
+    final padTop = (style.chrome.popoverPadding != null ? 12.0 : 10.0) * density;
+    final padBottom = (style.chrome.popoverPadding != null ? 10.0 : 8.0) * density;
     return Padding(
-      padding: EdgeInsets.fromLTRB(
-        10 * density,
-        10 * density,
-        10 * density,
-        8 * density,
-      ),
+      padding: EdgeInsets.fromLTRB(padX, padTop, padX, padBottom),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,

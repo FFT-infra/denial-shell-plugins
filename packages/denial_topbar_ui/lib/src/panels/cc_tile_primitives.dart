@@ -19,7 +19,8 @@ export 'cc_tile_extras.dart' show CcPowerRow, CcTrayShelf;
 /// (`4 * 64 + 3 * 12 = 292 pt` live-measured on macOS Control Center).
 abstract final class CcTileMetrics {
   static const double row = 64.0;
-  static const double sliderRadius = 24.0;
+  static const double sliderRadius = 20.0;
+  static const double largeCardRadius = 24.0;
 }
 
 /// Generic tile container wrapping [KitConvexGlassShell] (C1) when the host
@@ -161,7 +162,7 @@ class _CcCapsuleTileState extends State<CcCapsuleTile> {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final floating = KitModPanelScope.of(context).floatingGlass;
-    final radius = style.pill(160);
+    final radius = style.pill(CcTileMetrics.row);
     final action = widget.onOpen ?? widget.onToggle;
     final hasSeparateDiscToggle =
         widget.onOpen != null && widget.onToggle != null;
@@ -304,8 +305,8 @@ class _CcRoundTileState extends State<CcRoundTile> {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final floating = KitModPanelScope.of(context).floatingGlass;
-    final radius = style.pill(160);
-    final shape = style.disc(160);
+    final radius = style.pill(CcTileMetrics.row);
+    final shape = style.disc(CcTileMetrics.row);
     final whiteDisc = widget.on && floating;
     final accentInk = widget.colour != macBlue
         ? widget.colour
@@ -394,7 +395,7 @@ class _CcLargeActionTileState extends State<CcLargeActionTile> {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final floating = KitModPanelScope.of(context).floatingGlass;
-    final radius = style.corner(CcTileMetrics.sliderRadius);
+    final radius = style.corner(CcTileMetrics.largeCardRadius);
     return Pressable(
       onTap: widget.onTap,
       scale: floating ? 1.0 : Pressable.large,
@@ -583,7 +584,7 @@ class _CcSliderTileState extends State<CcSliderTile> {
               MacSlider(
                 value: widget.value,
                 enabled: widget.enabled,
-                showKnob: !floating || _hovered || _dragging || touchInput.value,
+                showKnob: true,
                 leading: widget.leading,
                 trailing: widget.trailing,
                 trailingWidget: widget.trailingWidget,

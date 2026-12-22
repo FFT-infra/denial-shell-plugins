@@ -14,6 +14,7 @@ import 'kit_motion_pace.dart';
 import 'kit_palette.dart';
 import 'kit_panel_style.dart';
 import 'kit_store.dart';
+import 'kit_typography.dart' show KitReadableTextScaler;
 
 export 'kit_look.dart'
     show
@@ -740,6 +741,25 @@ class KitThemed extends StatelessWidget {
         child: child,
       ),
     );
+    final mq = MediaQuery.maybeOf(context);
+    if (mq != null) {
+      final scopeScale =
+          KitScaleScope.maybeEffectiveOf(context) ??
+          resolveKitScale(1.0, kitShellScale.value);
+      final physScale = mq.devicePixelRatio * scopeScale;
+      if (KitReadableTextScaler.isLowDpi(physScale) &&
+          mq.textScaler is! KitReadableTextScaler) {
+        body = MediaQuery(
+          data: mq.copyWith(
+            textScaler: KitReadableTextScaler(
+              base: mq.textScaler,
+              physicalScale: physScale,
+            ),
+          ),
+          child: body,
+        );
+      }
+    }
     // Denial runs a WidgetsApp without MaterialLocalizations, so any TextField
     // inside Settings or popovers would otherwise throw on
     // MaterialLocalizations.of(context) when locale is English or Chinese.
@@ -1686,6 +1706,7 @@ KitLiquidGlassTuning kitResolveEffectiveMacLiquidGlass(
   bool dark = false,
   bool controlCenter = false,
   bool systemDark = false,
+  bool hudPill = false,
 }) {
   final ov = kitGlassSurfaces.ofSurface(surfaceId, tier);
   final tuning = kitResolveMacLiquidGlass(
@@ -1694,6 +1715,7 @@ KitLiquidGlassTuning kitResolveEffectiveMacLiquidGlass(
     dark: dark,
     controlCenter: controlCenter,
     systemDark: systemDark,
+    hudPill: hudPill,
     refractionScale: kitEffectiveGlassRefraction(tier, surfaceId: surfaceId),
     rimScale: kitEffectiveGlassRim(tier, surfaceId: surfaceId),
     blurScale: kitEffectiveGlassBlur(tier, surfaceId: surfaceId),
@@ -1924,10 +1946,13 @@ class KitScaleScope extends InheritedWidget {
 
   final double effectiveScale;
 
-  static double effectiveOf(BuildContext context) {
+  static double? maybeEffectiveOf(BuildContext context) {
     final scope = context.dependOnInheritedWidgetOfExactType<KitScaleScope>();
-    return scope?.effectiveScale ?? 1.0;
+    return scope?.effectiveScale;
   }
+
+  static double effectiveOf(BuildContext context) =>
+      maybeEffectiveOf(context) ?? 1.0;
 
   @override
   bool updateShouldNotify(KitScaleScope oldWidget) =>

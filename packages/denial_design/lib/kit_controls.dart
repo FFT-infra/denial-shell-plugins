@@ -162,17 +162,23 @@ class _KitSwitchState extends State<KitSwitch>
     final inked = style.liquid || style.flat;
 
     final compact = widget.compact;
+    final wideMacCapsule =
+        variant == KitSwitchVariant.capsule && style.chrome.switchWideCapsule;
     final double trackW = switch (variant) {
       KitSwitchVariant.omarchy => compact ? 32.0 : 36.0,
       KitSwitchVariant.fluent || KitSwitchVariant.cosmic => compact ? 36.0 : 40.0,
       KitSwitchVariant.material3 => compact ? 40.0 : 44.0,
-      KitSwitchVariant.capsule => compact ? 40.0 : _capsuleWidth,
+      KitSwitchVariant.capsule => wideMacCapsule
+          ? (compact ? 44.0 : 54.0)
+          : (compact ? 40.0 : _capsuleWidth),
     };
     final double trackH = switch (variant) {
       KitSwitchVariant.omarchy => compact ? 16.0 : 18.0,
       KitSwitchVariant.fluent || KitSwitchVariant.cosmic => compact ? 18.0 : 20.0,
       KitSwitchVariant.material3 => compact ? 22.0 : 24.0,
-      KitSwitchVariant.capsule => compact ? 22.0 : 26.0,
+      KitSwitchVariant.capsule => wideMacCapsule
+          ? (compact ? 20.0 : 24.0)
+          : (compact ? 22.0 : 26.0),
     };
     final double idlePad = switch (variant) {
       KitSwitchVariant.omarchy => 2.0,

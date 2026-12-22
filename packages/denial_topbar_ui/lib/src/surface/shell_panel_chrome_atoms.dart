@@ -40,7 +40,7 @@ class ShellCcEditFooterAtom extends ConsumerWidget {
     final editing = sid.isNotEmpty && shellSurfaceRuntime.isEditing(out, sid);
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
-    final radius = style.pill(40);
+    final radius = style.pill(32);
     final zh = kitIsChinese(context);
 
     Widget pill(String label, VoidCallback onTap, {bool accentFill = false}) {

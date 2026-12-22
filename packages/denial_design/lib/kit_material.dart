@@ -371,6 +371,7 @@ double kitResolveLiquidGlassBrightness({
   required bool dark,
   bool controlCenter = false,
   bool systemDark = false,
+  bool hudPill = false,
 }) {
   if (controlCenter) {
     return kitResolveControlCenterBrightness(
@@ -379,6 +380,12 @@ double kitResolveLiquidGlassBrightness({
     );
   }
   final f = frost.clamp(0.0, 1.0).toDouble();
+  if (hudPill) {
+    // Calibrated from macOS 27 NSGlassEffectView.Style.clear + 3-stop color-bar
+    // measurements (`light_0.5`: B=31.9 W=205.3, `dark_0.5`: B=31.9 W=205.0 —
+    // appearance-invariant clear smoked glass across Light and Dark).
+    return _lerpNum(-0.100, -0.135, f);
+  }
   if (!dark) return 0.032 * (1.0 - f);
   return switch (tier) {
     KitTier.dock => _lerpNum(-0.08, -0.12, f),
@@ -402,6 +409,7 @@ KitLiquidGlassTuning kitResolveMacLiquidGlass({
   bool dark = false,
   bool controlCenter = false,
   bool systemDark = false,
+  bool hudPill = false,
   double refractionScale = 1.0,
   double rimScale = 1.0,
   double blurScale = 1.0,
@@ -501,13 +509,12 @@ KitLiquidGlassTuning kitResolveMacLiquidGlass({
       bevelPxMax: 0.0,
     ),
     KitTier.menu => (
-      // Calibrated to macOS Apple/Dock menus: restrained clear-to-tinted
-      // ramp with bright clean frosting even at Clear (0.0) and calm narrow
-      // edges.
-      sigmaMin: 8.5,
-      sigmaMax: 20.0,
-      opMin: dark ? 0.34 : 0.44,
-      opMax: dark ? 0.62 : 0.72,
+      // Calibrated from macOS 27 NSGlassEffectView (style=0) + 3-stop color-bar
+      // Apple Menu captures (Light B=164->201 W=247 sigma=9.5->12pt; Dark B=56 W=77).
+      sigmaMin: 9.5,
+      sigmaMax: 18.0,
+      opMin: dark ? 0.46 : 0.56,
+      opMax: dark ? 0.76 : 0.82,
       refrMin: 0.14,
       refrMax: 0.04,
       thickMin: 10.0,
@@ -544,7 +551,51 @@ KitLiquidGlassTuning kitResolveMacLiquidGlass({
       bevelPxMax: 0.0,
     ),
     KitTier.popover =>
-      controlCenter
+      hudPill
+          // Calibrated from macOS 27 NSGlassEffectView.Style.clear + 3-stop
+          // color-bar captures (`0.0 Clear` crisp 3pt water glass -> `0.5` 8pt ->
+          // `1.0 Tinted` 18pt frost; invariant across Light/Dark: B~32, W~205).
+          ? (
+              sigmaMin: 3.0,
+              sigmaMax: 18.0,
+              opMin: 0.125,
+              opMax: 0.220,
+              refrMin: 0.48,
+              refrMax: 0.14,
+              thickMin: 20.0,
+              thickMax: 10.0,
+              bevelMin: 1.12,
+              bevelMax: 0.58,
+              depthMin: 1.18,
+              depthMax: 0.62,
+              lightMin: 0.56,
+              lightMax: 0.26,
+              edgeMin: 0.48,
+              edgeMax: 0.24,
+              oppMin: 0.88,
+              oppMax: 0.48,
+              innerAlphaMin: 0.46,
+              innerAlphaMax: 0.24,
+              innerWidthMin: 1.05,
+              innerWidthMax: 0.75,
+              innerTailMin: 0.36,
+              innerTailMax: 0.16,
+              innerReachMin: 6.5,
+              innerReachMax: 3.8,
+              outerAlphaMin: dark ? 0.20 : 0.24,
+              outerAlphaMax: dark ? 0.15 : 0.18,
+              rimWidthMin: 2.40,
+              rimWidthMax: 1.40,
+              tintMin: 0.135,
+              tintMax: 0.200,
+              satMin: 1.00,
+              satMax: 1.06,
+              convexMin: 0.0,
+              convexMax: 0.0,
+              bevelPxMin: 0.0,
+              bevelPxMax: 0.0,
+            )
+          : controlCenter
           // Control Centre floating modules preserve macOS Tahoe's calibrated
           // bidirectional levels face (luminous translucent white veil over
           // high-chroma refracted backdrop) and restrained 3D convex meniscus
@@ -591,15 +642,15 @@ KitLiquidGlassTuning kitResolveMacLiquidGlass({
               bevelPxMin: 13.5,
               bevelPxMax: 10.0,
             )
-          // General floating sheet popovers (Wi-Fi, Sound, Bluetooth, Battery):
-          // calibrated to macOS NSPopover (10pt blur, narrow 5pt rim,
-          // steady dark backing over bright backgrounds, crisp 0.24 -> 0.80
-          // light and 0.28 -> 0.70 dark ramp).
+          // General floating sheet popovers (Wi-Fi, Sound, Bluetooth, Spotlight,
+          // Cmd+Tab): calibrated from macOS 27 NSGlassEffectView (style=0:
+          // B=0.40 W=0.96 + fill 0.0->0.2->0.5) & 3-stop color-bar captures
+          // (`0.44 -> 0.80` light, `0.40 -> 0.78` dark, blur `9.0 -> 18.0`).
           : (
-              sigmaMin: 6.5,
+              sigmaMin: 9.0,
               sigmaMax: 18.0,
-              opMin: dark ? 0.28 : 0.24,
-              opMax: dark ? 0.70 : 0.80,
+              opMin: dark ? 0.40 : 0.44,
+              opMax: dark ? 0.78 : 0.80,
               refrMin: 0.30,
               refrMax: 0.09,
               thickMin: 15.0,
@@ -636,13 +687,13 @@ KitLiquidGlassTuning kitResolveMacLiquidGlass({
               bevelPxMax: 0.0,
             ),
     KitTier.card => (
-      // Calibrated to macOS Notification Center cards: keeps milky frost
-      // legibility even at Clear (0.0) so dark content does not punch harshly
-      // through notification text.
-      sigmaMin: 8.0,
+      // Calibrated from macOS 27 Notification Center cards & banners over
+      // 3-stop color bars: keeps clean legibility at Clear (0.0) without dark
+      // stripes punching through notification text.
+      sigmaMin: 9.0,
       sigmaMax: 20.0,
-      opMin: dark ? 0.22 : 0.28,
-      opMax: dark ? 0.44 : 0.54,
+      opMin: dark ? 0.34 : 0.44,
+      opMax: dark ? 0.64 : 0.74,
       refrMin: 0.22,
       refrMax: 0.07,
       thickMin: 14.0,
@@ -723,7 +774,11 @@ KitLiquidGlassTuning kitResolveMacLiquidGlass({
         .clamp(0.25, 2.5)
         .toDouble(),
     rimWidth: _lerpNum(spec.rimWidthMin, spec.rimWidthMax, f),
-    rimFalloff: controlCenter ? _lerpNum(0.68, 0.90, f) : _lerpNum(1.10, 1.55, f),
+    rimFalloff: controlCenter
+        ? _lerpNum(0.68, 0.90, f)
+        : hudPill
+        ? _lerpNum(0.55, 0.90, f)
+        : _lerpNum(1.10, 1.55, f),
     lightIntensity: (baseLight * rim).clamp(0.0, 2.0).toDouble(),
     edgeStrength: (baseEdge * rim).clamp(0.0, 2.0).toDouble(),
     oppositeLightStrength: (baseOppLight * rim).clamp(0.0, 2.0).toDouble(),
@@ -1021,7 +1076,7 @@ class KitMaterials {
         sigma: 1.6,
         fill: KitTone(0x222222, 0.36),
         saturation: 2.0,
-        radius: 22,
+        radius: 20,
         outer: KitLine(
           KitTone(KitTone.black, 0.4),
           width: 0.5,
@@ -1039,7 +1094,7 @@ class KitMaterials {
         sigma: 1.6,
         fill: KitTone(0x979797, 0.25),
         saturation: 1.7,
-        radius: 22,
+        radius: 20,
         outer: KitLine(
           KitTone(KitTone.black, 0.4),
           width: 0.5,
@@ -1059,7 +1114,7 @@ class KitMaterials {
         sigma: 10,
         fill: KitTone(0x454545, 0.72),
         saturation: 2.4,
-        radius: 16,
+        radius: 18,
         outer: KitLine(KitTone(KitTone.black, 0.76), width: 0.5),
         inner: KitLine(KitTone(KitTone.white, 0.12), width: 1),
         shadow: KitShadow(KitTone(KitTone.black, 0.24), blur: 28, dy: 8),
@@ -1068,7 +1123,7 @@ class KitMaterials {
         sigma: 10,
         fill: KitTone(0xf5f5f5, 0.57),
         saturation: 1.3,
-        radius: 16,
+        radius: 18,
         outer: KitLine(KitTone(KitTone.black, 0.28), width: 0.5),
         inner: KitLine(KitTone(KitTone.white, 0.6), width: 1),
         shadow: KitShadow(KitTone(KitTone.black, 0.16), blur: 26, dy: 8),
@@ -1081,7 +1136,7 @@ class KitMaterials {
         sigma: 13,
         fill: KitTone(0x494b53, 0.63),
         saturation: 2.4,
-        radius: 11,
+        radius: 13,
         outer: KitLine(KitTone(KitTone.black, 0.85), width: 0.5),
         inner: KitLine(KitTone(KitTone.white, 0.2), width: 1),
         shadow: KitShadow(KitTone(KitTone.black, 0.20), blur: 16, dy: 2),
@@ -1090,7 +1145,7 @@ class KitMaterials {
         sigma: 13,
         fill: KitTone(0xf9f9f9, 0.83),
         saturation: 1.3,
-        radius: 11,
+        radius: 13,
         outer: KitLine(KitTone(KitTone.black, 0.30), width: 0.5),
         inner: KitLine(KitTone(KitTone.white, 0.6), width: 1),
         shadow: KitShadow(KitTone(KitTone.black, 0.18), blur: 16, dy: 2),
@@ -1101,7 +1156,7 @@ class KitMaterials {
         sigma: 10,
         fill: KitTone(0x474747, 0.52),
         saturation: 1.7,
-        radius: 19,
+        radius: 28,
         inner: KitLine(
           KitTone(KitTone.white, 0.15),
           width: 1,
@@ -1113,7 +1168,7 @@ class KitMaterials {
         sigma: 12,
         fill: KitTone(0xd7d7d7, 0.63),
         saturation: 1.8,
-        radius: 19,
+        radius: 28,
         outer: KitLine(KitTone(KitTone.black, 0.11), width: 0.5),
         inner: KitLine(KitTone(KitTone.white, 0.6), width: 1),
         shadow: KitShadow(KitTone(KitTone.black, 0.03), blur: 12, dy: 2),

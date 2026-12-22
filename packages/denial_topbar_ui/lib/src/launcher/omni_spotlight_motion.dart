@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 
 import 'omni_launcher_models.dart';
 import 'omni_spotlight_logic.dart';
+import 'omni_spotlight_rows.dart' show OmniSpotlightScopeGlyph;
 
 /// Draws delicate translucent liquid-glass connecting necks between the
 /// yielding Spotlight capsule right edge and each emerging circular scope
@@ -115,7 +116,7 @@ class OmniSpotlightLiquidNeckPainter extends CustomPainter {
 class OmniSpotlightAbsorbIcons extends StatelessWidget {
   const OmniSpotlightAbsorbIcons({
     required this.progress,
-    required this.icons,
+    required this.modes,
     required this.buttonSize,
     required this.buttonGap,
     required this.iconColor,
@@ -124,7 +125,7 @@ class OmniSpotlightAbsorbIcons extends StatelessWidget {
 
   /// `1.0` at start of absorb, `0.0` once fully dissolved.
   final Animation<double> progress;
-  final List<IconData> icons;
+  final List<OmniLauncherMode> modes;
   final double buttonSize;
   final double buttonGap;
   final Color iconColor;
@@ -142,11 +143,17 @@ class OmniSpotlightAbsorbIcons extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            for (final icon in icons) ...<Widget>[
+            for (final mode in modes) ...<Widget>[
               SizedBox(width: buttonGap),
               SizedBox.square(
                 dimension: buttonSize,
-                child: Center(child: Icon(icon, size: 22, color: iconColor)),
+                child: Center(
+                  child: OmniSpotlightScopeGlyph(
+                    mode: mode,
+                    size: 22,
+                    color: iconColor,
+                  ),
+                ),
               ),
             ],
           ],
@@ -397,6 +404,8 @@ double estimateSpotlightBodyHeight({
   required bool showFileFilters,
   required bool showGlobalFilters,
   required bool showFooter,
+  required bool showSuggestedDivider,
+  required bool hasQuery,
   required int appGridColumns,
   required int fileGridColumns,
   required double maxListHeight,
@@ -417,24 +426,40 @@ double estimateSpotlightBodyHeight({
     );
     return chromeH + listH;
   }
-  // macOS 26 Ctrl+1 / Ctrl+2 grid views maintain a calm, fixed canvas height
-  // even while typing filters down to 1-2 matches, so the glass window never
-  // violently bounces vertically on each keystroke.
   if (showAppGrid) {
-    final catH = showAppCategories && appCategoryCount >= 2 ? 40.0 : 0.0;
-    return math.min(maxBodyHeight, chromeH + catH + maxListHeight);
+    final catH = showAppCategories && appCategoryCount >= 2 ? 42.0 : 0.0;
+    final gridH = computeSpotlightGridCanvasHeight(
+      itemCount: ordered.length,
+      columns: appGridColumns,
+      rowHeight: 102.0,
+      rowGap: 10.0,
+      verticalPadding: 30.0,
+      maxListHeight: maxListHeight,
+      showDivider: showSuggestedDivider,
+      hasQuery: hasQuery,
+    );
+    return math.min(maxBodyHeight, chromeH + catH + gridH);
   }
   if (showFileGrid) {
-    return math.min(maxBodyHeight, chromeH + 42.0 + maxListHeight);
+    final gridH = computeSpotlightGridCanvasHeight(
+      itemCount: ordered.length,
+      columns: fileGridColumns,
+      rowHeight: 112.0,
+      rowGap: 8.0,
+      verticalPadding: 52.0,
+      maxListHeight: maxListHeight,
+      hasQuery: hasQuery,
+    );
+    return math.min(maxBodyHeight, chromeH + 42.0 + gridH);
   }
   final filterH = (showFileFilters ? 42.0 : 0.0) +
       (showGlobalFilters ? 40.0 : 0.0);
   if (ordered.isEmpty) return chromeH + filterH + 56.0;
-  var contentH = 16.0;
+  var contentH = 20.0;
   for (final sec in sections) {
-    if (sec.title.isNotEmpty) contentH += 27.0;
+    if (sec.title.isNotEmpty) contentH += 34.0;
     for (final e in sec.entries) {
-      contentH += e.mode == OmniLauncherMode.calc ? 64.0 : 56.0;
+      contentH += e.mode == OmniLauncherMode.calc ? 68.0 : 54.0;
     }
   }
   final clampedList = contentH.clamp(56.0, maxListHeight);

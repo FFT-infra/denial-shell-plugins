@@ -176,8 +176,8 @@ List<ShellSurfaceSpec> standardChromeSurfaces(
       outputs: const ShellOutputSelector(scope: ShellOutputScope.active),
       placement: const ShellSurfacePlacementSpec.anchor(
         anchor: ShellSurfaceAnchor.topCenter,
-        width: 780,
-        maxHeight: 580,
+        width: 940,
+        maxHeight: 620,
         insets: ShellSurfaceInsets(top: 24, right: 24, bottom: 24, left: 24),
       ),
       lifecycle: const ShellSurfaceLifecycleSpec(dismissOnOutsideTap: true),

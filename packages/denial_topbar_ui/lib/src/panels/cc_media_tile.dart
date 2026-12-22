@@ -145,7 +145,7 @@ class _CcMediaTileState extends ConsumerState<CcMediaTile> {
         );
 
     final tile = CcTileSurface(
-      radius: style.corner(CcTileMetrics.sliderRadius),
+      radius: style.corner(CcTileMetrics.largeCardRadius),
       interactive: canExpand,
       opticalSizeHint: CcTileMetrics.row * 2 + 12,
       child: Padding(

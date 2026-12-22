@@ -1,5 +1,58 @@
+import 'dart:math' as math;
+
 import 'kit_style.dart';
 import 'package:flutter/widgets.dart';
+
+/// Custom [TextScaler] that enforces a physical-pixel legibility floor on
+/// `@1x` non-HiDPI displays (`dpr * effectiveScale <= 1.15`) while leaving
+/// `@1.25x` / `@1.5x` / `@2x` HiDPI screens 100% untouched.
+///
+/// Composes cleanly with any upstream user [TextScaler] (e.g. `textScale`).
+@immutable
+class KitReadableTextScaler extends TextScaler {
+  const KitReadableTextScaler({
+    required this.base,
+    required this.physicalScale,
+  });
+
+  final TextScaler base;
+  final double physicalScale;
+
+  /// True when the active display is effectively `@1x` (`<= 1.15` physical
+  /// pixels per logical pt), where sub-12px CJK/Latin strokes blur.
+  static bool isLowDpi(double physScale) => physScale > 0 && physScale <= 1.15;
+
+  /// Computes the readable logical font size on the active display.
+  static double floorLogicalSize(
+    double logicalSize, {
+    required double physicalScale,
+  }) {
+    if (!isLowDpi(physicalScale)) return logicalSize;
+    if (logicalSize >= 12.0) return logicalSize;
+    if (logicalSize >= 10.25) return 12.0;
+    if (logicalSize >= 8.0) return math.max(logicalSize, 11.0);
+    return logicalSize;
+  }
+
+  @override
+  double scale(double fontSize) {
+    final baseScaled = base.scale(fontSize);
+    return floorLogicalSize(baseScaled, physicalScale: physicalScale);
+  }
+
+  @override
+  double get textScaleFactor => base.scale(14.0) / 14.0;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is KitReadableTextScaler &&
+          other.base == base &&
+          (other.physicalScale - physicalScale).abs() < 0.01;
+
+  @override
+  int get hashCode => Object.hash(base, (physicalScale * 100).round());
+}
 
 /// Type for the menu bar and its panels.
 ///
@@ -47,17 +100,18 @@ abstract final class KitTypography {
     fontWeight: kitStyle.value.weight(weight),
   );
 
-  /// A menu bar title (`14` pt).
-  static TextStyle get item => _style(14, FontWeight.w400);
+  static double get _barSize => kitStyle.value.chrome.barFontSize ?? 14.0;
 
-  /// The active app's name: 14 DemiBold matching system bar hierarchy and
-  /// the HIG requires of the app menu.
-  static TextStyle get appName => _style(14, FontWeight.w600);
+  /// A menu bar title (`13` pt on macOS, `14` pt on classic bars).
+  static TextStyle get item => _style(_barSize, FontWeight.w400);
 
-  /// The clock: 14 DemiBold with `letterSpacing: 0.1`, and tabular digits so
+  /// The active app's name: DemiBold matching system bar hierarchy and HIG.
+  static TextStyle get appName => _style(_barSize, FontWeight.w600);
+
+  /// The clock: DemiBold with `letterSpacing: 0.1`, and tabular digits so
   /// the row never jitters as the minute changes.
   static TextStyle get clock => _style(
-    14,
+    _barSize,
     FontWeight.w600,
     spacing: 0.1,
   ).copyWith(fontFeatures: const <FontFeature>[FontFeature.tabularFigures()]);

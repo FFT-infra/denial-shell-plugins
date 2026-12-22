@@ -5,6 +5,8 @@ import 'package:denial_design/kit_haptics.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/theme.dart';
+import 'package:denial_module_engine/kit_module_schema.dart'
+    show ShellActionEnvelope, shellActions;
 import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 
@@ -31,7 +33,7 @@ class OmniSpotlightHeaderBar extends StatelessWidget {
     required this.accent,
     required this.dark,
     required this.services,
-    required this.leadingIcon,
+    required this.leadingMode,
     required this.canClearScope,
     required this.onClearScope,
     required this.controller,
@@ -53,7 +55,7 @@ class OmniSpotlightHeaderBar extends StatelessWidget {
   final Color accent;
   final bool dark;
   final ShellServices services;
-  final IconData leadingIcon;
+  final OmniLauncherMode leadingMode;
   final bool canClearScope;
   final VoidCallback onClearScope;
   final TextEditingController controller;
@@ -77,8 +79,8 @@ class OmniSpotlightHeaderBar extends StatelessWidget {
         GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: canClearScope ? onClearScope : null,
-          child: Icon(
-            leadingIcon,
+          child: OmniSpotlightScopeGlyph(
+            mode: leadingMode,
             size: 23,
             color: theme.colors.textSecondary,
           ),
@@ -361,6 +363,7 @@ class OmniSpotlightExpandedPanel extends StatelessWidget {
     required this.onSelectAppCategory,
     required this.showFileFilters,
     required this.fileFilter,
+    required this.availableFileFilters,
     required this.onSelectFileFilter,
     required this.showGlobalFilters,
     required this.globalFilter,
@@ -397,6 +400,7 @@ class OmniSpotlightExpandedPanel extends StatelessWidget {
   final ValueChanged<String> onSelectAppCategory;
   final bool showFileFilters;
   final String fileFilter;
+  final List<String> availableFileFilters;
   final ValueChanged<String> onSelectFileFilter;
   final bool showGlobalFilters;
   final OmniLauncherMode? globalFilter;
@@ -490,6 +494,7 @@ class OmniSpotlightExpandedPanel extends StatelessWidget {
         if (showFileFilters)
           OmniSpotlightFileFilterBar(
             activeFilter: fileFilter,
+            availableFilters: availableFileFilters,
             zh: zh,
             onSelect: onSelectFileFilter,
           ),
@@ -617,7 +622,13 @@ class OmniSpotlightResultsPane extends StatelessWidget {
     final children = <Widget>[];
     for (final sec in sections) {
       if (sec.title.isNotEmpty) {
-        children.add(OmniSpotlightSectionHeader(title: sec.title));
+        children.add(
+          OmniSpotlightSectionHeader(
+            title: sec.title,
+            showBottomRule:
+                sec.id == 'suggested' || sec.id.startsWith('act_'),
+          ),
+        );
       }
       for (var j = 0; j < sec.entries.length; j++) {
         final idx = sec.startIndex + j;
@@ -689,6 +700,75 @@ class OmniSpotlightResultsPane extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Header wrapper for Spotlight's Clipboard scope showing count + Clear All.
+class OmniSpotlightClipboardPane extends StatelessWidget {
+  const OmniSpotlightClipboardPane({
+    required this.count,
+    required this.zh,
+    required this.accent,
+    required this.child,
+    super.key,
+  });
+
+  final int count;
+  final bool zh;
+  final Color accent;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (count == 0) return child;
+    final theme = context.shellTheme;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 16, 4),
+          child: Row(
+            children: <Widget>[
+              Text(
+                zh ? '剪贴板历史 ($count)' : 'Clipboard History ($count)',
+                style: OmniSpotType.section(
+                  context,
+                ).copyWith(color: theme.colors.textSecondary),
+              ),
+              const Spacer(),
+              if (count > 0)
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    KitHaptics.tick();
+                    unawaited(
+                      shellActions.dispatch(
+                        const ShellActionEnvelope(id: 'clipboard.clear'),
+                      ),
+                    );
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    child: Text(
+                      zh ? '清空全部' : 'Clear All',
+                      style: OmniSpotType.detail(context).copyWith(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: accent,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        Flexible(child: child),
+      ],
     );
   }
 }

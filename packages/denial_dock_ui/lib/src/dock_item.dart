@@ -83,6 +83,7 @@ class DockItemWidget extends StatefulWidget {
     required this.motion,
     required this.launchFeedback,
     required this.indicatorStyle,
+    this.multiWindowDots = false,
     this.markerColor = DockMarkerColor.auto,
     this.metrics = DockMetrics.denial,
     this.markerOffset = 2.5,
@@ -198,6 +199,7 @@ class DockItemWidget extends StatefulWidget {
   /// hop.
   final DockLaunchFeedback launchFeedback;
   final DockIndicatorStyle indicatorStyle;
+  final bool multiWindowDots;
 
   /// What colour the running marker takes.
   final DockMarkerColor markerColor;
@@ -674,9 +676,12 @@ class _DockItemWidgetState extends State<DockItemWidget>
                             ),
                     DockMarkerColor.accent => theme.kitAccent,
                     DockMarkerColor.ink => colors.textPrimary.withValues(
-                      alpha: widget.metrics.markerAlphaFor(
-                        dark: dark,
-                        front: focusedIndicator,
+                      alpha: math.max(
+                        dark ? 0.85 : 0.78,
+                        widget.metrics.markerAlphaFor(
+                          dark: dark,
+                          front: focusedIndicator,
+                        ),
                       ),
                     ),
                   },

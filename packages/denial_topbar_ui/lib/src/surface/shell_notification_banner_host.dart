@@ -328,9 +328,11 @@ class _ShellNotificationBannerHostState
     _reconcileTracked(liveVisible);
     if (_tracked.isEmpty) return const SizedBox.shrink();
 
+    final hostScale = env.shellScale > 0 ? env.shellScale : 1.0;
     final effectiveScale = resolveKitScale(env.shellScale, kitShellScale.value);
-    final shellW = env.output.logicalRect.width / effectiveScale;
-    final shellH = env.output.logicalRect.height / effectiveScale;
+    final relativeScale = effectiveScale / hostScale;
+    final shellW = env.output.logicalRect.width / relativeScale;
+    final shellH = env.output.logicalRect.height / relativeScale;
     final geom = resolveMacBannerGeometry(
       logicalWidth: shellW,
       logicalHeight: shellH,
@@ -359,62 +361,62 @@ class _ShellNotificationBannerHostState
     }
 
     final stackWidth = geom.width + _reach * 2;
-    return Positioned.fill(
-      child: ShellScaleViewport(
-        scale: effectiveScale,
-        child: KitScaleScope(
-          effectiveScale: effectiveScale,
-          child: Stack(
-            fit: StackFit.expand,
-            children: <Widget>[
-              Positioned(
-                top: math.max(8.0, topBase - _reach),
-                right: geom.rightMargin - _reach,
-                width: stackWidth,
-                height: math.max(160.0, maxExtent),
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: <Widget>[
-                    for (final entry in _tracked)
-                      AnimatedPositioned(
-                        key: ValueKey<int>(entry.notification.id),
-                        duration: const Duration(milliseconds: 300),
-                        curve: Curves.easeOutCubic,
-                        left: 0.0,
-                        right: 0.0,
-                        top: slotTops[entry.notification.id] ?? 0.0,
-                        child: _MeasureHeight(
-                          onHeight: (h) =>
-                              _recordHeight(entry.notification.id, h),
-                          child: _MacNotificationBannerCard(
-                            notification: entry.notification,
-                            services: widget.services,
-                            geom: geom,
-                            reach: _reach,
-                            externalExit: entry.exiting,
-                            onExitStart: () =>
-                                _markExiting(entry.notification.id),
-                            onHideRequest: () =>
-                                controller.hideBanner(entry.notification.id),
-                            onExitComplete: () =>
-                                _removeExited(entry.notification.id),
-                            onActivate: () => controller.invokeDefaultAction(
-                              entry.notification.id,
-                            ),
-                            onAction: (actionKey) => controller.invokeAction(
-                              entry.notification.id,
-                              actionKey,
-                            ),
-                          ),
+    final scaledBody = KitScaleScope(
+      effectiveScale: effectiveScale,
+      child: Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          Positioned(
+            top: math.max(8.0, topBase - _reach),
+            right: geom.rightMargin - _reach,
+            width: stackWidth,
+            height: math.max(160.0, maxExtent),
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: <Widget>[
+                for (final entry in _tracked)
+                  AnimatedPositioned(
+                    key: ValueKey<int>(entry.notification.id),
+                    duration: const Duration(milliseconds: 300),
+                    curve: Curves.easeOutCubic,
+                    left: 0.0,
+                    right: 0.0,
+                    top: slotTops[entry.notification.id] ?? 0.0,
+                    child: _MeasureHeight(
+                      onHeight: (h) =>
+                          _recordHeight(entry.notification.id, h),
+                      child: _MacNotificationBannerCard(
+                        notification: entry.notification,
+                        services: widget.services,
+                        geom: geom,
+                        reach: _reach,
+                        externalExit: entry.exiting,
+                        onExitStart: () =>
+                            _markExiting(entry.notification.id),
+                        onHideRequest: () =>
+                            controller.hideBanner(entry.notification.id),
+                        onExitComplete: () =>
+                            _removeExited(entry.notification.id),
+                        onActivate: () => controller.invokeDefaultAction(
+                          entry.notification.id,
+                        ),
+                        onAction: (actionKey) => controller.invokeAction(
+                          entry.notification.id,
+                          actionKey,
                         ),
                       ),
-                  ],
-                ),
-              ),
-            ],
+                    ),
+                  ),
+              ],
+            ),
           ),
-        ),
+        ],
       ),
+    );
+    return Positioned.fill(
+      child: (relativeScale - 1.0).abs() > 0.005
+          ? ShellScaleViewport(scale: relativeScale, child: scaledBody)
+          : scaledBody,
     );
   }
 }

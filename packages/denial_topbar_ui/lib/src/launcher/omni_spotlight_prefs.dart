@@ -1,9 +1,9 @@
-/// Persistent user preferences for the macOS 26 Spotlight launcher skin:
-/// customizable search result categories, scope buttons, Ctrl+1 app category
-/// pills, grid density, view mode, suggested apps row, and footer behavior.
+/// Persistent user preferences for the macOS 27 Spotlight launcher skin:
+/// customizable search result categories, scope buttons, Applications & Files
+/// layouts, live thumbnail previews, corner badges, panel width & glass boost,
+/// Quick Look preview, inline completion, and footer behavior.
 ///
-/// Kept free of Flutter imports beyond `ChangeNotifier`? Even cleaner: pure
-/// Dart listener list so unit tests run directly under standalone `dart`.
+/// Pure Dart listener list so unit tests run directly under standalone `dart`.
 library;
 
 import 'package:denial_design/kit_store.dart';
@@ -38,7 +38,7 @@ const List<OmniLauncherMode> kSpotlightAllScopes = <OmniLauncherMode>[
 /// Footer bar display policy for Spotlight.
 enum SpotlightFooterMode {
   /// Show only when holding Cmd/Alt (live file path), in Actions menu, or
-  /// when a destructive action is armed — matches native macOS 26 cleanliness.
+  /// when a destructive action is armed — matches native macOS cleanliness.
   auto,
 
   /// Always show the keyboard hint bar at the bottom of expanded panels.
@@ -54,6 +54,66 @@ enum SpotlightFooterMode {
   };
 }
 
+/// Empty-query sectioning mode for Spotlight's Files (`Ctrl+2`) grid.
+enum SpotlightFileGrouping {
+  /// Native macOS 27 layout: one 5-item "Suggested" row + hairline + "Recents" grid.
+  suggestedAndRecents,
+
+  /// Group files by modification recency (`Today` / `Yesterday` / `This Week` / `Earlier`).
+  byDate,
+
+  /// Continuous flat grid with no section headers.
+  flat;
+
+  static SpotlightFileGrouping parse(Object? raw) => switch (raw?.toString()) {
+    'byDate' => SpotlightFileGrouping.byDate,
+    'flat' => SpotlightFileGrouping.flat,
+    _ => SpotlightFileGrouping.suggestedAndRecents,
+  };
+}
+
+/// Panel width & density preset for Spotlight.
+enum SpotlightPanelWidthPreset {
+  compact(baseWidth: 580.0, gridWidth: 740.0, previewWidth: 720.0),
+  standard(baseWidth: 640.0, gridWidth: 844.0, previewWidth: 780.0),
+  wide(baseWidth: 700.0, gridWidth: 920.0, previewWidth: 860.0);
+
+  const SpotlightPanelWidthPreset({
+    required this.baseWidth,
+    required this.gridWidth,
+    required this.previewWidth,
+  });
+
+  final double baseWidth;
+  final double gridWidth;
+  final double previewWidth;
+
+  static SpotlightPanelWidthPreset parse(Object? raw) =>
+      switch (raw?.toString()) {
+        'compact' => SpotlightPanelWidthPreset.compact,
+        'wide' => SpotlightPanelWidthPreset.wide,
+        _ => SpotlightPanelWidthPreset.standard,
+      };
+}
+
+/// Light-mode Spotlight panel glass brightness preset.
+enum SpotlightGlassTone {
+  /// Crisp luminous frosted white glass calibrated to macOS 27 Spotlight.
+  luminous,
+
+  /// Follow global `KitTier.popover` Regular glass opacity verbatim.
+  system,
+
+  /// Extra high-contrast opaque-leaning white sheet for busy wallpapers.
+  frosted;
+
+  static SpotlightGlassTone parse(Object? raw) => switch (raw?.toString()) {
+    'system' => SpotlightGlassTone.system,
+    'frosted' => SpotlightGlassTone.frosted,
+    _ => SpotlightGlassTone.luminous,
+  };
+}
+
 /// Persistent Spotlight customization model backed by [kitStore].
 class OmniSpotlightPrefs {
   OmniSpotlightPrefs({this.persist = true});
@@ -66,10 +126,27 @@ class OmniSpotlightPrefs {
   Set<String> _disabledScopes = <String>{};
   Set<String> _disabledAppCategories = <String>{};
   String _appViewMode = 'grid'; // 'grid' | 'list'
-  int _appGridColumns = 7; // 5 | 6 | 7
+  int _appGridColumns = 7; // 5 | 6 | 7 | 8
   bool _showAppCategories = true;
   bool _showSuggestedAppsRow = true;
+
+  // Files (Ctrl+2) customization
+  String _fileViewMode = 'grid'; // 'grid' | 'list'
+  int _fileGridColumns = 5; // 4 | 5 | 6
+  SpotlightFileGrouping _fileGrouping =
+      SpotlightFileGrouping.suggestedAndRecents;
+  bool _showFileFilterChips = true;
+  bool _fileLiveThumbnails = true;
+  bool _fileTypeBadges = true;
+
+  // Appearance, search & Quick Look customization
+  SpotlightPanelWidthPreset _panelWidth = SpotlightPanelWidthPreset.standard;
+  SpotlightGlassTone _glassTone = SpotlightGlassTone.luminous;
   bool _showGlobalFilterPills = true;
+  bool _showInlineCompletion = true;
+  bool _showScopeButtons = true;
+  bool _autoOpenPreview = false;
+  bool _spaceQuickLook = true;
   SpotlightFooterMode _footerMode = SpotlightFooterMode.auto;
 
   void addListener(void Function() listener) => _listeners.add(listener);
@@ -93,7 +170,7 @@ class OmniSpotlightPrefs {
     final vm = raw['appViewMode']?.toString();
     if (vm == 'grid' || vm == 'list') _appViewMode = vm!;
     final cols = raw['appGridColumns'];
-    if (cols is num && cols >= 5 && cols <= 7) {
+    if (cols is num && cols >= 5 && cols <= 8) {
       _appGridColumns = cols.round();
     }
     if (raw['showAppCategories'] is bool) {
@@ -102,8 +179,44 @@ class OmniSpotlightPrefs {
     if (raw['showSuggestedAppsRow'] is bool) {
       _showSuggestedAppsRow = raw['showSuggestedAppsRow'] as bool;
     }
+    final fvm = raw['fileViewMode']?.toString();
+    if (fvm == 'grid' || fvm == 'list') _fileViewMode = fvm!;
+    final fcols = raw['fileGridColumns'];
+    if (fcols is num && fcols >= 4 && fcols <= 6) {
+      _fileGridColumns = fcols.round();
+    }
+    if (raw['fileGrouping'] != null) {
+      _fileGrouping = SpotlightFileGrouping.parse(raw['fileGrouping']);
+    }
+    if (raw['showFileFilterChips'] is bool) {
+      _showFileFilterChips = raw['showFileFilterChips'] as bool;
+    }
+    if (raw['fileLiveThumbnails'] is bool) {
+      _fileLiveThumbnails = raw['fileLiveThumbnails'] as bool;
+    }
+    if (raw['fileTypeBadges'] is bool) {
+      _fileTypeBadges = raw['fileTypeBadges'] as bool;
+    }
+    if (raw['panelWidth'] != null) {
+      _panelWidth = SpotlightPanelWidthPreset.parse(raw['panelWidth']);
+    }
+    if (raw['glassTone'] != null) {
+      _glassTone = SpotlightGlassTone.parse(raw['glassTone']);
+    }
     if (raw['showGlobalFilterPills'] is bool) {
       _showGlobalFilterPills = raw['showGlobalFilterPills'] as bool;
+    }
+    if (raw['showInlineCompletion'] is bool) {
+      _showInlineCompletion = raw['showInlineCompletion'] as bool;
+    }
+    if (raw['showScopeButtons'] is bool) {
+      _showScopeButtons = raw['showScopeButtons'] as bool;
+    }
+    if (raw['autoOpenPreview'] is bool) {
+      _autoOpenPreview = raw['autoOpenPreview'] as bool;
+    }
+    if (raw['spaceQuickLook'] is bool) {
+      _spaceQuickLook = raw['spaceQuickLook'] as bool;
     }
     if (raw['footerMode'] != null) {
       _footerMode = SpotlightFooterMode.parse(raw['footerMode']);
@@ -128,7 +241,19 @@ class OmniSpotlightPrefs {
         'appGridColumns': _appGridColumns,
         'showAppCategories': _showAppCategories,
         'showSuggestedAppsRow': _showSuggestedAppsRow,
+        'fileViewMode': _fileViewMode,
+        'fileGridColumns': _fileGridColumns,
+        'fileGrouping': _fileGrouping.name,
+        'showFileFilterChips': _showFileFilterChips,
+        'fileLiveThumbnails': _fileLiveThumbnails,
+        'fileTypeBadges': _fileTypeBadges,
+        'panelWidth': _panelWidth.name,
+        'glassTone': _glassTone.name,
         'showGlobalFilterPills': _showGlobalFilterPills,
+        'showInlineCompletion': _showInlineCompletion,
+        'showScopeButtons': _showScopeButtons,
+        'autoOpenPreview': _autoOpenPreview,
+        'spaceQuickLook': _spaceQuickLook,
         'footerMode': _footerMode.name,
       });
     }
@@ -155,7 +280,7 @@ class OmniSpotlightPrefs {
 
   set appGridColumns(int value) {
     ensureLoaded();
-    final next = value.clamp(5, 7);
+    final next = value.clamp(5, 8);
     if (_appGridColumns == next) return;
     _appGridColumns = next;
     _save();
@@ -185,6 +310,104 @@ class OmniSpotlightPrefs {
     _save();
   }
 
+  String get fileViewMode {
+    ensureLoaded();
+    return _fileViewMode;
+  }
+
+  set fileViewMode(String value) {
+    ensureLoaded();
+    final next = value == 'list' ? 'list' : 'grid';
+    if (_fileViewMode == next) return;
+    _fileViewMode = next;
+    _save();
+  }
+
+  int get fileGridColumns {
+    ensureLoaded();
+    return _fileGridColumns;
+  }
+
+  set fileGridColumns(int value) {
+    ensureLoaded();
+    final next = value.clamp(4, 6);
+    if (_fileGridColumns == next) return;
+    _fileGridColumns = next;
+    _save();
+  }
+
+  SpotlightFileGrouping get fileGrouping {
+    ensureLoaded();
+    return _fileGrouping;
+  }
+
+  set fileGrouping(SpotlightFileGrouping value) {
+    ensureLoaded();
+    if (_fileGrouping == value) return;
+    _fileGrouping = value;
+    _save();
+  }
+
+  bool get showFileFilterChips {
+    ensureLoaded();
+    return _showFileFilterChips;
+  }
+
+  set showFileFilterChips(bool value) {
+    ensureLoaded();
+    if (_showFileFilterChips == value) return;
+    _showFileFilterChips = value;
+    _save();
+  }
+
+  bool get fileLiveThumbnails {
+    ensureLoaded();
+    return _fileLiveThumbnails;
+  }
+
+  set fileLiveThumbnails(bool value) {
+    ensureLoaded();
+    if (_fileLiveThumbnails == value) return;
+    _fileLiveThumbnails = value;
+    _save();
+  }
+
+  bool get fileTypeBadges {
+    ensureLoaded();
+    return _fileTypeBadges;
+  }
+
+  set fileTypeBadges(bool value) {
+    ensureLoaded();
+    if (_fileTypeBadges == value) return;
+    _fileTypeBadges = value;
+    _save();
+  }
+
+  SpotlightPanelWidthPreset get panelWidth {
+    ensureLoaded();
+    return _panelWidth;
+  }
+
+  set panelWidth(SpotlightPanelWidthPreset value) {
+    ensureLoaded();
+    if (_panelWidth == value) return;
+    _panelWidth = value;
+    _save();
+  }
+
+  SpotlightGlassTone get glassTone {
+    ensureLoaded();
+    return _glassTone;
+  }
+
+  set glassTone(SpotlightGlassTone value) {
+    ensureLoaded();
+    if (_glassTone == value) return;
+    _glassTone = value;
+    _save();
+  }
+
   bool get showGlobalFilterPills {
     ensureLoaded();
     return _showGlobalFilterPills;
@@ -194,6 +417,54 @@ class OmniSpotlightPrefs {
     ensureLoaded();
     if (_showGlobalFilterPills == value) return;
     _showGlobalFilterPills = value;
+    _save();
+  }
+
+  bool get showInlineCompletion {
+    ensureLoaded();
+    return _showInlineCompletion;
+  }
+
+  set showInlineCompletion(bool value) {
+    ensureLoaded();
+    if (_showInlineCompletion == value) return;
+    _showInlineCompletion = value;
+    _save();
+  }
+
+  bool get showScopeButtons {
+    ensureLoaded();
+    return _showScopeButtons;
+  }
+
+  set showScopeButtons(bool value) {
+    ensureLoaded();
+    if (_showScopeButtons == value) return;
+    _showScopeButtons = value;
+    _save();
+  }
+
+  bool get autoOpenPreview {
+    ensureLoaded();
+    return _autoOpenPreview;
+  }
+
+  set autoOpenPreview(bool value) {
+    ensureLoaded();
+    if (_autoOpenPreview == value) return;
+    _autoOpenPreview = value;
+    _save();
+  }
+
+  bool get spaceQuickLook {
+    ensureLoaded();
+    return _spaceQuickLook;
+  }
+
+  set spaceQuickLook(bool value) {
+    ensureLoaded();
+    if (_spaceQuickLook == value) return;
+    _spaceQuickLook = value;
     _save();
   }
 
@@ -229,7 +500,6 @@ class OmniSpotlightPrefs {
 
   void setScopeEnabled(OmniLauncherMode mode, bool enabled) {
     ensureLoaded();
-    // Always keep at least one scope enabled if user toggles off.
     if (!enabled && enabledScopes.length <= 1 && isScopeEnabled(mode)) {
       return;
     }
@@ -278,7 +548,19 @@ class OmniSpotlightPrefs {
         _appGridColumns != 7 ||
         !_showAppCategories ||
         !_showSuggestedAppsRow ||
+        _fileViewMode != 'grid' ||
+        _fileGridColumns != 5 ||
+        _fileGrouping != SpotlightFileGrouping.suggestedAndRecents ||
+        !_showFileFilterChips ||
+        !_fileLiveThumbnails ||
+        !_fileTypeBadges ||
+        _panelWidth != SpotlightPanelWidthPreset.standard ||
+        _glassTone != SpotlightGlassTone.luminous ||
         !_showGlobalFilterPills ||
+        !_showInlineCompletion ||
+        !_showScopeButtons ||
+        _autoOpenPreview ||
+        !_spaceQuickLook ||
         _footerMode != SpotlightFooterMode.auto;
   }
 
@@ -291,7 +573,19 @@ class OmniSpotlightPrefs {
     _appGridColumns = 7;
     _showAppCategories = true;
     _showSuggestedAppsRow = true;
+    _fileViewMode = 'grid';
+    _fileGridColumns = 5;
+    _fileGrouping = SpotlightFileGrouping.suggestedAndRecents;
+    _showFileFilterChips = true;
+    _fileLiveThumbnails = true;
+    _fileTypeBadges = true;
+    _panelWidth = SpotlightPanelWidthPreset.standard;
+    _glassTone = SpotlightGlassTone.luminous;
     _showGlobalFilterPills = true;
+    _showInlineCompletion = true;
+    _showScopeButtons = true;
+    _autoOpenPreview = false;
+    _spaceQuickLook = true;
     _footerMode = SpotlightFooterMode.auto;
     _save();
   }

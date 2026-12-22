@@ -271,7 +271,7 @@ class _MorphFadeValue extends Animation<double>
 class _DeclarativeSubpageTransitionState
     extends State<DeclarativeSubpageTransition>
     with SingleTickerProviderStateMixin {
-  static const KitSpringTuning _liquidGrow = KitSpringTuning(380, 0.88);
+  static const KitSpringTuning _liquidGrow = KitSpringTuning(400, 0.97);
   static const KitSpringTuning _plainGrow = KitSpringTuning(322, 1);
 
   static KitSpringTuning _growTuning(KitStyle style) => style.liquid

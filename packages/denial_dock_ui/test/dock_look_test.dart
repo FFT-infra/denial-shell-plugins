@@ -49,14 +49,15 @@ void main() {
   );
 
   // The macOS preset is the measured one: a blur counted in pixels, corners
-  // of 22, no shadow, 5 from the edge.
+  // of 20, padding of 7, no shadow, 5 from the edge.
   _expect(DockLook.mac.blur < DockLook.denial.blur, 'mac blurs less');
   _expect(
     (DockLook.mac.blurSigma! - 1.6).abs() < 1e-9,
     'mac blurs 1.6 logical pixels',
   );
   _expect(
-    DockLook.mac.radius == 22 &&
+    DockLook.mac.radius == 20 &&
+        DockLook.mac.padding == 7 &&
         DockLook.mac.shadow == 0 &&
         DockLook.mac.edgeMargin == 5,
     'mac geometry',

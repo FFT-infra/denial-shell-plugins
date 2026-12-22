@@ -48,6 +48,38 @@ enum KitDockPreviewStyle {
   }
 }
 
+/// Visual layout family for the global Alt-Tab / Cmd-Tab window switcher.
+enum KitSwitcherStyle {
+  iconBar,
+  thumbnailGrid,
+  compactList;
+
+  static KitSwitcherStyle parse(
+    Object? raw, {
+    KitSwitcherStyle fallback = KitSwitcherStyle.thumbnailGrid,
+  }) {
+    if (raw is String) {
+      final norm = raw.trim().toLowerCase();
+      if (norm == 'icon_bar' || norm == 'iconbar' || norm == 'macos') {
+        return KitSwitcherStyle.iconBar;
+      }
+      if (norm == 'thumbnail_grid' ||
+          norm == 'thumbnailgrid' ||
+          norm == 'win11' ||
+          norm == 'windows') {
+        return KitSwitcherStyle.thumbnailGrid;
+      }
+      if (norm == 'compact_list' || norm == 'compactlist' || norm == 'list') {
+        return KitSwitcherStyle.compactList;
+      }
+      for (final item in values) {
+        if (item.name == raw) return item;
+      }
+    }
+    return fallback;
+  }
+}
+
 /// Workspace indicator chrome variant on bars.
 enum KitWorkspaceChromeStyle {
   standard,
@@ -136,6 +168,15 @@ class KitChromeSpec {
     this.launcherSkin = 'spotlight',
     this.desktopIconsPolicy = 'mac',
     this.desktopIconCornerRadius,
+    this.barFontSize,
+    this.barMenuCompact = false,
+    this.popoverWidth,
+    this.popoverPadding,
+    this.switchWideCapsule = false,
+    this.switcherStyle = KitSwitcherStyle.thumbnailGrid,
+    this.switcherGroupByApp = false,
+    this.macWidgetGrid = false,
+    this.spotlightSoftSelection = false,
   });
 
   final KitSettingsSkin settingsSkin;
@@ -182,6 +223,16 @@ class KitChromeSpec {
   final String launcherSkin;
   final String desktopIconsPolicy;
   final double? desktopIconCornerRadius;
+  final double? barFontSize;
+  final bool barMenuCompact;
+  final double? popoverWidth;
+  final double? popoverPadding;
+  final bool switchWideCapsule;
+  final KitSwitcherStyle switcherStyle;
+  final bool switcherGroupByApp;
+  bool get switcherIconBar => switcherStyle == KitSwitcherStyle.iconBar;
+  final bool macWidgetGrid;
+  final bool spotlightSoftSelection;
 
   /// Canonical pure-data chrome table for each legacy [KitShellArchetype].
   static KitChromeSpec forArchetype(KitShellArchetype arch) => switch (arch) {
@@ -200,6 +251,15 @@ class KitChromeSpec {
       macHudLayout: true,
       islandMacMotion: true,
       islandDefaultObsidian: true,
+      barFontSize: 13.0,
+      barMenuCompact: true,
+      popoverWidth: 308.0,
+      popoverPadding: 14.0,
+      switchWideCapsule: true,
+      switcherStyle: KitSwitcherStyle.iconBar,
+      switcherGroupByApp: true,
+      macWidgetGrid: true,
+      spotlightSoftSelection: true,
     ),
     KitShellArchetype.denial => const KitChromeSpec(
       settingsSkin: KitSettingsSkin.macos,
@@ -278,6 +338,7 @@ class KitChromeSpec {
       launcherSkin: 'terminal',
       desktopIconsPolicy: 'omarchy',
       desktopIconCornerRadius: 2.0,
+      switcherStyle: KitSwitcherStyle.compactList,
     ),
     KitShellArchetype.gnome => const KitChromeSpec(
       settingsSkin: KitSettingsSkin.tonalPill,
@@ -298,6 +359,8 @@ class KitChromeSpec {
       contextMenuStyle: 'capsule',
       launcherSkin: 'grid',
       desktopIconsPolicy: 'capsule',
+      switcherStyle: KitSwitcherStyle.iconBar,
+      switcherGroupByApp: true,
     ),
     KitShellArchetype.cosmic => const KitChromeSpec(
       settingsSkin: KitSettingsSkin.tonalPill,
@@ -309,6 +372,8 @@ class KitChromeSpec {
       dockTerminology: KitDockTerminology.dock,
       dockMenuHasTail: false,
       dockMenuMinWidth: 186.0,
+      switcherStyle: KitSwitcherStyle.iconBar,
+      switcherGroupByApp: true,
       dockPreviewStyle: KitDockPreviewStyle.macos,
       dockPreviewRadius: 12.0,
       dockStackMacStyle: false,
@@ -448,6 +513,16 @@ class KitChromeSpec {
     'launcherSkin': launcherSkin,
     'desktopIconsPolicy': desktopIconsPolicy,
     'desktopIconCornerRadius': desktopIconCornerRadius,
+    'barFontSize': barFontSize,
+    'barMenuCompact': barMenuCompact,
+    'popoverWidth': popoverWidth,
+    'popoverPadding': popoverPadding,
+    'switchWideCapsule': switchWideCapsule,
+    'switcherStyle': switcherStyle.name,
+    'switcherGroupByApp': switcherGroupByApp,
+    'switcherIconBar': switcherIconBar,
+    'macWidgetGrid': macWidgetGrid,
+    'spotlightSoftSelection': spotlightSoftSelection,
   };
 
   static KitChromeSpec? fromJson(
@@ -562,6 +637,42 @@ class KitChromeSpec {
                       .clamp(0.0, 48.0)
                 : null)
           : b.desktopIconCornerRadius,
+      barFontSize: raw.containsKey('barFontSize')
+          ? (raw['barFontSize'] is num &&
+                    (raw['barFontSize'] as num).isFinite
+                ? (raw['barFontSize'] as num).toDouble().clamp(11.0, 20.0)
+                : null)
+          : b.barFontSize,
+      barMenuCompact: bVal('barMenuCompact', b.barMenuCompact),
+      popoverWidth: raw.containsKey('popoverWidth')
+          ? (raw['popoverWidth'] is num &&
+                    (raw['popoverWidth'] as num).isFinite
+                ? (raw['popoverWidth'] as num).toDouble().clamp(240.0, 440.0)
+                : null)
+          : b.popoverWidth,
+      popoverPadding: raw.containsKey('popoverPadding')
+          ? (raw['popoverPadding'] is num &&
+                    (raw['popoverPadding'] as num).isFinite
+                ? (raw['popoverPadding'] as num).toDouble().clamp(6.0, 24.0)
+                : null)
+          : b.popoverPadding,
+      switchWideCapsule: bVal('switchWideCapsule', b.switchWideCapsule),
+      switcherStyle: raw.containsKey('switcherStyle')
+          ? KitSwitcherStyle.parse(
+              raw['switcherStyle'],
+              fallback: b.switcherStyle,
+            )
+          : (raw['switcherIconBar'] is bool
+                ? ((raw['switcherIconBar'] as bool)
+                      ? KitSwitcherStyle.iconBar
+                      : KitSwitcherStyle.thumbnailGrid)
+                : b.switcherStyle),
+      switcherGroupByApp: bVal('switcherGroupByApp', b.switcherGroupByApp),
+      macWidgetGrid: bVal('macWidgetGrid', b.macWidgetGrid),
+      spotlightSoftSelection: bVal(
+        'spotlightSoftSelection',
+        b.spotlightSoftSelection,
+      ),
     );
   }
 }

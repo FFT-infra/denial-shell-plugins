@@ -39,7 +39,7 @@ abstract final class KitMotion {
   // stay separate rather than being merged.
 
   /// A menu appearing under its title.
-  static const Duration menuOpen = Duration(milliseconds: 60);
+  static const Duration menuOpen = Duration(milliseconds: 45);
 
   /// A press's answer: a control easing under a finger, a menu's rows fading
   /// in, a panel opening under a title.
@@ -55,7 +55,7 @@ abstract final class KitMotion {
   static const Duration ease = Duration(milliseconds: 140);
 
   /// A menu leaving.
-  static const Duration menuExit = Duration(milliseconds: 150);
+  static const Duration menuExit = Duration(milliseconds: 115);
 
   /// A control's fill or opacity after a change.
   static const Duration fill = Duration(milliseconds: 160);

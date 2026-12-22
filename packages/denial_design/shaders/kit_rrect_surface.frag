@@ -195,6 +195,13 @@ void main() {
       float ga = uStrokeColor.a * uTail * glowT;
       vec4 glow = vec4(uStrokeColor.rgb * ga, ga);
       base = glow + base * (1.0 - ga);
+    } else if (uEdgeMode < 0.5) {
+      // Full-perimeter 3D glass-wall inward caustic glow (macOS 27 Clear pill).
+      float depth = max(-d, 0.0);
+      float glowT = pow(clamp(1.0 - depth / max(uReach, 1e-4), 0.0, 1.0), 2.15);
+      float ga = uStrokeColor.a * uTail * glowT;
+      vec4 glow = vec4(uStrokeColor.rgb * ga, ga);
+      base = glow + base * (1.0 - ga);
     }
   }
 

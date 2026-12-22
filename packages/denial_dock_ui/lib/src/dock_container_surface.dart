@@ -874,6 +874,7 @@ extension _DockContainerSurface on _DockContainerState {
                   ? DockLaunchFeedback.pulse
                   : _motion.launchFeedback(settings.launchFeedback),
               indicatorStyle: _fit.indicator,
+              multiWindowDots: settings.multiWindowDots,
               markerColor: _look.markerColor,
               hoverPreviews: settings.hoverPreviews,
               previewStyle: settings.previewStyle,

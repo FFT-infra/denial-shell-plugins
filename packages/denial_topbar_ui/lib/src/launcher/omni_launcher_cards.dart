@@ -57,12 +57,149 @@ Widget buildOmniEntryArtwork({
       }
     }
   }
+  if (entry.mode == OmniLauncherMode.calc) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[Color(0xFF475569), Color(0xFF1E293B)],
+        ),
+        borderRadius: BorderRadius.circular((size * 0.24).clamp(6.0, 10.0)),
+      ),
+      alignment: Alignment.center,
+      child: Icon(
+        Icons.calculate_rounded,
+        size: size * 0.60,
+        color: const Color(0xFFFFFFFF),
+      ),
+    );
+  }
+  if (entry.mode == OmniLauncherMode.clipboard) {
+    final isImg = entry.clipboardIsImage;
+    if (isImg) {
+      return Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: <Color>[Color(0xFF42A5F5), Color(0xFF1E88E5)],
+          ),
+          borderRadius: BorderRadius.circular((size * 0.24).clamp(6.0, 10.0)),
+        ),
+        alignment: Alignment.center,
+        child: Icon(
+          Icons.image_rounded,
+          size: size * 0.54,
+          color: const Color(0xFFFFFFFF),
+        ),
+      );
+    }
+    final pageW = (size * 0.78).clamp(22.0, 32.0);
+    final pageH = (size * 0.92).clamp(26.0, 36.0);
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Center(
+        child: Container(
+          width: pageW,
+          height: pageH,
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 6),
+          decoration: BoxDecoration(
+            color: dark ? const Color(0xFF32343C) : const Color(0xFFFCFCFE),
+            borderRadius: BorderRadius.circular(5),
+            border: Border.all(
+              color: (dark ? const Color(0xFFFFFFFF) : const Color(0xFF000000))
+                  .withValues(alpha: dark ? 0.16 : 0.12),
+              width: 0.6,
+            ),
+            boxShadow: const <BoxShadow>[
+              BoxShadow(
+                color: Color(0x14000000),
+                blurRadius: 3,
+                offset: Offset(0, 1),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              for (final frac in const <double>[1.0, 0.86, 0.94, 0.62])
+                FractionallySizedBox(
+                  widthFactor: frac,
+                  child: Container(
+                    height: 1.8,
+                    decoration: BoxDecoration(
+                      color:
+                          (dark
+                                  ? const Color(0xFFFFFFFF)
+                                  : const Color(0xFF000000))
+                              .withValues(alpha: dark ? 0.28 : 0.20),
+                      borderRadius: BorderRadius.circular(1),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+  if (entry.mode == OmniLauncherMode.actions) {
+    final actionId = (entry.actionId ?? entry.id).toLowerCase();
+    final (Color top, Color bottom) = actionId.startsWith('capture.')
+        ? (const Color(0xFF38BDF8), const Color(0xFF0284C7))
+        : actionId.startsWith('media.')
+        ? (const Color(0xFFFB7185), const Color(0xFFE11D48))
+        : actionId.startsWith('audio.')
+        ? (const Color(0xFFF472B6), const Color(0xFFDB2777))
+        : actionId.startsWith('workspace.') || actionId.startsWith('window.')
+        ? (const Color(0xFF818CF8), const Color(0xFF4F46E5))
+        : actionId.startsWith('dock.')
+        ? (const Color(0xFFA78BFA), const Color(0xFF7C3AED))
+        : actionId.startsWith('power.')
+        ? (const Color(0xFF34D399), const Color(0xFF059669))
+        : actionId.startsWith('panel.') || actionId.startsWith('omni_launcher.')
+        ? (const Color(0xFF60A5FA), const Color(0xFF2563EB))
+        : (const Color(0xFF94A3B8), const Color(0xFF475569));
+    final radius = (size * 0.26).clamp(7.0, 11.0);
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[top, bottom],
+        ),
+        borderRadius: BorderRadius.circular(radius),
+        boxShadow: const <BoxShadow>[
+          BoxShadow(
+            color: Color(0x1C000000),
+            blurRadius: 4,
+            offset: Offset(0, 1.5),
+          ),
+        ],
+      ),
+      alignment: Alignment.center,
+      child: Icon(
+        kitIconForName(entry.iconName),
+        size: size * 0.54,
+        color: const Color(0xFFFFFFFF),
+      ),
+    );
+  }
   return Container(
     width: size,
     height: size,
     decoration: BoxDecoration(
       color: accent.withValues(alpha: dark ? 0.18 : 0.12),
-      borderRadius: BorderRadius.circular(7),
+      borderRadius: BorderRadius.circular((size * 0.24).clamp(6.0, 10.0)),
     ),
     alignment: Alignment.center,
     child: Icon(kitIconForName(entry.iconName), size: size * 0.56, color: accent),

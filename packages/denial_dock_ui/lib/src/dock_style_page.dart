@@ -642,6 +642,16 @@ extension _DockStylePage on _DockSettingsPanelState {
             ],
             onChanged: (v) => _controller.setIndicatorStyle(v),
           ),
+          if (fit.indicator == DockIndicatorStyle.dot)
+            KitSettingsToggle(
+              label: _t('Multiple dots per window', '按窗口数显示多个圆点'),
+              note: _t(
+                'Off by default for a single macOS running dot; turn on to show up to 3 dots by window count.',
+                '默认关闭，保持原生 macOS 单圆点；开启后按打开窗口数显示 1 至 3 颗圆点。',
+              ),
+              value: settings.multiWindowDots,
+              onChanged: (v) => _controller.setMultiWindowDots(v),
+            ),
           KitSettingsSegmentedRow<DockMarkerColor>(
             label: _t('Marker color', '标记颜色'),
             value: look.markerColor,

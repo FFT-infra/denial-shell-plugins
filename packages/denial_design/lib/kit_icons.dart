@@ -600,22 +600,32 @@ IconData kitIconForName(
     'rectangle.stack' ||
     'internaldrive' ||
     'storage' => KitIcons.rectangleStack,
-    'play.fill' || 'play' || 'media' => KitIcons.playFill,
+    'play.fill' || 'play' || 'playpause' || 'media' => KitIcons.playFill,
     'pause.fill' || 'pause' => KitIcons.pauseFill,
     'stop.fill' || 'stop' => KitIcons.stopFill,
     'backward' => KitIcons.backward,
     'forward' => KitIcons.forward,
-    'backward.fill' => KitIcons.backwardFill,
-    'forward.fill' => KitIcons.forwardFill,
+    'backward.fill' || 'backward.end' => KitIcons.backwardFill,
+    'forward.fill' || 'forward.end' => KitIcons.forwardFill,
     'speaker.wave.3.fill' ||
     'speaker.wave.3' ||
+    'speaker.wave.2' ||
     'speaker' ||
     'volume' ||
     'audio' => KitIcons.volumeUp,
+    'speaker.wave.1' => KitIcons.volumeDown,
     'speaker.slash' || 'volume.mute' => KitIcons.speakerSlashFill,
     'headphones' => KitIcons.headphones,
-    'sun.max.fill' || 'sun.max' || 'sun' || 'brightness' => KitIcons.sunMaxFill,
-    'moon.fill' || 'moon' || 'focus' || 'dnd' => KitIcons.moonFill,
+    'sun.max.fill' ||
+    'sun.max' ||
+    'sun' ||
+    'brightness' ||
+    'cup.and.saucer' => KitIcons.sunMaxFill,
+    'moon.fill' ||
+    'moon' ||
+    'focus' ||
+    'dnd' ||
+    'circle.lefthalf.filled' => KitIcons.moonFill,
     'wifi' || 'network' => KitIcons.wifi,
     'wifi.slash' => KitIcons.wifiSlash,
     'bluetooth' => KitIcons.bluetooth,
@@ -629,15 +639,18 @@ IconData kitIconForName(
     'plus.circle' => KitIcons.plusCircle,
     'minus.circle' => KitIcons.minusCircle,
     'info' || 'info.circle' => KitIcons.ellipsis,
-    'camera' || 'screenshot' => KitIcons.camera,
+    'camera' || 'camera.fill' || 'screenshot' => KitIcons.camera,
     'photo' || 'image' => KitIcons.photo,
-    'paintbrush' || 'paintbrush.fill' || 'colorize' => KitIcons.paintbrushFill,
+    'paintbrush' ||
+    'paintbrush.fill' ||
+    'eyedropper' ||
+    'colorize' => KitIcons.paintbrushFill,
     'gearshape' || 'gear' || 'settings' => KitIcons.gear,
     'bell.fill' || 'bell' || 'notifications' => KitIcons.bellFill,
-    'bell.slash' => KitIcons.bellSlash,
+    'bell.slash' || 'eye.slash' => KitIcons.bellSlash,
     'folder' => KitIcons.folder,
     'doc' || 'doc.text' => KitIcons.doc,
-    'clipboard' => KitIcons.clipboard,
+    'clipboard' || 'doc.on.clipboard' => KitIcons.clipboard,
     'globe' => KitIcons.globe,
     'vpn' || 'lock.shield' || 'lock.shield.fill' => KitIcons.lockShieldFill,
     'shield' => KitIcons.shield,
@@ -658,12 +671,14 @@ IconData kitIconForName(
       KitIcons.cloudBoltRainFill,
     'drop' || 'drop.fill' || 'humidity' => KitIcons.dropFill,
     'wind' => KitIcons.wind,
-    'magnifyingglass' || 'search' => KitIcons.search,
-    'bolt' || 'bolt.fill' => KitIcons.boltFill,
+    'magnifyingglass' ||
+    'plus.magnifyingglass' ||
+    'search' => KitIcons.search,
+    'bolt' || 'bolt.fill' || 'bolt.circle' || 'gauge' => KitIcons.boltFill,
     'power' || 'power.circle' || 'shutdown' => KitIcons.power,
     'lock' || 'lock.fill' => KitIcons.lockFill,
     'heart.fill' || 'heart' => KitIcons.heartFill,
-    'star.fill' || 'star' || 'sparkles' => KitIcons.sparkles,
+    'star.fill' || 'star' || 'sparkles' || 'leaf' || 'pin' => KitIcons.sparkles,
     'flame.fill' || 'flame' || 'temp' => KitIcons.flameFill,
     'checkmark' || 'checklist' => KitIcons.checkmark,
     'xmark' || 'close' => KitIcons.xmark,
@@ -672,9 +687,22 @@ IconData kitIconForName(
     'chevron.down' => KitIcons.chevronDown,
     'chevron.up' => KitIcons.chevronUp,
     'display' || 'desktopcomputer' => KitIcons.desktopcomputer,
-    'macwindow' || 'window' => KitIcons.macwindow,
-    'square.grid' || 'square.grid.2x2' || 'grid' => KitIcons.squareGrid,
-    'sliders' || 'slider.horizontal.3' => KitIcons.sliderHorizontal3,
+    'macwindow' ||
+    'window' ||
+    'capsule' ||
+    'menubar.rectangle' ||
+    'dock.rectangle' ||
+    'dock.arrow.down.rectangle' ||
+    'sidebar.left' ||
+    'rectangle.3.group' => KitIcons.macwindow,
+    'square.grid' ||
+    'square.grid.2x2' ||
+    'square.grid.3x3' ||
+    'grid' => KitIcons.squareGrid,
+    'sliders' ||
+    'slider.horizontal.3' ||
+    'switch.2' ||
+    'list.bullet' => KitIcons.sliderHorizontal3,
     'trash' => KitIcons.trash,
     'person' || 'user' => KitIcons.person,
     'house' || 'home' => KitIcons.house,

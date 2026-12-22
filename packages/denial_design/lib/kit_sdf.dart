@@ -298,7 +298,15 @@ class _RenderKitSdfSurface extends RenderProxyBox {
           final widthPx = size.width * scaleX;
           final heightPx = size.height * scaleY;
           final radiusPx = _radius * scale;
-          final strokePx = _strokeWidth * scale;
+          final rawStrokePx = _strokeWidth * scale;
+          // On @1x non-HiDPI displays, a 0.5pt hairline falls below 1 physical
+          // pixel and smears into a fuzzy gray band. Snap sub-pixel strokes to
+          // 1 physical pixel while preserving their optical luminance weight.
+          final bool snap1xHairline = rawStrokePx > 0.0 && rawStrokePx < 1.0;
+          final strokePx = snap1xHairline ? 1.0 : rawStrokePx;
+          final strokeAlpha = snap1xHairline
+              ? (_strokeColor.a * rawStrokePx).clamp(0.0, 1.0)
+              : _strokeColor.a;
           final reachPx = _reach * scale;
           final edgeMode = switch (_edges) {
             KitEdges.all => 0.0,
@@ -323,7 +331,7 @@ class _RenderKitSdfSurface extends RenderProxyBox {
             ..setFloat(12, _strokeColor.r)
             ..setFloat(13, _strokeColor.g)
             ..setFloat(14, _strokeColor.b)
-            ..setFloat(15, _strokeColor.a)
+            ..setFloat(15, strokeAlpha)
             ..setFloat(16, strokePx)
             ..setFloat(17, _outside ? 1.0 : 0.0)
             ..setFloat(18, edgeMode)

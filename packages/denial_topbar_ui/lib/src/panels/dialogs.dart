@@ -37,7 +37,7 @@ class DialogButton extends StatelessWidget {
     onTap: onTap,
     primary: primary,
     destructive: destructive,
-    height: 30,
+    height: KitStyle.of(context).chrome.barMenuCompact ? 28 : 30,
     minWidth: 78,
   );
 }
@@ -64,9 +64,16 @@ class MacAlertLayout extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = context.shellTheme;
     final ink = theme.colors.textPrimary;
+    final macAlert = KitStyle.of(context).chrome.barMenuCompact;
+    final iconExtent = macAlert ? 64.0 : 58.0;
     return KitWindowHandle(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(22, 20, 22, 18),
+        padding: EdgeInsets.fromLTRB(
+          macAlert ? 20 : 22,
+          macAlert ? 20 : 20,
+          macAlert ? 20 : 22,
+          macAlert ? 16 : 18,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -75,8 +82,8 @@ class MacAlertLayout extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 SizedBox(
-                  width: 58,
-                  height: 58,
+                  width: iconExtent,
+                  height: iconExtent,
                   child: Center(child: leading),
                 ),
                 const SizedBox(width: 16),
@@ -87,9 +94,9 @@ class MacAlertLayout extends StatelessWidget {
                       Text(
                         title,
                         style: BarType.title.copyWith(
-                          fontSize: 15,
+                          fontSize: macAlert ? 13 : 15,
                           fontWeight: FontWeight.w700,
-                          height: 1.28,
+                          height: 1.25,
                           color: ink,
                         ),
                       ),
@@ -98,9 +105,9 @@ class MacAlertLayout extends StatelessWidget {
                         Text(
                           message!,
                           style: BarType.caption.copyWith(
-                            fontSize: 12.5,
+                            fontSize: macAlert ? 13 : 12.5,
                             height: 1.38,
-                            color: ink.withValues(alpha: 0.72),
+                            color: ink.withValues(alpha: 0.78),
                           ),
                         ),
                       ],
@@ -128,7 +135,8 @@ class MacAlertLayout extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: <Widget>[
                         for (var i = actions.length - 1; i >= 0; i--) ...<Widget>[
-                          if (i < actions.length - 1) const SizedBox(height: 8),
+                          if (i < actions.length - 1)
+                            SizedBox(height: macAlert ? 6 : 8),
                           actions[i],
                         ],
                       ],
@@ -138,7 +146,7 @@ class MacAlertLayout extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: <Widget>[
                       for (var i = 0; i < actions.length; i++) ...<Widget>[
-                        if (i > 0) const SizedBox(width: 10),
+                        if (i > 0) SizedBox(width: macAlert ? 8 : 10),
                         actions[i],
                       ],
                     ],
@@ -165,7 +173,7 @@ class ConfirmDialog extends StatelessWidget {
     super.key,
   });
 
-  static const double width = 280;
+  static const double width = 260;
 
   final Widget? mark;
   final String title;
@@ -177,20 +185,28 @@ class ConfirmDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = context.shellTheme;
+    final macAlert = KitStyle.of(context).chrome.barMenuCompact;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 24, 20, 18),
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
       child: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: macAlert
+            ? CrossAxisAlignment.start
+            : CrossAxisAlignment.center,
         children: <Widget>[
           if (mark != null) ...<Widget>[
-            SizedBox(width: 52, height: 52, child: mark),
+            SizedBox(
+              width: macAlert ? 64 : 52,
+              height: macAlert ? 64 : 52,
+              child: mark,
+            ),
             const SizedBox(height: 14),
           ],
           Text(
             title,
-            textAlign: TextAlign.center,
+            textAlign: macAlert ? TextAlign.left : TextAlign.center,
             style: BarType.title.copyWith(
-              fontSize: 14,
+              fontSize: macAlert ? 13 : 14,
               fontWeight: FontWeight.w700,
               color: theme.colors.textPrimary,
             ),
@@ -198,13 +214,13 @@ class ConfirmDialog extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             detail,
-            textAlign: TextAlign.center,
+            textAlign: macAlert ? TextAlign.left : TextAlign.center,
             style: BarType.caption.copyWith(
-              fontSize: 12,
+              fontSize: macAlert ? 13 : 12,
               color: theme.colors.textSecondary,
             ),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 16),
           Row(
             children: <Widget>[
               Expanded(

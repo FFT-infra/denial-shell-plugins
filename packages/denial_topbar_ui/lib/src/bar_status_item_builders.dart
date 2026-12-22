@@ -101,9 +101,9 @@ class BarKeyboardStatusItem extends ConsumerWidget {
           secondaryOpen: secondaryOpen,
           tooltip: '${context.tr('Switch keyboard layout')}: $tipLabel',
           child: Container(
-            height: 17,
-            constraints: const BoxConstraints(minWidth: 22),
-            padding: EdgeInsets.symmetric(horizontal: isCjkSingle ? 4 : 4.5),
+            height: 18,
+            constraints: const BoxConstraints(minWidth: 24),
+            padding: EdgeInsets.symmetric(horizontal: isCjkSingle ? 4 : 4),
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: imActive
@@ -115,15 +115,19 @@ class BarKeyboardStatusItem extends ConsumerWidget {
                 width: 1.0,
               ),
             ),
-            child: Text(
-              badge,
-              maxLines: 1,
-              style: BarType.caption.copyWith(
-                fontSize: isCjkSingle ? 10.5 : 9.8,
-                fontWeight: FontWeight.w700,
-                height: 1.05,
-                letterSpacing: isCjkSingle ? 0 : 0.2,
-                color: ink,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                badge,
+                maxLines: 1,
+                textScaler: TextScaler.noScaling,
+                style: BarType.caption.copyWith(
+                  fontSize: isCjkSingle ? 11.0 : 10.0,
+                  fontWeight: FontWeight.w700,
+                  height: 1.05,
+                  letterSpacing: isCjkSingle ? 0 : 0.15,
+                  color: ink,
+                ),
               ),
             ),
           ),

@@ -6,6 +6,7 @@ import 'package:denial_design/kit_output_target.dart' show isTargetOutputActive;
 import 'package:denial_design/kit_style.dart'
     show
         KitBarMonitorOverride,
+        KitScaleScope,
         KitThemed,
         kitBarMonitorOverrides,
         kitDesktopEditMode,
@@ -24,7 +25,7 @@ import 'package:denial_flutter_sdk/services.dart' show ShellServices;
 import 'package:denial_flutter_sdk/state.dart'
     show displayLayoutProvider, shellControllerProvider;
 import 'package:denial_flutter_sdk/surfaces.dart'
-    show ShellSurfaceEnvironment, ShellSurfacePlacement;
+    show ShellScaleViewport, ShellSurfaceEnvironment, ShellSurfacePlacement;
 import 'package:denial_module_engine/kit_module_runtime.dart'
     show
         KitActionShortcutsScope,
@@ -61,6 +62,7 @@ import 'screenshot_selection_overlay.dart';
 import 'stage_manager_overlay.dart';
 import 'shell_ime_candidate_overlay.dart';
 import 'shell_ime_switch_hud.dart';
+import 'shell_overlay_slot_policy.dart';
 import 'window_switcher_overlay.dart';
 import 'shell_desktop_layer_helper.dart';
 import 'shell_desktop_widgets_store.dart';
@@ -749,8 +751,20 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
         (!kitDesktopIconsPrimaryOutputOnly.value || env.isMainOutput);
     final lowBatteryDowngrade =
         kitGlassBatterySaver.value && kitLowBatteryActive.value;
+    final desktopGeo = _resolveDesktopScale(
+      env: env,
+      workArea: workArea,
+      isDesktopSurfaceLayer: isDesktopSurfaceLayer,
+    );
+    final desktopRelativeScale = desktopGeo.scale;
+    final desktopWorkArea = desktopGeo.workArea;
     final outputWidgetBounds = isDesktopSurfaceLayer
-        ? _resolveLiveWidgetBounds(matching, env, workArea)
+        ? _resolveLiveWidgetBounds(
+            matching,
+            env,
+            workArea,
+            scale: desktopRelativeScale,
+          )
         : const <String, DesktopRect>{};
     final allOutputs = <({String name, Rect logicalRect})>[
       for (final o in realOutputs) (name: o.name, logicalRect: o.logicalRect),
@@ -785,7 +799,7 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
       if (desktopIconsVisible)
         _buildDesktopIconsOverlay(
           env: env,
-          workArea: workArea,
+          workArea: desktopWorkArea,
           manifest: manifest,
           occluded: desktopOccluded,
           editing: editing,
@@ -832,6 +846,7 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
             allOutputs: allOutputs,
             onEditChanged: _onChanged,
             manifestDataSources: manifest.dataSources,
+            scale: desktopRelativeScale,
           ),
       if (widget.layer == ShellSurfaceLayerSpec.desktopControls &&
           editing &&
@@ -840,7 +855,10 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
         Positioned.fill(
           child: DesktopCanvasGuidesOverlay(
             outputName: env.output.name,
-            outputSize: env.output.logicalRect.size,
+            outputSize: Size(
+              env.output.logicalRect.width / desktopRelativeScale,
+              env.output.logicalRect.height / desktopRelativeScale,
+            ),
           ),
         ),
       if (widget.layer == ShellSurfaceLayerSpec.aboveWindows &&
@@ -884,6 +902,7 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
         ),
       if (widget.layer == ShellSurfaceLayerSpec.aboveWindows && !env.locked)
         ..._buildOutputAboveWindowsOverlays(
+          manifest: manifest,
           env: env,
           services: widget.services,
           isActiveOutput: isActiveOverlayTarget,
@@ -900,7 +919,10 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
     if (children.isEmpty) return const SizedBox.shrink();
     Widget layerStack = Stack(fit: StackFit.expand, children: children);
     if (isDesktopSurfaceLayer) {
-      layerStack = ShellInputBelowWindows(child: layerStack);
+      layerStack = _wrapRelativeScale(
+        env: env,
+        child: ShellInputBelowWindows(child: layerStack),
+      );
     }
     return KitActionShortcutsScope(
       outputName: env.output.name,
@@ -970,13 +992,15 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
   Map<String, DesktopRect> _resolveLiveWidgetBounds(
     List<ShellSurfaceSpec> matching,
     ShellSurfaceEnvironment env,
-    ShellRect workArea,
-  ) => <String, DesktopRect>{
+    ShellRect workArea, {
+    double scale = 1.0,
+  }) => <String, DesktopRect>{
     for (final s in matching)
       s.id: resolveDesktopLayerSurfaceBounds(
         surface: s,
         env: env,
         workArea: workArea,
+        scale: scale,
       ),
     ...desktopWidgetCanvasBoundsForOutput(env.output.name),
   };
@@ -1057,81 +1081,160 @@ Widget _buildFullScreenOsdSurface({
   required ShellRect workArea,
   required List<KitModDataSource> manifestDataSources,
 }) => Positioned.fill(
-  child: ShellSurfaceHostScope(
-    surface: surface,
-    environment: env,
-    services: services,
-    edgeOffset: 0,
-    workArea: workArea,
-    child: KitModPanelScope(
-      callbacks: KitModPanelCallbacks(
-        surfaceId: surface.id,
-        output: env.output,
-      ),
-      child: KitModRenderer(
-        key: ValueKey<String>('${env.output.name}:${surface.id}'),
-        spec: surface.toModSpec(manifestDataSources: manifestDataSources),
-        host: KitModHost.widget,
-        interactive: true,
+  child: _wrapRelativeScale(
+    env: env,
+    child: ShellSurfaceHostScope(
+      surface: surface,
+      environment: env,
+      services: services,
+      edgeOffset: 0,
+      workArea: workArea,
+      child: KitModPanelScope(
+        callbacks: KitModPanelCallbacks(
+          surfaceId: surface.id,
+          output: env.output,
+        ),
+        child: KitModRenderer(
+          key: ValueKey<String>('${env.output.name}:${surface.id}'),
+          spec: surface.toModSpec(manifestDataSources: manifestDataSources),
+          host: KitModHost.widget,
+          interactive: true,
+        ),
       ),
     ),
   ),
 );
 
+({double scale, ShellRect workArea}) _resolveDesktopScale({
+  required ShellSurfaceEnvironment env,
+  required ShellRect workArea,
+  required bool isDesktopSurfaceLayer,
+}) {
+  if (!isDesktopSurfaceLayer) return (scale: 1.0, workArea: workArea);
+  final hostScale = env.shellScale > 0 ? env.shellScale : 1.0;
+  final effectiveScale = resolveKitScale(env.shellScale, kitShellScale.value);
+  final rel = effectiveScale / hostScale;
+  if ((rel - 1.0).abs() <= 0.005) return (scale: 1.0, workArea: workArea);
+  final out = env.output.logicalRect;
+  return (
+    scale: rel,
+    workArea: ShellRect(
+      left: out.left + (workArea.left - out.left) / rel,
+      top: out.top + (workArea.top - out.top) / rel,
+      width: workArea.width / rel,
+      height: workArea.height / rel,
+    ),
+  );
+}
+
+Widget _wrapRelativeScale({
+  required ShellSurfaceEnvironment env,
+  required Widget child,
+  bool wrapInStack = false,
+}) {
+  final hostScale = env.shellScale > 0 ? env.shellScale : 1.0;
+  final effectiveScale = resolveKitScale(env.shellScale, kitShellScale.value);
+  final relativeScale = effectiveScale / hostScale;
+  final inner = wrapInStack
+      ? Stack(fit: StackFit.expand, children: <Widget>[child])
+      : child;
+  final scoped = KitScaleScope(effectiveScale: effectiveScale, child: inner);
+  return (relativeScale - 1.0).abs() > 0.005
+      ? ShellScaleViewport(scale: relativeScale, child: scoped)
+      : scoped;
+}
+
 List<Widget> _buildOutputAboveWindowsOverlays({
+  required ShellManifest manifest,
   required ShellSurfaceEnvironment env,
   required ShellServices services,
   required bool isActiveOutput,
   required bool showActiveOverlays,
   required double topBarHeight,
-}) => <Widget>[
-  if (!env.wallpaperSelectorVisible && !env.fullscreen)
-    Positioned.fill(
-      child: StageManagerOverlay(
-        monitorId: env.output.monitorId,
-        outputRect: env.output.logicalRect,
+}) {
+  final policy = BaseOverlayFallbackPolicy.forManifest(manifest);
+  return <Widget>[
+    if (!env.wallpaperSelectorVisible && !env.fullscreen)
+      Positioned.fill(
+        child: _wrapRelativeScale(
+          env: env,
+          child: StageManagerOverlay(
+            monitorId: env.output.monitorId,
+            outputRect: env.output.logicalRect,
+            services: services,
+          ),
+        ),
+      ),
+    if (!env.fullscreen)
+      Positioned.fill(
+        child: ScreenCornersOverlay(
+          outputName: env.output.name,
+          monitorId: env.output.monitorId,
+          isPrimary: env.isMainOutput,
+          isActive: isActiveOutput,
+        ),
+      ),
+    if (policy.mountBaseOsdHud)
+      Positioned.fill(
+        child: BarHudOverlayHost(
+          environment: env,
+          isActiveOutput: isActiveOutput,
+        ),
+      ),
+    if (showActiveOverlays)
+      ..._buildActiveAboveWindowsOverlays(
+        policy: policy,
+        env: env,
         services: services,
+        topBarHeight: topBarHeight,
       ),
-    ),
-  if (!env.fullscreen)
-    Positioned.fill(
-      child: ScreenCornersOverlay(
-        outputName: env.output.name,
-        monitorId: env.output.monitorId,
-        isPrimary: env.isMainOutput,
-        isActive: isActiveOutput,
-      ),
-    ),
-  Positioned.fill(
-    child: BarHudOverlayHost(
-      environment: env,
-      isActiveOutput: isActiveOutput,
-    ),
-  ),
-  if (showActiveOverlays)
-    ..._buildActiveAboveWindowsOverlays(
-      env: env,
-      services: services,
-      topBarHeight: topBarHeight,
-    ),
-];
+  ];
+}
 
 List<Widget> _buildActiveAboveWindowsOverlays({
+  required BaseOverlayFallbackPolicy policy,
   required ShellSurfaceEnvironment env,
   required ShellServices services,
   required double topBarHeight,
 }) => <Widget>[
-  ShellNotificationBannerHost(
-    environment: env,
-    services: services,
-    topBarHeight: topBarHeight,
+  if (policy.mountBaseNotificationBanner)
+    ShellNotificationBannerHost(
+      environment: env,
+      services: services,
+      topBarHeight: topBarHeight,
+    ),
+  Positioned.fill(
+    child: _wrapRelativeScale(
+      env: env,
+      wrapInStack: true,
+      child: const ShellToastHost(),
+    ),
   ),
-  const ShellToastHost(),
   const ScreenshotSelectionOverlayHost(),
-  const ScreenshotFloatingCardHost(),
+  Positioned.fill(
+    child: _wrapRelativeScale(
+      env: env,
+      wrapInStack: true,
+      child: const ScreenshotFloatingCardHost(),
+    ),
+  ),
   const ShellImeCandidateOverlay(),
-  const ShellImeSwitchHudOverlay(),
-  WindowSwitcherOverlayHost(services: services),
+  if (policy.mountBaseImeHud)
+    Positioned.fill(
+      child: _wrapRelativeScale(
+        env: env,
+        wrapInStack: true,
+        child: const ShellImeSwitchHudOverlay(),
+      ),
+    ),
+  if (policy.mountBaseWindowSwitcher)
+    Positioned.fill(
+      child: _wrapRelativeScale(
+        env: env,
+        wrapInStack: true,
+        child: WindowSwitcherOverlayHost(services: services),
+      ),
+    ),
 ];
 
 Widget _positionedEdgeBox({

@@ -97,6 +97,9 @@ class DockSettingsController extends AsyncNotifier<DockSettings> {
   Future<void> setIndicatorStyle(DockIndicatorStyle style) =>
       _update((current) => current.copyWith(indicatorStyle: style));
 
+  Future<void> setMultiWindowDots(bool enabled) =>
+      _update((current) => current.copyWith(multiWindowDots: enabled));
+
   /// Puts values a look brings back on the look's own; [keys] are the
   /// names [DockMetrics] knows them under.
   Future<void> followLook(List<String> keys) => _update((current) {

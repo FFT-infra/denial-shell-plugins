@@ -252,49 +252,77 @@ class _BarButtonState extends State<BarButton> {
         widget.height ??
         (BarCrossExtentScope.maybeOf(context)?.clamp(24.0, 36.0).toDouble() ??
             BarTokens.itemHeight);
+    final pillH = effectiveHeight - BarTokens.itemInsetY * 2;
+    final bool macWideStatusPill =
+        widget.width != null &&
+        style.chrome.macHudLayout &&
+        !style.flat &&
+        widget.width! < 38.0;
+    final pillColor = openOrPressed
+        ? (lightInk ? const Color(0xffffffff) : const Color(0xff000000))
+              .withValues(alpha: fillAlpha)
+        : const Color(0x00000000);
+    final pillBorder = borderAlpha > 0
+        ? BoxDecoration(
+            borderRadius: BorderRadius.circular(style.corner(widget.radius)),
+            border: Border.all(
+              color: ink.withValues(alpha: borderAlpha),
+              width: 1.0,
+            ),
+          )
+        : null;
     Widget content = SizedBox(
       width: widget.width,
       height: effectiveHeight,
-      child: Center(
-        widthFactor: widget.width == null ? 1.0 : null,
-        child: AnimatedContainer(
-          duration: pillDuration,
-          curve: KitMotion.out,
-          width: widget.width == null
-              ? null
-              : widget.width! - BarTokens.itemInsetX * 2,
-          height: effectiveHeight - BarTokens.itemInsetY * 2,
-          padding: widget.width == null ? widget.padding : EdgeInsets.zero,
-          alignment: widget.width == null ? null : Alignment.center,
-          decoration: BoxDecoration(
-            // Only show the translucent rounded capsule pill on press or
-            // while the item's menu/popover is open — never on plain hover.
-            color: openOrPressed
-                ? (lightInk
-                          ? const Color(0xffffffff)
-                          : const Color(0xff000000))
-                      .withValues(alpha: fillAlpha)
-                : const Color(0x00000000),
-            borderRadius: BorderRadius.circular(style.corner(widget.radius)),
-          ),
-          // Flat looks keep their hairline border; macOS liquid/frost looks
-          // draw a clean translucent capsule with no hard outline stroke.
-          foregroundDecoration: borderAlpha > 0
-              ? BoxDecoration(
+      child: macWideStatusPill
+          ? Stack(
+              clipBehavior: Clip.none,
+              alignment: Alignment.center,
+              children: <Widget>[
+                OverflowBox(
+                  minWidth: 0,
+                  maxWidth: double.infinity,
+                  child: AnimatedContainer(
+                    duration: pillDuration,
+                    curve: KitMotion.out,
+                    width: math.max(widget.width! - BarTokens.itemInsetX * 2, pillH + 14.0),
+                    height: pillH,
+                    decoration: BoxDecoration(
+                      color: pillColor,
+                      borderRadius: BorderRadius.circular(style.corner(pillH / 2)),
+                    ),
+                  ),
+                ),
+                widget.child,
+              ],
+            )
+          : Center(
+              widthFactor: widget.width == null ? 1.0 : null,
+              child: AnimatedContainer(
+                duration: pillDuration,
+                curve: KitMotion.out,
+                width: widget.width == null
+                    ? null
+                    : widget.width! - BarTokens.itemInsetX * 2,
+                height: pillH,
+                padding: widget.width == null ? widget.padding : EdgeInsets.zero,
+                alignment: widget.width == null ? null : Alignment.center,
+                decoration: BoxDecoration(
+                  // Only show the translucent rounded capsule pill on press or
+                  // while the item's menu/popover is open — never on plain hover.
+                  color: pillColor,
                   borderRadius: BorderRadius.circular(
                     style.corner(widget.radius),
                   ),
-                  border: Border.all(
-                    color: ink.withValues(alpha: borderAlpha),
-                    width: 1.0,
-                  ),
-                )
-              : null,
-          child: widget.width == null
-              ? Center(widthFactor: 1.0, child: widget.child)
-              : widget.child,
-        ),
-      ),
+                ),
+                // Flat looks keep their hairline border; macOS liquid/frost looks
+                // draw a clean translucent capsule with no hard outline stroke.
+                foregroundDecoration: pillBorder,
+                child: widget.width == null
+                    ? Center(widthFactor: 1.0, child: widget.child)
+                    : widget.child,
+              ),
+            ),
     );
 
     content = MouseRegion(

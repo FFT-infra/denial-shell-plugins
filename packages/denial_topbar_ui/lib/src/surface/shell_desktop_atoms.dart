@@ -64,11 +64,13 @@ class ShellDesktopNoteAtom extends StatelessWidget {
         final stripeColor = tint ?? accent;
 
         return Container(
-          padding: const EdgeInsets.all(14),
+          padding: EdgeInsets.all(style.chrome.macWidgetGrid ? 16 : 14),
           decoration: tint != null
               ? BoxDecoration(
                   color: tint.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(style.corner(18)),
+                  borderRadius: BorderRadius.circular(
+                    style.corner(style.chrome.macWidgetGrid ? 28 : 18),
+                  ),
                 )
               : null,
           child: Column(

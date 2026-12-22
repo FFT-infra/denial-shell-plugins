@@ -1,4 +1,4 @@
-part of 'dock_stack_thumbs.dart';
+part of 'file_thumbs.dart';
 
 const List<int> _kDockThumbMd5S = <int>[
   7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22,

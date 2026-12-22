@@ -35,6 +35,7 @@ class DockSettings {
     this.revealIndicator = true,
     this.launchFeedback = DockLaunchFeedback.hop,
     this.indicatorStyle = DockIndicatorStyle.dot,
+    this.multiWindowDots = false,
     this.hoverPreviews = true,
     this.previewStyle = DockPreviewStyle.cards,
     this.dimInactivePinned = false,
@@ -247,6 +248,10 @@ class DockSettings {
 
   final DockLaunchFeedback launchFeedback;
   final DockIndicatorStyle indicatorStyle;
+
+  /// When [indicatorStyle] is [DockIndicatorStyle.dot], shows up to 3 dots
+  /// reflecting the open window count; off by default so macOS shows 1 dot.
+  final bool multiWindowDots;
 
   /// Whether hovering an application icon opens window previews automatically.
   final bool hoverPreviews;

@@ -26,8 +26,17 @@ import '../bar_wallpaper_strip.dart';
 import '../launcher/launchpad_model.dart';
 import '../launcher/launchpad_prefs.dart';
 import '../launcher/omni_launcher_models.dart';
+import '../launcher/omni_spotlight_prefs.dart';
 import '../panels/wallpaper_rotation_controller.dart';
 import 'denial_shortcut_bridge.dart';
+import 'shell_ime_switch_hud.dart'
+    show ImeSwitchHudStyle, kitImeSwitchHudStyle, setKitImeSwitchHudStyle;
+import 'window_switcher_overlay.dart'
+    show
+        WindowSwitcherGroupOverride,
+        WindowSwitcherStyleOverride,
+        setKitWindowSwitcherGroup,
+        setKitWindowSwitcherStyle;
 import 'ipc_pure_handlers.dart';
 
 /// Live Flutter + Riverpod execution layer for Wave 3B IPC commands
@@ -59,10 +68,27 @@ Future<String?> dispatchExtraIpcCommand(
       return handlePureIpcUsbCommand(cmd.args, shellRemovableStorage);
     case 'launcher':
       return _handleLauncher(cmd, outputName: outputName, openSlot: openSlot);
+    case 'spotlight':
+      return _handleSpotlightPrefs(cmd.args);
     case 'shortcut':
       return DenialShortcutBridge.handleIpc(cmd.args, ref);
     case 'wallpaper':
       return _handleWallpaper(cmd, ref);
+    case 'switcher':
+      if (cmd.args.isEmpty) return 'err: usage switcher <style|group> <value>';
+      final sub = cmd.args.first.toLowerCase();
+      final val = cmd.args.length > 1 ? cmd.args[1] : 'auto';
+      if (sub == 'style') {
+        final next = WindowSwitcherStyleOverride.parse(val);
+        setKitWindowSwitcherStyle(next);
+        return 'ok: switcher style ${next.id}';
+      }
+      if (sub == 'group') {
+        final next = WindowSwitcherGroupOverride.parse(val);
+        setKitWindowSwitcherGroup(next);
+        return 'ok: switcher group ${next.id}';
+      }
+      return 'err: unknown switcher subcommand $sub';
     default:
       return null;
   }
@@ -186,6 +212,23 @@ String _handleConfig(KitIpcCommand cmd, WidgetRef ref) {
         applyShellPreset(ref, ShellPreset.byId(val));
         return jsonEncode(<String, Object?>{'path': path, 'value': val});
       }
+      if (path == 'shellScale') {
+        kitShellScale.value = val is num && val.isFinite
+            ? val.toDouble()
+            : null;
+        return jsonEncode(<String, Object?>{
+          'path': path,
+          'value': kitShellScale.value,
+        });
+      }
+      if (path == 'imeSwitchStyle') {
+        final parsed = ImeSwitchHudStyle.parse(val);
+        setKitImeSwitchHudStyle(parsed);
+        return jsonEncode(<String, Object?>{
+          'path': path,
+          'value': kitImeSwitchHudStyle.value.id,
+        });
+      }
       if (path.startsWith('bar.')) {
         final sub = path.substring(4);
         final nextMap = writeDottedPath(barCur.toJson(), sub, val);
@@ -218,6 +261,14 @@ String _handleConfig(KitIpcCommand cmd, WidgetRef ref) {
       return null;
     },
     onResetSpecial: (path) {
+      if (path == 'shellScale') {
+        kitShellScale.value = null;
+        return 'ok: reset $path';
+      }
+      if (path == 'imeSwitchStyle') {
+        setKitImeSwitchHudStyle(ImeSwitchHudStyle.capsule);
+        return 'ok: reset $path';
+      }
       if (path.startsWith('bar.')) {
         final sub = path.substring(4);
         final defVal = readDottedPath(BarSettings.defaults.toJson(), sub);
@@ -293,6 +344,10 @@ void _syncLiveKitStoredValue(String rootKey, Object? val) {
       kitDynamicWallpaperEnabled.value = val == true;
     case 'localeOverride':
       kitLocaleOverride.value = val?.toString().trim().toLowerCase() ?? '';
+    case 'windowSwitcherStyle':
+      setKitWindowSwitcherStyle(WindowSwitcherStyleOverride.parse(val));
+    case 'windowSwitcherGroup':
+      setKitWindowSwitcherGroup(WindowSwitcherGroupOverride.parse(val));
     case 'hotCorners':
       kitHotCorners.value = val is Map
           ? <String, Object?>{
@@ -306,5 +361,69 @@ void _syncLiveKitStoredValue(String rootKey, Object? val) {
       shellLaunchpadLayout.reloadFromStore();
     case 'classicLaunchpadPrefs':
       shellLaunchpadPrefs.reloadFromStore();
+  }
+}
+
+String _handleSpotlightPrefs(List<String> args) {
+  final prefs = shellSpotlightPrefs;
+  if (args.isEmpty) {
+    return 'err: usage spotlight <width|glass|fileview|filecols|filegroup|thumbs|badges|filechips|appcols|appview|scopes|completion|preview|spaceql|footer|reset> [value]';
+  }
+  final sub = args.first.toLowerCase();
+  if (sub == 'reset') {
+    prefs.resetAll();
+    return 'ok: spotlight reset';
+  }
+  if (args.length < 2) return 'err: missing value for spotlight $sub';
+  final val = args[1].toLowerCase();
+  bool parseBool(String s) => s == 'true' || s == '1' || s == 'on';
+  switch (sub) {
+    case 'width':
+      prefs.panelWidth = SpotlightPanelWidthPreset.parse(val);
+      return 'ok: spotlight width ${prefs.panelWidth.name}';
+    case 'glass':
+      prefs.glassTone = SpotlightGlassTone.parse(val);
+      return 'ok: spotlight glass ${prefs.glassTone.name}';
+    case 'fileview':
+      prefs.fileViewMode = val;
+      return 'ok: spotlight fileview ${prefs.fileViewMode}';
+    case 'filecols':
+      prefs.fileGridColumns = int.tryParse(val) ?? 5;
+      return 'ok: spotlight filecols ${prefs.fileGridColumns}';
+    case 'filegroup':
+      prefs.fileGrouping = SpotlightFileGrouping.parse(val);
+      return 'ok: spotlight filegroup ${prefs.fileGrouping.name}';
+    case 'thumbs':
+      prefs.fileLiveThumbnails = parseBool(val);
+      return 'ok: spotlight thumbs ${prefs.fileLiveThumbnails}';
+    case 'badges':
+      prefs.fileTypeBadges = parseBool(val);
+      return 'ok: spotlight badges ${prefs.fileTypeBadges}';
+    case 'filechips':
+      prefs.showFileFilterChips = parseBool(val);
+      return 'ok: spotlight filechips ${prefs.showFileFilterChips}';
+    case 'appcols':
+      prefs.appGridColumns = int.tryParse(val) ?? 7;
+      return 'ok: spotlight appcols ${prefs.appGridColumns}';
+    case 'appview':
+      prefs.appViewMode = val;
+      return 'ok: spotlight appview ${prefs.appViewMode}';
+    case 'scopes':
+      prefs.showScopeButtons = parseBool(val);
+      return 'ok: spotlight scopes ${prefs.showScopeButtons}';
+    case 'completion':
+      prefs.showInlineCompletion = parseBool(val);
+      return 'ok: spotlight completion ${prefs.showInlineCompletion}';
+    case 'preview':
+      prefs.autoOpenPreview = parseBool(val);
+      return 'ok: spotlight preview ${prefs.autoOpenPreview}';
+    case 'spaceql':
+      prefs.spaceQuickLook = parseBool(val);
+      return 'ok: spotlight spaceql ${prefs.spaceQuickLook}';
+    case 'footer':
+      prefs.footerMode = SpotlightFooterMode.parse(val);
+      return 'ok: spotlight footer ${prefs.footerMode.name}';
+    default:
+      return 'err: unknown spotlight subcommand $sub';
   }
 }

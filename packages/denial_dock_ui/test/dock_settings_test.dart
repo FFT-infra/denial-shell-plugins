@@ -252,6 +252,12 @@ void main() {
     decoded.indicatorStyle == DockIndicatorStyle.line,
     'round trip indicator style',
   );
+  _expect(
+    !DockSettings.defaults.multiWindowDots &&
+        DockSettings.fromJson(<String, dynamic>{'multiWindowDots': true})
+            .multiWindowDots,
+    'multiWindowDots defaults false (macOS single dot) and round-trips true',
+  );
   _expect(!decoded.hoverPreviews, 'round trip hover previews');
   _expect(
     decoded.previewStyle == DockPreviewStyle.stack,

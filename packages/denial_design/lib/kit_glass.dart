@@ -93,6 +93,7 @@ class KitGlass extends StatelessWidget {
     this.pressOrigin,
     this.separate,
     this.overrideLiquidAlpha = false,
+    this.hudPill = false,
     this.tier = KitTier.popover,
     this.surfaceId,
     this.surfaceMode,
@@ -174,6 +175,11 @@ class KitGlass extends StatelessWidget {
   /// preserves the caller's explicit [fill] opacity.
   final bool overrideLiquidAlpha;
 
+  /// When true under [KitSurfaceMode.liquidGlass], uses macOS 27's
+  /// `NSGlassEffectView.Style.clear` pill optical curve (low blur, deep lens
+  /// rim refraction, neutral saturation, and vertical rim highlight).
+  final bool hudPill;
+
   /// Surface tier used to scale [KitSurfaceMode.liquidGlass] thickness/blur.
   final KitTier tier;
 
@@ -211,6 +217,7 @@ class KitGlass extends StatelessWidget {
     String? surfaceId,
     bool controlCenter = false,
     bool systemDark = false,
+    bool hudPill = false,
     bool useSystemGlass = false,
     KitLiquidGlassTuning? macTuning,
     double strength = 1.0,
@@ -227,6 +234,7 @@ class KitGlass extends StatelessWidget {
     surfaceId: surfaceId,
     controlCenter: controlCenter,
     systemDark: systemDark,
+    hudPill: hudPill,
     useSystemGlass: useSystemGlass,
     macTuning: macTuning,
     strength: strength,
@@ -246,6 +254,7 @@ class KitGlass extends StatelessWidget {
     String? surfaceId,
     bool controlCenter = false,
     bool systemDark = false,
+    bool hudPill = false,
     bool useSystemGlass = false,
     KitLiquidGlassTuning? macTuning,
     double minOpacity = 0,
@@ -255,6 +264,7 @@ class KitGlass extends StatelessWidget {
     surfaceId: surfaceId,
     controlCenter: controlCenter,
     systemDark: systemDark,
+    hudPill: hudPill,
     useSystemGlass: useSystemGlass,
     macTuning: macTuning,
     minOpacity: minOpacity,
@@ -270,6 +280,7 @@ class KitGlass extends StatelessWidget {
     String? surfaceId,
     bool controlCenter = false,
     bool systemDark = false,
+    bool hudPill = false,
     bool useSystemGlass = false,
     KitLiquidGlassTuning? macTuning,
     double minOpacity = 0,
@@ -280,6 +291,7 @@ class KitGlass extends StatelessWidget {
     surfaceId: surfaceId,
     controlCenter: controlCenter,
     systemDark: systemDark,
+    hudPill: hudPill,
     useSystemGlass: useSystemGlass,
     macTuning: macTuning,
     minOpacity: minOpacity,
@@ -305,6 +317,7 @@ class KitGlass extends StatelessWidget {
     KitSurfaceMode? surfaceMode,
     bool controlCenter = false,
     bool systemDark = false,
+    bool hudPill = false,
     KitLiquidGlassTuning? macTuning,
     double blurScale = 1,
     double? effectScale,
@@ -322,6 +335,7 @@ class KitGlass extends StatelessWidget {
     surfaceMode: surfaceMode,
     controlCenter: controlCenter,
     systemDark: systemDark,
+    hudPill: hudPill,
     macTuning: macTuning,
     blurScale: blurScale,
     effectScale: effectScale,
@@ -503,6 +517,7 @@ class KitGlass extends StatelessWidget {
             dark: theme.brightness == Brightness.dark,
             controlCenter: convexityOverride != null,
             systemDark: systemDark,
+            hudPill: hudPill,
           );
     final resolved = resolveBackdrop(
       context,
@@ -513,6 +528,7 @@ class KitGlass extends StatelessWidget {
       surfaceMode: surfaceMode,
       controlCenter: convexityOverride != null,
       systemDark: systemDark,
+      hudPill: hudPill,
       macTuning: macTuning,
       blurScale: fading ? blurScale * blurAlpha : blurScale,
       effectScale: fading ? blurScale * effectAlpha : null,
@@ -542,6 +558,7 @@ class KitGlass extends StatelessWidget {
         surfaceId: surfaceId,
         controlCenter: convexityOverride != null,
         systemDark: systemDark,
+        hudPill: hudPill,
         useSystemGlass: style.usesSystemGlass,
         macTuning: macTuning,
         minOpacity: minOpacity,
@@ -605,6 +622,7 @@ class KitGlass extends StatelessWidget {
                 dark: darkSurface,
                 controlCenter: convexityOverride != null,
                 systemDark: systemDark,
+                hudPill: hudPill,
               ))
         : null;
     final outer = scaleLine(
@@ -671,7 +689,9 @@ class KitGlass extends StatelessWidget {
                           macRim?.innerRimAlpha ?? (darkSurface ? 0.52 : 0.65),
                         ),
                         width: macRim?.innerRimWidth ?? 0.90,
-                        edges: KitEdges.specular,
+                        edges: hudPill
+                            ? material.inner!.edges
+                            : KitEdges.specular,
                         tail: macRim?.innerRimTail ?? 0.08,
                         reach: macRim?.innerRimReach ?? 6.0,
                       ),

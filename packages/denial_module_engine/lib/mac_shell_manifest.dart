@@ -43,7 +43,7 @@ ShellSurfaceSpec _buildFloatingControlCenter({
     anchor: ShellSurfaceAnchor.topTrailing,
     width: 304,
     maxHeight: 800,
-    insets: ShellSurfaceInsets(top: 8, right: 12, bottom: 16, left: 16),
+    insets: ShellSurfaceInsets(top: 6, right: 8, bottom: 16, left: 16),
   ),
   lifecycle: const ShellSurfaceLifecycleSpec(dismissOnOutsideTap: true),
   chrome: const ShellSurfaceChromeSpec(
@@ -179,7 +179,7 @@ ShellSurfaceSpec _buildFloatingNotificationCenter({
   placement: const ShellSurfacePlacementSpec.anchor(
     anchor: ShellSurfaceAnchor.rightFullHeight,
     width: 344,
-    insets: ShellSurfaceInsets(top: 10, right: 16, bottom: 16, left: 12),
+    insets: ShellSurfaceInsets(top: 16, right: 16, bottom: 16, left: 12),
   ),
   lifecycle: const ShellSurfaceLifecycleSpec(dismissOnOutsideTap: true),
   chrome: const ShellSurfaceChromeSpec(
@@ -220,7 +220,7 @@ ShellSurfaceSpec _buildFloatingNotificationCenter({
         id: '${prefix}_nc_widgets',
         kind: KitModNodeKind.tileGrid,
         columns: 2,
-        gap: 12,
+        gap: 16,
         atomOptions: const <String, Object?>{
           'binding': 'widgets',
           'editable': true,
@@ -273,6 +273,8 @@ final ShellManifest macShellManifest = ShellManifest(
       barThickness: 30,
       barMaterial: ShellSurfaceMaterial.wallpaperAdaptive,
       includeIsland: true,
+      dockCornerRadius: 20,
+      dockPadding: 7,
     ),
     _buildFloatingControlCenter(id: 'mac.control_center', prefix: 'mac'),
     _buildFloatingNotificationCenter(

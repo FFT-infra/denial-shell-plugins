@@ -38,20 +38,22 @@ DesktopRect resolveDesktopLayerSurfaceBounds({
   required ShellSurfaceSpec surface,
   required ShellSurfaceEnvironment env,
   required ShellRect workArea,
+  double scale = 1.0,
 }) {
+  final safeScale = scale > 0.01 ? scale : 1.0;
   final outRect = env.output.logicalRect;
   final outShell = ShellRect(
     left: 0,
     top: 0,
-    width: math.max(1.0, outRect.width),
-    height: math.max(1.0, outRect.height),
+    width: math.max(1.0, outRect.width / safeScale),
+    height: math.max(1.0, outRect.height / safeScale),
   );
   final base = surface.placement.coordSpace == ShellCoordSpace.workArea
       ? ShellRect(
-          left: workArea.left - outRect.left,
-          top: workArea.top - outRect.top,
-          width: workArea.width,
-          height: workArea.height,
+          left: (workArea.left - outRect.left) / safeScale,
+          top: (workArea.top - outRect.top) / safeScale,
+          width: workArea.width / safeScale,
+          height: workArea.height / safeScale,
         )
       : outShell;
   final geo = readDesktopSurfaceGeo(env.output.name, surface.id);
@@ -96,20 +98,22 @@ Widget buildDesktopLayerSurface({
   required List<({String name, Rect logicalRect})> allOutputs,
   required VoidCallback onEditChanged,
   List<KitModDataSource> manifestDataSources = const <KitModDataSource>[],
+  double scale = 1.0,
 }) {
+  final safeScale = scale > 0.01 ? scale : 1.0;
   final outRect = env.output.logicalRect;
   final outShell = ShellRect(
     left: 0,
     top: 0,
-    width: math.max(1.0, outRect.width),
-    height: math.max(1.0, outRect.height),
+    width: math.max(1.0, outRect.width / safeScale),
+    height: math.max(1.0, outRect.height / safeScale),
   );
   final base = surface.placement.coordSpace == ShellCoordSpace.workArea
       ? ShellRect(
-          left: workArea.left - outRect.left,
-          top: workArea.top - outRect.top,
-          width: workArea.width,
-          height: workArea.height,
+          left: (workArea.left - outRect.left) / safeScale,
+          top: (workArea.top - outRect.top) / safeScale,
+          width: workArea.width / safeScale,
+          height: workArea.height / safeScale,
         )
       : outShell;
   final geo = readDesktopSurfaceGeo(env.output.name, surface.id);
@@ -315,12 +319,12 @@ class _ShellDesktopDropZoneState extends State<ShellDesktopDropZone> {
   Size _footprintSizeFor(ShellDragPayload payload) {
     final span = payload.widgetGridSpan;
     if (span != null) {
-      if (span.cols >= 2 && span.rows >= 2) return const Size(316, 268);
-      if (span.cols > span.rows) return const Size(316, 148);
-      if (span.rows > span.cols) return const Size(164, 268);
-      return const Size(156, 148);
+      if (span.cols >= 2 && span.rows >= 2) return const Size(344, 344);
+      if (span.cols > span.rows) return const Size(344, 164);
+      if (span.rows > span.cols) return const Size(164, 344);
+      return const Size(164, 164);
     }
-    return const Size(260, 140);
+    return const Size(344, 164);
   }
 
   Rect _resolvedFootprintRect(ShellDragPayload payload, ShellDragPoint pt) {

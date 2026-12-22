@@ -156,6 +156,7 @@ DockSettings _dockSettingsFromJson(Map<String, dynamic> json) {
                 ? (json['showIndicators'] as bool ? 'dot' : 'none')
                 : null),
       ),
+      multiWindowDots: json['multiWindowDots'] == true,
       hoverPreviews: json['hoverPreviews'] is bool
           ? json['hoverPreviews'] as bool
           : true,
@@ -463,6 +464,7 @@ class DockPreferencesStore {
     json['revealIndicator'] = settings.revealIndicator;
     json['launchFeedback'] = settings.launchFeedback.key;
     json['indicatorStyle'] = settings.indicatorStyle.key;
+    json['multiWindowDots'] = settings.multiWindowDots;
     json['hoverPreviews'] = settings.hoverPreviews;
     json['previewStyle'] = settings.previewStyle.key;
     json['dimInactivePinned'] = settings.dimInactivePinned;

@@ -284,11 +284,11 @@ void main() {
     'lib/src/surface/declarative_panel_motion.dart',
   ).readAsStringSync();
   _expect(
-    motionSrc.contains('KitSpringTuning(380, 0.88)') &&
+    motionSrc.contains('KitSpringTuning(400, 0.97)') &&
         motionSrc.contains('KitMorph.floatingHomeOpacity') &&
         motionSrc.contains('KitMorph.floatingDetailShellOpacity') &&
         motionSrc.contains('0.004'),
-    'DeclarativeSubpageTransition must match pre-3B tileMorph spring (380, 0.88) and 0.004 BackdropFilter pre-warm curves',
+    'DeclarativeSubpageTransition must use calibrated near-critical tileMorph spring (400, 0.97) and 0.004 BackdropFilter pre-warm curves',
   );
   for (final atomFile in const <String>[
     'lib/src/shell_popover_atoms.dart',

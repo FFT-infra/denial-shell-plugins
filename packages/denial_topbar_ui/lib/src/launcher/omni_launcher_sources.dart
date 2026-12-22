@@ -23,6 +23,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'omni_file_rank.dart';
 import 'omni_launcher_models.dart';
 import 'omni_math_converter.dart';
+import 'omni_spotlight_logic.dart' show formatSpotlightActionSubtitle;
 import 'omni_spotlight_prefs.dart';
 
 /// Quick Look file preview metadata and bounded content snippet.
@@ -324,11 +325,14 @@ Future<List<OmniLauncherEntry>> queryOmniFiles({
   for (final rawLine in res.stdout.split('\n')) {
     final raw = rawLine.trim();
     if (raw.isEmpty || raw == searchRoot || raw.length > 4096) continue;
-    final isDir = raw.endsWith('/');
+    var isDir = raw.endsWith('/');
     final path = isDir && raw.length > 1
         ? raw.substring(0, raw.length - 1)
         : raw;
     if (path == searchRoot) continue;
+    if (!isDir) {
+      isDir = FileSystemEntity.isDirectorySync(path);
+    }
     final slash = path.lastIndexOf('/');
     final name = slash >= 0 ? path.substring(slash + 1) : path;
     final dir = slash > 0 ? path.substring(0, slash) : '/';
@@ -498,7 +502,11 @@ List<OmniLauncherEntry> collectSyncOmniEntries({
                 ? '图片 (${clip.width}x${clip.height})'
                 : 'Image (${clip.width}x${clip.height})')
           : clip.preview.replaceAll('\n', ' ').trim();
+      final kindLabel = clip.isImage
+          ? (zh ? '图片' : 'Image')
+          : (zh ? '文本' : 'Text');
       final sub = <String>[
+        kindLabel,
         if (clip.sourceTitle.isNotEmpty) clip.sourceTitle,
         if (clip.sourceAppId.isNotEmpty && clip.sourceTitle.isEmpty)
           clip.sourceAppId,
@@ -643,18 +651,31 @@ List<OmniLauncherEntry> collectSyncOmniEntries({
 
   // 5. Actions
   if (wants(OmniLauncherMode.actions)) {
+    final seenActionKeys = <String>{};
     for (final spec in kitActions.specs) {
+      if (spec.requiresArg) continue;
+      final title = spec.label(chinese: zh).trim();
+      if (title.isEmpty) continue;
+      if (!seenActionKeys.add(spec.id) ||
+          !seenActionKeys.add('title:${title.toLowerCase()}')) {
+        continue;
+      }
+      final shortcut = spec.defaultShortcut?.trim() ?? '';
+      final categorySub = formatSpotlightActionSubtitle(spec.id, zh: zh);
       final entry = OmniLauncherEntry(
         id: 'action:${spec.id}',
         mode: OmniLauncherMode.actions,
-        title: spec.label(chinese: zh),
-        subtitle: spec.defaultShortcut != null
-            ? '${spec.id} (${spec.defaultShortcut})'
-            : spec.id,
-        badge: zh ? '动作' : 'Action',
+        title: title,
+        subtitle: categorySub,
+        badge: shortcut.isNotEmpty ? shortcut : (zh ? '操作' : 'Action'),
         iconName: spec.iconName ?? 'bolt',
-        searchableText: '${spec.id} ${spec.labelEn} ${spec.labelZh}',
+        searchableText:
+            '${spec.id} $categorySub ${spec.labelEn} ${spec.labelZh} $shortcut',
         actionId: spec.id,
+        metadata: <String, Object?>{
+          if (shortcut.isNotEmpty) 'shortcut': shortcut,
+          'actionId': spec.id,
+        },
       );
       final score = shellOmniFrecency.scoreEntry(needle, entry, nowMs: nowMs);
       if (score > 0) out.add(entry.copyWith(score: score));
