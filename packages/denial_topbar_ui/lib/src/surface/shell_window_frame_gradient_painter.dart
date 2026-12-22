@@ -79,3 +79,77 @@ class GradientFrameBorderPainter extends CustomPainter {
       old.topRadius != topRadius ||
       old.bottomRadius != bottomRadius;
 }
+
+/// Solid-color rounded border ring supporting non-uniform edge thicknesses
+/// without square corner poke-through outside rounded client windows.
+class SolidFrameBorderPainter extends CustomPainter {
+  const SolidFrameBorderPainter({
+    required this.color,
+    required this.left,
+    required this.top,
+    required this.right,
+    required this.bottom,
+    required this.topRadius,
+    required this.bottomRadius,
+  });
+
+  final Color color;
+  final double left;
+  final double top;
+  final double right;
+  final double bottom;
+  final double topRadius;
+  final double bottomRadius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty || color.a <= 0.0) return;
+    final rect = Offset.zero & size;
+    final outer = RRect.fromRectAndCorners(
+      rect,
+      topLeft: Radius.circular(topRadius),
+      topRight: Radius.circular(topRadius),
+      bottomLeft: Radius.circular(bottomRadius),
+      bottomRight: Radius.circular(bottomRadius),
+    );
+    final innerRect = Rect.fromLTRB(
+      left.clamp(0.0, size.width * 0.45),
+      top.clamp(0.0, size.height * 0.45),
+      (size.width - right).clamp(size.width * 0.55, size.width),
+      (size.height - bottom).clamp(size.height * 0.55, size.height),
+    );
+    final inner = RRect.fromRectAndCorners(
+      innerRect,
+      topLeft: Radius.circular(math.max(0.0, topRadius - math.max(left, top))),
+      topRight: Radius.circular(
+        math.max(0.0, topRadius - math.max(right, top)),
+      ),
+      bottomLeft: Radius.circular(
+        math.max(0.0, bottomRadius - math.max(left, bottom)),
+      ),
+      bottomRight: Radius.circular(
+        math.max(0.0, bottomRadius - math.max(right, bottom)),
+      ),
+    );
+    final path = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRRect(outer)
+      ..addRRect(inner);
+    canvas.drawPath(
+      path,
+      Paint()
+        ..isAntiAlias = true
+        ..color = color,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant SolidFrameBorderPainter old) =>
+      old.color != color ||
+      old.left != left ||
+      old.top != top ||
+      old.right != right ||
+      old.bottom != bottom ||
+      old.topRadius != topRadius ||
+      old.bottomRadius != bottomRadius;
+}

@@ -163,14 +163,16 @@ void main() {
         base = glintHalo + base * (1.0 - glintHaloA);
       }
 
-      // 4) Authentic macOS 26 dark vertical side contact edge (-39..-53 L on
-      // left/right straight walls, crossing over smoothly inside corner arcs).
+      // 4) Native macOS 1-physical-pixel dark vertical side contact edge
+      // (measured on Retina: razor-sharp 0.5pt dark bevel at 3 & 9 o'clock,
+      // zero inward smudge, crossing over smoothly into corner arcs).
       float sideAxis = pow(abs(cn.x), 2.8);
-      float sideBand = 1.0 - smoothstep(0.35 * dpr, 1.45 * dpr, depth);
+      float sideInner = max(0.62 * dpr, 1.15);
+      float sideBand = 1.0 - smoothstep(0.25, sideInner, depth);
       float sideDarkA = clamp(
-          0.42 * sideBand * sideAxis * mix(0.65, 1.0, cNorm) * (1.0 - bevelGlint * 0.85),
+          0.38 * sideBand * sideAxis * mix(0.65, 1.0, cNorm) * (1.0 - bevelGlint * 0.85),
           0.0,
-          0.44);
+          0.40);
       if (sideDarkA > 0.001) {
         vec4 sideDark = vec4(vec3(0.04, 0.05, 0.08) * sideDarkA, sideDarkA);
         base = sideDark + base * (1.0 - sideDarkA);
@@ -216,8 +218,8 @@ void main() {
           signedDist(pos + vec2(0.0, 0.75), halfSize, r, uExponent) - d);
       vec2 n = normalize(grad + vec2(1e-6));
       if (uConvexity > 0.001) {
-        // macOS 26 vertical-axis symmetric specular grazing blade (12 & 6 o'clock
-        // peaks, cosine power ~2.5, zero white bleed on left/right vertical sides).
+        // macOS vertical-axis symmetric specular grazing blade (12 & 6 o'clock
+        // peaks, cosine power ~2.5, zero white bleed on 3 & 9 o'clock sides).
         float ny = abs(n.y);
         float topBias = mix(0.97, 1.0, clamp(-n.y * 0.5 + 0.5, 0.0, 1.0));
         ef = clamp(pow(ny, 2.5) * topBias, 0.0, 1.0);

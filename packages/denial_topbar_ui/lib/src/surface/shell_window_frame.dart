@@ -1253,28 +1253,17 @@ List<Widget> _buildWindowFrameEdges({
       ? 0.0
       : (bottomRadiusOverride ?? spec.cornerRadiusBottom);
 
-  Widget buildEdge({
-    double? left,
-    double? top,
-    double? right,
-    double? bottom,
-    double? width,
-    double? height,
-    BorderRadius? radius,
-  }) => Positioned(
-    left: left,
-    top: top,
-    right: right,
-    bottom: bottom,
-    width: width,
-    height: height,
-    child: DecoratedBox(
-      decoration: BoxDecoration(
-        color: borderColor,
-        borderRadius: radius,
-      ),
-    ),
-  );
+  final hasSolidEdges =
+      topBorder > 0.0 ||
+      margins.left > 0.0 ||
+      margins.right > 0.0 ||
+      margins.bottom > 0.0;
+  final uniformSolidBorder =
+      topBorder > 0.0 &&
+      margins.left > 0.0 &&
+      (topBorder - margins.left).abs() < 0.01 &&
+      (margins.right - margins.left).abs() < 0.01 &&
+      (margins.bottom - margins.left).abs() < 0.01;
 
   final edges = <Widget>[
     if (palette.borderGradient != null &&
@@ -1295,37 +1284,29 @@ List<Widget> _buildWindowFrameEdges({
           ),
         ),
       )
-    else ...<Widget>[
-      if (topBorder > 0.0)
-        buildEdge(
-          left: 0.0,
-          top: 0.0,
-          right: 0.0,
-          height: topBorder,
-          radius: topRadius > 0.0
-              ? BorderRadius.vertical(top: Radius.circular(topRadius))
-              : null,
+    else if (hasSolidEdges && borderColor.a > 0.0)
+      Positioned.fill(
+        child: IgnorePointer(
+          child: CustomPaint(
+            painter: uniformSolidBorder
+                ? WindowFrameOutlinePainter(
+                    color: borderColor,
+                    strokeWidth: margins.left,
+                    topRadius: topRadius,
+                    bottomRadius: bottomRadius,
+                  )
+                : SolidFrameBorderPainter(
+                    color: borderColor,
+                    left: margins.left,
+                    top: topBorder,
+                    right: margins.right,
+                    bottom: margins.bottom,
+                    topRadius: topRadius,
+                    bottomRadius: bottomRadius,
+                  ),
+          ),
         ),
-      if (margins.left > 0.0)
-        buildEdge(left: 0.0, top: topBorder, bottom: 0.0, width: margins.left),
-      if (margins.right > 0.0)
-        buildEdge(
-          top: topBorder,
-          right: 0.0,
-          bottom: 0.0,
-          width: margins.right,
-        ),
-      if (margins.bottom > 0.0)
-        buildEdge(
-          left: 0.0,
-          right: 0.0,
-          bottom: 0.0,
-          height: margins.bottom,
-          radius: bottomRadius > 0.0
-              ? BorderRadius.vertical(bottom: Radius.circular(bottomRadius))
-              : null,
-        ),
-    ],
+      ),
   ];
 
   if (!maximized && (outerColor != null || innerColor != null || isAero)) {
