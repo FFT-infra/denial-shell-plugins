@@ -159,7 +159,6 @@ class _OmarchyControlCenterPanelState
                     zh: zh,
                   ),
                 'bt' => _BluetoothSelector(state: bt, zh: zh),
-                'audio' => _AudioSelector(zh: zh),
                 _ => const SizedBox(width: double.infinity, height: 0),
               },
             ),
@@ -200,6 +199,17 @@ class _OmarchyControlCenterPanelState
               expanded: _expanded == 'audio',
               onTap: () => _toggleExpanded('audio'),
               onExpand: () => _toggleExpanded('audio'),
+            ),
+            AnimatedSize(
+              duration: OmarchyMetrics.normal,
+              curve: OmarchyMetrics.easeOut,
+              alignment: Alignment.topCenter,
+              child: _expanded == 'audio'
+                  ? Padding(
+                      padding: const EdgeInsets.only(top: OmarchyMetrics.spaceSm),
+                      child: _AudioSelector(zh: zh),
+                    )
+                  : const SizedBox(width: double.infinity, height: 0),
             ),
             const SizedBox(height: OmarchyMetrics.spaceXxl),
             OmarchySectionLabel(text: zh ? '遥测' : 'Telemetry'),
