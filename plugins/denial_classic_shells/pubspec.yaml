@@ -1,5 +1,5 @@
 name: denial_classic_shells
-description: Optional bundle plugin providing the 7 classic Denial Shell desktop packs (taskbar, gnome, plasma, cosmic, omarchy, capsule, material).
+description: Optional pure-Dart bundle plugin providing Windows 11 (taskbar) and lightweight fallback Denial Shell desktop packs (gnome, plasma, cosmic, omarchy, capsule).
 version: 0.0.0
 publish_to: none
 
