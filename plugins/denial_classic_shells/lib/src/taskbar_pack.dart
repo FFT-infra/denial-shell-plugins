@@ -119,6 +119,8 @@ final ShellManifest taskbarShellManifest = ShellManifest(
   look: 'windows',
   fallbackManifestId: 'mac',
   settingsBlueprint: kTaskbarSettingsBlueprint,
+  capabilities: ShellManifestCapabilities.nonMacDefaults,
+  desktopIconsPolicy: kTaskbarDesktopIconsPolicy,
   defaults: const <String, Object?>{
     'desktopWidgetsEnabled': false,
     'desktopRevealOnClick': false,
@@ -129,7 +131,6 @@ final ShellManifest taskbarShellManifest = ShellManifest(
     ...standardChromeSurfaces(
       'taskbar',
       barEnabled: false,
-      includeLaunchpad: false,
       barEdge: ShellSurfaceEdge.top,
       barThickness: 32,
       barMaterial: ShellSurfaceMaterial.blur,
@@ -143,7 +144,7 @@ final ShellManifest taskbarShellManifest = ShellManifest(
       dockCornerRadius: 0,
       dockPadding: 0,
       dockEdgeAttachment: ShellEdgeAttachment.bottomEdge,
-    ).where((s) => s.slot != 'primaryOsd'),
+    ).where((s) => s.slot != 'primaryOsd' && s.slot != 'launchpad'),
     const ShellSurfaceSpec(
       id: 'windows.osd',
       slot: 'primaryOsd',
@@ -251,52 +252,8 @@ final ShellManifest taskbarShellManifest = ShellManifest(
       config: const <String, Object?>{'fixedAnchor': true},
       root: const KitModNode(
         id: 'win_widgets_root',
-        kind: KitModNodeKind.column,
-        gap: 12,
-        align: 'stretch',
-        children: <KitModNode>[
-          KitModNode(
-            id: 'win_widgets_clock',
-            kind: KitModNodeKind.atom,
-            atomId: 'clock.digital',
-            atomOptions: <String, Object?>{'compact': true},
-          ),
-          KitModNode(
-            id: 'win_widgets_weather',
-            kind: KitModNodeKind.atom,
-            atomId: 'weather.summary',
-          ),
-          KitModNode(
-            id: 'win_widgets_agenda_card',
-            kind: KitModNodeKind.card,
-            radius: 8,
-            padding: 12,
-            glassProfile: 'blur',
-            children: <KitModNode>[
-              KitModNode(
-                id: 'win_widgets_agenda',
-                kind: KitModNodeKind.atom,
-                atomId: 'calendar.agenda_list',
-                atomOptions: <String, Object?>{'maxItems': 5},
-              ),
-            ],
-          ),
-          KitModNode(
-            id: 'win_widgets_vitals',
-            kind: KitModNodeKind.atom,
-            atomId: 'vitals.graph',
-            atomOptions: <String, Object?>{'showTemp': true, 'height': 62},
-          ),
-          KitModNode(
-            id: 'win_widgets_media',
-            kind: KitModNodeKind.atom,
-            atomId: 'media.waveform',
-            atomOptions: <String, Object?>{
-              'showWaveform': true,
-              'showProgressRing': true,
-            },
-          ),
-        ],
+        kind: KitModNodeKind.atom,
+        atomId: 'fluent.widgets_board',
       ),
     ),
     ShellSurfaceSpec(

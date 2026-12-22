@@ -16,7 +16,6 @@ List<ShellSurfaceSpec> standardChromeSurfaces(
   ShellSurfaceMaterial barMaterial = ShellSurfaceMaterial.blur,
   double barRadius = 0,
   bool includeIsland = false,
-  bool includeLaunchpad = true,
   bool dockEnabled = true,
   ShellSurfaceEdge dockEdge = ShellSurfaceEdge.bottom,
   double dockThickness = 68,
@@ -200,34 +199,33 @@ List<ShellSurfaceSpec> standardChromeSurfaces(
         atomId: 'omni.launcher',
       ),
     ),
-    if (includeLaunchpad)
-      ShellSurfaceSpec(
-        id: '$prefix.launchpad',
-        slot: 'launchpad',
-        role: ShellSurfaceRole.panel,
-        layer: ShellSurfaceLayerSpec.overlay,
-        outputs: const ShellOutputSelector(scope: ShellOutputScope.active),
-        placement: const ShellSurfacePlacementSpec.anchor(
-          anchor: ShellSurfaceAnchor.fullScreen,
-          insets: ShellSurfaceInsets(top: 0, right: 0, bottom: 0, left: 0),
-        ),
-        lifecycle: const ShellSurfaceLifecycleSpec(dismissOnOutsideTap: true),
-        chrome: const ShellSurfaceChromeSpec(
-          material: ShellSurfaceMaterial.frameless,
-          cornerRadius: 0,
-          padding: 0,
-          motion: 'springPop',
-        ),
-        config: const <String, Object?>{
-          'edgeToEdge': true,
-          'disableEditContextMenu': true,
-          'motionStyle': 'launchpad',
-        },
-        root: KitModNode(
-          id: '${prefix}_launchpad_root',
-          kind: KitModNodeKind.atom,
-          atomId: 'omni.launchpad',
-        ),
+    ShellSurfaceSpec(
+      id: '$prefix.launchpad',
+      slot: 'launchpad',
+      role: ShellSurfaceRole.panel,
+      layer: ShellSurfaceLayerSpec.overlay,
+      outputs: const ShellOutputSelector(scope: ShellOutputScope.active),
+      placement: const ShellSurfacePlacementSpec.anchor(
+        anchor: ShellSurfaceAnchor.fullScreen,
+        insets: ShellSurfaceInsets(top: 0, right: 0, bottom: 0, left: 0),
       ),
+      lifecycle: const ShellSurfaceLifecycleSpec(dismissOnOutsideTap: true),
+      chrome: const ShellSurfaceChromeSpec(
+        material: ShellSurfaceMaterial.frameless,
+        cornerRadius: 0,
+        padding: 0,
+        motion: 'springPop',
+      ),
+      config: const <String, Object?>{
+        'edgeToEdge': true,
+        'disableEditContextMenu': true,
+        'motionStyle': 'launchpad',
+      },
+      root: KitModNode(
+        id: '${prefix}_launchpad_root',
+        kind: KitModNodeKind.atom,
+        atomId: 'omni.launchpad',
+      ),
+    ),
   ];
 }

@@ -267,6 +267,70 @@ class DesktopIconsPresetPolicy {
       visualStyle == DesktopIconsVisualStyle.omarchyMono;
   bool get sortsDirectoriesFirst =>
       visualStyle == DesktopIconsVisualStyle.fluentBox;
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    'presetId': presetId,
+    'defaultEnabled': defaultEnabled,
+    'defaultFlow': defaultFlow.name,
+    'defaultSize': defaultSize.id,
+    'visualStyle': visualStyle.name,
+    'defaultShowHome': defaultShowHome,
+    'defaultShowTrash': defaultShowTrash,
+    'defaultShowVolumes': defaultShowVolumes,
+    'defaultUseStacks': defaultUseStacks,
+    'defaultAutoArrange': defaultAutoArrange,
+    'defaultSnapToGrid': defaultSnapToGrid,
+    'macKeybindings': macKeybindings,
+    'gridGapX': gridGapX,
+    'gridGapY': gridGapY,
+    'edgePadding': edgePadding,
+  };
+
+  static DesktopIconsPresetPolicy? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final id = raw['presetId']?.toString().trim() ?? '';
+    if (id.isEmpty) return null;
+    final flowName = raw['defaultFlow']?.toString();
+    final flow = DesktopIconsFlow.values.firstWhere(
+      (v) => v.name == flowName,
+      orElse: () => DesktopIconsFlow.topLeftVertical,
+    );
+    final styleName = raw['visualStyle']?.toString();
+    final style = DesktopIconsVisualStyle.values.firstWhere(
+      (v) => v.name == styleName,
+      orElse: () => DesktopIconsVisualStyle.capsulePill,
+    );
+    bool b(String key, bool fallback) {
+      final v = raw[key];
+      return v is bool ? v : fallback;
+    }
+
+    double numClamp(String key, double min, double max, double fallback) {
+      final v = raw[key];
+      return v is num && v.isFinite ? v.toDouble().clamp(min, max) : fallback;
+    }
+
+    return DesktopIconsPresetPolicy(
+      presetId: id,
+      defaultEnabled: b('defaultEnabled', false),
+      defaultFlow: flow,
+      defaultSize: DesktopIconsSizePreset.fromId(
+        raw['defaultSize']?.toString(),
+        DesktopIconsSizePreset.medium,
+      ),
+      visualStyle: style,
+      defaultShowHome: b('defaultShowHome', false),
+      defaultShowTrash: b('defaultShowTrash', false),
+      defaultShowVolumes: b('defaultShowVolumes', false),
+      defaultUseStacks: b('defaultUseStacks', false),
+      defaultAutoArrange: b('defaultAutoArrange', false),
+      defaultSnapToGrid: b('defaultSnapToGrid', true),
+      macKeybindings: b('macKeybindings', false),
+      gridGapX: numClamp('gridGapX', 0, 64, 10),
+      gridGapY: numClamp('gridGapY', 0, 64, 10),
+      edgePadding: numClamp('edgePadding', 0, 64, 16),
+    );
+  }
 }
 
 const DesktopIconsPresetPolicy kMacDesktopIconsPolicy = DesktopIconsPresetPolicy(

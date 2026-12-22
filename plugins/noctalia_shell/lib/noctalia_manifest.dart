@@ -167,6 +167,24 @@ final ShellManifest noctaliaShellManifest = ShellManifest(
   look: 'noctalia',
   fallbackManifestId: 'mac',
   settingsBlueprint: kNoctaliaSettingsBlueprint,
+  capabilities: ShellManifestCapabilities.nonMacDefaults,
+  desktopIconsPolicy: const DesktopIconsPresetPolicy(
+    presetId: 'noctalia',
+    defaultEnabled: false,
+    defaultFlow: DesktopIconsFlow.topLeftVertical,
+    defaultSize: DesktopIconsSizePreset.medium,
+    visualStyle: DesktopIconsVisualStyle.capsulePill,
+    defaultShowHome: false,
+    defaultShowTrash: false,
+    defaultShowVolumes: false,
+    defaultUseStacks: false,
+    defaultAutoArrange: false,
+    defaultSnapToGrid: true,
+    macKeybindings: false,
+    gridGapX: 10,
+    gridGapY: 10,
+    edgePadding: 16,
+  ),
   defaults: const <String, Object?>{
     'paletteSource': 'wallpaperHct',
     'desktopWidgetsEnabled': false,
@@ -236,12 +254,16 @@ final ShellManifest noctaliaShellManifest = ShellManifest(
       'capsule',
       barMaterial: ShellSurfaceMaterial.blur,
       barRadius: 16,
-      includeLaunchpad: false,
       dockEnabled: true,
       dockMaterial: ShellSurfaceMaterial.blur,
       dockCornerRadius: 16,
       dockAutoHide: ShellAutoHideMode.smart,
-    ).where((s) => s.slot != 'primaryBar' && s.slot != 'primaryOsd'),
+    ).where(
+      (s) =>
+          s.slot != 'primaryBar' &&
+          s.slot != 'primaryOsd' &&
+          s.slot != 'launchpad',
+    ),
     ShellSurfaceSpec(
       id: 'noctalia.drawer',
       slot: 'primaryPanel',

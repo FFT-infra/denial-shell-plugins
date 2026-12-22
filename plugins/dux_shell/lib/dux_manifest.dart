@@ -148,6 +148,24 @@ final ShellManifest duxShellManifest = ShellManifest(
   look: 'dux',
   fallbackManifestId: 'mac',
   settingsBlueprint: kDuxSettingsBlueprint,
+  capabilities: ShellManifestCapabilities.nonMacDefaults,
+  desktopIconsPolicy: const DesktopIconsPresetPolicy(
+    presetId: 'dux',
+    defaultEnabled: false,
+    defaultFlow: DesktopIconsFlow.topLeftVertical,
+    defaultSize: DesktopIconsSizePreset.medium,
+    visualStyle: DesktopIconsVisualStyle.materialTonal,
+    defaultShowHome: false,
+    defaultShowTrash: false,
+    defaultShowVolumes: false,
+    defaultUseStacks: false,
+    defaultAutoArrange: false,
+    defaultSnapToGrid: true,
+    macKeybindings: false,
+    gridGapX: 10,
+    gridGapY: 10,
+    edgePadding: 16,
+  ),
   defaults: const <String, Object?>{
     'paletteSource': 'fixed',
     'desktopWidgetsEnabled': false,
@@ -219,12 +237,12 @@ final ShellManifest duxShellManifest = ShellManifest(
       'dux',
       barMaterial: ShellSurfaceMaterial.blur,
       barRadius: 18,
-      includeLaunchpad: false,
     ).where(
       (s) =>
           s.slot != 'primaryBar' &&
           s.slot != 'primaryOsd' &&
-          s.slot != 'primaryDock',
+          s.slot != 'primaryDock' &&
+          s.slot != 'launchpad',
     ),
     // Authentic Dux floating capsule dock (hidden until the user enables
     // Dock; `kDuxPreset.dockVisible` stays false).

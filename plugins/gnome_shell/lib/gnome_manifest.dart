@@ -278,6 +278,24 @@ final ShellManifest gnomeShellManifest = ShellManifest(
   look: 'gnome',
   fallbackManifestId: 'mac',
   settingsBlueprint: kGnomeSettingsBlueprint,
+  capabilities: ShellManifestCapabilities.nonMacDefaults,
+  desktopIconsPolicy: const DesktopIconsPresetPolicy(
+    presetId: 'gnome',
+    defaultEnabled: false,
+    defaultFlow: DesktopIconsFlow.topLeftVertical,
+    defaultSize: DesktopIconsSizePreset.medium,
+    visualStyle: DesktopIconsVisualStyle.capsulePill,
+    defaultShowHome: false,
+    defaultShowTrash: false,
+    defaultShowVolumes: false,
+    defaultUseStacks: false,
+    defaultAutoArrange: false,
+    defaultSnapToGrid: true,
+    macKeybindings: false,
+    gridGapX: 10,
+    gridGapY: 10,
+    edgePadding: 16,
+  ),
   defaults: const <String, Object?>{
     'paletteSource': 'gnome-adwaita',
     'desktopWidgetsEnabled': false,
@@ -327,7 +345,6 @@ final ShellManifest gnomeShellManifest = ShellManifest(
     ...standardChromeSurfaces(
       'gnome',
       barEnabled: false,
-      includeLaunchpad: false,
       dockEnabled: true,
       dockEdge: ShellSurfaceEdge.bottom,
       dockThickness: 72,
@@ -337,7 +354,12 @@ final ShellManifest gnomeShellManifest = ShellManifest(
       dockMaterial: ShellSurfaceMaterial.blur,
       dockCornerRadius: 22,
       dockPadding: 4,
-    ).where((s) => s.slot != 'primaryBar' && s.slot != 'primaryOsd'),
+    ).where(
+      (s) =>
+          s.slot != 'primaryBar' &&
+          s.slot != 'primaryOsd' &&
+          s.slot != 'launchpad',
+    ),
     ShellSurfaceSpec(
       id: 'gnome.quick_settings',
       slot: 'primaryPanel',

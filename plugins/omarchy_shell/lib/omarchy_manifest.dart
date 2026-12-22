@@ -163,6 +163,24 @@ final ShellManifest omarchyShellManifest = ShellManifest(
   look: 'omarchy',
   fallbackManifestId: 'mac',
   settingsBlueprint: kOmarchySettingsBlueprint,
+  capabilities: ShellManifestCapabilities.nonMacDefaults,
+  desktopIconsPolicy: const DesktopIconsPresetPolicy(
+    presetId: 'omarchy',
+    defaultEnabled: false,
+    defaultFlow: DesktopIconsFlow.topLeftVertical,
+    defaultSize: DesktopIconsSizePreset.medium,
+    visualStyle: DesktopIconsVisualStyle.omarchyMono,
+    defaultShowHome: false,
+    defaultShowTrash: false,
+    defaultShowVolumes: false,
+    defaultUseStacks: false,
+    defaultAutoArrange: true,
+    defaultSnapToGrid: true,
+    macKeybindings: false,
+    gridGapX: 8,
+    gridGapY: 8,
+    edgePadding: 12,
+  ),
   defaults: const <String, Object?>{
     'paletteSource': 'fixed',
     'desktopWidgetsEnabled': false,
@@ -225,12 +243,16 @@ final ShellManifest omarchyShellManifest = ShellManifest(
       'omarchy',
       barMaterial: ShellSurfaceMaterial.solid,
       barRadius: 0,
-      includeLaunchpad: false,
       dockEnabled: true,
       dockMaterial: ShellSurfaceMaterial.solid,
       dockCornerRadius: 0,
       dockAutoHide: ShellAutoHideMode.smart,
-    ).where((s) => s.slot != 'primaryBar' && s.slot != 'primaryOsd'),
+    ).where(
+      (s) =>
+          s.slot != 'primaryBar' &&
+          s.slot != 'primaryOsd' &&
+          s.slot != 'launchpad',
+    ),
     ShellSurfaceSpec(
       id: 'omarchy.control_center',
       slot: 'primaryPanel',

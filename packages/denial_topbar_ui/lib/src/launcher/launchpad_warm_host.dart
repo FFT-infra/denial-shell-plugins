@@ -156,7 +156,9 @@ class _LaunchpadWarmOverlayHostState
 
   bool get _manifestSupportsLaunchpad {
     final manifest = shellManifestRegistry.resolveActive(kitPreset.value);
-    return manifest == null || manifest.surfaceBySlot('launchpad') != null;
+    if (manifest == null) return true;
+    return manifest.capabilities.launchpad &&
+        manifest.surfaceBySlot('launchpad') != null;
   }
 
   bool get _visibleHere =>

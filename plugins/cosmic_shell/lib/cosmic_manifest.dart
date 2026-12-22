@@ -236,6 +236,24 @@ final ShellManifest cosmicShellManifest = ShellManifest(
   look: 'cosmic',
   fallbackManifestId: 'mac',
   settingsBlueprint: kCosmicSettingsBlueprint,
+  capabilities: ShellManifestCapabilities.nonMacDefaults,
+  desktopIconsPolicy: const DesktopIconsPresetPolicy(
+    presetId: 'cosmic',
+    defaultEnabled: false,
+    defaultFlow: DesktopIconsFlow.topLeftVertical,
+    defaultSize: DesktopIconsSizePreset.medium,
+    visualStyle: DesktopIconsVisualStyle.capsulePill,
+    defaultShowHome: false,
+    defaultShowTrash: false,
+    defaultShowVolumes: false,
+    defaultUseStacks: false,
+    defaultAutoArrange: false,
+    defaultSnapToGrid: true,
+    macKeybindings: false,
+    gridGapX: 10,
+    gridGapY: 10,
+    edgePadding: 16,
+  ),
   defaults: const <String, Object?>{
     'paletteSource': 'slate',
     'desktopWidgetsEnabled': false,
@@ -377,12 +395,16 @@ final ShellManifest cosmicShellManifest = ShellManifest(
       'cosmic',
       barMaterial: ShellSurfaceMaterial.solid,
       barRadius: 0,
-      includeLaunchpad: false,
       dockCornerRadius: 16,
       dockMaterial: ShellSurfaceMaterial.solid,
       dockAutoHide: ShellAutoHideMode.never,
       dockReserveWorkArea: false,
-    ).where((s) => s.slot != 'primaryBar' && s.slot != 'primaryOsd'),
+    ).where(
+      (s) =>
+          s.slot != 'primaryBar' &&
+          s.slot != 'primaryOsd' &&
+          s.slot != 'launchpad',
+    ),
     ShellSurfaceSpec(
       id: 'cosmic.osd',
       slot: 'primaryOsd',

@@ -152,6 +152,7 @@ class _DesktopRevealBackdropState extends ConsumerState<DesktopRevealBackdrop> {
     final desktopVisible = ref.watch(widget.services.desktopVisible);
     final manifest = shellManifestRegistry.resolveActive(kitPreset.value);
     final manifestAllowsReveal =
+        (manifest?.capabilities.desktopRevealOnClick ?? true) &&
         manifest?.defaults['desktopRevealOnClick'] != false;
     if (!manifestAllowsReveal && !desktopVisible) {
       return const SizedBox.shrink();

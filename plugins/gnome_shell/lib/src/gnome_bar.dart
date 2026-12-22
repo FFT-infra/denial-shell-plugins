@@ -48,6 +48,7 @@ class GnomeBarSurface extends ConsumerStatefulWidget {
 class _GnomeBarSurfaceState extends ConsumerState<GnomeBarSurface> {
   Timer? _clockTimer;
   DateTime _now = DateTime.now();
+  DateTime _lastHotCornerTrigger = DateTime.fromMillisecondsSinceEpoch(0);
 
   double get _thickness =>
       ((widget.options['thickness'] as num?)?.toDouble() ??
@@ -89,6 +90,16 @@ class _GnomeBarSurfaceState extends ConsumerState<GnomeBarSurface> {
       ..commitVolume(next);
   }
 
+  void _onTopLeftHotCornerEnter() {
+    final now = DateTime.now();
+    if (now.difference(_lastHotCornerTrigger) <
+        const Duration(milliseconds: 650)) {
+      return;
+    }
+    _lastHotCornerTrigger = now;
+    gnomeToggleSlot('launcherPanel', monitorId: widget.monitorId);
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = GnomeColors.of(context);
@@ -101,20 +112,22 @@ class _GnomeBarSurfaceState extends ConsumerState<GnomeBarSurface> {
       height: _thickness,
       child: ColoredBox(
         color: c.barBg,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          child: Stack(
-            alignment: Alignment.center,
-            children: <Widget>[
-              Align(
-                alignment: Alignment.centerLeft,
-                child: _ActivitiesPill(
-                  colors: c,
-                  monitorId: widget.monitorId,
-                  services: widget.services,
-                  onWheel: _cycleWorkspace,
-                ),
-              ),
+        child: Stack(
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: Stack(
+                alignment: Alignment.center,
+                children: <Widget>[
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: _ActivitiesPill(
+                      colors: c,
+                      monitorId: widget.monitorId,
+                      services: widget.services,
+                      onWheel: _cycleWorkspace,
+                    ),
+                  ),
               Align(
                 alignment: Alignment.center,
                 child: _BarPillButton(
@@ -173,6 +186,21 @@ class _GnomeBarSurfaceState extends ConsumerState<GnomeBarSurface> {
               ),
             ],
           ),
+        ),
+            // Authentic GNOME top-left Activities hot corner (6x6px hover
+            // trigger on the top-left screen edge, independent of macOS
+            // 4-corner hotcorners).
+            Positioned(
+              left: 0,
+              top: 0,
+              width: 6,
+              height: 6,
+              child: MouseRegion(
+                onEnter: (_) => _onTopLeftHotCornerEnter(),
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ],
         ),
       ),
     );

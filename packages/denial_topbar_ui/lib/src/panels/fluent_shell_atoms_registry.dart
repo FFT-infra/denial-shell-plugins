@@ -15,6 +15,7 @@ import 'fluent_subpages.dart';
 import 'fluent_subpages_extra.dart';
 import 'fluent_taskbar_atoms.dart';
 import 'fluent_taskbar_surface.dart';
+import 'fluent_widgets_board.dart';
 import 'fluent_winx_menu.dart';
 
 bool _fluentAtomsRegistered = false;
@@ -235,6 +236,16 @@ void registerFluentShellAtoms(ShellServices services) {
           environment: scope.environment,
         );
       },
+    ),
+    KitModAtomSpec(
+      id: 'fluent.widgets_board',
+      label: 'Windows 11 Widgets Board',
+      zhLabel: 'Windows 11 小组件面板',
+      icon: 'square.grid.2x2',
+      description:
+          'Left-edge Fluent 2 Acrylic Widgets Board with live clock, localized weather, performance meters, battery status, and quick actions',
+      builder: (context, {required host, required options, required compact}) =>
+          FluentWidgetsBoardAtom(services: services),
     ),
   ]);
 
