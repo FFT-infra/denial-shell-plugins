@@ -1,4 +1,4 @@
-/// Persistent user preferences for the macOS 27 Spotlight launcher skin:
+/// Persistent user preferences for the macOS Spotlight launcher skin:
 /// customizable search result categories, scope buttons, Applications & Files
 /// layouts, live thumbnail previews, corner badges, panel width & glass boost,
 /// Quick Look preview, inline completion, and footer behavior.
@@ -56,7 +56,7 @@ enum SpotlightFooterMode {
 
 /// Empty-query sectioning mode for Spotlight's Files (`Ctrl+2`) grid.
 enum SpotlightFileGrouping {
-  /// Native macOS 27 layout: one 5-item "Suggested" row + hairline + "Recents" grid.
+  /// Native macOS layout: one 5-item "Suggested" row + hairline + "Recents" grid.
   suggestedAndRecents,
 
   /// Group files by modification recency (`Today` / `Yesterday` / `This Week` / `Earlier`).
@@ -98,7 +98,7 @@ enum SpotlightPanelWidthPreset {
 
 /// Light-mode Spotlight panel glass brightness preset.
 enum SpotlightGlassTone {
-  /// Crisp luminous frosted white glass calibrated to macOS 27 Spotlight.
+  /// Crisp luminous frosted white glass calibrated to macOS Spotlight.
   luminous,
 
   /// Follow global `KitTier.popover` Regular glass opacity verbatim.

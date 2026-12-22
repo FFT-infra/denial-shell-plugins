@@ -77,8 +77,8 @@ class _SpotlightSettingsSectionState extends State<SpotlightSettingsSection> {
             KitSettingsSegmentedRow<SpotlightPanelWidthPreset>(
               label: zh ? '面板宽度与版面密度' : 'Panel Width & Density',
               note: zh
-                  ? '调节搜索栏与展开网格的逻辑宽度；标准档对齐原生 macOS 27。'
-                  : 'Adjust capsule and grid width; Standard matches native macOS 27.',
+                  ? '调节搜索栏与展开网格的逻辑宽度；标准档对齐原生 macOS。'
+                  : 'Adjust capsule and grid width; Standard matches native macOS.',
               value: prefs.panelWidth,
               onReset: prefs.panelWidth != SpotlightPanelWidthPreset.standard
                   ? () => prefs.panelWidth = SpotlightPanelWidthPreset.standard
@@ -102,8 +102,8 @@ class _SpotlightSettingsSectionState extends State<SpotlightSettingsSection> {
             KitSettingsSegmentedRow<SpotlightGlassTone>(
               label: zh ? '浅色玻璃亮度与通透度' : 'Light Glass Brightness',
               note: zh
-                  ? '亮白对齐原生 macOS 27 洁白玻璃，高雾适合花哨深色壁纸，系统档跟随全局设置。'
-                  : 'Luminous matches native macOS 27 white glass; Frosted improves legibility over dark wallpapers.',
+                  ? '亮白对齐原生 macOS 洁白玻璃，高雾适合花哨深色壁纸，系统档跟随全局设置。'
+                  : 'Luminous matches native macOS white glass; Frosted improves legibility over dark wallpapers.',
               value: prefs.glassTone,
               onReset: prefs.glassTone != SpotlightGlassTone.luminous
                   ? () => prefs.glassTone = SpotlightGlassTone.luminous
@@ -301,8 +301,8 @@ class _SpotlightSettingsSectionState extends State<SpotlightSettingsSection> {
             KitSettingsSegmentedRow<int>(
               label: zh ? '文件网格每行列数' : 'Files Grid Columns',
               note: zh
-                  ? 'macOS 27 原生为 5 列，大缩略图偏好可选 4 列，高密度可选 6 列。'
-                  : 'Native macOS 27 uses 5 columns; choose 4 for larger previews or 6 for density.',
+                  ? 'macOS 原生为 5 列，大缩略图偏好可选 4 列，高密度可选 6 列。'
+                  : 'Native macOS uses 5 columns; choose 4 for larger previews or 6 for density.',
               enabled: prefs.fileViewMode == 'grid',
               value: prefs.fileGridColumns,
               onReset: prefs.fileGridColumns != 5
@@ -318,8 +318,8 @@ class _SpotlightSettingsSectionState extends State<SpotlightSettingsSection> {
             KitSettingsSegmentedRow<SpotlightFileGrouping>(
               label: zh ? '空搜索文件分组方式' : 'Empty-Query File Grouping',
               note: zh
-                  ? '默认「建议 + 最近使用」对齐原生 macOS 27；输入搜索词时自动切换连续扁平网格。'
-                  : 'Default Suggested + Recents matches native macOS 27; typing a query always shows a flat grid.',
+                  ? '默认「建议 + 最近使用」对齐原生 macOS；输入搜索词时自动切换连续扁平网格。'
+                  : 'Default Suggested + Recents matches native macOS; typing a query always shows a flat grid.',
               enabled: prefs.fileViewMode == 'grid',
               value: prefs.fileGrouping,
               onReset:
@@ -357,7 +357,7 @@ class _SpotlightSettingsSectionState extends State<SpotlightSettingsSection> {
             KitSettingsToggle(
               label: zh ? '缩略图右下角类型角标' : 'Thumbnail Corner Type Badges',
               note: zh
-                  ? '在每张文件缩略图右下角叠加紧凑圆角类型/应用角标（对齐原生 macOS 27）。'
+                  ? '在每张文件缩略图右下角叠加紧凑圆角类型/应用角标（对齐原生 macOS）。'
                   : 'Overlay a compact rounded type/app badge on the lower-right corner of each preview.',
               value: prefs.fileTypeBadges,
               onReset: !prefs.fileTypeBadges

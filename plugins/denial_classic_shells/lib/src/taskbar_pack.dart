@@ -159,7 +159,10 @@ final ShellManifest taskbarShellManifest = ShellManifest(
       placement: ShellSurfacePlacementSpec.anchor(
         anchor: ShellSurfaceAnchor.fullScreen,
       ),
-      lifecycle: ShellSurfaceLifecycleSpec(clickThrough: true),
+      lifecycle: ShellSurfaceLifecycleSpec(
+        clickThrough: true,
+        hideOnFullscreen: false,
+      ),
       chrome: ShellSurfaceChromeSpec(
         material: ShellSurfaceMaterial.frameless,
         cornerRadius: 0,

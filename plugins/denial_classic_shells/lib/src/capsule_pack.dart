@@ -111,6 +111,7 @@ final ShellManifest capsuleShellManifest = ShellManifest(
   zhName: '极简悬浮胶囊',
   look: 'noctalia',
   fallbackManifestId: 'mac',
+  capabilities: ShellManifestCapabilities.nonMacDefaults,
   settingsBlueprint: kNoctaliaSettingsBlueprint,
   defaults: const <String, Object?>{'paletteSource': 'wallpaperHct'},
   screenCorners: const ShellScreenCornersSpec(

@@ -952,7 +952,7 @@ bool matchesSpotlightFileFilter(OmniLauncherEntry entry, String filterId) {
   return spotlightFileFilterBucketFor(entry) == filterId;
 }
 
-/// Computes the dynamic macOS 27 Spotlight Files filter chip list from the
+/// Computes the dynamic macOS Spotlight Files filter chip list from the
 /// current [entries], ordered by descending match frequency with stable tie
 /// breaking by [spotlightFileFilterOrder].
 List<String> availableSpotlightFileFilters(List<OmniLauncherEntry> entries) {

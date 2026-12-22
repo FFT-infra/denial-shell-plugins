@@ -241,6 +241,7 @@ final ShellManifest duxShellManifest = ShellManifest(
       (s) =>
           s.slot != 'primaryBar' &&
           s.slot != 'primaryOsd' &&
+          s.slot != 'notificationBanner' &&
           s.slot != 'primaryDock' &&
           s.slot != 'launchpad' &&
           s.slot != 'omniLauncher',
@@ -406,6 +407,33 @@ final ShellManifest duxShellManifest = ShellManifest(
         id: 'dux_osd_root',
         kind: KitModNodeKind.atom,
         atomId: 'osd.capsule',
+      ),
+    ),
+    ShellSurfaceSpec(
+      id: 'dux.notification_banner',
+      slot: 'notificationBanner',
+      role: ShellSurfaceRole.osd,
+      layer: ShellSurfaceLayerSpec.aboveWindows,
+      outputs: const ShellOutputSelector(scope: ShellOutputScope.active),
+      placement: const ShellSurfacePlacementSpec.anchor(
+        anchor: ShellSurfaceAnchor.fullScreen,
+      ),
+      lifecycle: const ShellSurfaceLifecycleSpec(
+        clickThrough: true,
+        dismissOnOutsideTap: false,
+        hideOnFullscreen: false,
+        reserveWorkArea: false,
+        showOnDesktop: true,
+      ),
+      chrome: const ShellSurfaceChromeSpec(
+        material: ShellSurfaceMaterial.frameless,
+        cornerRadius: 0,
+        padding: 0,
+      ),
+      root: const KitModNode(
+        id: 'dux_notification_banner_root',
+        kind: KitModNodeKind.atom,
+        atomId: 'dux.notification_banner',
       ),
     ),
     ShellSurfaceSpec(

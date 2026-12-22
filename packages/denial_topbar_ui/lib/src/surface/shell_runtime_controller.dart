@@ -20,7 +20,10 @@ import 'package:denial_design/kit_style.dart';
 import 'package:denial_design/tile_pack.dart'
     show TileSize, parseTileSizes, writeTileSizes;
 import 'package:denial_flutter_sdk/input.dart' show ShellKeyboardPolicy;
-import 'package:denial_flutter_sdk/settings.dart' show shellSettingsProvider;
+import 'package:denial_flutter_sdk/models.dart'
+    show ShellPopupAnchor, ShellPopupPlacement;
+import 'package:denial_flutter_sdk/settings.dart'
+    show ShellOverlaySurface, shellSettingsProvider;
 import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/surfaces.dart';
 import 'package:denial_flutter_sdk/system_services.dart'
@@ -715,6 +718,17 @@ class _ShellRuntimeControllerState
     closeKitSettings();
   }
 
+  bool _coreBannerSuppressScheduled = false;
+
+  void _ensureCoreNotificationBannerSuppressed() {
+    _suppressCoreNotificationBannerIfNeeded(
+      ref: ref,
+      isMounted: () => mounted,
+      isScheduled: () => _coreBannerSuppressScheduled,
+      setScheduled: (v) => _coreBannerSuppressScheduled = v,
+    );
+  }
+
   void _scheduleAppearanceSync() {
     if (_appearanceSyncQueued || !mounted) return;
     _appearanceSyncQueued = true;
@@ -1071,16 +1085,9 @@ class _ShellRuntimeControllerState
     if (!isActiveOsdTarget) {
       return const SizedBox.shrink();
     }
+    _ensureCoreNotificationBannerSuppressed();
     final hooks = BarRuntimeBridge.forMonitor(_monitorId);
-    final manifest = shellManifestRegistry.resolveActive(kitPreset.value);
-    final osdSpec = manifest?.surfaceBySlot('primaryOsd');
-    final usesNativeOsd =
-        osdSpec == null ||
-        (osdSpec.enabled &&
-            osdSpec.root.kind == KitModNodeKind.atom &&
-            (osdSpec.root.atomId == 'osd.host' ||
-                osdSpec.root.atomId == 'osd.watcher'));
-    if (!usesNativeOsd) {
+    if (!_manifestUsesNativeOsd(shellManifestRegistry.resolveActive(kitPreset.value))) {
       return const SizedBox.shrink();
     }
     return ShellOsdHost(
@@ -1090,6 +1097,47 @@ class _ShellRuntimeControllerState
       controlCenterAnchorKey: hooks?.controlCenterKey,
     );
   }
+}
+
+void _suppressCoreNotificationBannerIfNeeded({
+  required WidgetRef ref,
+  required bool Function() isMounted,
+  required bool Function() isScheduled,
+  required void Function(bool) setScheduled,
+}) {
+  final corePlacement = ref.watch(
+    shellSettingsProvider.select((s) => s.overlays.notifications),
+  );
+  if (corePlacement.width <= 0.0 && corePlacement.height <= 0.0) return;
+  if (isScheduled()) return;
+  setScheduled(true);
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    setScheduled(false);
+    if (!isMounted()) return;
+    final current = ref.read(shellSettingsProvider).overlays.notifications;
+    if (current.width <= 0.0 && current.height <= 0.0) return;
+    ref
+        .read(shellSettingsProvider.notifier)
+        .setOverlayPlacement(
+          ShellOverlaySurface.notifications,
+          const ShellPopupPlacement(
+            anchor: ShellPopupAnchor.topRight,
+            width: 0,
+            height: 0,
+            margin: 0,
+            hoverTriggerEnabled: false,
+          ),
+        );
+  });
+}
+
+bool _manifestUsesNativeOsd(ShellManifest? manifest) {
+  final osdSpec = manifest?.surfaceBySlot('primaryOsd');
+  return osdSpec == null ||
+      (osdSpec.enabled &&
+          osdSpec.root.kind == KitModNodeKind.atom &&
+          (osdSpec.root.atomId == 'osd.host' ||
+              osdSpec.root.atomId == 'osd.watcher'));
 }
 
 void _closeKitDialogOrForce(String key) {

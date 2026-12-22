@@ -103,6 +103,7 @@ final ShellManifest cosmicShellManifest = ShellManifest(
   zhName: 'COSMIC 桌面',
   look: 'cosmic',
   fallbackManifestId: 'mac',
+  capabilities: ShellManifestCapabilities.nonMacDefaults,
   settingsBlueprint: kCosmicSettingsBlueprint,
   surfaces: <ShellSurfaceSpec>[
     ...standardChromeSurfaces(

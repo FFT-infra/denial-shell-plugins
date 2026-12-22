@@ -1173,9 +1173,9 @@ class OmniSpotlightAppGridCell extends StatelessWidget {
   }
 }
 
-/// macOS 27 Spotlight dynamic Files filter chip strip: compact content-hugging
+/// macOS Spotlight dynamic Files filter chip strip: compact content-hugging
 /// frosted chips above a clean hairline separator (tapping an active chip clears
-/// back to `'all'`, matching native macOS 27 with no loud full-width blue tab).
+/// back to `'all'`, matching native macOS with no loud full-width blue tab).
 class OmniSpotlightFileFilterBar extends StatelessWidget {
   const OmniSpotlightFileFilterBar({
     required this.activeFilter,

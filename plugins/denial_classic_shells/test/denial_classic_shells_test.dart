@@ -100,8 +100,13 @@ void main() {
       manifest != null &&
           manifest.id == pack.presetId &&
           manifest.look == pack.lookId &&
-          manifest.settingsBlueprint != null,
-      'registers manifest ${pack.presetId}',
+          manifest.settingsBlueprint != null &&
+          !manifest.capabilities.desktopWidgets &&
+          !manifest.capabilities.desktopRevealOnClick &&
+          !manifest.capabilities.stageManager &&
+          !manifest.capabilities.launchpad &&
+          !manifest.capabilities.hotCorners,
+      'registers manifest ${pack.presetId} with nonMacDefaults capabilities',
     );
 
     final roundTrip = ShellManifestGuard.parseJsonString(
@@ -118,6 +123,19 @@ void main() {
   }
 
   final taskbarManifest = shellManifestRegistry.resolve('taskbar');
+  _expect(
+    taskbarManifest?.surfaceBySlot('primaryOsd')?.id == 'windows.osd' &&
+        taskbarManifest?.surfaceBySlot('primaryOsd')?.root.atomId ==
+            'fluent.osd' &&
+        taskbarManifest?.surfaceBySlot('primaryOsd')?.lifecycle.clickThrough ==
+            true &&
+        taskbarManifest
+                ?.surfaceBySlot('primaryOsd')
+                ?.lifecycle
+                .hideOnFullscreen ==
+            false,
+    'taskbar primaryOsd wires windows.osd with clickThrough and hideOnFullscreen=false',
+  );
   _expect(
     taskbarManifest?.surfaceBySlot('omniLauncher')?.id ==
             'windows.omni_launcher' &&

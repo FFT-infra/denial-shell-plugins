@@ -94,6 +94,7 @@ final ShellManifest gnomeShellManifest = ShellManifest(
   zhName: 'GNOME 风格',
   look: 'gnome',
   fallbackManifestId: 'mac',
+  capabilities: ShellManifestCapabilities.nonMacDefaults,
   settingsBlueprint: kGnomeSettingsBlueprint,
   surfaces: <ShellSurfaceSpec>[
     ...standardChromeSurfaces('gnome', barMaterial: ShellSurfaceMaterial.solid),

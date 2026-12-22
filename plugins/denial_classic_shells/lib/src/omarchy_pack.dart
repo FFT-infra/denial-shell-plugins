@@ -119,6 +119,7 @@ final ShellManifest omarchyShellManifest = ShellManifest(
   zhName: 'Omarchy 极简平铺',
   look: 'omarchy',
   fallbackManifestId: 'mac',
+  capabilities: ShellManifestCapabilities.nonMacDefaults,
   settingsBlueprint: kOmarchySettingsBlueprint,
   surfaces: <ShellSurfaceSpec>[
     ...standardChromeSurfaces(

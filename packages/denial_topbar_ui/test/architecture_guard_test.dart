@@ -309,8 +309,16 @@ void main() {
     'lib/src/surface/shell_runtime_controller.dart',
   ).readAsStringSync();
   _expect(
-    runtimeCtrlSrc.contains('..[widgetSizeKey(id)] = TileSize(size.w, size.h)'),
-    'Widget gallery onAdd must persist widget size under widgetSizeKey(id)',
+    runtimeCtrlSrc.contains('..[widgetSizeKey(id)] = TileSize(size.w, size.h)') &&
+        runtimeCtrlSrc.contains('ShellOverlaySurface.notifications'),
+    'ShellRuntimeController must persist widget size under widgetSizeKey(id) and suppress compositor default notification banners even when a desktop pack claims notificationBanner',
+  );
+  final winFrameSrc = File(
+    'lib/src/surface/shell_window_frame.dart',
+  ).readAsStringSync();
+  _expect(
+    !winFrameSrc.contains('WindowPlane.child('),
+    'shell_window_frame.dart must not mount WindowPlane.child inside ShellWindowFrame (causes Stagecraft view -37 material filter fallback)',
   );
 
   // Guard #10 (Stage 3C retirement): deleted monoliths & global singletons

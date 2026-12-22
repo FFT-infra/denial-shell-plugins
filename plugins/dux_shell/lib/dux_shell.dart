@@ -212,6 +212,8 @@ final class DuxShellNativeExtension implements ShellNativeUiExtension {
           return DuxOsdHost(
             services: scope.services,
             environment: scope.environment,
+            showOsd: true,
+            showNotifications: options['includeNotifications'] == true,
           );
         },
       ),
@@ -227,6 +229,26 @@ final class DuxShellNativeExtension implements ShellNativeUiExtension {
           return DuxOsdHost(
             services: scope.services,
             environment: scope.environment,
+            showOsd: true,
+            showNotifications: options['includeNotifications'] == true,
+          );
+        },
+      ),
+      KitModAtomSpec(
+        id: 'dux.notification_banner',
+        label: 'Dux Notification Banners',
+        zhLabel: 'Dux 通知横幅',
+        icon: 'bell.badge.fill',
+        description:
+            'Top-right floating notification banner stack claiming the notificationBanner slot',
+        builder: (ctx, {required host, required options, required compact}) {
+          final scope = ShellSurfaceHostScope.maybeOf(ctx);
+          if (scope == null) return const SizedBox.shrink();
+          return DuxOsdHost(
+            services: scope.services,
+            environment: scope.environment,
+            showOsd: false,
+            showNotifications: true,
           );
         },
       ),

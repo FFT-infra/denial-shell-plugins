@@ -366,10 +366,10 @@ void main() {
     popClear.fillOpacity >= 0.40 &&
         popClear.fillOpacity <= 0.48 &&
         popTinted.fillOpacity > 0.72,
-    'popover spans macOS 27 regular clear (0.44) to frosted sheet (0.80)',
+    'popover spans macOS regular clear (0.44) to frosted sheet (0.80)',
   );
 
-  // HUD Clear Liquid Glass pill calibrated to macOS 27 NSGlassEffectView.Style.clear
+  // HUD Clear Liquid Glass pill calibrated to macOS clear glass curve
   // + 3-stop color-bar measurements: crisp 3pt Clear blur -> 18pt Tinted frost,
   // deep 20pt lens rim, neutral saturation (1.0), and appearance-invariant curve.
   final hudClearLight = kitResolveMacLiquidGlass(
@@ -424,7 +424,7 @@ void main() {
         _near(hudBriDark, hudBriLight, 0.005) &&
         hudTransferSlopeLight >= 0.64 &&
         hudTransferSlopeLight <= 0.72,
-    'HUD Clear pill reproduces macOS 27 3-stop Clear Liquid Glass curve and frost ramp',
+    'HUD Clear pill reproduces macOS 3-stop Clear Liquid Glass curve and frost ramp',
   );
 
   // Control Centre floating glass responds smoothly across Clear / Balanced / Tinted.

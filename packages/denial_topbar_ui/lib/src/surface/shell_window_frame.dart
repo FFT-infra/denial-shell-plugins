@@ -9,8 +9,7 @@ import 'package:denial_design/kit_typography.dart';
 import 'package:denial_design/kit_window_app_rules.dart';
 import 'package:denial_design/kit_window_frame_spec.dart';
 import 'package:denial_flutter_sdk/platform.dart';
-import 'package:denial_flutter_sdk/rendering.dart'
-    show ShellMouseCursors, WindowPlane;
+import 'package:denial_flutter_sdk/rendering.dart' show ShellMouseCursors;
 import 'package:denial_flutter_sdk/shell.dart' show userAppWindowsProvider;
 import 'package:denial_flutter_sdk/state.dart'
     show denialBridgeProvider, displayLayoutProvider;
@@ -553,65 +552,10 @@ class _ShellPersonaWindowFrameState
               ? compositorRadius
               : spec.cornerRadiusBottom);
 
-    final bool useSmoothVectorFrame =
-        (!frame.maximized || keepMaximizedCorners) &&
-        margins.left <= 2.0 &&
-        spec.nineSliceImage.isEmpty &&
-        spec.material != KitWindowFrameMaterial.aeroGlass &&
-        palette.borderGradient == null &&
-        palette.outerBorderArgb == null &&
-        palette.innerBorderArgb == null &&
-        (topRadius - bottomRadius).abs() < 0.5;
-
-    if (useSmoothVectorFrame) {
-      // Best-practice Denial 0.7.5 path: delegate all 4 outer corners and the
-      // 1px outer border to Denial's engine-native GPU SDF `WindowPlane.child`
-      // primitive so top and bottom corners share identical 8-bit subpixel
-      // anti-aliasing even on 1x DPR displays (zero MSAA/stencil jaggies).
-      final innerBarHeight = (margins.top - margins.left).clamp(
-        0.0,
-        double.infinity,
-      );
-      return Stack(
-        fit: StackFit.expand,
-        children: <Widget>[
-          Positioned.fill(
-            child: WindowPlane.child(
-              radius: topRadius,
-              frameWidth: margins.left,
-              frameColor: Color(palette.borderArgb),
-              child: Stack(
-                fit: StackFit.expand,
-                children: <Widget>[
-                  if (innerBarHeight > 0.5)
-                    Positioned(
-                      left: 0.0,
-                      top: 0.0,
-                      right: 0.0,
-                      height: innerBarHeight,
-                      child: _buildTitleBarShell(
-                        context,
-                        frame: frame,
-                        spec: spec,
-                        palette: palette,
-                        accent: accent,
-                        title: title,
-                        frameTopRadius: math.max(0.0, topRadius - margins.left),
-                        smoothVectorFrame: true,
-                        isDark: resolved.isDark,
-                        unifiedSeam: resolved.unifiedSeam,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-          if (frame.interactive && !frame.maximized)
-            ..._buildWindowResizeZones(_window, margins),
-        ],
-      );
-    }
-
+    // Avoid wrapping ShellWindowFrame chrome in `WindowPlane.child`: inside
+    // `DesktopPluginWindowFrame` that pushes a second `WindowSurfaceLayer`
+    // alongside `_DesktopWindowContent`, forcing Stagecraft onto full-screen
+    // engine composition fallback (`view -37 (material filter)`).
     return Stack(
       fit: StackFit.expand,
       children: <Widget>[
@@ -638,7 +582,6 @@ class _ShellPersonaWindowFrameState
               accent: accent,
               title: title,
               frameTopRadius: topRadius,
-              smoothVectorFrame: false,
               isDark: resolved.isDark,
               unifiedSeam: resolved.unifiedSeam,
             ),
@@ -657,16 +600,13 @@ class _ShellPersonaWindowFrameState
     required Color accent,
     required String title,
     required double frameTopRadius,
-    required bool smoothVectorFrame,
     required bool isDark,
     required bool unifiedSeam,
   }) {
     final keepMaximizedCorners = spec.cornerRadiusTop > 0.0;
     final topRadius = (frame.maximized && !keepMaximizedCorners)
         ? 0.0
-        : (smoothVectorFrame
-              ? frameTopRadius
-              : math.max(0.0, frameTopRadius - spec.borderTop));
+        : math.max(0.0, frameTopRadius - spec.borderTop);
     final content = _buildTitleBarContent(
       context,
       frame: frame,
@@ -678,10 +618,12 @@ class _ShellPersonaWindowFrameState
 
     final bool paintTrafficRim =
         spec.buttonStyle == KitWindowButtonStyle.trafficLights;
+    final bool useVectorTitlebar =
+        spec.nineSliceImage.isEmpty &&
+        spec.material != KitWindowFrameMaterial.aeroGlass &&
+        paintTrafficRim;
 
-    if (smoothVectorFrame) {
-      // Full-bleed titlebar fill clipped cleanly by the parent GPU-SDF
-      // WindowPlane.child (zero polygon RRect or stencil ClipRRect aliasing).
+    if (useVectorTitlebar) {
       return Stack(
         fit: StackFit.expand,
         children: <Widget>[
@@ -690,10 +632,10 @@ class _ShellPersonaWindowFrameState
               child: CustomPaint(
                 painter: RoundedTitlebarSurfacePainter(
                   palette: palette,
-                  topRadius: 0.0,
+                  topRadius: topRadius,
                   inset: 0.0,
-                  paintTopRim: paintTrafficRim,
-                  paintBottomHairline: paintTrafficRim && !unifiedSeam,
+                  paintTopRim: true,
+                  paintBottomHairline: !unifiedSeam,
                   dark: isDark,
                 ),
               ),

@@ -16,16 +16,16 @@ import 'omni_spotlight_logic.dart';
 import 'omni_spotlight_prefs.dart';
 import 'omni_spotlight_rows.dart';
 
-/// Native macOS 27 Spotlight Files grid pane powered by the shared
+/// Native macOS Spotlight Files grid pane powered by the shared
 /// [DockStackThumbs] & [DockTextThumb] live preview pipeline:
 /// - Natural aspect-ratio image, PDF first-page (`pdftoppm`/`mutool`/`gs`),
 ///   and video keyframe (`ffmpeg`) thumbnails.
 /// - Real opening lines of text/markdown/code files rendered on a crisp
 ///   miniature white page sheet.
-/// - Layered macOS 27 blue folders with luminous front ridge.
+/// - Layered macOS blue folders with luminous front ridge.
 /// - Native lower-right rounded type/app corner badge on every preview card.
 /// - Supports 3 user-configurable empty-query grouping modes:
-///   `suggestedAndRecents` (macOS 27 default: 1 row of `Suggested` + hairline +
+///   `suggestedAndRecents` (macOS default: 1 row of `Suggested` + hairline +
 ///   `Recents`), `byDate`, and `flat`. Active search queries always render as
 ///   a dense continuous grid.
 class OmniSpotlightFilesGridPane extends StatefulWidget {
@@ -963,7 +963,7 @@ class _FallbackDocSheet extends StatelessWidget {
   }
 }
 
-/// Bespoke layered macOS 27 blue folder thumbnail matching native Finder/Spotlight.
+/// Bespoke layered macOS blue folder thumbnail matching native Finder/Spotlight.
 class _MacFolderThumb extends StatelessWidget {
   const _MacFolderThumb({required this.width, required this.height});
 

@@ -381,7 +381,7 @@ double kitResolveLiquidGlassBrightness({
   }
   final f = frost.clamp(0.0, 1.0).toDouble();
   if (hudPill) {
-    // Calibrated from macOS 27 NSGlassEffectView.Style.clear + 3-stop color-bar
+    // Calibrated from macOS clear glass pill + 3-stop color-bar
     // measurements (`light_0.5`: B=31.9 W=205.3, `dark_0.5`: B=31.9 W=205.0 —
     // appearance-invariant clear smoked glass across Light and Dark).
     return _lerpNum(-0.100, -0.135, f);
@@ -509,7 +509,7 @@ KitLiquidGlassTuning kitResolveMacLiquidGlass({
       bevelPxMax: 0.0,
     ),
     KitTier.menu => (
-      // Calibrated from macOS 27 NSGlassEffectView (style=0) + 3-stop color-bar
+      // Calibrated from macOS regular glass + 3-stop color-bar
       // Apple Menu captures (Light B=164->201 W=247 sigma=9.5->12pt; Dark B=56 W=77).
       sigmaMin: 9.5,
       sigmaMax: 18.0,
@@ -552,7 +552,7 @@ KitLiquidGlassTuning kitResolveMacLiquidGlass({
     ),
     KitTier.popover =>
       hudPill
-          // Calibrated from macOS 27 NSGlassEffectView.Style.clear + 3-stop
+          // Calibrated from macOS clear glass pill + 3-stop
           // color-bar captures (`0.0 Clear` crisp 3pt water glass -> `0.5` 8pt ->
           // `1.0 Tinted` 18pt frost; invariant across Light/Dark: B~32, W~205).
           ? (
@@ -643,7 +643,7 @@ KitLiquidGlassTuning kitResolveMacLiquidGlass({
               bevelPxMax: 10.0,
             )
           // General floating sheet popovers (Wi-Fi, Sound, Bluetooth, Spotlight,
-          // Cmd+Tab): calibrated from macOS 27 NSGlassEffectView (style=0:
+          // Cmd+Tab): calibrated from macOS regular glass (style=0:
           // B=0.40 W=0.96 + fill 0.0->0.2->0.5) & 3-stop color-bar captures
           // (`0.44 -> 0.80` light, `0.40 -> 0.78` dark, blur `9.0 -> 18.0`).
           : (
@@ -687,7 +687,7 @@ KitLiquidGlassTuning kitResolveMacLiquidGlass({
               bevelPxMax: 0.0,
             ),
     KitTier.card => (
-      // Calibrated from macOS 27 Notification Center cards & banners over
+      // Calibrated from macOS Notification Center cards & banners over
       // 3-stop color bars: keeps clean legibility at Clear (0.0) without dark
       // stripes punching through notification text.
       sigmaMin: 9.0,

@@ -432,7 +432,7 @@ class _WindowSwitcherOverlayHostState
   }
 }
 
-/// Native macOS 27 horizontal full-pill Liquid Glass application switcher bar
+/// Native macOS horizontal full-pill Liquid Glass application switcher bar
 /// (`cmdtab_left_2x` / `cmdtab.png`): full-stadium pill ends, tight outlined
 /// selection frame around the active icon, and the selected app name centered
 /// directly beneath the active icon slot.

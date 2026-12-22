@@ -58,11 +58,15 @@ class DuxOsdHost extends ConsumerStatefulWidget {
   const DuxOsdHost({
     required this.services,
     required this.environment,
+    this.showOsd = true,
+    this.showNotifications = true,
     super.key,
   });
 
   final ShellServices services;
   final ShellSurfaceEnvironment environment;
+  final bool showOsd;
+  final bool showNotifications;
 
   @override
   ConsumerState<DuxOsdHost> createState() => _DuxOsdHostState();
@@ -99,20 +103,24 @@ class _DuxOsdHostState extends ConsumerState<DuxOsdHost> {
   void initState() {
     super.initState();
     final monitorId = widget.environment.output.monitorId;
-    _lastVol = ref.read(widget.services.volume);
-    _lastMuted = ref.read(audioLevelStateProvider).value?.muted;
-    final initialBrightness =
-        ref.read(displayBrightnessProvider).levels[monitorId] ??
-        ref.read(displaySoftwareDimmingProvider).levels[monitorId];
-    _brightnessGate.feed(initialBrightness, _born);
-    _lastDnd = ref.read(desktopNotificationsProvider).doNotDisturb;
-    _lastCaffeine = ref.read(caffeineProvider).active;
-    _lastMicMuted = ref.read(microphonesProvider)?.muted;
-    _lastMicLevel = ref.read(microphonesProvider)?.level;
-    _lastPowerProfile = ref.read(desktopPowerModesProvider).systemProfile;
-    _lastMediaTitle = ref.read(widget.services.media).value?.title;
-    for (final rec in ref.read(desktopNotificationsProvider).history) {
-      _seenNotificationIds.add(rec.notification.id);
+    if (widget.showOsd) {
+      _lastVol = ref.read(widget.services.volume);
+      _lastMuted = ref.read(audioLevelStateProvider).value?.muted;
+      final initialBrightness =
+          ref.read(displayBrightnessProvider).levels[monitorId] ??
+          ref.read(displaySoftwareDimmingProvider).levels[monitorId];
+      _brightnessGate.feed(initialBrightness, _born);
+      _lastDnd = ref.read(desktopNotificationsProvider).doNotDisturb;
+      _lastCaffeine = ref.read(caffeineProvider).active;
+      _lastMicMuted = ref.read(microphonesProvider)?.muted;
+      _lastMicLevel = ref.read(microphonesProvider)?.level;
+      _lastPowerProfile = ref.read(desktopPowerModesProvider).systemProfile;
+      _lastMediaTitle = ref.read(widget.services.media).value?.title;
+    }
+    if (widget.showNotifications) {
+      for (final rec in ref.read(desktopNotificationsProvider).history) {
+        _seenNotificationIds.add(rec.notification.id);
+      }
     }
   }
 
@@ -184,7 +192,8 @@ class _DuxOsdHostState extends ConsumerState<DuxOsdHost> {
     final monitorId = widget.environment.output.monitorId;
     final zh = kitIsChinese(context);
 
-    ref.listen<double>(widget.services.volume, (prev, next) {
+    if (widget.showOsd) {
+      ref.listen<double>(widget.services.volume, (prev, next) {
       if (_lastVol != null && (next - _lastVol!).abs() > 0.004) {
         final muted =
             (ref.read(audioLevelStateProvider).value?.muted ?? false) ||
@@ -412,22 +421,25 @@ class _DuxOsdHostState extends ConsumerState<DuxOsdHost> {
         if (title.isNotEmpty) _lastMediaTitle = title;
       },
     );
+    }
 
-    // Watch incoming desktop notifications for top-right banner queue
-    ref.listen(desktopNotificationsProvider, (prev, next) {
-      if (next.doNotDisturb) {
+    if (widget.showNotifications) {
+      // Watch incoming desktop notifications for top-right banner queue
+      ref.listen(desktopNotificationsProvider, (prev, next) {
+        if (next.doNotDisturb) {
+          for (final rec in next.history) {
+            _seenNotificationIds.add(rec.notification.id);
+          }
+          return;
+        }
         for (final rec in next.history) {
-          _seenNotificationIds.add(rec.notification.id);
+          final note = rec.notification;
+          if (_seenNotificationIds.add(note.id)) {
+            _enqueueToast(note);
+          }
         }
-        return;
-      }
-      for (final rec in next.history) {
-        final note = rec.notification;
-        if (_seenNotificationIds.add(note.id)) {
-          _enqueueToast(note);
-        }
-      }
-    });
+      });
+    }
 
     return _buildOverlayStack();
   }
@@ -436,66 +448,68 @@ class _DuxOsdHostState extends ConsumerState<DuxOsdHost> {
     return Stack(
       fit: StackFit.expand,
       children: <Widget>[
-        ValueListenableBuilder<_DuxOsdPayload?>(
-          valueListenable: _payload,
-          builder: (ctx, data, _) {
-            if (data == null) return const SizedBox.shrink();
-            return _InteractiveOsdCapsule(
-              payload: data,
-              services: widget.services,
-              output: widget.environment.output,
-              expandedListenable: _osdExpanded,
-              onHoverChanged: (hover) {
-                _osdHovered = hover;
-                if (hover) {
-                  _osdHideTimer?.cancel();
-                } else {
-                  _scheduleOsdHide();
-                }
-              },
-              onToggleExpanded: () {
-                _osdExpanded.value = !_osdExpanded.value;
-                if (_osdExpanded.value) {
-                  _osdHideTimer?.cancel();
-                } else {
-                  _scheduleOsdHide();
-                }
-              },
-              onInteraction: _scheduleOsdHide,
-            );
-          },
-        ),
-        ValueListenableBuilder<List<DesktopNotification>>(
-          valueListenable: _toasts,
-          builder: (ctx, items, _) {
-            if (items.isEmpty) return const SizedBox.shrink();
-            return _DuxNotificationBannerStack(
-              items: items,
-              onDismiss: _dismissToast,
-              onHoverChanged: (id, hovering) {
-                if (hovering) {
-                  _hoveredToastIds.add(id);
-                  _toastTimers[id]?.cancel();
-                } else {
-                  _hoveredToastIds.remove(id);
-                  _armToastTimer(id);
-                }
-              },
-              onAction: (id, actionKey) {
-                ref
-                    .read(desktopNotificationsProvider.notifier)
-                    .invokeAction(id, actionKey);
-                _dismissToast(id);
-              },
-              onTapBody: (id) {
-                ref
-                    .read(desktopNotificationsProvider.notifier)
-                    .invokeDefaultAction(id);
-                _dismissToast(id);
-              },
-            );
-          },
-        ),
+        if (widget.showOsd)
+          ValueListenableBuilder<_DuxOsdPayload?>(
+            valueListenable: _payload,
+            builder: (ctx, data, _) {
+              if (data == null) return const SizedBox.shrink();
+              return _InteractiveOsdCapsule(
+                payload: data,
+                services: widget.services,
+                output: widget.environment.output,
+                expandedListenable: _osdExpanded,
+                onHoverChanged: (hover) {
+                  _osdHovered = hover;
+                  if (hover) {
+                    _osdHideTimer?.cancel();
+                  } else {
+                    _scheduleOsdHide();
+                  }
+                },
+                onToggleExpanded: () {
+                  _osdExpanded.value = !_osdExpanded.value;
+                  if (_osdExpanded.value) {
+                    _osdHideTimer?.cancel();
+                  } else {
+                    _scheduleOsdHide();
+                  }
+                },
+                onInteraction: _scheduleOsdHide,
+              );
+            },
+          ),
+        if (widget.showNotifications)
+          ValueListenableBuilder<List<DesktopNotification>>(
+            valueListenable: _toasts,
+            builder: (ctx, items, _) {
+              if (items.isEmpty) return const SizedBox.shrink();
+              return _DuxNotificationBannerStack(
+                items: items,
+                onDismiss: _dismissToast,
+                onHoverChanged: (id, hovering) {
+                  if (hovering) {
+                    _hoveredToastIds.add(id);
+                    _toastTimers[id]?.cancel();
+                  } else {
+                    _hoveredToastIds.remove(id);
+                    _armToastTimer(id);
+                  }
+                },
+                onAction: (id, actionKey) {
+                  ref
+                      .read(desktopNotificationsProvider.notifier)
+                      .invokeAction(id, actionKey);
+                  _dismissToast(id);
+                },
+                onTapBody: (id) {
+                  ref
+                      .read(desktopNotificationsProvider.notifier)
+                      .invokeDefaultAction(id);
+                  _dismissToast(id);
+                },
+              );
+            },
+          ),
       ],
     );
   }

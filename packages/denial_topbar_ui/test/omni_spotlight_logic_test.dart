@@ -163,7 +163,7 @@ void main() {
         prefs.footerMode == SpotlightFooterMode.auto &&
         prefs.enabledScopes.length == 4 &&
         !prefs.hasCustomizations,
-    'OmniSpotlightPrefs starts with native macOS 27 defaults',
+    'OmniSpotlightPrefs starts with native macOS defaults',
   );
   prefs.appViewMode = 'list';
   prefs.appGridColumns = 8;

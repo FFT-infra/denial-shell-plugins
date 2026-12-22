@@ -59,8 +59,14 @@ void main() {
             'panel.notifications_grouped' &&
         manifest.surfaceBySlot('primaryOsd')?.root.atomId == 'osd.capsule' &&
         manifest.surfaceBySlot('primaryOsd')?.placement.anchor ==
-            ShellSurfaceAnchor.fullScreen,
-    'Dux manifest wires bar.pills, panel.tile_grid_2d, panel.notifications_grouped, and fullScreen osd.capsule',
+            ShellSurfaceAnchor.fullScreen &&
+        manifest.surfaceBySlot('notificationBanner')?.root.atomId ==
+            'dux.notification_banner' &&
+        manifest.surfaceBySlot('notificationBanner')?.placement.anchor ==
+            ShellSurfaceAnchor.fullScreen &&
+        manifest.surfaceBySlot('notificationBanner')?.lifecycle.hideOnFullscreen ==
+            false,
+    'Dux manifest wires bar.pills, panel.tile_grid_2d, panel.notifications_grouped, fullScreen osd.capsule, and fullScreen notificationBanner',
   );
   final dockSurface = manifest?.surfaceById('dux.dock');
   _expect(

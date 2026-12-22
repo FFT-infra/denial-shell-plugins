@@ -96,6 +96,7 @@ final ShellManifest plasmaShellManifest = ShellManifest(
   zhName: 'KDE Plasma 风格',
   look: 'plasma',
   fallbackManifestId: 'mac',
+  capabilities: ShellManifestCapabilities.nonMacDefaults,
   settingsBlueprint: kPlasmaSettingsBlueprint,
   surfaces: <ShellSurfaceSpec>[
     ...standardChromeSurfaces(

@@ -175,8 +175,8 @@ class KitGlass extends StatelessWidget {
   /// preserves the caller's explicit [fill] opacity.
   final bool overrideLiquidAlpha;
 
-  /// When true under [KitSurfaceMode.liquidGlass], uses macOS 27's
-  /// `NSGlassEffectView.Style.clear` pill optical curve (low blur, deep lens
+  /// When true under [KitSurfaceMode.liquidGlass], uses the macOS clear glass
+  /// pill optical curve (low blur, deep lens
   /// rim refraction, neutral saturation, and vertical rim highlight).
   final bool hudPill;
 

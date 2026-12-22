@@ -878,7 +878,7 @@ String _trLookup(BuildContext context, String key) {
   };
 }
 
-/// macOS 27 `NSGlassEffectView.Style.clear` Liquid Glass recipe for floating
+/// macOS clear Liquid Glass recipe for floating
 /// HUD capsules (6.0pt Clear blur, 20pt lens rim, live `kitGlassFrost`).
 KitMaterial _hudFloatingMaterial(BuildContext context) {
   final base = kitMaterialOf(context, KitTier.popover);
@@ -1690,7 +1690,7 @@ class _BarHudCardState extends State<_BarHudCard> {
                       clipBehavior: Clip.none,
                       alignment: Alignment.center,
                       children: <Widget>[
-                        // Live-measured macOS 27 Tahoe precision dots:
+                        // Live-measured macOS precision dots:
                         // 17 crisp 1.9pt dots sitting 3.5pt beneath the
                         // centered 4.0pt white track (fading out on hover).
                         Positioned(
