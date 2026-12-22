@@ -146,8 +146,11 @@ class _ScreenCornersOverlayState extends State<ScreenCornersOverlay> {
 
   @override
   Widget build(BuildContext context) {
+    final manifest = shellManifestRegistry.resolveActive(kitPreset.value);
     final visual = _buildVisualLayer();
-    final hot = _readHotCorners();
+    final hot = (manifest?.capabilities.hotCorners ?? true)
+        ? _readHotCorners()
+        : (actions: const <String, String>{}, dwellMs: 220, sizePx: 6.0);
     if (visual == null && hot.actions.isEmpty) {
       return const SizedBox.shrink();
     }

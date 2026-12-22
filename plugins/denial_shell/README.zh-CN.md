@@ -2,11 +2,11 @@
 
 统一 `@Plugin()` 入口插件，契约声明见 [`pubspec.yaml`](pubspec.yaml)，装配代码见 [`lib/denial_shell.dart`](lib/denial_shell.dart)。
 
-Denial Shell 采用 **1 + 1 + N + 纯 JSON 用户皮肤** 架构（无 QuickJS 运行时）：
+Denial Shell 默认仅在 `plugins/denial_shell` 内置 `mac`，其余桌面风格按需安装：
 
 - **核心插件（`plugins/denial_shell`）**：默认仅内置 `mac` 桌面风格。
-- **经典风格合集包（`plugins/denial_classic_shells`）**：一个可选的纯 Dart `@Plugin()` 合集包，提供 7 套经典桌面风格（`taskbar`、`gnome`、`plasma`、`cosmic`、`omarchy`、`capsule`、`material`）。
-- **独立原生风格包（`plugins/dux_shell`、`examples/plugins/denial_shader_pack` 及第三方插件）**：按需安装的独立 `@Plugin()` 包，通过 `@Provides(ShellNativeExtension)` 动态注入。
+- **经典风格合集包（`plugins/denial_classic_shells`）**：可选纯 Dart 清单合集包，提供 Windows 11（`taskbar` / `windows`）及 `gnome`、`plasma`、`cosmic`、`omarchy`、`capsule` 的轻量回退定义。
+- **独立 Flutter UI 风格包**：`plugins/dux_shell`（覆盖 `material` / `dms`）、`plugins/gnome_shell`、`plugins/plasma_shell`、`plugins/omarchy_shell`、`plugins/cosmic_shell`、`plugins/noctalia_shell`，以及 `examples/plugins/denial_shader_pack` 和第三方 `@Provides(ShellNativeExtension)` 插件。
 - **用户纯 JSON 皮肤（`~/.config/denial/plugins/shells/<id>/`）**：零代码 4-JSON 皮肤，可在设置内克隆混搭，或通过 `denial-shell pack` 命令管理。
 
 ## 安装核心插件
@@ -22,11 +22,16 @@ denial-plugins apply
 ## 可选桌面风格包插件
 
 ```sh
-# 7 套经典风格合集包（taskbar/windows、gnome、plasma、cosmic、omarchy、capsule、material）
+# 经典风格合集包（Windows 11 及轻量回退定义）
 denial-plugins add https://github.com/FFT-infra/denial-shell-plugins.git --path plugins/denial_classic_shells
 
-# 独立 Dux Shell（独立胶囊顶栏、7 列控制中心、分组通知中心、交互式 OSD、Niri 渐变边框）
+# 独立 Flutter UI 风格包（按需选择安装）
 denial-plugins add https://github.com/FFT-infra/denial-shell-plugins.git --path plugins/dux_shell
+denial-plugins add https://github.com/FFT-infra/denial-shell-plugins.git --path plugins/gnome_shell
+denial-plugins add https://github.com/FFT-infra/denial-shell-plugins.git --path plugins/plasma_shell
+denial-plugins add https://github.com/FFT-infra/denial-shell-plugins.git --path plugins/omarchy_shell
+denial-plugins add https://github.com/FFT-infra/denial-shell-plugins.git --path plugins/cosmic_shell
+denial-plugins add https://github.com/FFT-infra/denial-shell-plugins.git --path plugins/noctalia_shell
 
 denial-plugins apply
 ```

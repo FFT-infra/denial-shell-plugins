@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:denial_design/continuous_corners.dart';
 import 'package:denial_design/kit_haptics.dart';
@@ -18,6 +19,7 @@ import 'omni_spotlight_field.dart';
 import 'omni_spotlight_grids.dart';
 import 'omni_spotlight_logic.dart';
 import 'omni_spotlight_motion.dart';
+import 'omni_spotlight_prefs.dart';
 import 'omni_spotlight_rows.dart';
 
 /// Top 56px Spotlight header bar matching native macOS 26:
@@ -771,4 +773,203 @@ class OmniSpotlightClipboardPane extends StatelessWidget {
       ],
     );
   }
+}
+
+({String primaryLabel, String? armedLabel, bool canReveal})
+resolveSpotlightFooterMeta({
+  required OmniLauncherEntry? actionsFor,
+  required List<OmniItemAction> actionsList,
+  required int actionIdx,
+  required OmniLauncherEntry? selectedEntry,
+  required String? armedActionId,
+  required bool zh,
+}) {
+  final primaryAction = actionsFor != null && actionsList.isNotEmpty
+      ? actionsList[actionIdx.clamp(0, actionsList.length - 1)]
+      : (selectedEntry == null
+            ? null
+            : buildOmniItemActions(selectedEntry, zh: zh).firstOrNull);
+  final armedLabel = armedActionId == null
+      ? null
+      : actionsList
+            .where((a) => a.id == armedActionId)
+            .map((a) => a.label)
+            .firstOrNull;
+  final canReveal =
+      selectedEntry != null &&
+      ((selectedEntry.filePath?.isNotEmpty ?? false) ||
+          (selectedEntry.wallpaperPath?.isNotEmpty ?? false));
+  return (
+    primaryLabel: primaryAction?.label ?? '',
+    armedLabel: armedLabel,
+    canReveal: canReveal,
+  );
+}
+
+({
+  Color cardFill,
+  double cardFloor,
+  Color buttonFill,
+  double bareFloor,
+  Color? bareIconColor,
+})
+computeSpotlightGlassPalette({
+  required ShellThemeData theme,
+  required bool dark,
+  required bool wallpaperDark,
+  required bool listed,
+  required SpotlightGlassTone glassTone,
+}) {
+  final glassBase = dark ? const Color(0xFF202126) : const Color(0xFFFFFFFF);
+  final lightOverDarkWall =
+      !dark && wallpaperDark && theme.backdropBlurEnabled;
+  final double bareFloor;
+  final double expandedFloor;
+  if (!theme.backdropBlurEnabled) {
+    bareFloor = 0.92;
+    expandedFloor = 0.92;
+  } else if (dark) {
+    bareFloor = glassTone == SpotlightGlassTone.frosted ? 0.78 : 0.0;
+    expandedFloor = glassTone == SpotlightGlassTone.frosted ? 0.82 : 0.0;
+  } else {
+    switch (glassTone) {
+      case SpotlightGlassTone.system:
+        bareFloor = 0.0;
+        expandedFloor = 0.0;
+      case SpotlightGlassTone.luminous:
+        bareFloor = 0.62;
+        expandedFloor = 0.74;
+      case SpotlightGlassTone.frosted:
+        bareFloor = 0.76;
+        expandedFloor = 0.86;
+    }
+  }
+  final cardFloor = listed ? expandedFloor : bareFloor;
+  return (
+    cardFill: glassBase.withValues(alpha: math.max(cardFloor, 0.24)),
+    cardFloor: cardFloor,
+    buttonFill: glassBase.withValues(alpha: math.max(bareFloor, 0.24)),
+    bareFloor: bareFloor,
+    bareIconColor: lightOverDarkWall ? theme.colors.textPrimary : null,
+  );
+}
+
+Widget? buildSpotlightMoreMenu({
+  required bool open,
+  required bool zh,
+  required OmniLauncherMode rawMode,
+  required String appViewMode,
+  required bool canPreview,
+  required bool previewOpen,
+  required bool canOpenActions,
+  required VoidCallback onToggleAppView,
+  required VoidCallback onTogglePreview,
+  required VoidCallback onOpenActions,
+  required VoidCallback? onOpenSettings,
+}) {
+  if (!open) return null;
+  return OmniSpotlightMoreMenu(
+    zh: zh,
+    showAppViewToggle:
+        rawMode == OmniLauncherMode.apps || rawMode == OmniLauncherMode.files,
+    isAppGrid: appViewMode == 'grid',
+    canPreview: canPreview,
+    previewOpen: previewOpen,
+    canOpenActions: canOpenActions,
+    onToggleAppView: onToggleAppView,
+    onTogglePreview: onTogglePreview,
+    onOpenActions: onOpenActions,
+    onOpenSettings: onOpenSettings,
+  );
+}
+
+Widget buildSpotlightMainPane({
+  required ScrollController controller,
+  required ShellServices services,
+  required bool showAppGrid,
+  required bool showFileGrid,
+  required bool hasQuery,
+  required bool showSuggestedDivider,
+  required int appGridColumns,
+  required int fileGridColumns,
+  required SpotlightFileGrouping fileGrouping,
+  required bool fileLiveThumbnails,
+  required bool fileTypeBadges,
+  required OmniLauncherEntry? actionsFor,
+  required List<OmniItemAction> actionsList,
+  required int actionIdx,
+  required ValueChanged<int> onPickAction,
+  required void Function(OmniLauncherEntry entry, OmniItemAction action)
+  onExecuteAction,
+  required List<OmniLauncherEntry> ordered,
+  required List<OmniSpotlightSection> sections,
+  required int safeIdx,
+  required SpotlightFocusVisual focusVisual,
+  required bool searchingAsync,
+  required bool zh,
+  required GlobalKey Function(int index) rowKeyFor,
+  required ValueChanged<int> onSelectIndex,
+  required ValueChanged<OmniLauncherEntry> onActivateEntry,
+  required void Function(int index, Offset position) onHover,
+  required void Function(int index, OmniLauncherEntry entry, {required bool touch})
+  onPress,
+  required ValueChanged<OmniLauncherEntry> onQuickCopy,
+  required ValueChanged<int>? onStartClipboardDrag,
+  required bool instantSelection,
+}) {
+  if (showAppGrid) {
+    return OmniSpotlightAppGridPane(
+      controller: controller,
+      entries: ordered,
+      services: services,
+      selectedIndex: safeIdx,
+      focusVisual: focusVisual,
+      columns: appGridColumns,
+      showSuggestedDivider: showSuggestedDivider,
+      rowKeyFor: rowKeyFor,
+      onHover: onHover,
+      onPress: onPress,
+    );
+  }
+  if (showFileGrid) {
+    return OmniSpotlightFilesGridPane(
+      controller: controller,
+      entries: ordered,
+      selectedIndex: safeIdx,
+      focusVisual: focusVisual,
+      columns: fileGridColumns,
+      hasQuery: hasQuery,
+      grouping: fileGrouping,
+      liveThumbnails: fileLiveThumbnails,
+      showTypeBadges: fileTypeBadges,
+      zh: zh,
+      searchingAsync: searchingAsync,
+      rowKeyFor: rowKeyFor,
+      onHover: onHover,
+      onPress: onPress,
+    );
+  }
+  return OmniSpotlightResultsPane(
+    controller: controller,
+    services: services,
+    actionsFor: actionsFor,
+    actionsList: actionsList,
+    actionIdx: actionIdx,
+    onPickAction: onPickAction,
+    onExecuteAction: onExecuteAction,
+    ordered: ordered,
+    sections: sections,
+    safeIdx: safeIdx,
+    focusVisual: focusVisual,
+    searchingAsync: searchingAsync,
+    zh: zh,
+    rowKeyFor: rowKeyFor,
+    onSelectIndex: onSelectIndex,
+    onActivateEntry: onActivateEntry,
+    onHover: onHover,
+    onPress: onPress,
+    onQuickCopy: onQuickCopy,
+    onStartClipboardDrag: onStartClipboardDrag,
+    instantSelection: instantSelection,
+  );
 }

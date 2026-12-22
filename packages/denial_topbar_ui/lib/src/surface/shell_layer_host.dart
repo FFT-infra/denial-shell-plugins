@@ -205,8 +205,9 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
 
   List<ShellSurfaceSpec> _collectDesktopMatching(
     List<ShellSurfaceSpec> manifestMatch,
-    ShellSurfaceEnvironment env,
-  ) {
+    ShellSurfaceEnvironment env, {
+    required bool includeUserDesktopWidgets,
+  }) {
     if (widget.layer != ShellSurfaceLayerSpec.desktop) return manifestMatch;
     setDesktopOutputSize(
       env.output.name,
@@ -215,12 +216,13 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
     );
     final combined = <ShellSurfaceSpec>[
       ...manifestMatch,
-      ...buildUserDesktopWidgetSurfaces(
-        desktopWidgetsForOutput(
-          env.output.name,
-          isMainOutput: env.isMainOutput,
+      if (includeUserDesktopWidgets)
+        ...buildUserDesktopWidgetSurfaces(
+          desktopWidgetsForOutput(
+            env.output.name,
+            isMainOutput: env.isMainOutput,
+          ),
         ),
-      ),
     ];
     final indexed = <({int idx, int z, ShellSurfaceSpec spec})>[
       for (var i = 0; i < combined.length; i++)
@@ -654,35 +656,13 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
       focusedMonitorId: focusedMonitorId,
       availableMonitorIds: availableMonitorIds,
     );
-    final descriptors = realOutputs.isEmpty
-        ? <ShellOutputDescriptor>[
-            ShellOutputDescriptor(
-              name: env.output.name,
-              isPrimary: env.isMainOutput,
-              isActive: isActiveOverlayTarget,
-              logicalWidth: env.output.logicalRect.width,
-              logicalHeight: env.output.logicalRect.height,
-            ),
-          ]
-        : <ShellOutputDescriptor>[
-            for (var i = 0; i < realOutputs.length; i++)
-              ShellOutputDescriptor(
-                name: realOutputs[i].name,
-                isPrimary: realOutputs[i].monitorId == env.output.monitorId
-                    ? env.isMainOutput
-                    : i == 0,
-                isActive: isTargetOutputActive(
-                  outputMonitorId: realOutputs[i].monitorId,
-                  isMainOutput: realOutputs[i].monitorId == env.output.monitorId
-                      ? env.isMainOutput
-                      : i == 0,
-                  focusedMonitorId: focusedMonitorId,
-                  availableMonitorIds: availableMonitorIds,
-                ),
-                logicalWidth: realOutputs[i].logicalRect.width,
-                logicalHeight: realOutputs[i].logicalRect.height,
-              ),
-          ];
+    final descriptors = _buildOutputDescriptors(
+      env: env,
+      realOutputs: realOutputs,
+      isActiveOverlayTarget: isActiveOverlayTarget,
+      focusedMonitorId: focusedMonitorId,
+      availableMonitorIds: availableMonitorIds,
+    );
     final res = shellManifestWorkArea.computeForManifest(
       manifest: manifest,
       settings: env.settings.layout,
@@ -695,32 +675,37 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
       height: math.max(1.0, env.workArea.height),
     );
 
-    final matching = _collectDesktopMatching(<ShellSurfaceSpec>[
-      for (final raw in manifest.surfaces)
-        () {
-          final resolved = raw.resolvedForOutput(env.output.name);
-          return resolved;
-        }(),
-    ].where((resolved) {
-      if (resolved.layer != widget.layer) return false;
-      final isNativeOsd =
-          resolved.role == ShellSurfaceRole.osd &&
-          resolved.root.kind == KitModNodeKind.atom &&
-          (resolved.root.atomId == 'osd.host' ||
-              resolved.root.atomId == 'osd.watcher');
-      if (resolved.role == ShellSurfaceRole.panel ||
-          resolved.role == ShellSurfaceRole.drawer ||
-          isNativeOsd ||
-          resolved.role == ShellSurfaceRole.screenCorners) {
-        return false;
-      }
-      return _surfaceVisible(
-        resolved,
-        env,
-        totalOutputs,
-        isActiveOutput: isActiveOverlayTarget,
-      );
-    }).toList(growable: false), env);
+    final desktopWidgetsEnabled = manifest.capabilities.desktopWidgets;
+    final matching = _collectDesktopMatching(
+      <ShellSurfaceSpec>[
+        for (final raw in manifest.surfaces)
+          () {
+            final resolved = raw.resolvedForOutput(env.output.name);
+            return resolved;
+          }(),
+      ].where((resolved) {
+        if (resolved.layer != widget.layer) return false;
+        final isNativeOsd =
+            resolved.role == ShellSurfaceRole.osd &&
+            resolved.root.kind == KitModNodeKind.atom &&
+            (resolved.root.atomId == 'osd.host' ||
+                resolved.root.atomId == 'osd.watcher');
+        if (resolved.role == ShellSurfaceRole.panel ||
+            resolved.role == ShellSurfaceRole.drawer ||
+            isNativeOsd ||
+            resolved.role == ShellSurfaceRole.screenCorners) {
+          return false;
+        }
+        return _surfaceVisible(
+          resolved,
+          env,
+          totalOutputs,
+          isActiveOutput: isActiveOverlayTarget,
+        );
+      }).toList(growable: false),
+      env,
+      includeUserDesktopWidgets: desktopWidgetsEnabled,
+    );
 
     final editing = kitDesktopEditMode.value;
     final isDesktopSurfaceLayer =
@@ -807,6 +792,7 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
           outputWidgetBounds: outputWidgetBounds,
         ),
       if (widget.layer == ShellSurfaceLayerSpec.desktop &&
+          desktopWidgetsEnabled &&
           (editing || _isDesktopWidgetDrag) &&
           !env.locked &&
           !env.wallpaperSelectorVisible) ...<Widget>[
@@ -849,6 +835,7 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
             scale: desktopRelativeScale,
           ),
       if (widget.layer == ShellSurfaceLayerSpec.desktopControls &&
+          desktopWidgetsEnabled &&
           editing &&
           !env.locked &&
           !env.wallpaperSelectorVisible)
@@ -1074,6 +1061,42 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
   }
 }
 
+List<ShellOutputDescriptor> _buildOutputDescriptors({
+  required ShellSurfaceEnvironment env,
+  required List<DisplayOutput> realOutputs,
+  required bool isActiveOverlayTarget,
+  required int? focusedMonitorId,
+  required List<int> availableMonitorIds,
+}) => realOutputs.isEmpty
+    ? <ShellOutputDescriptor>[
+        ShellOutputDescriptor(
+          name: env.output.name,
+          isPrimary: env.isMainOutput,
+          isActive: isActiveOverlayTarget,
+          logicalWidth: env.output.logicalRect.width,
+          logicalHeight: env.output.logicalRect.height,
+        ),
+      ]
+    : <ShellOutputDescriptor>[
+        for (var i = 0; i < realOutputs.length; i++)
+          ShellOutputDescriptor(
+            name: realOutputs[i].name,
+            isPrimary: realOutputs[i].monitorId == env.output.monitorId
+                ? env.isMainOutput
+                : i == 0,
+            isActive: isTargetOutputActive(
+              outputMonitorId: realOutputs[i].monitorId,
+              isMainOutput: realOutputs[i].monitorId == env.output.monitorId
+                  ? env.isMainOutput
+                  : i == 0,
+              focusedMonitorId: focusedMonitorId,
+              availableMonitorIds: availableMonitorIds,
+            ),
+            logicalWidth: realOutputs[i].logicalRect.width,
+            logicalHeight: realOutputs[i].logicalRect.height,
+          ),
+      ];
+
 Widget _buildFullScreenOsdSurface({
   required ShellSurfaceSpec surface,
   required ShellSurfaceEnvironment env,
@@ -1154,7 +1177,9 @@ List<Widget> _buildOutputAboveWindowsOverlays({
 }) {
   final policy = BaseOverlayFallbackPolicy.forManifest(manifest);
   return <Widget>[
-    if (!env.wallpaperSelectorVisible && !env.fullscreen)
+    if (manifest.capabilities.stageManager &&
+        !env.wallpaperSelectorVisible &&
+        !env.fullscreen)
       Positioned.fill(
         child: _wrapRelativeScale(
           env: env,

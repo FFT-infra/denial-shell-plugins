@@ -2,12 +2,12 @@
 
 Thin unified `@Plugin()` entrypoint declared in [`pubspec.yaml`](pubspec.yaml) and wired in [`lib/denial_shell.dart`](lib/denial_shell.dart).
 
-Denial Shell uses a **1 + 1 + N + Pure-JSON User Skins** model with zero QuickJS runtime:
+Denial Shell ships `mac` inside `plugins/denial_shell`, with additional styles installed on demand:
 
-- **Core (`plugins/denial_shell`)**: Ships only `mac` as the built-in default desktop shell.
-- **Classic bundle (`plugins/denial_classic_shells`)**: One optional pure-Dart `@Plugin()` bundle with 7 classic styles (`taskbar`, `gnome`, `plasma`, `cosmic`, `omarchy`, `capsule`, `material`).
-- **Standalone native packs (`plugins/dux_shell`, `examples/plugins/denial_shader_pack`, third-party plugins)**: Equal on-demand `@Plugin()` packs injected via `@Provides(ShellNativeExtension)`.
-- **User pure-JSON skins (`~/.config/denial/plugins/shells/<id>/`)**: Zero-code 4-JSON skins you can clone, remix, and share directly from Settings or `denial-shell pack`.
+- **Core (`plugins/denial_shell`)**: Ships only `mac` as the built-in desktop shell.
+- **Classic bundle (`plugins/denial_classic_shells`)**: Optional pure-Dart manifest bundle for Windows 11 (`taskbar` / `windows`) and lightweight fallbacks for `gnome`, `plasma`, `cosmic`, `omarchy`, and `capsule`.
+- **Standalone Flutter UI packs**: `plugins/dux_shell` (also covers `material` / `dms`), `plugins/gnome_shell`, `plugins/plasma_shell`, `plugins/omarchy_shell`, `plugins/cosmic_shell`, `plugins/noctalia_shell`, plus `examples/plugins/denial_shader_pack` and third-party `@Provides(ShellNativeExtension)` plugins.
+- **User pure-JSON skins (`~/.config/denial/plugins/shells/<id>/`)**: Zero-code 4-JSON skins you can clone, remix, and share from Settings or `denial-shell pack`.
 
 ## Install Core Shell
 
@@ -22,11 +22,16 @@ denial-plugins apply
 ## Optional Desktop Pack Plugins
 
 ```sh
-# Classic 7-style bundle (taskbar/windows, gnome, plasma, cosmic, omarchy, capsule, material)
+# Classic bundle (taskbar/windows plus lightweight fallbacks)
 denial-plugins add https://github.com/FFT-infra/denial-shell-plugins.git --path plugins/denial_classic_shells
 
-# Standalone Dux Shell (capsule pill bar, 7-column Control Center, grouped notifications, interactive OSD, Niri gradient border)
+# Standalone Flutter UI packs (install any subset you want)
 denial-plugins add https://github.com/FFT-infra/denial-shell-plugins.git --path plugins/dux_shell
+denial-plugins add https://github.com/FFT-infra/denial-shell-plugins.git --path plugins/gnome_shell
+denial-plugins add https://github.com/FFT-infra/denial-shell-plugins.git --path plugins/plasma_shell
+denial-plugins add https://github.com/FFT-infra/denial-shell-plugins.git --path plugins/omarchy_shell
+denial-plugins add https://github.com/FFT-infra/denial-shell-plugins.git --path plugins/cosmic_shell
+denial-plugins add https://github.com/FFT-infra/denial-shell-plugins.git --path plugins/noctalia_shell
 
 denial-plugins apply
 ```

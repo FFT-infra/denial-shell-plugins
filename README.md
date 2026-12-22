@@ -26,6 +26,11 @@ denial-plugins add https://github.com/FFT-infra/denial-shell-plugins.git --path 
 # Optional desktop pack plugins (install only what you want):
 denial-plugins add https://github.com/FFT-infra/denial-shell-plugins.git --path plugins/denial_classic_shells
 denial-plugins add https://github.com/FFT-infra/denial-shell-plugins.git --path plugins/dux_shell
+denial-plugins add https://github.com/FFT-infra/denial-shell-plugins.git --path plugins/gnome_shell
+denial-plugins add https://github.com/FFT-infra/denial-shell-plugins.git --path plugins/plasma_shell
+denial-plugins add https://github.com/FFT-infra/denial-shell-plugins.git --path plugins/omarchy_shell
+denial-plugins add https://github.com/FFT-infra/denial-shell-plugins.git --path plugins/cosmic_shell
+denial-plugins add https://github.com/FFT-infra/denial-shell-plugins.git --path plugins/noctalia_shell
 denial-plugins apply
 ```
 

@@ -932,7 +932,7 @@ class _OmniSpotlightViewState extends State<OmniSpotlightView>
       });
     }
 
-    final glass = _computeSpotlightGlassPalette(
+    final glass = computeSpotlightGlassPalette(
       theme: theme,
       dark: dark,
       wallpaperDark: widget.wallpaperDark,
@@ -957,24 +957,17 @@ class _OmniSpotlightViewState extends State<OmniSpotlightView>
       reducedMotion: KitMotion.reduced(context),
     );
 
-    final primaryAction = _actionsFor != null && _actionsList.isNotEmpty
-        ? _actionsList[_actionIdx.clamp(0, _actionsList.length - 1)]
-        : (vm.selectedEntry == null
-              ? null
-              : buildOmniItemActions(vm.selectedEntry!, zh: zh).firstOrNull);
-    final armedLabel = _armedActionId == null
-        ? null
-        : _actionsList
-              .where((a) => a.id == _armedActionId)
-              .map((a) => a.label)
-              .firstOrNull;
-    final canReveal =
-        vm.selectedEntry != null &&
-        ((vm.selectedEntry!.filePath?.isNotEmpty ?? false) ||
-            (vm.selectedEntry!.wallpaperPath?.isNotEmpty ?? false));
+    final footerMeta = resolveSpotlightFooterMeta(
+      actionsFor: _actionsFor,
+      actionsList: _actionsList,
+      actionIdx: _actionIdx,
+      selectedEntry: vm.selectedEntry,
+      armedActionId: _armedActionId,
+      zh: zh,
+    );
 
     _rowKeys.removeWhere((k, _) => k >= vm.ordered.length);
-    final rawMainPane = _buildSpotlightMainPane(
+    final rawMainPane = buildSpotlightMainPane(
       controller: _scroll,
       services: widget.services,
       showAppGrid: vm.showAppGrid,
@@ -1068,7 +1061,7 @@ class _OmniSpotlightViewState extends State<OmniSpotlightView>
       onToggleMoreMenu: () => setState(() => _moreMenuOpen = !_moreMenuOpen),
     );
 
-    final moreMenuOverlay = _buildSpotlightMoreMenu(
+    final moreMenuOverlay = buildSpotlightMoreMenu(
       open: _moreMenuOpen && vm.listed,
       zh: zh,
       rawMode: widget.rawMode,
@@ -1104,59 +1097,38 @@ class _OmniSpotlightViewState extends State<OmniSpotlightView>
 
     // Freeze inner content at its target width inside a RepaintBoundary so
     // width/height morphing never reflows 30+ icons per frame.
-    final cachedExpandedBody = !vm.listed
-        ? const SizedBox.shrink()
-        : RepaintBoundary(
-            child: OmniSpotlightMeasuredHeight(
-              onHeightChanged: (h) =>
-                  _onBodyHeightMeasured(vm.bodySignature, h),
-              child: OmniSpotlightExpandedPanel(
-                zh: zh,
-                theme: theme,
-                scrollController: _scroll,
-                maxListHeight: OmniSpotlightView.maxListHeight,
-                showTopHairline: vm.showTopHairline,
-                fixedCanvasHeight: false,
-                showPreview: vm.showPreview,
-                showAppCategories: vm.showAppCategories,
-                appCategory: _appCategory,
-                availableAppCategories: vm.availableAppCategories,
-                onSelectAppCategory: (id) => setState(() {
-                  _appCategory = id;
-                  _selectedIdx = 0;
-                }),
-                showFileFilters: vm.showFileFilters,
-                fileFilter: vm.activeFileFilter,
-                availableFileFilters: vm.availableFileFilters,
-                onSelectFileFilter: (id) => setState(() {
-                  _fileFilter = id;
-                  _selectedIdx = 0;
-                }),
-                showGlobalFilters: vm.showGlobalFilters,
-                globalFilter: vm.activeGlobalFilter,
-                availableGlobalModes: vm.availableGlobalModes,
-                onSelectGlobalFilter: (m) => setState(() {
-                  _globalFilter = m;
-                  _selectedIdx = 0;
-                }),
-                paneModeKey: vm.paneModeKey,
-                mainPane: mainPane,
-                services: widget.services,
-                selectedEntry: vm.selectedEntry,
-                filePreview: widget.filePreview,
-                onActivateEntry: widget.onActivateEntry,
-                onCopyEntry: widget.onCopyEntry,
-                onToggleDockPin: widget.onToggleDockPin,
-                showFooter: vm.showFooter,
-                inActionsMenu: _actionsFor != null,
-                holdingModifier: _holdingModifier,
-                armedActionLabel: armedLabel,
-                primaryLabel: primaryAction?.label ?? '',
-                canReveal: canReveal,
-                hasResults: vm.ordered.isNotEmpty,
-              ),
-            ),
-          );
+    final cachedExpandedBody = _buildSpotlightCachedExpandedBody(
+      listed: vm.listed,
+      onHeightChanged: (h) => _onBodyHeightMeasured(vm.bodySignature, h),
+      zh: zh,
+      theme: theme,
+      scrollController: _scroll,
+      vm: vm,
+      appCategory: _appCategory,
+      onSelectAppCategory: (id) => setState(() {
+        _appCategory = id;
+        _selectedIdx = 0;
+      }),
+      onSelectFileFilter: (id) => setState(() {
+        _fileFilter = id;
+        _selectedIdx = 0;
+      }),
+      onSelectGlobalFilter: (m) => setState(() {
+        _globalFilter = m;
+        _selectedIdx = 0;
+      }),
+      mainPane: mainPane,
+      services: widget.services,
+      filePreview: widget.filePreview,
+      onActivateEntry: widget.onActivateEntry,
+      onCopyEntry: widget.onCopyEntry,
+      onToggleDockPin: widget.onToggleDockPin,
+      inActionsMenu: _actionsFor != null,
+      holdingModifier: _holdingModifier,
+      armedActionLabel: footerMeta.armedLabel,
+      primaryLabel: footerMeta.primaryLabel,
+      canReveal: footerMeta.canReveal,
+    );
 
     return _OmniSpotlightStage(
       springs: _springs,
@@ -1192,6 +1164,73 @@ class _OmniSpotlightViewState extends State<OmniSpotlightView>
       onSelectScope: widget.onSelectMode,
     );
   }
+}
+
+Widget _buildSpotlightCachedExpandedBody({
+  required bool listed,
+  required ValueChanged<double> onHeightChanged,
+  required bool zh,
+  required ShellThemeData theme,
+  required ScrollController scrollController,
+  required _SpotlightResolvedLayout vm,
+  required String appCategory,
+  required ValueChanged<String> onSelectAppCategory,
+  required ValueChanged<String> onSelectFileFilter,
+  required ValueChanged<OmniLauncherMode?> onSelectGlobalFilter,
+  required Widget mainPane,
+  required ShellServices services,
+  required OmniFilePreviewData? filePreview,
+  required ValueChanged<OmniLauncherEntry> onActivateEntry,
+  required ValueChanged<OmniLauncherEntry> onCopyEntry,
+  required Future<void> Function(OmniLauncherEntry entry) onToggleDockPin,
+  required bool inActionsMenu,
+  required bool holdingModifier,
+  required String? armedActionLabel,
+  required String primaryLabel,
+  required bool canReveal,
+}) {
+  if (!listed) return const SizedBox.shrink();
+  return RepaintBoundary(
+    child: OmniSpotlightMeasuredHeight(
+      onHeightChanged: onHeightChanged,
+      child: OmniSpotlightExpandedPanel(
+        zh: zh,
+        theme: theme,
+        scrollController: scrollController,
+        maxListHeight: OmniSpotlightView.maxListHeight,
+        showTopHairline: vm.showTopHairline,
+        fixedCanvasHeight: false,
+        showPreview: vm.showPreview,
+        showAppCategories: vm.showAppCategories,
+        appCategory: appCategory,
+        availableAppCategories: vm.availableAppCategories,
+        onSelectAppCategory: onSelectAppCategory,
+        showFileFilters: vm.showFileFilters,
+        fileFilter: vm.activeFileFilter,
+        availableFileFilters: vm.availableFileFilters,
+        onSelectFileFilter: onSelectFileFilter,
+        showGlobalFilters: vm.showGlobalFilters,
+        globalFilter: vm.activeGlobalFilter,
+        availableGlobalModes: vm.availableGlobalModes,
+        onSelectGlobalFilter: onSelectGlobalFilter,
+        paneModeKey: vm.paneModeKey,
+        mainPane: mainPane,
+        services: services,
+        selectedEntry: vm.selectedEntry,
+        filePreview: filePreview,
+        onActivateEntry: onActivateEntry,
+        onCopyEntry: onCopyEntry,
+        onToggleDockPin: onToggleDockPin,
+        showFooter: vm.showFooter,
+        inActionsMenu: inActionsMenu,
+        holdingModifier: holdingModifier,
+        armedActionLabel: armedActionLabel,
+        primaryLabel: primaryLabel,
+        canReveal: canReveal,
+        hasResults: vm.ordered.isNotEmpty,
+      ),
+    ),
+  );
 }
 
 class _OmniSpotlightStage extends StatelessWidget {
@@ -1783,174 +1822,6 @@ _SpotlightResolvedLayout _resolveSpotlightLayout({
     paneModeKey: paneModeKey,
     bodySignature: bodySignature,
     estimatedBodyH: estimatedBodyH,
-  );
-}
-
-({
-  Color cardFill,
-  double cardFloor,
-  Color buttonFill,
-  double bareFloor,
-  Color? bareIconColor,
-})
-_computeSpotlightGlassPalette({
-  required ShellThemeData theme,
-  required bool dark,
-  required bool wallpaperDark,
-  required bool listed,
-  required SpotlightGlassTone glassTone,
-}) {
-  final glassBase = dark ? const Color(0xFF202126) : const Color(0xFFFFFFFF);
-  final lightOverDarkWall =
-      !dark && wallpaperDark && theme.backdropBlurEnabled;
-  final double bareFloor;
-  final double expandedFloor;
-  if (!theme.backdropBlurEnabled) {
-    bareFloor = 0.92;
-    expandedFloor = 0.92;
-  } else if (dark) {
-    bareFloor = glassTone == SpotlightGlassTone.frosted ? 0.78 : 0.0;
-    expandedFloor = glassTone == SpotlightGlassTone.frosted ? 0.82 : 0.0;
-  } else {
-    switch (glassTone) {
-      case SpotlightGlassTone.system:
-        bareFloor = 0.0;
-        expandedFloor = 0.0;
-      case SpotlightGlassTone.luminous:
-        bareFloor = 0.62;
-        expandedFloor = 0.74;
-      case SpotlightGlassTone.frosted:
-        bareFloor = 0.76;
-        expandedFloor = 0.86;
-    }
-  }
-  final cardFloor = listed ? expandedFloor : bareFloor;
-  return (
-    cardFill: glassBase.withValues(alpha: math.max(cardFloor, 0.24)),
-    cardFloor: cardFloor,
-    buttonFill: glassBase.withValues(alpha: math.max(bareFloor, 0.24)),
-    bareFloor: bareFloor,
-    bareIconColor: lightOverDarkWall ? theme.colors.textPrimary : null,
-  );
-}
-
-Widget? _buildSpotlightMoreMenu({
-  required bool open,
-  required bool zh,
-  required OmniLauncherMode rawMode,
-  required String appViewMode,
-  required bool canPreview,
-  required bool previewOpen,
-  required bool canOpenActions,
-  required VoidCallback onToggleAppView,
-  required VoidCallback onTogglePreview,
-  required VoidCallback onOpenActions,
-  required VoidCallback? onOpenSettings,
-}) {
-  if (!open) return null;
-  return OmniSpotlightMoreMenu(
-    zh: zh,
-    showAppViewToggle:
-        rawMode == OmniLauncherMode.apps || rawMode == OmniLauncherMode.files,
-    isAppGrid: appViewMode == 'grid',
-    canPreview: canPreview,
-    previewOpen: previewOpen,
-    canOpenActions: canOpenActions,
-    onToggleAppView: onToggleAppView,
-    onTogglePreview: onTogglePreview,
-    onOpenActions: onOpenActions,
-    onOpenSettings: onOpenSettings,
-  );
-}
-
-Widget _buildSpotlightMainPane({
-  required ScrollController controller,
-  required ShellServices services,
-  required bool showAppGrid,
-  required bool showFileGrid,
-  required bool hasQuery,
-  required bool showSuggestedDivider,
-  required int appGridColumns,
-  required int fileGridColumns,
-  required SpotlightFileGrouping fileGrouping,
-  required bool fileLiveThumbnails,
-  required bool fileTypeBadges,
-  required OmniLauncherEntry? actionsFor,
-  required List<OmniItemAction> actionsList,
-  required int actionIdx,
-  required ValueChanged<int> onPickAction,
-  required void Function(OmniLauncherEntry entry, OmniItemAction action)
-  onExecuteAction,
-  required List<OmniLauncherEntry> ordered,
-  required List<OmniSpotlightSection> sections,
-  required int safeIdx,
-  required SpotlightFocusVisual focusVisual,
-  required bool searchingAsync,
-  required bool zh,
-  required GlobalKey Function(int index) rowKeyFor,
-  required ValueChanged<int> onSelectIndex,
-  required ValueChanged<OmniLauncherEntry> onActivateEntry,
-  required void Function(int index, Offset position) onHover,
-  required void Function(int index, OmniLauncherEntry entry, {required bool touch})
-  onPress,
-  required ValueChanged<OmniLauncherEntry> onQuickCopy,
-  required ValueChanged<int>? onStartClipboardDrag,
-  required bool instantSelection,
-}) {
-  if (showAppGrid) {
-    return OmniSpotlightAppGridPane(
-      controller: controller,
-      entries: ordered,
-      services: services,
-      selectedIndex: safeIdx,
-      focusVisual: focusVisual,
-      columns: appGridColumns,
-      showSuggestedDivider: showSuggestedDivider,
-      rowKeyFor: rowKeyFor,
-      onHover: onHover,
-      onPress: onPress,
-    );
-  }
-  if (showFileGrid) {
-    return OmniSpotlightFilesGridPane(
-      controller: controller,
-      entries: ordered,
-      selectedIndex: safeIdx,
-      focusVisual: focusVisual,
-      columns: fileGridColumns,
-      hasQuery: hasQuery,
-      grouping: fileGrouping,
-      liveThumbnails: fileLiveThumbnails,
-      showTypeBadges: fileTypeBadges,
-      zh: zh,
-      searchingAsync: searchingAsync,
-      rowKeyFor: rowKeyFor,
-      onHover: onHover,
-      onPress: onPress,
-    );
-  }
-  return OmniSpotlightResultsPane(
-    controller: controller,
-    services: services,
-    actionsFor: actionsFor,
-    actionsList: actionsList,
-    actionIdx: actionIdx,
-    onPickAction: onPickAction,
-    onExecuteAction: onExecuteAction,
-    ordered: ordered,
-    sections: sections,
-    safeIdx: safeIdx,
-    focusVisual: focusVisual,
-    searchingAsync: searchingAsync,
-    zh: zh,
-    rowKeyFor: rowKeyFor,
-    onSelectIndex: onSelectIndex,
-    onActivateEntry: onActivateEntry,
-    onHover: onHover,
-    onPress: onPress,
-    onQuickCopy: onQuickCopy,
-    onStartClipboardDrag: onStartClipboardDrag,
-    instantSelection: instantSelection,
   );
 }
 
