@@ -159,7 +159,7 @@ const KitLook kGnomeLook = KitLook(
     islandDefaultObsidian: false,
     contextMenuStyle: 'capsule',
     launcherSkin: 'grid',
-    desktopIconsPolicy: 'capsule',
+    desktopIconsPolicy: 'gnome',
   ),
   materials: KitMaterials.gnome,
   shadow: 0.6,
@@ -222,6 +222,12 @@ const ShellSettingsBlueprint kGnomeSettingsBlueprint = ShellSettingsBlueprint(
       zhSubtitle: '配置快捷设置开关、行内子菜单，以及通知与日历双栏弹出层。',
       preferredTab: 'layout',
     ),
+    'desktop': ShellSettingsHubOverride(
+      hiddenSections: <String>['stageManager', 'hotCorners', 'desktopReveal'],
+    ),
+    'launcher': ShellSettingsHubOverride(
+      hiddenSections: <String>['launchpad'],
+    ),
   },
 );
 
@@ -272,7 +278,12 @@ final ShellManifest gnomeShellManifest = ShellManifest(
   look: 'gnome',
   fallbackManifestId: 'mac',
   settingsBlueprint: kGnomeSettingsBlueprint,
-  defaults: const <String, Object?>{'paletteSource': 'gnome-adwaita'},
+  defaults: const <String, Object?>{
+    'paletteSource': 'gnome-adwaita',
+    'desktopWidgetsEnabled': false,
+    'desktopRevealOnClick': false,
+    'stageManagerEnabled': false,
+  },
   screenCorners: const ShellScreenCornersSpec(enabled: false),
   surfaces: <ShellSurfaceSpec>[
     ShellSurfaceSpec(
@@ -316,6 +327,7 @@ final ShellManifest gnomeShellManifest = ShellManifest(
     ...standardChromeSurfaces(
       'gnome',
       barEnabled: false,
+      includeLaunchpad: false,
       dockEnabled: true,
       dockEdge: ShellSurfaceEdge.bottom,
       dockThickness: 72,

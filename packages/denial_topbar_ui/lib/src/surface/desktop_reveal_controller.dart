@@ -10,6 +10,9 @@ import 'package:denial_design/kit_stage_manager_prefs.dart'
 import 'package:denial_design/kit_store.dart';
 import 'package:denial_flutter_sdk/services.dart' show ShellServices;
 import 'package:denial_flutter_sdk/state.dart' show shellControllerProvider;
+import 'package:denial_module_engine/kit_module_schema.dart'
+    show shellManifestRegistry;
+import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
 import 'package:material_ui/material_ui.dart' show Colors;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -100,6 +103,7 @@ class _DesktopRevealBackdropState extends ConsumerState<DesktopRevealBackdrop> {
     kitStageManagerEnabled.addListener(_onModeChanged);
     kitStageManagerSource.addListener(_onModeChanged);
     kitStageManagerWallpaperRevealLink.addListener(_onModeChanged);
+    kitPreset.addListener(_onModeChanged);
   }
 
   @override
@@ -108,6 +112,7 @@ class _DesktopRevealBackdropState extends ConsumerState<DesktopRevealBackdrop> {
     kitStageManagerEnabled.removeListener(_onModeChanged);
     kitStageManagerSource.removeListener(_onModeChanged);
     kitStageManagerWallpaperRevealLink.removeListener(_onModeChanged);
+    kitPreset.removeListener(_onModeChanged);
     super.dispose();
   }
 
@@ -145,6 +150,12 @@ class _DesktopRevealBackdropState extends ConsumerState<DesktopRevealBackdrop> {
   @override
   Widget build(BuildContext context) {
     final desktopVisible = ref.watch(widget.services.desktopVisible);
+    final manifest = shellManifestRegistry.resolveActive(kitPreset.value);
+    final manifestAllowsReveal =
+        manifest?.defaults['desktopRevealOnClick'] != false;
+    if (!manifestAllowsReveal && !desktopVisible) {
+      return const SizedBox.shrink();
+    }
     final bool useSingle;
     final bool useDouble;
     if (kitStageManagerBuiltinActive) {

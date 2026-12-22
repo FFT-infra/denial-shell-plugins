@@ -7,6 +7,9 @@ import 'package:denial_flutter_sdk/models.dart' show DisplayOutput;
 import 'package:denial_flutter_sdk/services.dart' show ShellServices;
 import 'package:denial_module_engine/kit_module_runtime.dart'
     show KitModPanelCallbacks, KitModPanelScope;
+import 'package:denial_module_engine/kit_module_schema.dart'
+    show shellManifestRegistry;
+import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -151,10 +154,17 @@ class _LaunchpadWarmOverlayHostState
   bool _mountedWarm = false;
   bool _wasVisibleHere = false;
 
-  bool get _visibleHere => shellLaunchpadRuntime.isVisibleOnOutput(
-    monitorId: widget.output.monitorId,
-    isActiveOverlayTarget: widget.isActiveOverlayTarget,
-  );
+  bool get _manifestSupportsLaunchpad {
+    final manifest = shellManifestRegistry.resolveActive(kitPreset.value);
+    return manifest == null || manifest.surfaceBySlot('launchpad') != null;
+  }
+
+  bool get _visibleHere =>
+      _manifestSupportsLaunchpad &&
+      shellLaunchpadRuntime.isVisibleOnOutput(
+        monitorId: widget.output.monitorId,
+        isActiveOverlayTarget: widget.isActiveOverlayTarget,
+      );
 
   @override
   void initState() {
@@ -166,14 +176,23 @@ class _LaunchpadWarmOverlayHostState
     )..addStatusListener(_onAnimStatus);
     shellLaunchpadRuntime.addListener(_onRuntimeChanged);
     kitOpenPanel.addListener(_onKitPanelChanged);
+    kitPreset.addListener(_onPresetChanged);
     _syncPresentation(initial: true);
     // Politely pre-bake the 360px blurred wallpaper + 64x64 contrast buffer
     // once after boot settles so even the very first cold open has 0ms bake.
     _prewarmTimer = Timer(const Duration(milliseconds: 900), _prewarmBackdrop);
   }
 
-  void _prewarmBackdrop() {
+  void _onPresetChanged() {
     if (!mounted) return;
+    if (!_manifestSupportsLaunchpad && shellLaunchpadRuntime.isOpen) {
+      shellLaunchpadRuntime.close();
+    }
+    setState(() {});
+  }
+
+  void _prewarmBackdrop() {
+    if (!mounted || !_manifestSupportsLaunchpad) return;
     shellLaunchpadPrefs.ensureLoaded();
     final wp = resolveWorkspaceOutputWallpaper(ref, widget.output.monitorId);
     final size = widget.output.logicalRect.size;
@@ -202,6 +221,7 @@ class _LaunchpadWarmOverlayHostState
     _prewarmTimer?.cancel();
     shellLaunchpadRuntime.removeListener(_onRuntimeChanged);
     kitOpenPanel.removeListener(_onKitPanelChanged);
+    kitPreset.removeListener(_onPresetChanged);
     _presentCtrl.dispose();
     super.dispose();
   }
@@ -251,7 +271,9 @@ class _LaunchpadWarmOverlayHostState
 
   @override
   Widget build(BuildContext context) {
-    if (!_mountedWarm) return const SizedBox.shrink();
+    if (!_manifestSupportsLaunchpad || !_mountedWarm) {
+      return const SizedBox.shrink();
+    }
     final visible = _visibleHere;
     final fullyHidden = !visible && _presentCtrl.isDismissed;
     final captureInput = visible || !_presentCtrl.isDismissed;

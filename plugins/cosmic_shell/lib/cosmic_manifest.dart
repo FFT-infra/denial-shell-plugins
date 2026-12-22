@@ -124,7 +124,7 @@ const KitLook kCosmicLook = KitLook(
     islandDefaultObsidian: false,
     contextMenuStyle: 'capsule',
     launcherSkin: 'grid',
-    desktopIconsPolicy: 'capsule',
+    desktopIconsPolicy: 'cosmic',
   ),
   materials: KitMaterials.cosmic,
   shadow: 0.4,
@@ -178,6 +178,12 @@ const ShellSettingsBlueprint kCosmicSettingsBlueprint = ShellSettingsBlueprint(
       hiddenSections: <String>['waveMagnification'],
       preferredTab: 'behavior',
     ),
+    'desktop': ShellSettingsHubOverride(
+      hiddenSections: <String>['stageManager', 'hotCorners', 'desktopReveal'],
+    ),
+    'launcher': ShellSettingsHubOverride(
+      hiddenSections: <String>['launchpad'],
+    ),
   },
 );
 
@@ -230,7 +236,12 @@ final ShellManifest cosmicShellManifest = ShellManifest(
   look: 'cosmic',
   fallbackManifestId: 'mac',
   settingsBlueprint: kCosmicSettingsBlueprint,
-  defaults: const <String, Object?>{'paletteSource': 'slate'},
+  defaults: const <String, Object?>{
+    'paletteSource': 'slate',
+    'desktopWidgetsEnabled': false,
+    'desktopRevealOnClick': false,
+    'stageManagerEnabled': false,
+  },
   screenCorners: const ShellScreenCornersSpec(enabled: false),
   surfaces: <ShellSurfaceSpec>[
     ShellSurfaceSpec(
@@ -366,6 +377,7 @@ final ShellManifest cosmicShellManifest = ShellManifest(
       'cosmic',
       barMaterial: ShellSurfaceMaterial.solid,
       barRadius: 0,
+      includeLaunchpad: false,
       dockCornerRadius: 16,
       dockMaterial: ShellSurfaceMaterial.solid,
       dockAutoHide: ShellAutoHideMode.never,

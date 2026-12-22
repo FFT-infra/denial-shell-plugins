@@ -420,6 +420,44 @@ const DesktopIconsPresetPolicy kCosmicDesktopIconsPolicy =
       edgePadding: 16,
     );
 
+const DesktopIconsPresetPolicy kDuxDesktopIconsPolicy =
+    DesktopIconsPresetPolicy(
+      presetId: 'dux',
+      defaultEnabled: false,
+      defaultFlow: DesktopIconsFlow.topLeftVertical,
+      defaultSize: DesktopIconsSizePreset.medium,
+      visualStyle: DesktopIconsVisualStyle.materialTonal,
+      defaultShowHome: false,
+      defaultShowTrash: false,
+      defaultShowVolumes: false,
+      defaultUseStacks: false,
+      defaultAutoArrange: false,
+      defaultSnapToGrid: true,
+      macKeybindings: false,
+      gridGapX: 10,
+      gridGapY: 10,
+      edgePadding: 16,
+    );
+
+const DesktopIconsPresetPolicy kNoctaliaDesktopIconsPolicy =
+    DesktopIconsPresetPolicy(
+      presetId: 'noctalia',
+      defaultEnabled: false,
+      defaultFlow: DesktopIconsFlow.topLeftVertical,
+      defaultSize: DesktopIconsSizePreset.medium,
+      visualStyle: DesktopIconsVisualStyle.capsulePill,
+      defaultShowHome: false,
+      defaultShowTrash: false,
+      defaultShowVolumes: false,
+      defaultUseStacks: false,
+      defaultAutoArrange: false,
+      defaultSnapToGrid: true,
+      macKeybindings: false,
+      gridGapX: 10,
+      gridGapY: 10,
+      edgePadding: 16,
+    );
+
 /// Resolves the canonical [DesktopIconsPresetPolicy] for any built-in or
 /// legacy-aliased shell preset ID.
 DesktopIconsPresetPolicy desktopIconsPolicyForPreset(String presetId) {
@@ -428,8 +466,10 @@ DesktopIconsPresetPolicy desktopIconsPolicyForPreset(String presetId) {
     'plasma' => kPlasmaDesktopIconsPolicy,
     'gnome' => kGnomeDesktopIconsPolicy,
     'cosmic' => kCosmicDesktopIconsPolicy,
+    'dux' => kDuxDesktopIconsPolicy,
     'material' || 'dms' => kMaterialDesktopIconsPolicy,
-    'capsule' || 'noctalia' || 'caelestia' => kCapsuleDesktopIconsPolicy,
+    'noctalia' => kNoctaliaDesktopIconsPolicy,
+    'capsule' || 'caelestia' => kCapsuleDesktopIconsPolicy,
     'omarchy' => kOmarchyDesktopIconsPolicy,
     _ => kMacDesktopIconsPolicy,
   };

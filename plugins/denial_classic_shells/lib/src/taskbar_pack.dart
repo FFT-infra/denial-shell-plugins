@@ -28,6 +28,12 @@ const ShellSettingsBlueprint kTaskbarSettingsBlueprint = ShellSettingsBlueprint(
       hiddenSections: <String>['waveMagnification'],
       preferredTab: 'behavior',
     ),
+    'desktop': ShellSettingsHubOverride(
+      hiddenSections: <String>['stageManager', 'hotCorners', 'desktopReveal'],
+    ),
+    'launcher': ShellSettingsHubOverride(
+      hiddenSections: <String>['launchpad'],
+    ),
   },
 );
 
@@ -113,10 +119,17 @@ final ShellManifest taskbarShellManifest = ShellManifest(
   look: 'windows',
   fallbackManifestId: 'mac',
   settingsBlueprint: kTaskbarSettingsBlueprint,
+  defaults: const <String, Object?>{
+    'desktopWidgetsEnabled': false,
+    'desktopRevealOnClick': false,
+    'stageManagerEnabled': false,
+  },
+  screenCorners: const ShellScreenCornersSpec(enabled: false),
   surfaces: <ShellSurfaceSpec>[
     ...standardChromeSurfaces(
       'taskbar',
       barEnabled: false,
+      includeLaunchpad: false,
       barEdge: ShellSurfaceEdge.top,
       barThickness: 32,
       barMaterial: ShellSurfaceMaterial.blur,

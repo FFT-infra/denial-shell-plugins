@@ -52,7 +52,7 @@ const KitLook kNoctaliaLook = KitLook(
     workspaceStyle: KitWorkspaceChromeStyle.tilingPill,
     contextMenuStyle: 'capsule',
     launcherSkin: 'material',
-    desktopIconsPolicy: 'material',
+    desktopIconsPolicy: 'noctalia',
     desktopIconCornerRadius: 16.0,
   ),
   materials: KitMaterials.noctalia,
@@ -102,8 +102,15 @@ const ShellSettingsBlueprint kNoctaliaSettingsBlueprint =
           zhTitle: '程序坞',
           subtitle: 'Dock stays hidden by default to preserve the full-height Noctalia canvas.',
           zhSubtitle: '默认隐藏底坞以保留 Noctalia 完整纵向画布，可按需开启。',
+          hiddenSections: <String>['waveMagnification'],
           preferredTab: 'behavior',
           hidden: true,
+        ),
+        'desktop': ShellSettingsHubOverride(
+          hiddenSections: <String>['stageManager', 'hotCorners', 'desktopReveal'],
+        ),
+        'launcher': ShellSettingsHubOverride(
+          hiddenSections: <String>['launchpad'],
         ),
       },
     );
@@ -141,7 +148,7 @@ final ShellPreset kNoctaliaPreset = ShellPreset(
   }),
   dock: const <String, Object?>{
     'leading': <String>['dock.launcher'],
-    'trailing': <String>['dock.stacks', 'dock.trash'],
+    'trailing': <String>[],
     'shape': 'floating',
     'align': 'packed',
     'visibility': 'always',
@@ -160,7 +167,12 @@ final ShellManifest noctaliaShellManifest = ShellManifest(
   look: 'noctalia',
   fallbackManifestId: 'mac',
   settingsBlueprint: kNoctaliaSettingsBlueprint,
-  defaults: const <String, Object?>{'paletteSource': 'wallpaperHct'},
+  defaults: const <String, Object?>{
+    'paletteSource': 'wallpaperHct',
+    'desktopWidgetsEnabled': false,
+    'desktopRevealOnClick': false,
+    'stageManagerEnabled': false,
+  },
   screenCorners: const ShellScreenCornersSpec(enabled: false),
   surfaces: <ShellSurfaceSpec>[
     ShellSurfaceSpec(
@@ -224,6 +236,7 @@ final ShellManifest noctaliaShellManifest = ShellManifest(
       'capsule',
       barMaterial: ShellSurfaceMaterial.blur,
       barRadius: 16,
+      includeLaunchpad: false,
       dockEnabled: true,
       dockMaterial: ShellSurfaceMaterial.blur,
       dockCornerRadius: 16,

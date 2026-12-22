@@ -100,8 +100,15 @@ const ShellSettingsBlueprint kOmarchySettingsBlueprint = ShellSettingsBlueprint(
       subtitle:
           'Dock is hidden by default so Omarchy keeps the full tiling canvas.',
       zhSubtitle: '默认隐藏程序坞，以保留 Omarchy 完整平铺画布。',
+      hiddenSections: <String>['waveMagnification'],
       preferredTab: 'behavior',
       hidden: true,
+    ),
+    'desktop': ShellSettingsHubOverride(
+      hiddenSections: <String>['stageManager', 'hotCorners', 'desktopReveal'],
+    ),
+    'launcher': ShellSettingsHubOverride(
+      hiddenSections: <String>['launchpad'],
     ),
   },
 );
@@ -137,7 +144,7 @@ final ShellPreset kOmarchyPreset = ShellPreset(
   }),
   dock: const <String, Object?>{
     'leading': <String>['dock.launcher'],
-    'trailing': <String>['dock.stacks', 'dock.trash'],
+    'trailing': <String>[],
     'shape': 'floating',
     'align': 'packed',
     'visibility': 'always',
@@ -156,7 +163,12 @@ final ShellManifest omarchyShellManifest = ShellManifest(
   look: 'omarchy',
   fallbackManifestId: 'mac',
   settingsBlueprint: kOmarchySettingsBlueprint,
-  defaults: const <String, Object?>{'paletteSource': 'fixed'},
+  defaults: const <String, Object?>{
+    'paletteSource': 'fixed',
+    'desktopWidgetsEnabled': false,
+    'desktopRevealOnClick': false,
+    'stageManagerEnabled': false,
+  },
   screenCorners: const ShellScreenCornersSpec(enabled: false),
   surfaces: <ShellSurfaceSpec>[
     ShellSurfaceSpec(
@@ -213,6 +225,7 @@ final ShellManifest omarchyShellManifest = ShellManifest(
       'omarchy',
       barMaterial: ShellSurfaceMaterial.solid,
       barRadius: 0,
+      includeLaunchpad: false,
       dockEnabled: true,
       dockMaterial: ShellSurfaceMaterial.solid,
       dockCornerRadius: 0,

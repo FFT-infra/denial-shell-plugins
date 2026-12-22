@@ -189,6 +189,12 @@ const ShellSettingsBlueprint kPlasmaSettingsBlueprint = ShellSettingsBlueprint(
       zhSubtitle: '配置 Breeze 系统托盘弹出页、通知列表与日历。',
       preferredTab: 'layout',
     ),
+    'desktop': ShellSettingsHubOverride(
+      hiddenSections: <String>['stageManager', 'hotCorners', 'desktopReveal'],
+    ),
+    'launcher': ShellSettingsHubOverride(
+      hiddenSections: <String>['launchpad'],
+    ),
   },
 );
 
@@ -248,7 +254,12 @@ final ShellManifest plasmaShellManifest = ShellManifest(
   look: 'plasma',
   fallbackManifestId: 'mac',
   settingsBlueprint: kPlasmaSettingsBlueprint,
-  defaults: const <String, Object?>{'paletteSource': 'breeze'},
+  defaults: const <String, Object?>{
+    'paletteSource': 'breeze',
+    'desktopWidgetsEnabled': false,
+    'desktopRevealOnClick': false,
+    'stageManagerEnabled': false,
+  },
   screenCorners: const ShellScreenCornersSpec(enabled: false),
   surfaces: <ShellSurfaceSpec>[
     ShellSurfaceSpec(

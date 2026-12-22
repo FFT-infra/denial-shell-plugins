@@ -376,14 +376,17 @@ DesktopIconDimensions effectiveDesktopIconDimensions(String presetId) =>
     );
 
 /// Resolves the effective [DesktopIconsPresetPolicy], preferring the active
-/// look's `chrome.desktopIconsPolicy` when an external desktop pack or manifest
-/// look override is active, and falling back to [presetId].
-DesktopIconsPresetPolicy effectiveDesktopIconsPolicy(String presetId) =>
-    desktopIconsPolicyForPreset(
-      kitStyle.hasManifestOverride
-          ? kitStyle.value.chrome.desktopIconsPolicy
-          : presetId,
-    );
+/// look's `chrome.desktopIconsPolicy` when declared (by either an external
+/// desktop pack manifest override or a standalone native plugin look) and
+/// falling back to [presetId].
+DesktopIconsPresetPolicy effectiveDesktopIconsPolicy(String presetId) {
+  final lookPolicy = kitStyle.value.chrome.desktopIconsPolicy.trim();
+  if (kitStyle.hasManifestOverride ||
+      (lookPolicy.isNotEmpty && lookPolicy != 'mac')) {
+    return desktopIconsPolicyForPreset(lookPolicy);
+  }
+  return desktopIconsPolicyForPreset(presetId);
+}
 
 /// Resolves preset-appropriate outer corner radius for desktop modal dialogs
 /// (Get Info, Open With, Tags, Delete Immediately) from the active look's

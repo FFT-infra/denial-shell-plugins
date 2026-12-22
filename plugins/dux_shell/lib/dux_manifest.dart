@@ -35,7 +35,7 @@ const KitLook kDuxLook = KitLook(
     darkBarPlateRgb: 0x141820,
     contextMenuStyle: 'capsule',
     launcherSkin: 'material',
-    desktopIconsPolicy: 'material',
+    desktopIconsPolicy: 'dux',
     desktopIconCornerRadius: 16.0,
   ),
   materials: KitMaterials.dms,
@@ -85,8 +85,15 @@ const ShellSettingsBlueprint kDuxSettingsBlueprint = ShellSettingsBlueprint(
       zhTitle: '程序坞',
       subtitle: 'Dock is hidden by default for full-height Dux workspace.',
       zhSubtitle: '默认隐藏底坞以保留完整纵向空间，可按需开启。',
+      hiddenSections: <String>['waveMagnification'],
       preferredTab: 'behavior',
       hidden: true,
+    ),
+    'desktop': ShellSettingsHubOverride(
+      hiddenSections: <String>['stageManager', 'hotCorners', 'desktopReveal'],
+    ),
+    'launcher': ShellSettingsHubOverride(
+      hiddenSections: <String>['launchpad'],
     ),
   },
 );
@@ -122,7 +129,7 @@ final ShellPreset kDuxPreset = ShellPreset(
   }),
   dock: const <String, Object?>{
     'leading': <String>['dock.launcher'],
-    'trailing': <String>['dock.stacks', 'dock.trash'],
+    'trailing': <String>[],
     'shape': 'floating',
     'align': 'packed',
     'visibility': 'always',
@@ -141,7 +148,12 @@ final ShellManifest duxShellManifest = ShellManifest(
   look: 'dux',
   fallbackManifestId: 'mac',
   settingsBlueprint: kDuxSettingsBlueprint,
-  defaults: const <String, Object?>{'paletteSource': 'fixed'},
+  defaults: const <String, Object?>{
+    'paletteSource': 'fixed',
+    'desktopWidgetsEnabled': false,
+    'desktopRevealOnClick': false,
+    'stageManagerEnabled': false,
+  },
   screenCorners: const ShellScreenCornersSpec(enabled: false),
   surfaces: <ShellSurfaceSpec>[
     ShellSurfaceSpec(
@@ -207,6 +219,7 @@ final ShellManifest duxShellManifest = ShellManifest(
       'dux',
       barMaterial: ShellSurfaceMaterial.blur,
       barRadius: 18,
+      includeLaunchpad: false,
     ).where(
       (s) =>
           s.slot != 'primaryBar' &&
