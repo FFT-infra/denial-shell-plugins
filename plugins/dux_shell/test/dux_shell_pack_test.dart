@@ -87,6 +87,11 @@ void main() {
     'Dux Control Center keeps the 520px seven-column sheet at radius 24',
   );
   _expect(
+    manifest?.surfaceBySlot('omniLauncher')?.id == 'dux.omni_launcher' &&
+        manifest?.surfaceBySlot('omniLauncher')?.root.atomId == 'dux.launcher',
+    'Dux omniLauncher wires dux.launcher natively',
+  );
+  _expect(
     dockSurface?.placement.thickness == 68 &&
         dockSurface?.placement.lengthMode == ShellSurfaceLengthMode.content,
     'Dux dock is a 68px centered content-length capsule',

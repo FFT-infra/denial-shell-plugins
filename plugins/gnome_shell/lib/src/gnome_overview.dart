@@ -6,6 +6,10 @@ import 'package:denial_flutter_sdk/models.dart' show DenialWindow;
 import 'package:denial_flutter_sdk/services.dart'
     show LaunchableApplication, ShellServices;
 import 'package:denial_flutter_sdk/state.dart' show shellControllerProvider;
+import 'package:denial_module_engine/shell_pack_ui_sdk.dart'
+    show KitModPanelScope, ShellSurfaceHostScope;
+import 'package:denial_module_engine/shell_surface_runtime.dart'
+    show shellSurfaceRuntime;
 import 'package:flutter/services.dart'
     show KeyUpEvent, LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
@@ -44,11 +48,32 @@ class _GnomeOverviewSurfaceState extends ConsumerState<GnomeOverviewSurface> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focus.requestFocus();
+      if (!mounted) return;
+      _consumePendingQuery();
+      _focus.requestFocus();
     });
     _query.addListener(() {
       if (mounted) setState(() => _selected = 0);
     });
+  }
+
+  void _consumePendingQuery() {
+    final panelScope = KitModPanelScope.of(context);
+    final surfaceScope = ShellSurfaceHostScope.maybeOf(context);
+    final outName =
+        panelScope.output?.name ?? surfaceScope?.output.name ?? '';
+    final surfaceId =
+        panelScope.surfaceId ?? surfaceScope?.surface.id ?? '';
+    if (outName.isEmpty || surfaceId.isEmpty) return;
+    final state = shellSurfaceRuntime.localState(outName, surfaceId);
+    final rawQuery = state['query']?.toString();
+    if (rawQuery != null && rawQuery.isNotEmpty) {
+      _query.value = TextEditingValue(
+        text: rawQuery,
+        selection: TextSelection.collapsed(offset: rawQuery.length),
+      );
+      shellSurfaceRuntime.setLocalState(outName, surfaceId, 'query', null);
+    }
   }
 
   @override
@@ -58,7 +83,7 @@ class _GnomeOverviewSurfaceState extends ConsumerState<GnomeOverviewSurface> {
     super.dispose();
   }
 
-  void _dismiss() => gnomeCloseSlot('launcherPanel');
+  void _dismiss() => gnomeDispatch('surface.close');
 
   void _launch(LaunchableApplication app) {
     unawaited(widget.services.launchApplication(app.id));

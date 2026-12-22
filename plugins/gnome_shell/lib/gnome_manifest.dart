@@ -358,7 +358,8 @@ final ShellManifest gnomeShellManifest = ShellManifest(
       (s) =>
           s.slot != 'primaryBar' &&
           s.slot != 'primaryOsd' &&
-          s.slot != 'launchpad',
+          s.slot != 'launchpad' &&
+          s.slot != 'omniLauncher',
     ),
     ShellSurfaceSpec(
       id: 'gnome.quick_settings',
@@ -446,6 +447,35 @@ final ShellManifest gnomeShellManifest = ShellManifest(
       },
       root: const KitModNode(
         id: 'gnome_overview_root',
+        kind: KitModNodeKind.atom,
+        atomId: 'gnome.overview',
+      ),
+    ),
+    ShellSurfaceSpec(
+      id: 'gnome.omni_launcher',
+      slot: 'omniLauncher',
+      role: ShellSurfaceRole.panel,
+      layer: ShellSurfaceLayerSpec.overlay,
+      outputs: const ShellOutputSelector(scope: ShellOutputScope.active),
+      placement: const ShellSurfacePlacementSpec.anchor(
+        anchor: ShellSurfaceAnchor.fullScreen,
+        insets: ShellSurfaceInsets(top: 0, right: 0, bottom: 0, left: 0),
+      ),
+      lifecycle: const ShellSurfaceLifecycleSpec(dismissOnOutsideTap: true),
+      chrome: const ShellSurfaceChromeSpec(
+        material: ShellSurfaceMaterial.frameless,
+        cornerRadius: 0,
+        padding: 0,
+        edgeAttachment: ShellEdgeAttachment.none,
+        motion: 'springPop',
+      ),
+      config: const <String, Object?>{
+        'edgeToEdge': true,
+        'fixedAnchor': true,
+        'disableEditContextMenu': true,
+      },
+      root: const KitModNode(
+        id: 'gnome_omni_overview_root',
         kind: KitModNodeKind.atom,
         atomId: 'gnome.overview',
       ),

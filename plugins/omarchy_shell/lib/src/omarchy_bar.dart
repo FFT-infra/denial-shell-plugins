@@ -580,12 +580,14 @@ class _RightCluster extends ConsumerWidget {
           Container(width: 1, height: 12, color: c.outline),
           const SizedBox(width: OmarchyMetrics.spaceMd),
           ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 148),
-            child: services.buildSystemTray(
-              context,
-              horizontal: true,
-              foregroundColor: c.text,
-              itemIds: trayIds,
+            constraints: const BoxConstraints(maxWidth: 136),
+            child: ClipRect(
+              child: services.buildSystemTray(
+                context,
+                horizontal: true,
+                foregroundColor: c.text,
+                itemIds: trayIds.take(5).toList(growable: false),
+              ),
             ),
           ),
         ],

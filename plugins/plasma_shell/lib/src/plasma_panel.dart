@@ -297,15 +297,17 @@ class _WorkspacePager extends ConsumerWidget {
     final occupied = workspace.occupied;
     final total = count <= 0 ? 4 : count;
     final shown = math.min(total, 6);
-    final columns = shown <= 2 ? shown : 2;
+    final columns = shown <= 2 ? shown : (shown <= 4 ? 2 : 3);
     final rows = (shown / columns).ceil();
+    final pagerWidth = columns <= 2 ? 50.0 : 72.0;
+    final zh = kitIsChinese(context);
     return PlasmaTappable(
       onWheel: (dy) => _wheel(count, active, dy),
       radius: PlasmaMetrics.controlRadius,
-      semanticLabel: 'Workspaces',
+      semanticLabel: zh ? '工作区' : 'Workspaces',
       builder: (context, hovered, pressed) {
         return Container(
-          width: 50,
+          width: pagerWidth,
           height: 32,
           padding: const EdgeInsets.all(3),
           decoration: BoxDecoration(
@@ -650,6 +652,7 @@ class _TrayCluster extends ConsumerWidget {
       _ => KitIcons.batteryEmpty,
     };
 
+    final zh = kitIsChinese(context);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
@@ -663,7 +666,7 @@ class _TrayCluster extends ConsumerWidget {
                   context,
                   horizontal: true,
                   foregroundColor: PlasmaColors.of(context).text,
-                  itemIds: trayIds,
+                  itemIds: trayIds.take(5).toList(growable: false),
                 ),
               ),
             ),
@@ -671,7 +674,7 @@ class _TrayCluster extends ConsumerWidget {
         PlasmaIconButton(
           key: const ValueKey<String>('plasma.tray.audio'),
           icon: volumeIcon,
-          label: 'Audio',
+          label: zh ? '音频' : 'Audio',
           size: 34,
           iconSize: 16,
           onWheel: volumeAvailable ? (dy) => _scrollVolume(ref, dy) : null,
@@ -687,7 +690,7 @@ class _TrayCluster extends ConsumerWidget {
         ),
         PlasmaIconButton(
           icon: wifi == null ? KitIcons.wifiSlash : KitIcons.wifi,
-          label: 'Network',
+          label: zh ? '网络' : 'Network',
           size: 34,
           iconSize: 16,
           active: wifi != null,
@@ -696,7 +699,7 @@ class _TrayCluster extends ConsumerWidget {
         ),
         PlasmaIconButton(
           icon: KitIcons.bluetooth,
-          label: 'Bluetooth',
+          label: zh ? '蓝牙' : 'Bluetooth',
           size: 34,
           iconSize: 16,
           active: bluetoothConnected,
@@ -706,12 +709,13 @@ class _TrayCluster extends ConsumerWidget {
         _BatteryStatus(
           icon: batteryIcon,
           battery: battery,
+          zh: zh,
           onTap: () =>
               plasmaOpenTray(PlasmaTrayTab.power, monitorId: monitorId),
         ),
         PlasmaIconButton(
           icon: unread > 0 ? KitIcons.bellFill : KitIcons.bell,
-          label: 'Notifications',
+          label: zh ? '通知' : 'Notifications',
           size: 34,
           iconSize: 16,
           active: unread > 0,
@@ -721,7 +725,7 @@ class _TrayCluster extends ConsumerWidget {
         ),
         PlasmaIconButton(
           icon: KitIcons.chevronUp,
-          label: 'System Tray',
+          label: zh ? '系统托盘' : 'System Tray',
           size: 34,
           iconSize: 14,
           onTap: () {
@@ -738,11 +742,13 @@ class _BatteryStatus extends StatelessWidget {
   const _BatteryStatus({
     required this.icon,
     required this.battery,
+    required this.zh,
     required this.onTap,
   });
 
   final IconData icon;
   final BatteryStatus battery;
+  final bool zh;
   final VoidCallback onTap;
 
   @override
@@ -753,7 +759,7 @@ class _BatteryStatus extends StatelessWidget {
     return PlasmaTappable(
       onTap: onTap,
       radius: PlasmaMetrics.controlRadius,
-      semanticLabel: 'Battery $label',
+      semanticLabel: '${zh ? '电池' : 'Battery'} $label',
       builder: (context, hovered, pressed) {
         return AnimatedContainer(
           duration: PlasmaMetrics.fast,
@@ -841,7 +847,7 @@ class _PanelClockState extends ConsumerState<_PanelClock> {
     return PlasmaTappable(
       onTap: widget.onTap,
       radius: PlasmaMetrics.controlRadius,
-      semanticLabel: 'Clock',
+      semanticLabel: zh ? '时钟' : 'Clock',
       builder: (context, hovered, pressed) {
         return AnimatedContainer(
           duration: PlasmaMetrics.fast,

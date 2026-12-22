@@ -101,6 +101,12 @@ void main() {
     'launcherPanel wires the 580px floating capsule launcher',
   );
   _expect(
+    manifest.surfaceBySlot('omniLauncher')?.id == 'noctalia.omni_launcher' &&
+        manifest.surfaceBySlot('omniLauncher')?.root.atomId ==
+            'noctalia.launcher',
+    'omniLauncher wires noctalia.launcher natively',
+  );
+  _expect(
     manifest.surfaceBySlot('primaryOsd')?.root.atomId == 'noctalia.osd' &&
         manifest.surfaceBySlot('primaryOsd')?.placement.anchor ==
             ShellSurfaceAnchor.fullScreen &&

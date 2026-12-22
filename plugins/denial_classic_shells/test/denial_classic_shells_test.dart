@@ -117,6 +117,20 @@ void main() {
     );
   }
 
+  final taskbarManifest = shellManifestRegistry.resolve('taskbar');
+  _expect(
+    taskbarManifest?.surfaceBySlot('omniLauncher')?.id ==
+            'windows.omni_launcher' &&
+        taskbarManifest?.surfaceBySlot('omniLauncher')?.root.atomId ==
+            'start.menu' &&
+        taskbarManifest
+                ?.surfaceBySlot('omniLauncher')
+                ?.root
+                .atomOptions['autoFocusSearch'] ==
+            true,
+    'taskbar omniLauncher wires windows.omni_launcher with autoFocusSearch',
+  );
+
   for (final entry in _aliases.entries) {
     _expect(
       shellManifestRegistry.resolve(entry.key)?.id == entry.value,

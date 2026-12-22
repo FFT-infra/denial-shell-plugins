@@ -8,6 +8,7 @@ import 'package:denial_flutter_sdk/services.dart' show ShellServices;
 import 'package:denial_flutter_sdk/state.dart'
     show
         SessionPowerAction,
+        airplaneModeProvider,
         audioDevicesProvider,
         bluetoothProvider,
         desktopNotificationsProvider,
@@ -92,7 +93,6 @@ class _DuxControlCenterPanelState extends ConsumerState<DuxControlCenterPanel> {
   int _prevPageIndex = 0;
   bool _editMode = false;
   bool _showPowerOverlay = false;
-  bool _airplaneMode = false;
   String _diskUsedPct = '';
   String _diskFree = '';
 
@@ -251,15 +251,9 @@ class _DuxControlCenterPanelState extends ConsumerState<DuxControlCenterPanel> {
   }
 
   void _toggleAirplaneMode() {
-    final next = !_airplaneMode;
-    setState(() => _airplaneMode = next);
-    ref
-        .read(networkConnectivityProvider.notifier)
-        .setWirelessEnabled(!next);
-    final bt = ref.read(bluetoothProvider);
-    if (bt.available && bt.powered == next) {
-      ref.read(bluetoothProvider.notifier).togglePower();
-    }
+    final airplane = ref.read(airplaneModeProvider);
+    if (airplane.busy) return;
+    unawaited(ref.read(airplaneModeProvider.notifier).toggle());
   }
 
   void _dispatch(String id, [Map<String, Object?> params = const {}]) {
@@ -392,13 +386,16 @@ class _DuxControlCenterPanelState extends ConsumerState<DuxControlCenterPanel> {
         );
 
       case 'airplaneMode':
+        final airplane = ref.watch(airplaneModeProvider);
         return DuxCcTile(
           icon: BarIcons.wifiSlash,
           title: zh ? '飞行模式' : 'Airplane Mode',
-          subtitle: _airplaneMode
+          subtitle: airplane.busy
+              ? (zh ? '切换中…' : 'Switching…')
+              : airplane.enabled
               ? (zh ? '无线已断开' : 'Radios off')
               : (zh ? '已关闭' : 'Off'),
-          active: _airplaneMode,
+          active: airplane.enabled,
           small: isSmall,
           tall: isTall,
           editMode: _editMode,

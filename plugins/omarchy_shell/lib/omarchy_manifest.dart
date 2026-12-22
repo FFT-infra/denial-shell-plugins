@@ -251,7 +251,8 @@ final ShellManifest omarchyShellManifest = ShellManifest(
       (s) =>
           s.slot != 'primaryBar' &&
           s.slot != 'primaryOsd' &&
-          s.slot != 'launchpad',
+          s.slot != 'launchpad' &&
+          s.slot != 'omniLauncher',
     ),
     ShellSurfaceSpec(
       id: 'omarchy.control_center',
@@ -334,6 +335,36 @@ final ShellManifest omarchyShellManifest = ShellManifest(
       },
       root: const KitModNode(
         id: 'omarchy_launcher_root',
+        kind: KitModNodeKind.atom,
+        atomId: 'omarchy.menu',
+      ),
+    ),
+    ShellSurfaceSpec(
+      id: 'omarchy.omni_launcher',
+      slot: 'omniLauncher',
+      role: ShellSurfaceRole.panel,
+      layer: ShellSurfaceLayerSpec.overlay,
+      outputs: const ShellOutputSelector(scope: ShellOutputScope.active),
+      placement: const ShellSurfacePlacementSpec.anchor(
+        anchor: ShellSurfaceAnchor.center,
+        width: 560,
+        maxHeight: 520,
+        insets: ShellSurfaceInsets(top: 24, right: 24, bottom: 24, left: 24),
+      ),
+      lifecycle: const ShellSurfaceLifecycleSpec(dismissOnOutsideTap: true),
+      chrome: const ShellSurfaceChromeSpec(
+        material: ShellSurfaceMaterial.frameless,
+        cornerRadius: 0,
+        padding: 0,
+        edgeAttachment: ShellEdgeAttachment.none,
+        motion: 'subtle',
+      ),
+      config: const <String, Object?>{
+        'fixedAnchor': true,
+        'disableEditContextMenu': true,
+      },
+      root: const KitModNode(
+        id: 'omarchy_omni_launcher_root',
         kind: KitModNodeKind.atom,
         atomId: 'omarchy.menu',
       ),

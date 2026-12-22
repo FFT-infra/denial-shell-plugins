@@ -110,13 +110,26 @@ class _FluentStartMenuAtomState extends ConsumerState<FluentStartMenuAtom> {
     if (sid == null || sid.isEmpty) return;
     final out = panel.output?.name ?? '';
     final state = shellSurfaceRuntime.localState(out, sid);
-    final wantsFocus = state['autoFocusSearch'] == true;
+    final wantsFocus =
+        state['autoFocusSearch'] == true ||
+        widget.options['autoFocusSearch'] == true;
     final wantsAllApps = state['initialAllApps'] == true;
-    if (!wantsFocus && !wantsAllApps) return;
+    final rawQuery = state['query']?.toString();
+    final hasQuery = rawQuery != null && rawQuery.isNotEmpty;
+    if (!wantsFocus && !wantsAllApps && !hasQuery) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (wantsFocus) {
-        shellSurfaceRuntime.setLocalState(out, sid, 'autoFocusSearch', false);
+      if (hasQuery) {
+        shellSurfaceRuntime.setLocalState(out, sid, 'query', null);
+        _searchCtrl.value = TextEditingValue(
+          text: rawQuery,
+          selection: TextSelection.collapsed(offset: rawQuery.length),
+        );
+      }
+      if (wantsFocus || hasQuery) {
+        if (state['autoFocusSearch'] == true) {
+          shellSurfaceRuntime.setLocalState(out, sid, 'autoFocusSearch', false);
+        }
         if (_showSearch) _searchFocus.requestFocus();
       }
       if (wantsAllApps) {

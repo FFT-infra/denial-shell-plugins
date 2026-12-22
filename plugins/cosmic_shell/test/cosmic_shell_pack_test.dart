@@ -128,6 +128,13 @@ void main() {
     'launcherPanel wires the 620px application library',
   );
   _expect(
+    manifest.surfaceBySlot('omniLauncher')?.id == 'cosmic.omni_launcher' &&
+        manifest.surfaceBySlot('omniLauncher')?.root.atomId ==
+            'cosmic.launcher' &&
+        manifest.surfaceBySlot('omniLauncher')?.placement.width == 620,
+    'omniLauncher wires cosmic.launcher natively',
+  );
+  _expect(
     manifest.surfaceBySlot('primaryOsd')?.root.atomId == 'cosmic.osd' &&
         manifest.surfaceBySlot('primaryOsd')?.placement.anchor ==
             ShellSurfaceAnchor.fullScreen &&

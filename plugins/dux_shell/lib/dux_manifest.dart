@@ -242,7 +242,8 @@ final ShellManifest duxShellManifest = ShellManifest(
           s.slot != 'primaryBar' &&
           s.slot != 'primaryOsd' &&
           s.slot != 'primaryDock' &&
-          s.slot != 'launchpad',
+          s.slot != 'launchpad' &&
+          s.slot != 'omniLauncher',
     ),
     // Authentic Dux floating capsule dock (hidden until the user enables
     // Dock; `kDuxPreset.dockVisible` stays false).
@@ -308,6 +309,41 @@ final ShellManifest duxShellManifest = ShellManifest(
       config: const <String, Object?>{'exclusiveGroup': 'primary'},
       root: const KitModNode(
         id: 'dux_launcher_root',
+        kind: KitModNodeKind.atom,
+        atomId: 'dux.launcher',
+      ),
+    ),
+    ShellSurfaceSpec(
+      id: 'dux.omni_launcher',
+      slot: 'omniLauncher',
+      role: ShellSurfaceRole.panel,
+      layer: ShellSurfaceLayerSpec.overlay,
+      outputs: const ShellOutputSelector(scope: ShellOutputScope.active),
+      placement: const ShellSurfacePlacementSpec.anchor(
+        anchor: ShellSurfaceAnchor.topCenter,
+        width: 560,
+        maxHeight: 580,
+        insets: ShellSurfaceInsets(top: 52, left: 16, right: 16, bottom: 16),
+      ),
+      lifecycle: const ShellSurfaceLifecycleSpec(
+        reserveWorkArea: false,
+        dismissOnOutsideTap: true,
+        hideOnFullscreen: true,
+      ),
+      chrome: const ShellSurfaceChromeSpec(
+        material: ShellSurfaceMaterial.frameless,
+        cornerRadius: 24,
+        padding: 0,
+        edgeAttachment: ShellEdgeAttachment.none,
+        motion: 'subtle',
+      ),
+      config: const <String, Object?>{
+        'exclusiveGroup': 'primary',
+        'fixedAnchor': true,
+        'disableEditContextMenu': true,
+      },
+      root: const KitModNode(
+        id: 'dux_omni_launcher_root',
         kind: KitModNodeKind.atom,
         atomId: 'dux.launcher',
       ),

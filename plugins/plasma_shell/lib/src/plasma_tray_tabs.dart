@@ -339,6 +339,7 @@ class _VolumeControl extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = PlasmaColors.of(context);
+    final zh = kitIsChinese(context);
     final volume = ref.watch(services.volume);
     final muted = ref.watch(services.muted);
     final available = ref.watch(services.volumeAvailable);
@@ -351,7 +352,7 @@ class _VolumeControl extends ConsumerWidget {
               icon: muted || effective <= 0.001
                   ? KitIcons.speakerSlashFill
                   : KitIcons.volumeUp,
-              label: muted ? 'Unmute' : 'Mute',
+              label: muted ? (zh ? '取消静音' : 'Unmute') : (zh ? '静音' : 'Mute'),
               size: 28,
               iconSize: 15,
               active: muted,
@@ -447,6 +448,7 @@ class _MediaCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = PlasmaColors.of(context);
+    final zh = kitIsChinese(context);
     final commands = ref.watch(services.mediaCommands);
     final playing = media.status == MprisPlaybackStatus.playing;
     final artist = media.artists.join(', ');
@@ -493,7 +495,7 @@ class _MediaCard extends ConsumerWidget {
           ),
           PlasmaIconButton(
             icon: KitIcons.backwardFill,
-            label: 'Previous',
+            label: zh ? '上一曲' : 'Previous',
             size: 28,
             iconSize: 12,
             onTap: media.canGoPrevious
@@ -502,7 +504,7 @@ class _MediaCard extends ConsumerWidget {
           ),
           PlasmaIconButton(
             icon: playing ? KitIcons.pauseFill : KitIcons.playFill,
-            label: playing ? 'Pause' : 'Play',
+            label: playing ? (zh ? '暂停' : 'Pause') : (zh ? '播放' : 'Play'),
             size: 30,
             iconSize: 14,
             active: playing,
@@ -510,7 +512,7 @@ class _MediaCard extends ConsumerWidget {
           ),
           PlasmaIconButton(
             icon: KitIcons.forwardFill,
-            label: 'Next',
+            label: zh ? '下一曲' : 'Next',
             size: 28,
             iconSize: 12,
             onTap: media.canGoNext ? () => unawaited(commands.next()) : null,
@@ -609,7 +611,7 @@ class _NetworkTabState extends ConsumerState<_NetworkTab> {
                 ),
               PlasmaIconButton(
                 icon: KitIcons.arrowClockwise,
-                label: 'Scan',
+                label: zh ? '扫描' : 'Scan',
                 size: 28,
                 iconSize: 14,
                 onTap: state.scanning ? null : () => unawaited(ctrl.scan()),
@@ -940,7 +942,9 @@ class _AudioTab extends ConsumerWidget {
                 icon: mic.muted
                     ? KitIcons.speakerSlashFill
                     : KitIcons.speaker3Fill,
-                label: mic.muted ? 'Unmute microphone' : 'Mute microphone',
+                label: mic.muted
+                    ? (zh ? '取消麦克风静音' : 'Unmute microphone')
+                    : (zh ? '静音麦克风' : 'Mute microphone'),
                 size: 28,
                 iconSize: 15,
                 active: mic.muted,
@@ -1024,7 +1028,9 @@ class _BluetoothTab extends ConsumerWidget {
                 ),
               PlasmaIconButton(
                 icon: state.scanning ? KitIcons.stopFill : KitIcons.arrowClockwise,
-                label: state.scanning ? 'Stop scan' : 'Scan',
+                label: state.scanning
+                    ? (zh ? '停止扫描' : 'Stop scan')
+                    : (zh ? '扫描' : 'Scan'),
                 size: 28,
                 iconSize: 13,
                 onTap: !state.powered
@@ -1036,7 +1042,7 @@ class _BluetoothTab extends ConsumerWidget {
               const SizedBox(width: 4),
               PlasmaSwitch(
                 value: state.powered,
-                label: 'Bluetooth',
+                label: zh ? '蓝牙' : 'Bluetooth',
                 onChanged: state.powerChanging
                     ? null
                     : (v) => unawaited(ctrl.setPowered(v)),
@@ -1423,7 +1429,7 @@ class _NightColorSectionState extends State<_NightColorSection> {
                 const SizedBox(width: 8),
                 PlasmaSwitch(
                   value: enabled,
-                  label: 'Night Color',
+                  label: zh ? '夜间颜色' : 'Night Color',
                   onChanged: (_) => unawaited(NightLight.toggle()),
                 ),
               ],
@@ -1499,7 +1505,7 @@ class _CaffeineSection extends ConsumerWidget {
             ),
             PlasmaSwitch(
               value: state.active,
-              label: 'Caffeine',
+              label: zh ? '防休眠' : 'Caffeine',
               onChanged: state.busy ? null : (_) => unawaited(ctrl.toggle()),
             ),
           ],
@@ -1647,7 +1653,9 @@ class _ClipboardTabState extends ConsumerState<_ClipboardTab> {
               const SizedBox(width: 6),
               PlasmaIconButton(
                 icon: paused ? KitIcons.playFill : KitIcons.pauseFill,
-                label: paused ? 'Resume history' : 'Pause history',
+                label: paused
+                    ? (zh ? '恢复历史记录' : 'Resume history')
+                    : (zh ? '暂停历史记录' : 'Pause history'),
                 size: 28,
                 iconSize: 13,
                 active: paused,
@@ -1656,7 +1664,7 @@ class _ClipboardTabState extends ConsumerState<_ClipboardTab> {
               const SizedBox(width: 2),
               PlasmaIconButton(
                 icon: KitIcons.arrowClockwise,
-                label: 'Refresh history',
+                label: zh ? '刷新历史' : 'Refresh history',
                 size: 28,
                 iconSize: 13,
                 onTap: () => unawaited(ctrl.refresh()),
@@ -1664,7 +1672,7 @@ class _ClipboardTabState extends ConsumerState<_ClipboardTab> {
               const SizedBox(width: 2),
               PlasmaIconButton(
                 icon: KitIcons.trash,
-                label: 'Clear history',
+                label: zh ? '清除历史' : 'Clear history',
                 size: 28,
                 iconSize: 13,
                 onTap: entries.isEmpty || state.clearing
@@ -1760,7 +1768,9 @@ class _ClipboardRow extends StatelessWidget {
         children: <Widget>[
           PlasmaIconButton(
             icon: KitIcons.lockFill,
-            label: entry.pinned ? 'Unpin item' : 'Pin item',
+            label: entry.pinned
+                ? (zh ? '取消固定' : 'Unpin item')
+                : (zh ? '固定项目' : 'Pin item'),
             size: 26,
             iconSize: 12,
             active: entry.pinned,

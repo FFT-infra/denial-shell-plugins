@@ -120,6 +120,11 @@ void main() {
     'Omarchy launcher is the 560x520 centered Walker menu',
   );
   _expect(
+    manifest.surfaceBySlot('omniLauncher')?.id == 'omarchy.omni_launcher' &&
+        manifest.surfaceBySlot('omniLauncher')?.root.atomId == 'omarchy.menu',
+    'Omarchy omniLauncher wires omarchy.menu natively',
+  );
+  _expect(
     osd?.root.atomId == 'omarchy.osd' &&
         osd?.placement.anchor == ShellSurfaceAnchor.fullScreen &&
         osd?.lifecycle.clickThrough == true &&

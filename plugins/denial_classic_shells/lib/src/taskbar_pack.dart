@@ -144,7 +144,12 @@ final ShellManifest taskbarShellManifest = ShellManifest(
       dockCornerRadius: 0,
       dockPadding: 0,
       dockEdgeAttachment: ShellEdgeAttachment.bottomEdge,
-    ).where((s) => s.slot != 'primaryOsd' && s.slot != 'launchpad'),
+    ).where(
+      (s) =>
+          s.slot != 'primaryOsd' &&
+          s.slot != 'launchpad' &&
+          s.slot != 'omniLauncher',
+    ),
     const ShellSurfaceSpec(
       id: 'windows.osd',
       slot: 'primaryOsd',
@@ -197,6 +202,44 @@ final ShellManifest taskbarShellManifest = ShellManifest(
           'showSearch': true,
           'showRecommended': true,
           'showPowerFooter': true,
+        },
+      ),
+    ),
+    ShellSurfaceSpec(
+      id: 'windows.omni_launcher',
+      slot: 'omniLauncher',
+      role: ShellSurfaceRole.panel,
+      layer: ShellSurfaceLayerSpec.overlay,
+      outputs: const ShellOutputSelector(scope: ShellOutputScope.active),
+      placement: const ShellSurfacePlacementSpec.anchor(
+        anchor: ShellSurfaceAnchor.bottomCenter,
+        width: 640,
+        maxHeight: 688,
+        insets: ShellSurfaceInsets(top: 12, right: 12, bottom: 12, left: 12),
+      ),
+      lifecycle: const ShellSurfaceLifecycleSpec(dismissOnOutsideTap: true),
+      chrome: const ShellSurfaceChromeSpec(
+        material: ShellSurfaceMaterial.blur,
+        cornerRadius: 8,
+        padding: 0,
+        motion: 'springPop',
+      ),
+      config: const <String, Object?>{
+        'fixedAnchor': true,
+        'disableEditContextMenu': true,
+      },
+      root: const KitModNode(
+        id: 'win_omni_root',
+        kind: KitModNodeKind.atom,
+        atomId: 'start.menu',
+        atomOptions: <String, Object?>{
+          'columns': 6,
+          'pinnedRows': 3,
+          'recommendedLimit': 6,
+          'showSearch': true,
+          'showRecommended': true,
+          'showPowerFooter': true,
+          'autoFocusSearch': true,
         },
       ),
     ),

@@ -106,6 +106,13 @@ void main() {
         launcher.root.atomId == 'gnome.overview',
     'declares gnome.launcher Activities Overview',
   );
+  final omni = resolved.surfaceBySlot('omniLauncher');
+  _expect(
+    omni != null &&
+        omni.id == 'gnome.omni_launcher' &&
+        omni.root.atomId == 'gnome.overview',
+    'declares gnome.omni_launcher Activities Overview for Super+Space',
+  );
   _expect(
     osd != null &&
         osd.id == 'gnome.osd' &&

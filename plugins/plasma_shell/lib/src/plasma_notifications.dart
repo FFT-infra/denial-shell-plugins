@@ -485,7 +485,7 @@ class _NotificationLine extends StatelessWidget {
               if (notification.clearable)
                 PlasmaIconButton(
                   icon: KitIcons.xmark,
-                  label: 'Dismiss',
+                  label: kitIsChinese(context) ? '关闭通知' : 'Dismiss',
                   size: 22,
                   iconSize: 10,
                   onTap: onDismiss,
@@ -560,14 +560,14 @@ class _CalendarPane extends StatelessWidget {
                 ),
                 PlasmaIconButton(
                   icon: KitIcons.chevronLeft,
-                  label: 'Previous month',
+                  label: zh ? '上个月' : 'Previous month',
                   size: 24,
                   iconSize: 11,
                   onTap: onPrevious,
                 ),
                 PlasmaIconButton(
                   icon: KitIcons.chevronRight,
-                  label: 'Next month',
+                  label: zh ? '下个月' : 'Next month',
                   size: 24,
                   iconSize: 11,
                   onTap: onNext,

@@ -9,6 +9,10 @@ import 'package:denial_flutter_sdk/services.dart'
 import 'package:denial_flutter_sdk/state.dart' show shellControllerProvider;
 import 'package:denial_module_engine/kit_module_schema.dart'
     show ShellActionEnvelope, shellActions;
+import 'package:denial_module_engine/shell_pack_ui_sdk.dart'
+    show KitModPanelScope, ShellSurfaceHostScope;
+import 'package:denial_module_engine/shell_surface_runtime.dart'
+    show shellSurfaceRuntime;
 import 'package:flutter/services.dart' show KeyUpEvent, LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -141,6 +145,34 @@ class _DuxAppDrawerPanelState extends ConsumerState<DuxAppDrawerPanel> {
   void initState() {
     super.initState();
     _searchFocus.onKeyEvent = _handleKey;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _consumePendingQuery();
+      _searchFocus.requestFocus();
+    });
+  }
+
+  void _consumePendingQuery() {
+    final panelScope = KitModPanelScope.of(context);
+    final surfaceScope = ShellSurfaceHostScope.maybeOf(context);
+    final outName =
+        panelScope.output?.name ?? surfaceScope?.output.name ?? '';
+    final surfaceId =
+        panelScope.surfaceId ?? surfaceScope?.surface.id ?? '';
+    if (outName.isEmpty || surfaceId.isEmpty) return;
+    final state = shellSurfaceRuntime.localState(outName, surfaceId);
+    final rawQuery = state['query']?.toString();
+    if (rawQuery != null && rawQuery.isNotEmpty) {
+      _search.value = TextEditingValue(
+        text: rawQuery,
+        selection: TextSelection.collapsed(offset: rawQuery.length),
+      );
+      setState(() {
+        _query = rawQuery;
+        _selected = 0;
+      });
+      shellSurfaceRuntime.setLocalState(outName, surfaceId, 'query', null);
+    }
   }
 
   @override
@@ -386,8 +418,13 @@ class _DuxAppDrawerPanelState extends ConsumerState<DuxAppDrawerPanel> {
         const SizedBox(width: 8),
         GestureDetector(
           onTap: () {
-            _dispatch('surface.close');
-            _dispatch('omni_launcher.toggle');
+            _search.clear();
+            setState(() {
+              _query = '';
+              _category = 'all';
+              _selected = 0;
+            });
+            _searchFocus.requestFocus();
           },
           child: Container(
             height: 36,
@@ -517,8 +554,13 @@ class _DuxAppDrawerPanelState extends ConsumerState<DuxAppDrawerPanel> {
           const SizedBox(height: 10),
           GestureDetector(
             onTap: () {
-              _dispatch('surface.close');
-              _dispatch('omni_launcher.toggle');
+              _search.clear();
+              setState(() {
+                _query = '';
+                _category = 'all';
+                _selected = 0;
+              });
+              _searchFocus.requestFocus();
             },
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
@@ -527,7 +569,7 @@ class _DuxAppDrawerPanelState extends ConsumerState<DuxAppDrawerPanel> {
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Text(
-                zh ? '打开全局应用搜索 (Omni)' : 'Open global app search (Omni)',
+                zh ? '清除筛选查看全部应用' : 'Clear filter and show all apps',
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,

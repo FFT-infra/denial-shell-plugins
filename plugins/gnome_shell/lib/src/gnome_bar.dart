@@ -370,13 +370,13 @@ class _SystemIndicatorsPill extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.only(right: 4),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 112, maxHeight: 24),
+              constraints: const BoxConstraints(maxWidth: 132, maxHeight: 24),
               child: ClipRect(
                 child: services.buildSystemTray(
                   context,
                   horizontal: true,
                   foregroundColor: colors.barFg,
-                  itemIds: trayIds,
+                  itemIds: trayIds.take(5).toList(growable: false),
                 ),
               ),
             ),
@@ -533,8 +533,10 @@ class _BarPillButtonState extends State<_BarPillButton> {
             color: bg,
             borderRadius: BorderRadius.circular(GnomeMetrics.pillRadius),
           ),
-          alignment: Alignment.center,
-          child: widget.child,
+          child: Center(
+            widthFactor: 1.0,
+            child: widget.child,
+          ),
         ),
       ),
     );

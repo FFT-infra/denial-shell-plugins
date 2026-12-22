@@ -391,6 +391,37 @@ final ShellManifest cosmicShellManifest = ShellManifest(
         atomId: 'cosmic.launcher',
       ),
     ),
+    ShellSurfaceSpec(
+      id: 'cosmic.omni_launcher',
+      slot: 'omniLauncher',
+      role: ShellSurfaceRole.panel,
+      layer: ShellSurfaceLayerSpec.overlay,
+      outputs: const ShellOutputSelector(scope: ShellOutputScope.active),
+      placement: const ShellSurfacePlacementSpec.anchor(
+        anchor: ShellSurfaceAnchor.topCenter,
+        width: 620,
+        maxHeight: 540,
+        insets: ShellSurfaceInsets(top: 40, left: 24, right: 24, bottom: 24),
+      ),
+      lifecycle: const ShellSurfaceLifecycleSpec(dismissOnOutsideTap: true),
+      chrome: const ShellSurfaceChromeSpec(
+        material: ShellSurfaceMaterial.frameless,
+        cornerRadius: 16,
+        padding: 0,
+        edgeAttachment: ShellEdgeAttachment.none,
+        motion: 'subtle',
+      ),
+      config: const <String, Object?>{
+        'exclusiveGroup': 'primary',
+        'fixedAnchor': true,
+        'disableEditContextMenu': true,
+      },
+      root: const KitModNode(
+        id: 'cosmic_omni_launcher_root',
+        kind: KitModNodeKind.atom,
+        atomId: 'cosmic.launcher',
+      ),
+    ),
     ...standardChromeSurfaces(
       'cosmic',
       barMaterial: ShellSurfaceMaterial.solid,
@@ -403,7 +434,8 @@ final ShellManifest cosmicShellManifest = ShellManifest(
       (s) =>
           s.slot != 'primaryBar' &&
           s.slot != 'primaryOsd' &&
-          s.slot != 'launchpad',
+          s.slot != 'launchpad' &&
+          s.slot != 'omniLauncher',
     ),
     ShellSurfaceSpec(
       id: 'cosmic.osd',

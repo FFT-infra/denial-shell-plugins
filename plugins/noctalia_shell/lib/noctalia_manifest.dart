@@ -262,7 +262,8 @@ final ShellManifest noctaliaShellManifest = ShellManifest(
       (s) =>
           s.slot != 'primaryBar' &&
           s.slot != 'primaryOsd' &&
-          s.slot != 'launchpad',
+          s.slot != 'launchpad' &&
+          s.slot != 'omniLauncher',
     ),
     ShellSurfaceSpec(
       id: 'noctalia.drawer',
@@ -359,6 +360,41 @@ final ShellManifest noctaliaShellManifest = ShellManifest(
       },
       root: const KitModNode(
         id: 'noctalia_launcher_root',
+        kind: KitModNodeKind.atom,
+        atomId: 'noctalia.launcher',
+      ),
+    ),
+    ShellSurfaceSpec(
+      id: 'noctalia.omni_launcher',
+      slot: 'omniLauncher',
+      role: ShellSurfaceRole.panel,
+      layer: ShellSurfaceLayerSpec.overlay,
+      outputs: const ShellOutputSelector(scope: ShellOutputScope.active),
+      placement: const ShellSurfacePlacementSpec.anchor(
+        anchor: ShellSurfaceAnchor.topCenter,
+        width: 580,
+        maxHeight: 520,
+        insets: ShellSurfaceInsets(top: 60, right: 24, bottom: 24, left: 24),
+      ),
+      lifecycle: const ShellSurfaceLifecycleSpec(
+        dismissOnOutsideTap: true,
+        hideOnFullscreen: true,
+        showOnDesktop: true,
+      ),
+      chrome: const ShellSurfaceChromeSpec(
+        material: ShellSurfaceMaterial.frameless,
+        cornerRadius: 26,
+        padding: 0,
+        edgeAttachment: ShellEdgeAttachment.none,
+        motion: 'springPop',
+      ),
+      config: const <String, Object?>{
+        'fixedAnchor': true,
+        'disableEditContextMenu': true,
+        'motionStyle': 'spotlight',
+      },
+      root: const KitModNode(
+        id: 'noctalia_omni_launcher_root',
         kind: KitModNodeKind.atom,
         atomId: 'noctalia.launcher',
       ),

@@ -5,6 +5,10 @@ import 'package:denial_flutter_sdk/services.dart'
     show LaunchableApplication, ShellServices;
 import 'package:denial_flutter_sdk/state.dart'
     show desktopNotificationsProvider;
+import 'package:denial_module_engine/shell_pack_ui_sdk.dart'
+    show KitModPanelScope, ShellSurfaceHostScope;
+import 'package:denial_module_engine/shell_surface_runtime.dart'
+    show shellSurfaceRuntime;
 import 'package:denial_services/caffeine.dart' show caffeineProvider;
 import 'package:denial_services/night_light.dart' show NightLight;
 import 'package:denial_services/screen_tools.dart' show ScreenTools;
@@ -65,9 +69,30 @@ class _OmarchyMenuSurfaceState extends ConsumerState<OmarchyMenuSurface> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focus.requestFocus();
+      if (!mounted) return;
+      _consumePendingQuery();
+      _focus.requestFocus();
     });
     _query.addListener(() => setState(() => _selected = 0));
+  }
+
+  void _consumePendingQuery() {
+    final panelScope = KitModPanelScope.of(context);
+    final surfaceScope = ShellSurfaceHostScope.maybeOf(context);
+    final outName =
+        panelScope.output?.name ?? surfaceScope?.output.name ?? '';
+    final surfaceId =
+        panelScope.surfaceId ?? surfaceScope?.surface.id ?? '';
+    if (outName.isEmpty || surfaceId.isEmpty) return;
+    final state = shellSurfaceRuntime.localState(outName, surfaceId);
+    final rawQuery = state['query']?.toString();
+    if (rawQuery != null && rawQuery.isNotEmpty) {
+      _query.value = TextEditingValue(
+        text: rawQuery,
+        selection: TextSelection.collapsed(offset: rawQuery.length),
+      );
+      shellSurfaceRuntime.setLocalState(outName, surfaceId, 'query', null);
+    }
   }
 
   @override
@@ -85,7 +110,7 @@ class _OmarchyMenuSurfaceState extends ConsumerState<OmarchyMenuSurface> {
   }
 
   void _dismiss() {
-    omarchyToggleSlot('launcherPanel');
+    omarchyDispatch('surface.close');
   }
 
   String get _needle => _query.text.trim().toLowerCase();
