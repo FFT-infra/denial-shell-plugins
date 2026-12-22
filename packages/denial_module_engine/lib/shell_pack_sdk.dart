@@ -14,6 +14,7 @@ export 'package:denial_design/kit_panel_style.dart';
 export 'package:denial_design/kit_settings_blueprint.dart';
 export 'package:denial_design/kit_window_frame_spec.dart';
 
+export 'desktop_icons_spec.dart';
 export 'mod_schema.dart';
 export 'shell_manifest_chrome.dart';
 export 'shell_manifest_subpages.dart';

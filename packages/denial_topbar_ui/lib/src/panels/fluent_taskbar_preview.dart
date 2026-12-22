@@ -94,6 +94,10 @@ class _FluentTaskbarPreviewStripState
   @override
   void dispose() {
     _clearEmphasis();
+    // The strip can be replaced by `showKitLayer` before this state disposes;
+    // release the hover bridge so the taskbar never believes the pointer is
+    // still inside a preview that no longer exists.
+    widget.onHoverChanged(false);
     super.dispose();
   }
 
@@ -167,28 +171,24 @@ class _FluentTaskbarPreviewStripState
     final bridgeTop = top + panelHeight;
     final bridgeHeight = (anchor.top - bridgeTop).clamp(0.0, 20.0).toDouble();
 
+    final anim = KitLayer.of(context).animation;
+    final progress = CurvedAnimation(
+      parent: anim,
+      curve: const Cubic(0.1, 0.9, 0.2, 1.0),
+    );
+
+    // One input region covers the card strip and the 8px gap above the
+    // taskbar, so moving the pointer from an app button into the preview never
+    // trips the strip's exit handler and schedules a close mid-travel.
+    // Wrap Positioned in a Stack because showKitLayer mounts its builder
+    // directly inside the output viewport rather than a Stack.
     return Stack(
       children: <Widget>[
-        if (bridgeHeight > 0)
-          Positioned(
-            left: left,
-            top: bridgeTop,
-            width: panelWidth,
-            height: bridgeHeight,
-            child: ShellInputRegion(
-              debugLabel: 'Windows Taskbar preview bridge',
-              child: MouseRegion(
-                onEnter: (_) => widget.onHoverChanged(true),
-                onExit: (_) => widget.onHoverChanged(false),
-                child: const ColoredBox(color: Color(0x00000000)),
-              ),
-            ),
-          ),
         Positioned(
           left: left,
           top: top,
           width: panelWidth,
-          height: panelHeight,
+          height: panelHeight + bridgeHeight,
           child: ShellInputRegion(
             debugLabel: 'Windows Taskbar preview strip',
             child: MouseRegion(
@@ -197,60 +197,83 @@ class _FluentTaskbarPreviewStripState
                 _clearEmphasis();
                 widget.onHoverChanged(false);
               },
-              child: KitCard(
-                radius: 8,
-                tier: KitTier.popover,
-                elevation: 0.9,
-                child: Padding(
-                  padding: const EdgeInsets.all(_pad),
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        for (var i = 0; i < windows.length; i++) ...<Widget>[
-                          if (i > 0) const SizedBox(width: _cardGap),
-                          _FluentWindowPreviewCard(
-                            window: windows[i],
-                            appId: widget.appId,
-                            services: widget.services,
-                            active: windows[i].objectId == activeId,
-                            hovered: _hoveredWindowId == windows[i].objectId,
-                            width: _cardWidth,
-                            height: _cardHeight,
-                            onHover: (entering) {
-                              if (entering) {
-                                setState(() {
-                                  _emphasize(
-                                    windows[i].objectId,
-                                    resolvedMonitorId,
-                                  );
-                                });
-                              } else if (_hoveredWindowId ==
-                                  windows[i].objectId) {
-                                setState(_clearEmphasis);
-                              }
-                            },
-                            onActivate: () {
-                              _clearEmphasis();
-                              widget.services.activateWindow(
-                                windows[i].objectId,
-                              );
-                              widget.onClose();
-                            },
-                            onCloseWindow: () {
-                              if (_hoveredWindowId == windows[i].objectId) {
-                                _clearEmphasis();
-                              }
-                              ref
-                                  .read(denialBridgeProvider)
-                                  .closeWindow(windows[i]);
-                            },
+              child: AnimatedBuilder(
+                animation: progress,
+                builder: (context, child) {
+                  final t = progress.value;
+                  return Transform.translate(
+                    offset: Offset(0, (1.0 - t) * 12.0),
+                    child: Opacity(opacity: t.clamp(0.0, 1.0), child: child),
+                  );
+                },
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    KitCard(
+                      radius: 8,
+                      tier: KitTier.popover,
+                      elevation: 0.9,
+                      child: Padding(
+                        padding: const EdgeInsets.all(_pad),
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              for (var i = 0; i < windows.length; i++) ...<Widget>[
+                                if (i > 0) const SizedBox(width: _cardGap),
+                                _FluentWindowPreviewCard(
+                                  window: windows[i],
+                                  appId: widget.appId,
+                                  services: widget.services,
+                                  active: windows[i].objectId == activeId,
+                                  hovered:
+                                      _hoveredWindowId == windows[i].objectId,
+                                  width: _cardWidth,
+                                  height: _cardHeight,
+                                  onHover: (entering) {
+                                    if (entering) {
+                                      setState(() {
+                                        _emphasize(
+                                          windows[i].objectId,
+                                          resolvedMonitorId,
+                                        );
+                                      });
+                                    } else if (_hoveredWindowId ==
+                                        windows[i].objectId) {
+                                      setState(_clearEmphasis);
+                                    }
+                                  },
+                                  onActivate: () {
+                                    _clearEmphasis();
+                                    widget.services.activateWindow(
+                                      windows[i].objectId,
+                                    );
+                                    widget.onClose();
+                                  },
+                                  onCloseWindow: () {
+                                    if (_hoveredWindowId ==
+                                        windows[i].objectId) {
+                                      _clearEmphasis();
+                                    }
+                                    ref
+                                        .read(denialBridgeProvider)
+                                        .closeWindow(windows[i]);
+                                  },
+                                ),
+                              ],
+                            ],
                           ),
-                        ],
-                      ],
+                        ),
+                      ),
                     ),
-                  ),
+                    if (bridgeHeight > 0)
+                      SizedBox(
+                        height: bridgeHeight,
+                        child: const ColoredBox(color: Color(0x00000000)),
+                      ),
+                  ],
                 ),
               ),
             ),
@@ -311,7 +334,7 @@ class _FluentWindowPreviewCardState extends State<_FluentWindowPreviewCard> {
         onTap: widget.onActivate,
         scale: 0.985,
         wash: true,
-        shape: BorderRadius.circular(6),
+        shape: BorderRadius.circular(8),
         semanticLabel: title,
         child: Container(
           width: widget.width,
@@ -321,7 +344,7 @@ class _FluentWindowPreviewCardState extends State<_FluentWindowPreviewCard> {
             color: widget.hovered
                 ? ink.withValues(alpha: dark ? 0.11 : 0.07)
                 : ink.withValues(alpha: dark ? 0.04 : 0.025),
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(8),
             border: Border.all(
               color: widget.active || widget.hovered
                   ? accent.withValues(alpha: widget.hovered ? 0.78 : 0.45)
@@ -359,28 +382,32 @@ class _FluentWindowPreviewCardState extends State<_FluentWindowPreviewCard> {
                       ),
                     ),
                     const SizedBox(width: 4),
-                    MouseRegion(
-                      onEnter: (_) => setState(() => _closeHovered = true),
-                      onExit: (_) => setState(() => _closeHovered = false),
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: widget.onCloseWindow,
-                        child: Container(
-                          width: 24,
-                          height: 22,
-                          decoration: BoxDecoration(
-                            color: _closeHovered
-                                ? const Color(0xFFC42B1C)
-                                : const Color(0x00000000),
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: Center(
-                            child: Icon(
-                              KitIcons.xmark,
-                              size: 11,
+                    Semantics(
+                      button: true,
+                      label: 'Close $title',
+                      child: MouseRegion(
+                        onEnter: (_) => setState(() => _closeHovered = true),
+                        onExit: (_) => setState(() => _closeHovered = false),
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: widget.onCloseWindow,
+                          child: Container(
+                            width: 24,
+                            height: 22,
+                            decoration: BoxDecoration(
                               color: _closeHovered
-                                  ? const Color(0xFFFFFFFF)
-                                  : ink.withValues(alpha: 0.78),
+                                  ? const Color(0xFFC42B1C)
+                                  : const Color(0x00000000),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Center(
+                              child: Icon(
+                                KitIcons.xmark,
+                                size: 11,
+                                color: _closeHovered
+                                    ? const Color(0xFFFFFFFF)
+                                    : ink.withValues(alpha: 0.78),
+                              ),
                             ),
                           ),
                         ),

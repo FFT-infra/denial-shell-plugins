@@ -30,7 +30,9 @@ void main() {
   ctx.registerPreset(kDuxPreset);
   ctx.manifests
     ..registerBuiltin(duxShellManifest)
-    ..registerAlias('dux_shell', 'dux');
+    ..registerAlias('dux_shell', 'dux')
+    ..registerAlias('material', 'dux')
+    ..registerAlias('dms', 'dux');
 
   _expect(
     KitWindowFrameSpec.byId('niri')?.darkActive.borderGradient?.colors.length ==
@@ -60,9 +62,51 @@ void main() {
             ShellSurfaceAnchor.fullScreen,
     'Dux manifest wires bar.pills, panel.tile_grid_2d, panel.notifications_grouped, and fullScreen osd.capsule',
   );
+  final dockSurface = manifest?.surfaceById('dux.dock');
+  _expect(
+    dockSurface != null &&
+        dockSurface.slot == 'primaryDock' &&
+        dockSurface.root.atomId == 'dux.dock' &&
+        !dockSurface.enabled,
+    'Dux manifest wires the native dux.dock atom on primaryDock (disabled by default)',
+  );
+  _expect(
+    manifest?.surfaceBySlot('launcherPanel')?.root.atomId == 'dux.launcher' &&
+        manifest?.surfaceById('dux.launcher')?.placement.width == 540,
+    'Dux manifest wires the 540px dux.launcher app drawer on launcherPanel',
+  );
+  _expect(
+    manifest?.surfaceById('dux.dash')?.root.atomId == 'dux.dash' &&
+        manifest?.surfaceById('dux.dash')?.placement.anchor ==
+            ShellSurfaceAnchor.topCenter,
+    'Dux manifest exposes dux.dash as a top-center panel',
+  );
+  _expect(
+    manifest?.surfaceBySlot('primaryPanel')?.placement.width == 520 &&
+        manifest?.surfaceBySlot('primaryPanel')?.cornerRadius == 24,
+    'Dux Control Center keeps the 520px seven-column sheet at radius 24',
+  );
+  _expect(
+    manifest?.surfaceBySlot('omniLauncher')?.id == 'dux.omni_launcher' &&
+        manifest?.surfaceBySlot('omniLauncher')?.root.atomId == 'dux.launcher',
+    'Dux omniLauncher wires dux.launcher natively',
+  );
+  _expect(
+    dockSurface?.placement.thickness == 68 &&
+        dockSurface?.placement.lengthMode == ShellSurfaceLengthMode.content,
+    'Dux dock is a 68px centered content-length capsule',
+  );
   _expect(
     shellManifestRegistry.resolve('dux_shell')?.id == 'dux',
     'dux_shell alias resolves to dux manifest',
+  );
+  _expect(
+    shellManifestRegistry.resolve('material')?.id == 'dux',
+    'material alias resolves to dux manifest',
+  );
+  _expect(
+    shellManifestRegistry.resolve('dms')?.id == 'dux',
+    'dms alias resolves to dux manifest',
   );
 
   ShellPreset.unregisterBuiltin('dux');

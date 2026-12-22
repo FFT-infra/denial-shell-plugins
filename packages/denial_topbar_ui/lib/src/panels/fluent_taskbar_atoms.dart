@@ -27,7 +27,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../surface/shell_bar_status_atoms.dart'
     show ShellBusTopicView, formatKeyboardBadge;
-import 'fluent_taskbar_model.dart' show formatFluentImeBadge;
+import 'fluent_taskbar_model.dart'
+    show formatFluentImeBadge, formatFluentTaskbarClock;
 import 'weather_forecast_views.dart' show weatherIconAndLabelForWmo;
 
 void _dispatch(ShellActionEnvelope env) => unawaited(shellActions.dispatch(env));
@@ -124,7 +125,7 @@ class TaskbarWidgetsButtonAtom extends StatelessWidget {
               onTap: () => _toggleSlotOrFallback('widgetsPanel'),
               scale: 0.97,
               wash: true,
-              shape: BorderRadius.circular(5),
+              shape: BorderRadius.circular(4),
               child: Container(
                 height: 38,
                 padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -134,7 +135,7 @@ class TaskbarWidgetsButtonAtom extends StatelessWidget {
                           alpha: dark ? 0.12 : 0.08,
                         )
                       : null,
-                  borderRadius: BorderRadius.circular(5),
+                  borderRadius: BorderRadius.circular(4),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -273,7 +274,7 @@ class TaskbarTaskViewAtom extends StatelessWidget {
           _dispatch(const ShellActionEnvelope(id: 'workspaces.toggle_overview')),
       scale: Pressable.small,
       wash: true,
-      shape: BorderRadius.circular(5),
+      shape: BorderRadius.circular(4),
       child: SizedBox(
         width: 36,
         height: 36,
@@ -362,7 +363,7 @@ class TaskbarImeAtom extends StatelessWidget {
           ),
           scale: Pressable.small,
           wash: true,
-          shape: BorderRadius.circular(5),
+          shape: BorderRadius.circular(4),
           semanticLabel: zh ? '切换输入法 ($label)' : 'Switch input method ($label)',
           child: SizedBox(
             height: 38,
@@ -438,7 +439,7 @@ class TaskbarQuickPillAtom extends ConsumerWidget {
             onTap: () => _toggleSlotOrFallback('primaryPanel'),
             scale: 0.97,
             wash: true,
-            shape: BorderRadius.circular(5),
+            shape: BorderRadius.circular(4),
             child: Container(
               height: 38,
               padding: const EdgeInsets.symmetric(horizontal: 9),
@@ -448,7 +449,7 @@ class TaskbarQuickPillAtom extends ConsumerWidget {
                         alpha: dark ? 0.14 : 0.09,
                       )
                     : null,
-                borderRadius: BorderRadius.circular(5),
+                borderRadius: BorderRadius.circular(4),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -498,9 +499,11 @@ class TaskbarClockStackedAtom extends ConsumerWidget {
       desktopNotificationsProvider.select((s) => s.doNotDisturb),
     );
 
-    final hh = now.hour.toString().padLeft(2, '0');
-    final mm = now.minute.toString().padLeft(2, '0');
-    final dateStr = '${now.year}/${now.month}/${now.day}';
+    // Windows 11 matches the regional short date: `M/d/yyyy` in en-US and
+    // `yyyy/M/d` in zh-CN.
+    final zhLocale = kitIsChinese(context);
+    final clock = formatFluentTaskbarClock(now, zh: zhLocale);
+    final dateStr = clock.date;
 
     return ValueListenableBuilder<String?>(
       valueListenable: kitOpenPanel,
@@ -511,7 +514,7 @@ class TaskbarClockStackedAtom extends ConsumerWidget {
           onTap: () => _toggleSlotOrFallback('notificationPanel'),
           scale: 0.97,
           wash: true,
-          shape: BorderRadius.circular(5),
+          shape: BorderRadius.circular(4),
           child: Container(
             height: 38,
             padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -521,7 +524,7 @@ class TaskbarClockStackedAtom extends ConsumerWidget {
                       alpha: dark ? 0.14 : 0.09,
                     )
                   : null,
-              borderRadius: BorderRadius.circular(5),
+              borderRadius: BorderRadius.circular(4),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -531,7 +534,7 @@ class TaskbarClockStackedAtom extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: <Widget>[
                     Text(
-                      '$hh:$mm',
+                      clock.time,
                       style: KitTypography.caption.copyWith(
                         fontSize: 12,
                         height: 1.18,
@@ -622,7 +625,7 @@ class _TaskbarShowDesktopAtomState extends State<TaskbarShowDesktopAtom> {
             _dispatch(const ShellActionEnvelope(id: 'window.toggle_desktop')),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 120),
-          width: 7,
+          width: 6,
           height: 40,
           decoration: BoxDecoration(
             color: _hovered

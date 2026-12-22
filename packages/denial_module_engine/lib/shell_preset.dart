@@ -116,6 +116,21 @@ class ShellPreset {
     'cutefish': 'mac',
   };
 
+  /// Dynamic preset aliases registered by installed standalone `@Plugin()` packs
+  /// (for example `material -> dux`, `dms -> dux`, `windows -> taskbar`).
+  static final Map<String, String> _registeredAliases = <String, String>{};
+
+  static void registerAlias(String aliasId, String targetId) {
+    final a = aliasId.trim();
+    final t = targetId.trim();
+    if (a.isEmpty || t.isEmpty) return;
+    _registeredAliases[a] = t;
+  }
+
+  static void unregisterAliasesFor(String targetId) {
+    _registeredAliases.removeWhere((_, v) => v == targetId);
+  }
+
   /// Built-in presets registered at boot by compiled native extensions.
   static final List<ShellPreset> _registeredBuiltins = <ShellPreset>[];
   static final List<void Function(String id)> _builtinChangedListeners =
@@ -182,7 +197,7 @@ class ShellPreset {
       everything.where((preset) => preset.group == group);
 
   static ShellPreset byId(String? id) {
-    final resolved = legacyAliases[id] ?? id;
+    final resolved = _registeredAliases[id] ?? legacyAliases[id] ?? id;
     return everything.firstWhere(
       (preset) => preset.id == resolved,
       orElse: () => mac,

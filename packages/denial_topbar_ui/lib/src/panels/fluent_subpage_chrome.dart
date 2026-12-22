@@ -1,4 +1,7 @@
 /// Shared WinUI 3 / Fluent 2 primitives for Windows 11 Quick Settings subpages:
+/// - [fluentSubpageCardFill] / [fluentSubpageCardBorder]: WinUI 3 card layer
+///   fills (CardBackgroundFillColorDefault / Secondary) in both appearances
+/// - [fluentSubpageRadius]: the 4px WinUI 3 control/card corner radius
 /// - [FluentToggleSwitch]: 40x20 WinUI 3 pill switch (hollow outline when off,
 ///   accent fill when on)
 /// - [FluentSubpageScaffold]: 48px `<- Title [Refresh] [Switch]` top header +
@@ -18,6 +21,29 @@ import 'package:denial_module_engine/kit_module_runtime.dart'
     show KitModPanelScope;
 import 'package:denial_module_engine/kit_module_schema.dart';
 import 'package:flutter/widgets.dart';
+
+import 'fluent_quick_settings_atoms.dart' show fluentFooterTint;
+
+/// WinUI 3 card corner radius (ControlCornerRadius / OverlayCornerRadius 4).
+const double fluentSubpageRadius = 4.0;
+
+/// WinUI 3 `CardBackgroundFillColorDefault` (resting) and
+/// `CardBackgroundFillColorSecondary` (hover/selected) over the Acrylic layer.
+Color fluentSubpageCardFill(ShellThemeData theme, {bool elevated = false}) {
+  final dark = theme.brightness == Brightness.dark;
+  if (dark) {
+    return const Color(0xFFFFFFFF).withValues(alpha: elevated ? 0.085 : 0.045);
+  }
+  return const Color(0xFFFFFFFF).withValues(alpha: elevated ? 0.92 : 0.72);
+}
+
+/// WinUI 3 `CardStrokeColorDefault` hairline around subpage cards.
+Color fluentSubpageCardBorder(ShellThemeData theme) {
+  final dark = theme.brightness == Brightness.dark;
+  return dark
+      ? const Color(0xFFFFFFFF).withValues(alpha: 0.10)
+      : const Color(0xFF000000).withValues(alpha: 0.10);
+}
 
 /// Pops the active subpage on the enclosing declarative Quick Settings surface.
 void popFluentQuickSettingsSubpage(BuildContext context) {
@@ -161,9 +187,6 @@ class FluentSubpageScaffold extends StatelessWidget {
     final dark = theme.brightness == Brightness.dark;
     final ink = theme.colors.textPrimary;
     final hairline = ink.withValues(alpha: dark ? 0.10 : 0.085);
-    final footerTint = dark
-        ? const Color(0xFF000000).withValues(alpha: 0.24)
-        : const Color(0xFF000000).withValues(alpha: 0.045);
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -182,7 +205,7 @@ class FluentSubpageScaffold extends StatelessWidget {
                 onTap: () => popFluentQuickSettingsSubpage(context),
                 scale: 0.94,
                 wash: true,
-                shape: BorderRadius.circular(5),
+                shape: BorderRadius.circular(fluentSubpageRadius),
                 semanticLabel: 'Back',
                 child: SizedBox(
                   width: 32,
@@ -210,7 +233,7 @@ class FluentSubpageScaffold extends StatelessWidget {
                   onTap: refreshing ? null : onRefresh,
                   scale: 0.94,
                   wash: true,
-                  shape: BorderRadius.circular(5),
+                  shape: BorderRadius.circular(fluentSubpageRadius),
                   semanticLabel: 'Refresh',
                   child: SizedBox(
                     width: 32,
@@ -253,8 +276,8 @@ class FluentSubpageScaffold extends StatelessWidget {
         Container(
           height: 48,
           decoration: BoxDecoration(
-            color: footerTint,
-            border: Border(top: BorderSide(color: hairline, width: 0.9)),
+            color: fluentFooterTint(dark),
+            border: Border(top: BorderSide(color: hairline, width: 1.0)),
           ),
           padding: const EdgeInsets.symmetric(horizontal: 12),
           alignment: Alignment.centerLeft,
@@ -262,7 +285,7 @@ class FluentSubpageScaffold extends StatelessWidget {
             onTap: onFooterTap,
             scale: 0.98,
             wash: true,
-            shape: BorderRadius.circular(5),
+            shape: BorderRadius.circular(fluentSubpageRadius),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
               child: Text(
@@ -324,14 +347,14 @@ class FluentActionButton extends StatelessWidget {
         onTap: active ? onTap : null,
         scale: 0.97,
         wash: true,
-        shape: BorderRadius.circular(5),
+        shape: BorderRadius.circular(fluentSubpageRadius),
         child: Container(
           height: 30,
           padding: const EdgeInsets.symmetric(horizontal: 14),
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: bg,
-            borderRadius: BorderRadius.circular(5),
+            borderRadius: BorderRadius.circular(fluentSubpageRadius),
             border: Border.all(color: border, width: 0.85),
           ),
           child: Text(

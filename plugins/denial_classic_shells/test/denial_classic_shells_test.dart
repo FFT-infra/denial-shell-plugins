@@ -48,17 +48,10 @@ _packs = <({String presetId, String lookId, String zhLabel, KitShellArchetype ar
     zhLabel: '极简悬浮胶囊',
     archetype: KitShellArchetype.noctalia,
   ),
-  (
-    presetId: 'material',
-    lookId: 'dms',
-    zhLabel: '壁纸动态配色',
-    archetype: KitShellArchetype.dms,
-  ),
 ];
 
 const Map<String, String> _aliases = <String, String>{
   'windows': 'taskbar',
-  'dms': 'material',
   'noctalia': 'capsule',
   'caelestia': 'capsule',
   'hyprpanel': 'capsule',
@@ -123,6 +116,20 @@ void main() {
       'manifest ${pack.presetId} passes ShellManifestGuard JSON round-trip',
     );
   }
+
+  final taskbarManifest = shellManifestRegistry.resolve('taskbar');
+  _expect(
+    taskbarManifest?.surfaceBySlot('omniLauncher')?.id ==
+            'windows.omni_launcher' &&
+        taskbarManifest?.surfaceBySlot('omniLauncher')?.root.atomId ==
+            'start.menu' &&
+        taskbarManifest
+                ?.surfaceBySlot('omniLauncher')
+                ?.root
+                .atomOptions['autoFocusSearch'] ==
+            true,
+    'taskbar omniLauncher wires windows.omni_launcher with autoFocusSearch',
+  );
 
   for (final entry in _aliases.entries) {
     _expect(

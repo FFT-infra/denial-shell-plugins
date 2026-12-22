@@ -181,6 +181,32 @@ void main() {
     'other layouts preserve short uppercase code',
   );
 
+  // Stacked taskbar clock: 24-hour time plus regional short date.
+  final clockZh = formatFluentTaskbarClock(
+    DateTime(2026, 3, 7, 9, 5),
+    zh: true,
+  );
+  _expect(
+    clockZh.time == '09:05' && clockZh.date == '2026/3/7',
+    'zh clock uses HH:mm and yyyy/M/d',
+  );
+  final clockEn = formatFluentTaskbarClock(
+    DateTime(2026, 3, 7, 21, 45),
+    zh: false,
+  );
+  _expect(
+    clockEn.time == '21:45' && clockEn.date == '3/7/2026',
+    'en clock uses HH:mm and M/d/yyyy',
+  );
+  final clockMidnight = formatFluentTaskbarClock(
+    DateTime(2026, 12, 31, 0, 0),
+    zh: false,
+  );
+  _expect(
+    clockMidnight.time == '00:00' && clockMidnight.date == '12/31/2026',
+    'clock pads midnight and keeps 24-hour time',
+  );
+
   // Deduplication and merge across desktop:/ .desktop pinned IDs and Wayland appIds:
   final mergedDesktop = buildFluentTaskbarItems(
     pinnedAppIds: const <String>[

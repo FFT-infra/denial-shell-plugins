@@ -6,3 +6,13 @@ plugins:
     path: plugins/denial_classic_shells
   - git: https://github.com/FFT-infra/denial-shell-plugins.git
     path: plugins/dux_shell
+  - git: https://github.com/FFT-infra/denial-shell-plugins.git
+    path: plugins/gnome_shell
+  - git: https://github.com/FFT-infra/denial-shell-plugins.git
+    path: plugins/plasma_shell
+  - git: https://github.com/FFT-infra/denial-shell-plugins.git
+    path: plugins/omarchy_shell
+  - git: https://github.com/FFT-infra/denial-shell-plugins.git
+    path: plugins/cosmic_shell
+  - git: https://github.com/FFT-infra/denial-shell-plugins.git
+    path: plugins/noctalia_shell

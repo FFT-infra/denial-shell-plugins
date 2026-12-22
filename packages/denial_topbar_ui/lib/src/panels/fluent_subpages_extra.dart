@@ -26,24 +26,7 @@ import 'focus_subpage.dart' show FocusTimerController, focusTimer;
 import 'media_atoms.dart' show MediaWaveformAtom;
 import 'media_popover.dart' show MediaPlayersLayout, MediaPlayersPopover;
 
-Color _extraCardBg(ShellThemeData theme, {bool elevated = false}) {
-  final dark = theme.brightness == Brightness.dark;
-  if (elevated) {
-    return dark
-        ? const Color(0xFFFFFFFF).withValues(alpha: 0.085)
-        : const Color(0xFFFFFFFF).withValues(alpha: 0.84);
-  }
-  return dark
-      ? const Color(0xFFFFFFFF).withValues(alpha: 0.045)
-      : const Color(0xFFFFFFFF).withValues(alpha: 0.52);
-}
-
-Color _extraCardBorder(ShellThemeData theme) {
-  final dark = theme.brightness == Brightness.dark;
-  return dark
-      ? const Color(0xFFFFFFFF).withValues(alpha: 0.10)
-      : const Color(0xFF000000).withValues(alpha: 0.08);
-}
+const double _cardRadius = fluentSubpageRadius;
 
 // ── 1. Windows 11 Display Subpage ────────────────────────────────────────────
 
@@ -80,9 +63,9 @@ class FluentDisplaySubpageAtom extends ConsumerWidget {
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: _extraCardBg(theme),
-              borderRadius: BorderRadius.circular(6),
-              border: Border.all(color: _extraCardBorder(theme), width: 0.85),
+              color: fluentSubpageCardFill(theme),
+              borderRadius: BorderRadius.circular(_cardRadius),
+              border: Border.all(color: fluentSubpageCardBorder(theme), width: 0.85),
             ),
             child: FluentQuickSettingsSlidersAtom(
               services: services,
@@ -98,9 +81,9 @@ class FluentDisplaySubpageAtom extends ConsumerWidget {
             builder: (context, nightOn, _) => Container(
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
               decoration: BoxDecoration(
-                color: _extraCardBg(theme, elevated: nightOn),
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: _extraCardBorder(theme), width: 0.85),
+                color: fluentSubpageCardFill(theme, elevated: nightOn),
+                borderRadius: BorderRadius.circular(_cardRadius),
+                border: Border.all(color: fluentSubpageCardBorder(theme), width: 0.85),
               ),
               child: Row(
                 children: <Widget>[
@@ -165,10 +148,10 @@ class FluentDisplaySubpageAtom extends ConsumerWidget {
                     vertical: 9,
                   ),
                   decoration: BoxDecoration(
-                    color: _extraCardBg(theme),
-                    borderRadius: BorderRadius.circular(6),
+                    color: fluentSubpageCardFill(theme),
+                    borderRadius: BorderRadius.circular(_cardRadius),
                     border: Border.all(
-                      color: _extraCardBorder(theme),
+                      color: fluentSubpageCardBorder(theme),
                       width: 0.85,
                     ),
                   ),
@@ -266,9 +249,9 @@ class FluentFocusSubpageAtom extends ConsumerWidget {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: _extraCardBg(theme, elevated: dnd),
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: _extraCardBorder(theme), width: 0.85),
+                color: fluentSubpageCardFill(theme, elevated: dnd),
+                borderRadius: BorderRadius.circular(_cardRadius),
+                border: Border.all(color: fluentSubpageCardBorder(theme), width: 0.85),
               ),
               child: Row(
                 children: <Widget>[
@@ -307,14 +290,14 @@ class FluentFocusSubpageAtom extends ConsumerWidget {
                   onTap: () => active ? focusTimer.cancel() : startPreset(id, dur),
                   scale: 0.99,
                   wash: true,
-                  shape: BorderRadius.circular(6),
+                  shape: BorderRadius.circular(_cardRadius),
                   child: Container(
                     padding: const EdgeInsets.fromLTRB(6, 10, 12, 10),
                     decoration: BoxDecoration(
-                      color: _extraCardBg(theme, elevated: active),
-                      borderRadius: BorderRadius.circular(6),
+                      color: fluentSubpageCardFill(theme, elevated: active),
+                      borderRadius: BorderRadius.circular(_cardRadius),
                       border: Border.all(
-                        color: _extraCardBorder(theme),
+                        color: fluentSubpageCardBorder(theme),
                         width: 0.85,
                       ),
                     ),

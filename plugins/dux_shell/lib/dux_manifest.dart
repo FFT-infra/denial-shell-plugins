@@ -13,7 +13,7 @@ const KitWindowFrameSpec kDuxWindowFrameSpec = KitWindowFrameSpec.niri;
 const KitLook kDuxLook = KitLook(
   id: 'dux',
   label: 'Dux Shell',
-  appearance: KitAppearance.dark,
+  appearance: KitAppearance.system,
   palette: KitPalette.catppuccin,
   accentSource: KitAccentSource.fixed,
   accentRgb: 0xFFA6E3A1,
@@ -35,7 +35,7 @@ const KitLook kDuxLook = KitLook(
     darkBarPlateRgb: 0x141820,
     contextMenuStyle: 'capsule',
     launcherSkin: 'material',
-    desktopIconsPolicy: 'material',
+    desktopIconsPolicy: 'dux',
     desktopIconCornerRadius: 16.0,
   ),
   materials: KitMaterials.dms,
@@ -85,8 +85,15 @@ const ShellSettingsBlueprint kDuxSettingsBlueprint = ShellSettingsBlueprint(
       zhTitle: '程序坞',
       subtitle: 'Dock is hidden by default for full-height Dux workspace.',
       zhSubtitle: '默认隐藏底坞以保留完整纵向空间，可按需开启。',
+      hiddenSections: <String>['waveMagnification'],
       preferredTab: 'behavior',
       hidden: true,
+    ),
+    'desktop': ShellSettingsHubOverride(
+      hiddenSections: <String>['stageManager', 'hotCorners', 'desktopReveal'],
+    ),
+    'launcher': ShellSettingsHubOverride(
+      hiddenSections: <String>['launchpad'],
     ),
   },
 );
@@ -122,7 +129,7 @@ final ShellPreset kDuxPreset = ShellPreset(
   }),
   dock: const <String, Object?>{
     'leading': <String>['dock.launcher'],
-    'trailing': <String>['dock.stacks', 'dock.trash'],
+    'trailing': <String>[],
     'shape': 'floating',
     'align': 'packed',
     'visibility': 'always',
@@ -141,7 +148,30 @@ final ShellManifest duxShellManifest = ShellManifest(
   look: 'dux',
   fallbackManifestId: 'mac',
   settingsBlueprint: kDuxSettingsBlueprint,
-  defaults: const <String, Object?>{'paletteSource': 'fixed'},
+  capabilities: ShellManifestCapabilities.nonMacDefaults,
+  desktopIconsPolicy: const DesktopIconsPresetPolicy(
+    presetId: 'dux',
+    defaultEnabled: false,
+    defaultFlow: DesktopIconsFlow.topLeftVertical,
+    defaultSize: DesktopIconsSizePreset.medium,
+    visualStyle: DesktopIconsVisualStyle.materialTonal,
+    defaultShowHome: false,
+    defaultShowTrash: false,
+    defaultShowVolumes: false,
+    defaultUseStacks: false,
+    defaultAutoArrange: false,
+    defaultSnapToGrid: true,
+    macKeybindings: false,
+    gridGapX: 10,
+    gridGapY: 10,
+    edgePadding: 16,
+  ),
+  defaults: const <String, Object?>{
+    'paletteSource': 'fixed',
+    'desktopWidgetsEnabled': false,
+    'desktopRevealOnClick': false,
+    'stageManagerEnabled': false,
+  },
   screenCorners: const ShellScreenCornersSpec(enabled: false),
   surfaces: <ShellSurfaceSpec>[
     ShellSurfaceSpec(
@@ -207,7 +237,150 @@ final ShellManifest duxShellManifest = ShellManifest(
       'dux',
       barMaterial: ShellSurfaceMaterial.blur,
       barRadius: 18,
-    ).where((s) => s.slot != 'primaryBar' && s.slot != 'primaryOsd'),
+    ).where(
+      (s) =>
+          s.slot != 'primaryBar' &&
+          s.slot != 'primaryOsd' &&
+          s.slot != 'primaryDock' &&
+          s.slot != 'launchpad' &&
+          s.slot != 'omniLauncher',
+    ),
+    // Authentic Dux floating capsule dock (hidden until the user enables
+    // Dock; `kDuxPreset.dockVisible` stays false).
+    ShellSurfaceSpec(
+      id: 'dux.dock',
+      slot: 'primaryDock',
+      role: ShellSurfaceRole.dock,
+      enabled: false,
+      layer: ShellSurfaceLayerSpec.aboveWindows,
+      outputs: const ShellOutputSelector(scope: ShellOutputScope.all),
+      placement: const ShellSurfacePlacementSpec.edge(
+        edge: ShellSurfaceEdge.bottom,
+        order: 0,
+        thickness: 68,
+        lengthMode: ShellSurfaceLengthMode.content,
+        align: 'center',
+      ),
+      lifecycle: const ShellSurfaceLifecycleSpec(
+        reserveWorkArea: false,
+        autoHide: ShellAutoHideMode.smart,
+        hideOnFullscreen: true,
+        showInOverview: true,
+        showOnDesktop: true,
+      ),
+      chrome: const ShellSurfaceChromeSpec(
+        material: ShellSurfaceMaterial.frameless,
+        cornerRadius: 0,
+        padding: 0,
+        motion: 'springPop',
+      ),
+      root: const KitModNode(
+        id: 'dux_dock_root',
+        kind: KitModNodeKind.atom,
+        atomId: 'dux.dock',
+      ),
+    ),
+    // Dux App Drawer bound to the launcher panel slot, matching upstream
+    // `AppDrawerPopout.qml` and the archive `app_drawer.js` geometry.
+    ShellSurfaceSpec(
+      id: 'dux.launcher',
+      slot: 'launcherPanel',
+      role: ShellSurfaceRole.panel,
+      layer: ShellSurfaceLayerSpec.overlay,
+      outputs: const ShellOutputSelector(scope: ShellOutputScope.active),
+      placement: const ShellSurfacePlacementSpec.anchor(
+        anchor: ShellSurfaceAnchor.topLeading,
+        width: 540,
+        maxHeight: 580,
+        insets: ShellSurfaceInsets(top: 6, left: 8, right: 12, bottom: 12),
+      ),
+      lifecycle: const ShellSurfaceLifecycleSpec(
+        reserveWorkArea: false,
+        dismissOnOutsideTap: true,
+        hideOnFullscreen: true,
+      ),
+      chrome: const ShellSurfaceChromeSpec(
+        material: ShellSurfaceMaterial.frameless,
+        cornerRadius: 24,
+        padding: 0,
+        edgeAttachment: ShellEdgeAttachment.none,
+        motion: 'subtle',
+      ),
+      config: const <String, Object?>{'exclusiveGroup': 'primary'},
+      root: const KitModNode(
+        id: 'dux_launcher_root',
+        kind: KitModNodeKind.atom,
+        atomId: 'dux.launcher',
+      ),
+    ),
+    ShellSurfaceSpec(
+      id: 'dux.omni_launcher',
+      slot: 'omniLauncher',
+      role: ShellSurfaceRole.panel,
+      layer: ShellSurfaceLayerSpec.overlay,
+      outputs: const ShellOutputSelector(scope: ShellOutputScope.active),
+      placement: const ShellSurfacePlacementSpec.anchor(
+        anchor: ShellSurfaceAnchor.topCenter,
+        width: 560,
+        maxHeight: 580,
+        insets: ShellSurfaceInsets(top: 52, left: 16, right: 16, bottom: 16),
+      ),
+      lifecycle: const ShellSurfaceLifecycleSpec(
+        reserveWorkArea: false,
+        dismissOnOutsideTap: true,
+        hideOnFullscreen: true,
+      ),
+      chrome: const ShellSurfaceChromeSpec(
+        material: ShellSurfaceMaterial.frameless,
+        cornerRadius: 24,
+        padding: 0,
+        edgeAttachment: ShellEdgeAttachment.none,
+        motion: 'subtle',
+      ),
+      config: const <String, Object?>{
+        'exclusiveGroup': 'primary',
+        'fixedAnchor': true,
+        'disableEditContextMenu': true,
+      },
+      root: const KitModNode(
+        id: 'dux_omni_launcher_root',
+        kind: KitModNodeKind.atom,
+        atomId: 'dux.launcher',
+      ),
+    ),
+    // DDash as a first-class top-center panel, so `surface.toggle` on
+    // `dux.dash` works in addition to the clock popout.
+    ShellSurfaceSpec(
+      id: 'dux.dash',
+      slot: 'dashboard',
+      role: ShellSurfaceRole.panel,
+      layer: ShellSurfaceLayerSpec.overlay,
+      outputs: const ShellOutputSelector(scope: ShellOutputScope.active),
+      placement: const ShellSurfacePlacementSpec.anchor(
+        anchor: ShellSurfaceAnchor.topCenter,
+        width: 780,
+        maxHeight: 680,
+        insets: ShellSurfaceInsets(top: 6, right: 14, bottom: 14, left: 14),
+      ),
+      lifecycle: const ShellSurfaceLifecycleSpec(
+        reserveWorkArea: false,
+        dismissOnOutsideTap: true,
+        hideOnFullscreen: true,
+      ),
+      chrome: const ShellSurfaceChromeSpec(
+        material: ShellSurfaceMaterial.frameless,
+        cornerRadius: 24,
+        padding: 0,
+        edgeAttachment: ShellEdgeAttachment.none,
+        motion: 'subtle',
+      ),
+      config: const <String, Object?>{'exclusiveGroup': 'primary'},
+      root: const KitModNode(
+        id: 'dux_dash_root',
+        kind: KitModNodeKind.atom,
+        atomId: 'dux.dash',
+      ),
+    ),
     ShellSurfaceSpec(
       id: 'dux.osd',
       slot: 'primaryOsd',
@@ -243,14 +416,14 @@ final ShellManifest duxShellManifest = ShellManifest(
       outputs: const ShellOutputSelector(scope: ShellOutputScope.active),
       placement: const ShellSurfacePlacementSpec.anchor(
         anchor: ShellSurfaceAnchor.topTrailing,
-        width: 454,
-        maxHeight: 760,
+        width: 520,
+        maxHeight: 720,
         insets: ShellSurfaceInsets(top: 6, left: 12, right: 8, bottom: 14),
       ),
       lifecycle: const ShellSurfaceLifecycleSpec(dismissOnOutsideTap: true),
       chrome: const ShellSurfaceChromeSpec(
         material: ShellSurfaceMaterial.frameless,
-        cornerRadius: 22,
+        cornerRadius: 24,
         padding: 0,
         edgeAttachment: ShellEdgeAttachment.none,
         motion: 'subtle',

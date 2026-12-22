@@ -5,6 +5,8 @@ library;
 import 'package:denial_design/kit_store.dart';
 import 'package:denial_design/kit_style.dart' show kitStyle;
 import 'package:denial_module_engine/desktop_icons_spec.dart';
+import 'package:denial_module_engine/kit_module_schema.dart'
+    show shellManifestRegistry;
 import 'package:flutter/foundation.dart' show ValueNotifier;
 
 const String _kEnabledKey = 'desktopIconsEnabled';
@@ -375,15 +377,21 @@ DesktopIconDimensions effectiveDesktopIconDimensions(String presetId) =>
       showItemInfo: kitDesktopIconsShowItemInfo.value,
     );
 
-/// Resolves the effective [DesktopIconsPresetPolicy], preferring the active
-/// look's `chrome.desktopIconsPolicy` when an external desktop pack or manifest
-/// look override is active, and falling back to [presetId].
-DesktopIconsPresetPolicy effectiveDesktopIconsPolicy(String presetId) =>
-    desktopIconsPolicyForPreset(
-      kitStyle.hasManifestOverride
-          ? kitStyle.value.chrome.desktopIconsPolicy
-          : presetId,
-    );
+/// Resolves the effective [DesktopIconsPresetPolicy], preferring:
+/// 1. the active [ShellManifest]'s plugin-owned `desktopIconsPolicy`,
+/// 2. the active look's `chrome.desktopIconsPolicy`,
+/// 3. the legacy built-in [desktopIconsPolicyForPreset] fallback.
+DesktopIconsPresetPolicy effectiveDesktopIconsPolicy(String presetId) {
+  final manifestPolicy =
+      shellManifestRegistry.resolveActive(presetId)?.desktopIconsPolicy;
+  if (manifestPolicy != null) return manifestPolicy;
+  final lookPolicy = kitStyle.value.chrome.desktopIconsPolicy.trim();
+  if (kitStyle.hasManifestOverride ||
+      (lookPolicy.isNotEmpty && lookPolicy != 'mac')) {
+    return desktopIconsPolicyForPreset(lookPolicy);
+  }
+  return desktopIconsPolicyForPreset(presetId);
+}
 
 /// Resolves preset-appropriate outer corner radius for desktop modal dialogs
 /// (Get Info, Open With, Tags, Delete Immediately) from the active look's

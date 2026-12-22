@@ -28,6 +28,12 @@ const ShellSettingsBlueprint kTaskbarSettingsBlueprint = ShellSettingsBlueprint(
       hiddenSections: <String>['waveMagnification'],
       preferredTab: 'behavior',
     ),
+    'desktop': ShellSettingsHubOverride(
+      hiddenSections: <String>['stageManager', 'hotCorners', 'desktopReveal'],
+    ),
+    'launcher': ShellSettingsHubOverride(
+      hiddenSections: <String>['launchpad'],
+    ),
   },
 );
 
@@ -113,6 +119,14 @@ final ShellManifest taskbarShellManifest = ShellManifest(
   look: 'windows',
   fallbackManifestId: 'mac',
   settingsBlueprint: kTaskbarSettingsBlueprint,
+  capabilities: ShellManifestCapabilities.nonMacDefaults,
+  desktopIconsPolicy: kTaskbarDesktopIconsPolicy,
+  defaults: const <String, Object?>{
+    'desktopWidgetsEnabled': false,
+    'desktopRevealOnClick': false,
+    'stageManagerEnabled': false,
+  },
+  screenCorners: const ShellScreenCornersSpec(enabled: false),
   surfaces: <ShellSurfaceSpec>[
     ...standardChromeSurfaces(
       'taskbar',
@@ -130,6 +144,32 @@ final ShellManifest taskbarShellManifest = ShellManifest(
       dockCornerRadius: 0,
       dockPadding: 0,
       dockEdgeAttachment: ShellEdgeAttachment.bottomEdge,
+    ).where(
+      (s) =>
+          s.slot != 'primaryOsd' &&
+          s.slot != 'launchpad' &&
+          s.slot != 'omniLauncher',
+    ),
+    const ShellSurfaceSpec(
+      id: 'windows.osd',
+      slot: 'primaryOsd',
+      role: ShellSurfaceRole.osd,
+      layer: ShellSurfaceLayerSpec.aboveWindows,
+      outputs: ShellOutputSelector(scope: ShellOutputScope.active),
+      placement: ShellSurfacePlacementSpec.anchor(
+        anchor: ShellSurfaceAnchor.fullScreen,
+      ),
+      lifecycle: ShellSurfaceLifecycleSpec(clickThrough: true),
+      chrome: ShellSurfaceChromeSpec(
+        material: ShellSurfaceMaterial.frameless,
+        cornerRadius: 0,
+        padding: 0,
+      ),
+      root: KitModNode(
+        id: 'win_osd_root',
+        kind: KitModNodeKind.atom,
+        atomId: 'fluent.osd',
+      ),
     ),
     ShellSurfaceSpec(
       id: 'windows.start_menu',
@@ -162,6 +202,44 @@ final ShellManifest taskbarShellManifest = ShellManifest(
           'showSearch': true,
           'showRecommended': true,
           'showPowerFooter': true,
+        },
+      ),
+    ),
+    ShellSurfaceSpec(
+      id: 'windows.omni_launcher',
+      slot: 'omniLauncher',
+      role: ShellSurfaceRole.panel,
+      layer: ShellSurfaceLayerSpec.overlay,
+      outputs: const ShellOutputSelector(scope: ShellOutputScope.active),
+      placement: const ShellSurfacePlacementSpec.anchor(
+        anchor: ShellSurfaceAnchor.bottomCenter,
+        width: 640,
+        maxHeight: 688,
+        insets: ShellSurfaceInsets(top: 12, right: 12, bottom: 12, left: 12),
+      ),
+      lifecycle: const ShellSurfaceLifecycleSpec(dismissOnOutsideTap: true),
+      chrome: const ShellSurfaceChromeSpec(
+        material: ShellSurfaceMaterial.blur,
+        cornerRadius: 8,
+        padding: 0,
+        motion: 'springPop',
+      ),
+      config: const <String, Object?>{
+        'fixedAnchor': true,
+        'disableEditContextMenu': true,
+      },
+      root: const KitModNode(
+        id: 'win_omni_root',
+        kind: KitModNodeKind.atom,
+        atomId: 'start.menu',
+        atomOptions: <String, Object?>{
+          'columns': 6,
+          'pinnedRows': 3,
+          'recommendedLimit': 6,
+          'showSearch': true,
+          'showRecommended': true,
+          'showPowerFooter': true,
+          'autoFocusSearch': true,
         },
       ),
     ),
@@ -217,52 +295,8 @@ final ShellManifest taskbarShellManifest = ShellManifest(
       config: const <String, Object?>{'fixedAnchor': true},
       root: const KitModNode(
         id: 'win_widgets_root',
-        kind: KitModNodeKind.column,
-        gap: 12,
-        align: 'stretch',
-        children: <KitModNode>[
-          KitModNode(
-            id: 'win_widgets_clock',
-            kind: KitModNodeKind.atom,
-            atomId: 'clock.digital',
-            atomOptions: <String, Object?>{'compact': true},
-          ),
-          KitModNode(
-            id: 'win_widgets_weather',
-            kind: KitModNodeKind.atom,
-            atomId: 'weather.summary',
-          ),
-          KitModNode(
-            id: 'win_widgets_agenda_card',
-            kind: KitModNodeKind.card,
-            radius: 8,
-            padding: 12,
-            glassProfile: 'blur',
-            children: <KitModNode>[
-              KitModNode(
-                id: 'win_widgets_agenda',
-                kind: KitModNodeKind.atom,
-                atomId: 'calendar.agenda_list',
-                atomOptions: <String, Object?>{'maxItems': 5},
-              ),
-            ],
-          ),
-          KitModNode(
-            id: 'win_widgets_vitals',
-            kind: KitModNodeKind.atom,
-            atomId: 'vitals.graph',
-            atomOptions: <String, Object?>{'showTemp': true, 'height': 62},
-          ),
-          KitModNode(
-            id: 'win_widgets_media',
-            kind: KitModNodeKind.atom,
-            atomId: 'media.waveform',
-            atomOptions: <String, Object?>{
-              'showWaveform': true,
-              'showProgressRing': true,
-            },
-          ),
-        ],
+        kind: KitModNodeKind.atom,
+        atomId: 'fluent.widgets_board',
       ),
     ),
     ShellSurfaceSpec(
@@ -296,13 +330,17 @@ final ShellManifest taskbarShellManifest = ShellManifest(
         kind: KitModNodeKind.column,
         gap: 0,
         align: 'stretch',
+        // Authentic Windows 11 23H2/24H2 Quick Settings compact height:
+        // 3x2 action tiles + brightness & volume sliders + 48px battery footer.
+        height: 368,
         children: <KitModNode>[
           KitModNode(
             id: 'win_cc_body',
-            kind: KitModNodeKind.column,
+            kind: KitModNodeKind.scroll,
             padding: 18,
             gap: 18,
             align: 'stretch',
+            flex: 1,
             children: <KitModNode>[
               editableCcTileGridNode(
                 id: 'win_cc_grid',
@@ -310,32 +348,27 @@ final ShellManifest taskbarShellManifest = ShellManifest(
                 layoutScope: 'windows',
                 columns: 3,
                 gap: 12,
-                cellHeight: 74.0,
-                paginated: false,
-                maxGridHeight: 162.0,
+                cellHeight: 68.0,
+                paginated: true,
+                maxItemsPerPage: 6,
+                // Authentic Windows 11 23H2/24H2 default: one 3x2 page of six
+                // quick actions. Extra actions are added from Edit mode, which
+                // paginates six per page.
                 defaultControls: const <String>[
                   'wifi',
                   'bluetooth',
                   'airplane',
-                  'focus',
                   'night',
+                  'focus',
                   'powermode',
-                  'vpn',
-                  'caffeine',
-                  'screenshot',
-                  'rotateLock',
                 ],
                 defaultTileSizes: const <String>[
                   'wifi:1x1',
                   'bluetooth:1x1',
                   'airplane:1x1',
-                  'focus:1x1',
                   'night:1x1',
+                  'focus:1x1',
                   'powermode:1x1',
-                  'vpn:1x1',
-                  'caffeine:1x1',
-                  'screenshot:1x1',
-                  'rotateLock:1x1',
                 ],
               ),
               const KitModNode(

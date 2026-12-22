@@ -182,6 +182,7 @@ class _DuxOsdHostState extends ConsumerState<DuxOsdHost> {
   @override
   Widget build(BuildContext context) {
     final monitorId = widget.environment.output.monitorId;
+    final zh = kitIsChinese(context);
 
     ref.listen<double>(widget.services.volume, (prev, next) {
       if (_lastVol != null && (next - _lastVol!).abs() > 0.004) {
@@ -194,7 +195,7 @@ class _DuxOsdHostState extends ConsumerState<DuxOsdHost> {
             icon: muted
                 ? BarIcons.speakerSlashFill
                 : (next < 0.34 ? BarIcons.volumeDown : BarIcons.volumeUp),
-            label: 'Volume',
+            label: muted ? (zh ? '已静音' : 'Muted') : (zh ? '音量' : 'Volume'),
             value: next.clamp(0.0, 1.0),
             muted: muted,
           ),
@@ -215,7 +216,7 @@ class _DuxOsdHostState extends ConsumerState<DuxOsdHost> {
             _DuxOsdPayload(
               kind: _DuxOsdKind.volume,
               icon: next ? BarIcons.speakerSlashFill : BarIcons.volumeUp,
-              label: next ? 'Muted' : 'Volume',
+              label: next ? (zh ? '已静音' : 'Muted') : (zh ? '音量' : 'Volume'),
               value: vol.clamp(0.0, 1.0),
               muted: next,
             ),
@@ -256,7 +257,7 @@ class _DuxOsdHostState extends ConsumerState<DuxOsdHost> {
             _DuxOsdPayload(
               kind: _DuxOsdKind.brightness,
               icon: KitIcons.sunMaxFill,
-              label: 'Brightness',
+              label: zh ? '亮度' : 'Brightness',
               value: next.level!.clamp(0.0, 1.0),
             ),
           );
@@ -280,7 +281,7 @@ class _DuxOsdHostState extends ConsumerState<DuxOsdHost> {
             _DuxOsdPayload(
               kind: _DuxOsdKind.brightness,
               icon: KitIcons.sunMaxFill,
-              label: 'Brightness',
+              label: zh ? '亮度' : 'Brightness',
               value: next.clamp(0.0, 1.0),
             ),
           );
@@ -296,7 +297,9 @@ class _DuxOsdHostState extends ConsumerState<DuxOsdHost> {
             _DuxOsdPayload(
               kind: _DuxOsdKind.status,
               icon: next ? BarIcons.bellSlash : BarIcons.bell,
-              label: next ? 'Do Not Disturb On' : 'Do Not Disturb Off',
+              label: next
+                  ? (zh ? '勿扰模式已开启' : 'Do Not Disturb On')
+                  : (zh ? '勿扰模式已关闭' : 'Do Not Disturb Off'),
             ),
           );
         }
@@ -312,7 +315,9 @@ class _DuxOsdHostState extends ConsumerState<DuxOsdHost> {
             _DuxOsdPayload(
               kind: _DuxOsdKind.status,
               icon: BarIcons.boltFill,
-              label: next ? 'Keep Awake On' : 'Keep Awake Off',
+              label: next
+                  ? (zh ? '保持唤醒已开启' : 'Keep Awake On')
+                  : (zh ? '保持唤醒已关闭' : 'Keep Awake Off'),
             ),
           );
         }
@@ -331,7 +336,9 @@ class _DuxOsdHostState extends ConsumerState<DuxOsdHost> {
             _DuxOsdPayload(
               kind: _DuxOsdKind.status,
               icon: next ? BarIcons.speakerSlashFill : KitIcons.speaker1Fill,
-              label: next ? 'Mic Muted' : 'Mic Active',
+              label: next
+                  ? (zh ? '麦克风已静音' : 'Mic Muted')
+                  : (zh ? '麦克风已开启' : 'Mic Active'),
             ),
           );
         }
@@ -351,7 +358,8 @@ class _DuxOsdHostState extends ConsumerState<DuxOsdHost> {
             _DuxOsdPayload(
               kind: _DuxOsdKind.status,
               icon: muted ? BarIcons.speakerSlashFill : KitIcons.speaker1Fill,
-              label: 'Mic ${(next.clamp(0.0, 1.0) * 100).round()}%',
+              label:
+                  '${zh ? '麦克风' : 'Mic'} ${(next.clamp(0.0, 1.0) * 100).round()}%',
               muted: muted,
             ),
           );
@@ -368,9 +376,9 @@ class _DuxOsdHostState extends ConsumerState<DuxOsdHost> {
             next != _lastPowerProfile &&
             _pastStartup) {
           final label = switch (next) {
-            PowerProfile.powerSave => 'Power Saver',
-            PowerProfile.performance => 'Performance',
-            _ => 'Balanced',
+            PowerProfile.powerSave => zh ? '节能模式' : 'Power Saver',
+            PowerProfile.performance => zh ? '性能模式' : 'Performance',
+            _ => zh ? '平衡模式' : 'Balanced',
           };
           _showOsd(
             _DuxOsdPayload(
@@ -539,10 +547,12 @@ class _InteractiveOsdCapsuleState extends ConsumerState<_InteractiveOsdCapsule> 
     final canExpand = widget.payload.kind == _DuxOsdKind.volume ||
         widget.payload.kind == _DuxOsdKind.brightness;
 
+    // Upstream `DOSD.qml` and `SettingsData` default `osdPosition` to
+    // BottomCenter, with the sheet unfolding upward from the capsule.
     return Align(
-      alignment: Alignment.topCenter,
+      alignment: Alignment.bottomCenter,
       child: Padding(
-        padding: const EdgeInsets.only(top: 52),
+        padding: const EdgeInsets.only(bottom: 44),
         child: ShellInputRegion(
           debugLabel: 'dux.osd.capsule',
           child: MouseRegion(
@@ -576,6 +586,22 @@ class _InteractiveOsdCapsuleState extends ConsumerState<_InteractiveOsdCapsule> 
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
+                      AnimatedSize(
+                        duration: const Duration(milliseconds: 220),
+                        curve: DuxBarMetrics.defaultSpatialCurve,
+                        alignment: Alignment.bottomCenter,
+                        child: expanded && canExpand
+                            ? Padding(
+                                padding: const EdgeInsets.only(bottom: 6),
+                                child: _buildDetailSheet(
+                                  c,
+                                  zh,
+                                  devices,
+                                  outputs,
+                                ),
+                              )
+                            : const SizedBox.shrink(),
+                      ),
                       DuxPopoutSurface(
                         height: 48,
                         width: v != null ? 286 : null,
@@ -725,22 +751,6 @@ class _InteractiveOsdCapsuleState extends ConsumerState<_InteractiveOsdCapsule> 
                               ),
                           ],
                         ),
-                      ),
-                      AnimatedSize(
-                        duration: const Duration(milliseconds: 220),
-                        curve: DuxBarMetrics.defaultSpatialCurve,
-                        alignment: Alignment.topCenter,
-                        child: expanded && canExpand
-                            ? Padding(
-                                padding: const EdgeInsets.only(top: 6),
-                                child: _buildDetailSheet(
-                                  c,
-                                  zh,
-                                  devices,
-                                  outputs,
-                                ),
-                              )
-                            : const SizedBox.shrink(),
                       ),
                     ],
                   ),
@@ -1199,11 +1209,12 @@ class _AnimatedOsdEntranceState extends State<_AnimatedOsdEntrance>
 
   @override
   Widget build(BuildContext context) {
+    // A bottom-center capsule rises into place (archive `springDown`).
     return FadeTransition(
       opacity: _ctrl,
       child: SlideTransition(
         position: Tween<Offset>(
-          begin: const Offset(0, -0.32),
+          begin: const Offset(0, 0.32),
           end: Offset.zero,
         ).animate(_curved),
         child: ScaleTransition(

@@ -65,14 +65,14 @@ Widget buildStartSectionHeader({
         onTap: onButtonTap,
         scale: 0.96,
         wash: true,
-        shape: BorderRadius.circular(5),
+        shape: BorderRadius.circular(4),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
           decoration: BoxDecoration(
             color: dark
                 ? const Color(0xFFFFFFFF).withValues(alpha: 0.065)
                 : const Color(0xFFFFFFFF).withValues(alpha: 0.72),
-            borderRadius: BorderRadius.circular(5),
+            borderRadius: BorderRadius.circular(4),
             border: Border.all(
               color: theme.colors.textPrimary.withValues(
                 alpha: dark ? 0.11 : 0.09,
@@ -205,7 +205,7 @@ class _FluentStartAllAppsViewState extends State<FluentStartAllAppsView> {
             onTap: () => setState(() => _pickingLetter = true),
             scale: 0.98,
             wash: true,
-            shape: BorderRadius.circular(5),
+            shape: BorderRadius.circular(4),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
               child: Text(
@@ -233,7 +233,7 @@ class _FluentStartAllAppsViewState extends State<FluentStartAllAppsView> {
             onTap: () => widget.onLaunch(app),
             scale: 0.985,
             wash: true,
-            shape: BorderRadius.circular(5),
+            shape: BorderRadius.circular(4),
             child: SizedBox(
               height: 40,
               child: Padding(
@@ -327,7 +327,7 @@ class _FluentStartAllAppsViewState extends State<FluentStartAllAppsView> {
                     : null,
                 scale: 0.94,
                 wash: has,
-                shape: BorderRadius.circular(6),
+                shape: BorderRadius.circular(4),
                 child: Container(
                   width: 54,
                   height: 48,
@@ -338,7 +338,7 @@ class _FluentStartAllAppsViewState extends State<FluentStartAllAppsView> {
                             alpha: widget.dark ? 0.06 : 0.04,
                           )
                         : null,
-                    borderRadius: BorderRadius.circular(6),
+                    borderRadius: BorderRadius.circular(4),
                   ),
                   child: Text(
                     letter,
@@ -449,7 +449,7 @@ Widget buildStartSearchResults({
                         onTap: () => onLaunch(app),
                         scale: 0.985,
                         wash: true,
-                        shape: BorderRadius.circular(5),
+                        shape: BorderRadius.circular(4),
                         child: Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 8,
@@ -463,7 +463,7 @@ Widget buildStartSearchResults({
                                       : const Color(0xFFFFFFFF)
                                             .withValues(alpha: 0.78))
                                 : null,
-                            borderRadius: BorderRadius.circular(5),
+                            borderRadius: BorderRadius.circular(4),
                           ),
                           child: Row(
                             children: <Widget>[
@@ -624,7 +624,7 @@ class _SearchPreviewActionRow extends StatelessWidget {
       onTap: onTap,
       scale: 0.985,
       wash: true,
-      shape: BorderRadius.circular(5),
+      shape: BorderRadius.circular(4),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         child: Row(
@@ -666,8 +666,8 @@ Widget buildStartFooterStrip({
   final initial = user.isEmpty ? 'U' : user.substring(0, 1).toUpperCase();
   final home = Platform.environment['HOME']?.trim() ?? '';
   final footerTint = dark
-      ? const Color(0xff000000).withValues(alpha: 0.24)
-      : const Color(0xff000000).withValues(alpha: 0.045);
+      ? const Color(0xFF1C1C1C).withValues(alpha: 0.65)
+      : const Color(0xFFEBEBEB).withValues(alpha: 0.75);
   final hairline = theme.colors.textPrimary.withValues(
     alpha: dark ? 0.10 : 0.09,
   );
@@ -681,14 +681,14 @@ Widget buildStartFooterStrip({
     onTap: onTap,
     scale: Pressable.small,
     wash: true,
-    shape: BorderRadius.circular(5),
+    shape: BorderRadius.circular(4),
     semanticLabel: label,
     child: Container(
       width: 36,
       height: 36,
       decoration: BoxDecoration(
         color: active ? theme.colors.textPrimary.withValues(alpha: 0.12) : null,
-        borderRadius: BorderRadius.circular(5),
+        borderRadius: BorderRadius.circular(4),
       ),
       alignment: Alignment.center,
       child: Icon(icon, size: 16, color: theme.colors.textPrimary),
@@ -696,10 +696,10 @@ Widget buildStartFooterStrip({
   );
 
   return Container(
-    height: 60,
+    height: 64,
     decoration: BoxDecoration(
       color: footerTint,
-      border: Border(top: BorderSide(color: hairline, width: 0.9)),
+      border: Border(top: BorderSide(color: hairline, width: 1.0)),
     ),
     padding: const EdgeInsets.symmetric(horizontal: 28),
     child: Row(
@@ -708,14 +708,14 @@ Widget buildStartFooterStrip({
           onTap: onToggleAccountMenu,
           scale: 0.97,
           wash: true,
-          shape: BorderRadius.circular(5),
+          shape: BorderRadius.circular(4),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             decoration: BoxDecoration(
               color: accountMenuOpen
                   ? theme.colors.textPrimary.withValues(alpha: 0.10)
                   : null,
-              borderRadius: BorderRadius.circular(5),
+              borderRadius: BorderRadius.circular(4),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -875,7 +875,7 @@ Widget buildStartAccountPopover({
             onTap: action,
             scale: 0.98,
             wash: true,
-            shape: BorderRadius.circular(5),
+            shape: BorderRadius.circular(4),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               child: Row(
@@ -1045,7 +1045,7 @@ class _FluentStartPowerPopoverState extends State<_FluentStartPowerPopover> {
                 scale: 0.98,
                 wash: true,
                 semanticLabel: display,
-                shape: BorderRadius.circular(5),
+                shape: BorderRadius.circular(4),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,

@@ -8,6 +8,7 @@ import 'package:denial_flutter_sdk/services.dart' show ShellServices;
 import 'package:denial_flutter_sdk/state.dart'
     show
         SessionPowerAction,
+        airplaneModeProvider,
         audioDevicesProvider,
         bluetoothProvider,
         desktopNotificationsProvider,
@@ -92,8 +93,8 @@ class _DuxControlCenterPanelState extends ConsumerState<DuxControlCenterPanel> {
   int _prevPageIndex = 0;
   bool _editMode = false;
   bool _showPowerOverlay = false;
-  bool _airplaneMode = false;
-  String _diskSubtitle = '';
+  String _diskUsedPct = '';
+  String _diskFree = '';
 
   @override
   void initState() {
@@ -199,7 +200,10 @@ class _DuxControlCenterPanelState extends ConsumerState<DuxControlCenterPanel> {
     if (lines.length < 2) return;
     final parts = lines[1].trim().split(RegExp(r'\s+'));
     if (parts.length >= 5 && mounted) {
-      setState(() => _diskSubtitle = '${parts[4]} (${parts[3]} free)');
+      setState(() {
+        _diskUsedPct = parts[4];
+        _diskFree = parts[3];
+      });
     }
   }
 
@@ -247,15 +251,9 @@ class _DuxControlCenterPanelState extends ConsumerState<DuxControlCenterPanel> {
   }
 
   void _toggleAirplaneMode() {
-    final next = !_airplaneMode;
-    setState(() => _airplaneMode = next);
-    ref
-        .read(networkConnectivityProvider.notifier)
-        .setWirelessEnabled(!next);
-    final bt = ref.read(bluetoothProvider);
-    if (bt.available && bt.powered == next) {
-      ref.read(bluetoothProvider.notifier).togglePower();
-    }
+    final airplane = ref.read(airplaneModeProvider);
+    if (airplane.busy) return;
+    unawaited(ref.read(airplaneModeProvider.notifier).toggle());
   }
 
   void _dispatch(String id, [Map<String, Object?> params = const {}]) {
@@ -388,13 +386,16 @@ class _DuxControlCenterPanelState extends ConsumerState<DuxControlCenterPanel> {
         );
 
       case 'airplaneMode':
+        final airplane = ref.watch(airplaneModeProvider);
         return DuxCcTile(
           icon: BarIcons.wifiSlash,
           title: zh ? '飞行模式' : 'Airplane Mode',
-          subtitle: _airplaneMode
+          subtitle: airplane.busy
+              ? (zh ? '切换中…' : 'Switching…')
+              : airplane.enabled
               ? (zh ? '无线已断开' : 'Radios off')
               : (zh ? '已关闭' : 'Off'),
-          active: _airplaneMode,
+          active: airplane.enabled,
           small: isSmall,
           tall: isTall,
           editMode: _editMode,
@@ -405,10 +406,15 @@ class _DuxControlCenterPanelState extends ConsumerState<DuxControlCenterPanel> {
         );
 
       case 'diskUsage':
+        final diskSub = _diskUsedPct.isNotEmpty
+            ? (zh
+                  ? '$_diskUsedPct (剩余 $_diskFree)'
+                  : '$_diskUsedPct ($_diskFree free)')
+            : '/';
         return DuxCcTile(
           icon: KitIcons.rectangleStack,
           title: zh ? '磁盘空间' : 'Disk Usage',
-          subtitle: _diskSubtitle.isNotEmpty ? _diskSubtitle : '/',
+          subtitle: diskSub,
           active: _expandedSection == 'diskUsage',
           hasIconBox: true,
           expanded: _expandedSection == 'diskUsage',
@@ -585,7 +591,10 @@ class _DuxControlCenterPanelState extends ConsumerState<DuxControlCenterPanel> {
       showPowerOverlay: _showPowerOverlay,
       onOpenSettings: () {
         _dispatch('surface.close');
-        _dispatch('dialog.open', const <String, Object?>{'kind': 'settings'});
+        _dispatch('dialog.open', const <String, Object?>{
+          'kind': 'settings',
+          'page': 'appearance',
+        });
       },
       onLock: () {
         _dispatch('surface.close');
@@ -859,7 +868,7 @@ class _DuxControlCenterPanelState extends ConsumerState<DuxControlCenterPanel> {
     final pageDir = _pageIndex >= _prevPageIndex ? 1.0 : -1.0;
 
     return DuxPopoutSurface(
-      radius: 22,
+      radius: 24,
       padding: const EdgeInsets.all(DuxCcMetrics.sheetPadding),
       child: SingleChildScrollView(
         child: Column(
@@ -1276,7 +1285,7 @@ class _DuxCcEditDrawer extends StatelessWidget {
                               border: Border.all(color: c.popoutBorder),
                             ),
                             child: Text(
-                              '+ $id',
+                              '+ ${_tileLabel(id, zh)}',
                               style: TextStyle(
                                 fontSize: 11,
                                 color: c.text,
@@ -1293,6 +1302,24 @@ class _DuxCcEditDrawer extends StatelessWidget {
       ),
     );
   }
+
+  static String _tileLabel(String id, bool zh) => switch (id) {
+    'wifi' => zh ? 'Wi-Fi' : 'Wi-Fi',
+    'bluetooth' => zh ? '蓝牙' : 'Bluetooth',
+    'vpn' => 'VPN',
+    'airplaneMode' => zh ? '飞行模式' : 'Airplane Mode',
+    'audioOutput' => zh ? '音频输出' : 'Audio Output',
+    'audioInput' => zh ? '音频输入' : 'Audio Input',
+    'diskUsage' => zh ? '磁盘空间' : 'Disk Usage',
+    'battery' => zh ? '电池电量' : 'Battery',
+    'doNotDisturb' => zh ? '勿扰模式' : 'Do Not Disturb',
+    'idleInhibitor' => zh ? '保持唤醒' : 'Keep Awake',
+    'nightMode' => zh ? '夜览护眼' : 'Night Mode',
+    'darkMode' => zh ? '深色外观' : 'Dark Mode',
+    'colorPicker' => zh ? '屏幕取色' : 'Color Picker',
+    'screenshot' => zh ? '区域截屏' : 'Screenshot',
+    _ => id,
+  };
 }
 
 class _DuxControlCenterSecondPage extends ConsumerWidget {

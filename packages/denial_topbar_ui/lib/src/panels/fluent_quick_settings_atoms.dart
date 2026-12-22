@@ -12,22 +12,17 @@ import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_design/kit_pressable.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_design/kit_typography.dart';
-import 'package:denial_flutter_sdk/models.dart';
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/state.dart';
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_module_engine/kit_module_runtime.dart';
 import 'package:denial_module_engine/kit_module_schema.dart';
-import 'package:denial_services/caffeine.dart';
-import 'package:denial_services/night_light.dart';
 import 'package:flutter/gestures.dart' show PointerScrollEvent;
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart' show Icons;
 
-import '../shell_power_profiles.dart';
 import '../surface/display_brightness_helper.dart';
-import '../surface/shell_bar_status_atoms.dart' show ShellBusTopicView;
 import '../surface/shell_cc_tile_atom.dart' show pushShellSubpageFromTile;
 
 void _dispatch(ShellActionEnvelope env) => unawaited(shellActions.dispatch(env));
@@ -71,286 +66,16 @@ void _toggleSurfaceEditing(BuildContext context) {
   );
 }
 
-/// 3-column (configurable) Fluent Quick Settings grid where each tile renders a
-/// 46px rounded rectangular button (`radius: 6`, split right `>` chevron on
-/// expandable tiles) with its label centered cleanly below the rectangle.
-class FluentQuickSettingsGridAtom extends ConsumerWidget {
-  const FluentQuickSettingsGridAtom({
-    required this.services,
-    required this.options,
-    super.key,
-  });
-
-  final ShellServices services;
-  final Map<String, Object?> options;
-
-  static const List<String> _defaultItems = <String>[
-    'wifi',
-    'bluetooth',
-    'focus',
-    'nightlight',
-    'powermode',
-    'vpn',
-  ];
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final cols = ((options['columns'] as num?)?.round() ?? 3).clamp(2, 4);
-    final rawItems = options['items'];
-    final items = rawItems is List && rawItems.isNotEmpty
-        ? <String>[
-            for (final item in rawItems)
-              if (item != null && item.toString().trim().isNotEmpty)
-                item.toString().trim().toLowerCase(),
-          ]
-        : _defaultItems;
-
-    final rows = <List<String>>[];
-    for (var i = 0; i < items.length; i += cols) {
-      final end = (i + cols).clamp(0, items.length);
-      rows.add(items.sublist(i, end));
-    }
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        for (var r = 0; r < rows.length; r++) ...<Widget>[
-          if (r > 0) const SizedBox(height: 14),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              for (var c = 0; c < cols; c++) ...<Widget>[
-                if (c > 0) const SizedBox(width: 10),
-                Expanded(
-                  child: c < rows[r].length
-                      ? _buildTileById(context, ref, rows[r][c])
-                      : const SizedBox.shrink(),
-                ),
-              ],
-            ],
-          ),
-        ],
-      ],
-    );
-  }
-
-  Widget _buildTileById(BuildContext context, WidgetRef ref, String id) {
-    final zh = kitIsChinese(context);
-    switch (id) {
-      case 'wifi':
-        final on = ref.watch(
-          networkConnectivityProvider.select((s) => s.snapshot.wirelessEnabled),
-        );
-        final ssid = ref.watch(services.connectedWifi)?.ssid ?? '';
-        return _FluentQuickTile(
-          icon: on ? KitIcons.wifi : KitIcons.wifiSlash,
-          label: on && ssid.isNotEmpty ? ssid : 'Wi-Fi',
-          active: on,
-          onToggle: () => unawaited(
-            ref
-                .read(networkConnectivityProvider.notifier)
-                .setWirelessEnabled(!on),
-          ),
-          onExpand: _subpageOpener(context, 'wifi'),
-        );
-      case 'bluetooth':
-        final bt = ref.watch(bluetoothProvider);
-        return _FluentQuickTile(
-          icon: KitIcons.bluetooth,
-          label: zh ? '蓝牙' : 'Bluetooth',
-          active: bt.powered,
-          enabled: bt.available,
-          onToggle: () => ref.read(bluetoothProvider.notifier).togglePower(),
-          onExpand: _subpageOpener(context, 'bluetooth'),
-        );
-      case 'focus':
-      case 'dnd':
-        final dnd = ref.watch(
-          desktopNotificationsProvider.select((s) => s.doNotDisturb),
-        );
-        return _FluentQuickTile(
-          icon: KitIcons.moonFill,
-          label: zh ? '勿扰专注' : 'Focus',
-          active: dnd,
-          onToggle: () => ref
-              .read(desktopNotificationsProvider.notifier)
-              .toggleDoNotDisturb(),
-        );
-      case 'nightlight':
-        return ValueListenableBuilder<bool>(
-          valueListenable: NightLight.enabled,
-          builder: (context, on, _) => _FluentQuickTile(
-            icon: KitIcons.sunMaxFill,
-            label: zh ? '夜览' : 'Night light',
-            active: on,
-            onToggle: () => unawaited(NightLight.toggle()),
-          ),
-        );
-      case 'powermode':
-        final power = ref.watch(desktopPowerModesProvider);
-        final available =
-            ref.watch(availablePowerProfilesProvider).asData?.value ??
-            const <String>[];
-        final profile = power.systemProfile;
-        final label = switch (profile) {
-          PowerProfile.powerSave => zh ? '省电模式' : 'Energy saver',
-          PowerProfile.performance => zh ? '高性能' : 'Performance',
-          _ => zh ? '电源模式' : 'Power mode',
-        };
-        return _FluentQuickTile(
-          icon: KitIcons.boltFill,
-          label: label,
-          active: profile != PowerProfile.balanced,
-          enabled: power.systemAvailable && !power.systemChanging,
-          onToggle: () {
-            final next = nextAvailablePowerProfile(profile, available);
-            unawaited(
-              ref
-                  .read(desktopPowerModesProvider.notifier)
-                  .selectSystemProfile(next),
-            );
-          },
-          onExpand: _subpageOpener(context, 'powermode'),
-        );
-      case 'caffeine':
-        final active = ref.watch(caffeineProvider.select((s) => s.active));
-        return _FluentQuickTile(
-          icon: KitIcons.flameFill,
-          label: zh ? '保持唤醒' : 'Awake',
-          active: active,
-          onToggle: () =>
-              unawaited(ref.read(caffeineProvider.notifier).toggle()),
-          onExpand: _subpageOpener(context, 'caffeine'),
-        );
-      case 'vpn':
-      default:
-        return ShellBusTopicView(
-          topics: const <String>['vpn'],
-          builder: (context, snap) {
-            final vpn = (snap['vpn'] as Map?)?.cast<String, Object?>() ??
-                const <String, Object?>{};
-            final connected = vpn['connected'] == true;
-            final activeName = (vpn['activeName']?.toString() ?? '').trim();
-            return _FluentQuickTile(
-              icon: KitIcons.lockShieldFill,
-              label: connected && activeName.isNotEmpty ? activeName : 'VPN',
-              active: connected,
-              onToggle: () => _dispatch(const ShellActionEnvelope(id: 'vpn.toggle')),
-            );
-          },
-        );
-    }
-  }
-}
-
-class _FluentQuickTile extends StatelessWidget {
-  const _FluentQuickTile({
-    required this.icon,
-    required this.label,
-    required this.active,
-    required this.onToggle,
-    this.onExpand,
-    this.enabled = true,
-  });
-
-  final IconData icon;
-  final String label;
-  final bool active;
-  final bool enabled;
-  final VoidCallback onToggle;
-  final VoidCallback? onExpand;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    final style = KitStyle.of(context);
-    final accent = style.accent(theme);
-    final onAccent = style.onAccent(theme);
-    final dark = theme.brightness == Brightness.dark;
-
-    final fill = active
-        ? accent
-        : theme.colors.textPrimary.withValues(alpha: dark ? 0.085 : 0.065);
-    final border = active
-        ? accent.withValues(alpha: 0.45)
-        : theme.colors.textPrimary.withValues(alpha: dark ? 0.11 : 0.10);
-    final fg = active ? onAccent : theme.colors.textPrimary;
-    final divider = fg.withValues(alpha: active ? 0.28 : 0.16);
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        Opacity(
-          opacity: enabled ? 1.0 : 0.48,
-          child: Container(
-            height: 46,
-            decoration: BoxDecoration(
-              color: fill,
-              borderRadius: BorderRadius.circular(6),
-              border: Border.all(color: border, width: 0.8),
-            ),
-            child: Row(
-              children: <Widget>[
-                Expanded(
-                  child: Pressable(
-                    onTap: enabled ? onToggle : null,
-                    scale: 0.97,
-                    wash: true,
-                    shape: BorderRadius.horizontal(
-                      left: const Radius.circular(6),
-                      right: onExpand == null
-                          ? const Radius.circular(6)
-                          : Radius.zero,
-                    ),
-                    child: Center(child: Icon(icon, size: 17, color: fg)),
-                  ),
-                ),
-                if (onExpand != null) ...<Widget>[
-                  Container(width: 0.8, height: 22, color: divider),
-                  Pressable(
-                    onTap: onExpand,
-                    scale: 0.95,
-                    wash: true,
-                    shape: const BorderRadius.horizontal(
-                      right: Radius.circular(6),
-                    ),
-                    child: SizedBox(
-                      width: 30,
-                      height: 46,
-                      child: Icon(
-                        KitIcons.chevronRight,
-                        size: 11.5,
-                        color: fg.withValues(alpha: 0.88),
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          textAlign: TextAlign.center,
-          style: KitTypography.caption.copyWith(
-            fontSize: 11.5,
-            fontWeight: FontWeight.w400,
-            color: theme.colors.textPrimary,
-          ),
-        ),
-      ],
-    );
-  }
-}
+/// Shared WinUI 3 footer fill: a darker smoked strip over the Acrylic flyout
+/// (dark) and a light neutral strip (light).
+Color fluentFooterTint(bool dark) => dark
+    ? const Color(0xFF1C1C1C).withValues(alpha: 0.65)
+    : const Color(0xFFEBEBEB).withValues(alpha: 0.75);
 
 /// Authentic Fluent Brightness + Volume slider block (`qs.fluent_sliders`)
-/// with thin Fluent tracks, circular inner-dot thumbs, mute toggle, and audio
-/// output device chevron pushing `'sound'`.
+/// with 36px rows, 32x32 leading icon buttons, thin 4px Fluent tracks, 20px
+/// circular thumbs with a 12px inner accent dot, mute toggle, and audio output
+/// device chevron pushing `'sound'`.
 class FluentQuickSettingsSlidersAtom extends ConsumerWidget {
   const FluentQuickSettingsSlidersAtom({
     required this.services,
@@ -388,99 +113,107 @@ class FluentQuickSettingsSlidersAtom extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
         if (hasBrightnessControl)
-          Row(
-            children: <Widget>[
-              SizedBox(
-                width: 30,
-                height: 30,
-                child: Center(
-                  child: Icon(
-                    KitIcons.sunMax,
-                    size: 16.5,
-                    color: theme.colors.textPrimary,
+          SizedBox(
+            height: 36,
+            child: Row(
+              children: <Widget>[
+                SizedBox(
+                  width: 32,
+                  height: 32,
+                  child: Center(
+                    child: Icon(
+                      KitIcons.sunMax,
+                      size: 16.5,
+                      color: theme.colors.textPrimary,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _FluentTrackSlider(
-                  value: bVal,
-                  enabled: true,
-                  onChanged: effBrightness.setLevel,
-                  onChangeEnd: effBrightness.commitLevel,
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _FluentTrackSlider(
+                    value: bVal,
+                    enabled: true,
+                    onChanged: effBrightness.setLevel,
+                    onChangeEnd: effBrightness.commitLevel,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 34),
-            ],
+                const SizedBox(width: 34),
+              ],
+            ),
           ),
         if (hasBrightnessControl && showVolume) const SizedBox(height: 12),
         if (showVolume)
-          Row(
-            children: <Widget>[
-              Pressable(
-                onTap: volAvail ? () => services.setMuted(!volMuted) : null,
-                scale: Pressable.small,
-                wash: true,
-                shape: BorderRadius.circular(5),
-                child: SizedBox(
-                  width: 30,
-                  height: 30,
-                  child: Center(
-                    child: Icon(
-                      volIcon,
-                      size: 16.5,
-                      color: volMuted
-                          ? theme.colors.textTertiary
-                          : theme.colors.textPrimary,
+          SizedBox(
+            height: 36,
+            child: Row(
+              children: <Widget>[
+                Pressable(
+                  onTap: volAvail ? () => services.setMuted(!volMuted) : null,
+                  scale: Pressable.small,
+                  wash: true,
+                  shape: BorderRadius.circular(4),
+                  semanticLabel: volMuted ? 'Unmute' : 'Mute',
+                  child: SizedBox(
+                    width: 32,
+                    height: 32,
+                    child: Center(
+                      child: Icon(
+                        volIcon,
+                        size: 16.5,
+                        color: volMuted
+                            ? theme.colors.textTertiary
+                            : theme.colors.textPrimary,
+                      ),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Opacity(
-                  opacity: volMuted ? 0.48 : 1.0,
-                  child: _FluentTrackSlider(
-                    value: volume,
-                    enabled: volAvail,
-                    onChangeStart: () {
-                      services.beginVolumeInteraction();
-                      if (volMuted) services.setMuted(false);
-                    },
-                    onChanged: (v) {
-                      if (ref.read(services.muted) && v > 0.001) {
-                        services.setMuted(false);
-                      }
-                      services.setVolume(v);
-                    },
-                    onChangeEnd: (v) {
-                      if (ref.read(services.muted) && v > 0.001) {
-                        services.setMuted(false);
-                      }
-                      services.commitVolume(v);
-                    },
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Pressable(
-                onTap: soundDetail,
-                scale: Pressable.small,
-                wash: true,
-                shape: BorderRadius.circular(5),
-                child: SizedBox(
-                  width: 28,
-                  height: 28,
-                  child: Center(
-                    child: Icon(
-                      KitIcons.chevronRight,
-                      size: 12,
-                      color: theme.colors.textSecondary,
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Opacity(
+                    opacity: volMuted ? 0.48 : 1.0,
+                    child: _FluentTrackSlider(
+                      value: volume,
+                      enabled: volAvail,
+                      onChangeStart: () {
+                        services.beginVolumeInteraction();
+                        if (volMuted) services.setMuted(false);
+                      },
+                      onChanged: (v) {
+                        if (ref.read(services.muted) && v > 0.001) {
+                          services.setMuted(false);
+                        }
+                        services.setVolume(v);
+                      },
+                      onChangeEnd: (v) {
+                        if (ref.read(services.muted) && v > 0.001) {
+                          services.setMuted(false);
+                        }
+                        services.commitVolume(v);
+                      },
                     ),
                   ),
                 ),
-              ),
-            ],
+                const SizedBox(width: 4),
+                Pressable(
+                  onTap: soundDetail,
+                  scale: Pressable.small,
+                  wash: true,
+                  shape: BorderRadius.circular(4),
+                  semanticLabel: 'Select sound output',
+                  child: SizedBox(
+                    width: 28,
+                    height: 32,
+                    child: Center(
+                      child: Icon(
+                        KitIcons.chevronRight,
+                        size: 12,
+                        color: theme.colors.textSecondary,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
       ],
     );
@@ -528,7 +261,7 @@ class _FluentTrackSliderState extends State<_FluentTrackSlider> {
     final thumbBorder = theme.colors.textPrimary.withValues(
       alpha: dark ? 0.16 : 0.14,
     );
-    final innerDotSize = _dragging ? 8.0 : (_hovered ? 12.0 : 10.0);
+    final innerDotSize = (_hovered || _dragging) ? 12.0 : 10.0;
 
     final showReadout = _hovered || _dragging;
     final pctText = '${(widget.value.clamp(0.0, 1.0) * 100).round()}';
@@ -552,7 +285,7 @@ class _FluentTrackSliderState extends State<_FluentTrackSlider> {
                 builder: (context, constraints) {
                   final w = constraints.maxWidth;
                   final v = widget.value.clamp(0.0, 1.0);
-                  final thumbRadius = 9.0;
+                  const thumbRadius = 10.0;
                   final usable = (w - thumbRadius * 2).clamp(
                     1.0,
                     double.infinity,
@@ -590,7 +323,7 @@ class _FluentTrackSliderState extends State<_FluentTrackSlider> {
                     child: Opacity(
                       opacity: widget.enabled ? 1.0 : 0.45,
                       child: SizedBox(
-                        height: 28,
+                        height: 32,
                         child: Stack(
                           alignment: Alignment.centerLeft,
                           children: <Widget>[
@@ -707,9 +440,6 @@ class FluentBatteryFooterAtom extends ConsumerWidget {
     final pct = battery.capacity;
     final batteryDetail = _subpageOpener(context, 'battery');
 
-    final footerTint = dark
-        ? const Color(0xff000000).withValues(alpha: 0.24)
-        : const Color(0xff000000).withValues(alpha: 0.045);
     final hairline = theme.colors.textPrimary.withValues(
       alpha: dark ? 0.10 : 0.09,
     );
@@ -727,8 +457,8 @@ class FluentBatteryFooterAtom extends ConsumerWidget {
     return Container(
       height: 48,
       decoration: BoxDecoration(
-        color: footerTint,
-        border: Border(top: BorderSide(color: hairline, width: 0.9)),
+        color: fluentFooterTint(dark),
+        border: Border(top: BorderSide(color: hairline, width: 1.0)),
       ),
       padding: const EdgeInsets.symmetric(horizontal: 14),
       child: Row(
@@ -737,7 +467,7 @@ class FluentBatteryFooterAtom extends ConsumerWidget {
             onTap: batteryDetail,
             scale: Pressable.small,
             wash: true,
-            shape: BorderRadius.circular(5),
+            shape: BorderRadius.circular(4),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
               child: Row(
@@ -788,7 +518,7 @@ class FluentBatteryFooterAtom extends ConsumerWidget {
             theme: theme,
             icon: KitIcons.gear,
             tooltip: zh ? '设置' : 'Settings',
-            onTap: _openSettings,
+            onTap: () => _openSettings('dock'),
           ),
         ],
       ),
@@ -807,7 +537,7 @@ class FluentBatteryFooterAtom extends ConsumerWidget {
       onTap: onTap,
       scale: Pressable.small,
       wash: true,
-      shape: BorderRadius.circular(5),
+      shape: BorderRadius.circular(4),
       child: SizedBox(
         width: 32,
         height: 32,

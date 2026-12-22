@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'package:denial_design/kit_settings_blueprint.dart';
 import 'package:denial_design/kit_window_frame_spec.dart';
 
+import 'desktop_icons_spec.dart';
 import 'kit_options.dart';
 import 'mod_schema.dart';
 import 'shell_surface_placement.dart';
@@ -465,6 +466,91 @@ class ShellSurfaceSpec {
   }
 }
 
+/// Typed opt-in capability flags declared on a [ShellManifest] so desktop
+/// packs explicitly declare which shell-wide desktop features they enable
+/// without relying on hardcoded preset ID checks in the host.
+class ShellManifestCapabilities {
+  const ShellManifestCapabilities({
+    this.desktopWidgets = true,
+    this.desktopRevealOnClick = true,
+    this.stageManager = true,
+    this.launchpad = true,
+    this.hotCorners = true,
+  });
+
+  /// Clean baseline for non-macOS desktop packs where macOS-only global
+  /// features stay disabled unless the pack explicitly opts in.
+  static const ShellManifestCapabilities nonMacDefaults =
+      ShellManifestCapabilities(
+        desktopWidgets: false,
+        desktopRevealOnClick: false,
+        stageManager: false,
+        launchpad: false,
+        hotCorners: false,
+      );
+
+  final bool desktopWidgets;
+  final bool desktopRevealOnClick;
+  final bool stageManager;
+  final bool launchpad;
+  final bool hotCorners;
+
+  bool get isDefault =>
+      desktopWidgets &&
+      desktopRevealOnClick &&
+      stageManager &&
+      launchpad &&
+      hotCorners;
+
+  ShellManifestCapabilities copyWith({
+    bool? desktopWidgets,
+    bool? desktopRevealOnClick,
+    bool? stageManager,
+    bool? launchpad,
+    bool? hotCorners,
+  }) => ShellManifestCapabilities(
+    desktopWidgets: desktopWidgets ?? this.desktopWidgets,
+    desktopRevealOnClick: desktopRevealOnClick ?? this.desktopRevealOnClick,
+    stageManager: stageManager ?? this.stageManager,
+    launchpad: launchpad ?? this.launchpad,
+    hotCorners: hotCorners ?? this.hotCorners,
+  );
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    'desktopWidgets': desktopWidgets,
+    'desktopRevealOnClick': desktopRevealOnClick,
+    'stageManager': stageManager,
+    'launchpad': launchpad,
+    'hotCorners': hotCorners,
+  };
+
+  static ShellManifestCapabilities fromJson(
+    Object? raw, {
+    Map<String, Object?> legacyDefaults = const <String, Object?>{},
+  }) {
+    final map = raw is Map ? raw : null;
+    bool b(String key, String legacyKey, bool fallback) {
+      final v = map?[key];
+      if (v is bool) return v;
+      final lv = legacyDefaults[legacyKey];
+      if (lv is bool) return lv;
+      return fallback;
+    }
+
+    return ShellManifestCapabilities(
+      desktopWidgets: b('desktopWidgets', 'desktopWidgetsEnabled', true),
+      desktopRevealOnClick: b(
+        'desktopRevealOnClick',
+        'desktopRevealOnClick',
+        true,
+      ),
+      stageManager: b('stageManager', 'stageManagerEnabled', true),
+      launchpad: b('launchpad', 'launchpadEnabled', true),
+      hotCorners: b('hotCorners', 'hotCornersEnabled', true),
+    );
+  }
+}
+
 /// Top-level pure-data `ShellManifest` v1 describing all declarative surfaces,
 /// screen corners, theme baseline, and anti-brick fallback for a desktop shell.
 class ShellManifest {
@@ -480,6 +566,8 @@ class ShellManifest {
     this.screenCorners = const ShellScreenCornersSpec(),
     this.screenFrame = const ShellScreenFrameSpec(),
     this.windowFrame,
+    this.capabilities = const ShellManifestCapabilities(),
+    this.desktopIconsPolicy,
     this.defaults = const <String, Object?>{},
     this.dataSources = const <KitModDataSource>[],
     this.settingsSchema = const <KitPartOption>[],
@@ -499,6 +587,12 @@ class ShellManifest {
   final ShellScreenCornersSpec screenCorners;
   final ShellScreenFrameSpec screenFrame;
   final KitWindowFrameSpec? windowFrame;
+  final ShellManifestCapabilities capabilities;
+
+  /// Optional plugin-owned desktop icon policy declaring default visibility,
+  /// flow, visual language, and grid spacing without hardcoding preset IDs in
+  /// `denial_module_engine`.
+  final DesktopIconsPresetPolicy? desktopIconsPolicy;
   final Map<String, Object?> defaults;
 
   /// Shared manifest-wide data sources (Route 2 script/command pollers) passed
@@ -546,6 +640,8 @@ class ShellManifest {
     ShellScreenCornersSpec? screenCorners,
     ShellScreenFrameSpec? screenFrame,
     KitWindowFrameSpec? windowFrame,
+    ShellManifestCapabilities? capabilities,
+    DesktopIconsPresetPolicy? desktopIconsPolicy,
     Map<String, Object?>? defaults,
     List<KitModDataSource>? dataSources,
     List<KitPartOption>? settingsSchema,
@@ -564,6 +660,8 @@ class ShellManifest {
     screenCorners: screenCorners ?? this.screenCorners,
     screenFrame: screenFrame ?? this.screenFrame,
     windowFrame: windowFrame ?? this.windowFrame,
+    capabilities: capabilities ?? this.capabilities,
+    desktopIconsPolicy: desktopIconsPolicy ?? this.desktopIconsPolicy,
     defaults: defaults ?? this.defaults,
     dataSources: dataSources ?? this.dataSources,
     settingsSchema: settingsSchema ?? this.settingsSchema,
@@ -585,6 +683,9 @@ class ShellManifest {
     'screenCorners': screenCorners.toJson(),
     if (screenFrame.enabled) 'screenFrame': screenFrame.toJson(),
     if (windowFrame != null) 'windowFrame': windowFrame!.toJson(),
+    if (!capabilities.isDefault) 'capabilities': capabilities.toJson(),
+    if (desktopIconsPolicy != null)
+      'desktopIconsPolicy': desktopIconsPolicy!.toJson(),
     if (defaults.isNotEmpty) 'defaults': defaults,
     if (dataSources.isNotEmpty)
       'dataSources': <Object?>[for (final d in dataSources) d.toJson()],
@@ -636,6 +737,7 @@ class ShellManifest {
       }
     }
     final rawFallback = raw['fallbackManifestId']?.toString().trim();
+    final defaultsMap = _shallowCopyMap(raw['defaults']);
     return ShellManifest(
       id: id,
       schemaVersion: schemaVersion,
@@ -650,7 +752,14 @@ class ShellManifest {
       screenCorners: ShellScreenCornersSpec.fromJson(raw['screenCorners']),
       screenFrame: ShellScreenFrameSpec.fromJson(raw['screenFrame']),
       windowFrame: KitWindowFrameSpec.fromJson(raw['windowFrame']),
-      defaults: _shallowCopyMap(raw['defaults']),
+      capabilities: ShellManifestCapabilities.fromJson(
+        raw['capabilities'],
+        legacyDefaults: defaultsMap,
+      ),
+      desktopIconsPolicy: DesktopIconsPresetPolicy.fromJson(
+        raw['desktopIconsPolicy'],
+      ),
+      defaults: defaultsMap,
       dataSources: List<KitModDataSource>.unmodifiable(sources),
       settingsSchema: List<KitPartOption>.unmodifiable(schema),
       settingsBlueprint: ShellSettingsBlueprint.fromJson(

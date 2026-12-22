@@ -4,15 +4,17 @@ import 'dart:io';
 import 'package:denial_design/kit_icons.dart' show BarGlyph, BarIcons, KitIcons;
 import 'package:denial_design/kit_l10n.dart' show kitIsChinese;
 import 'package:denial_design/kit_layer.dart'
-    show KitEdge, KitPanelAlign, KitPanelKind, kitSceneRect, showKitPanel;
+    show
+        KitEdge,
+        KitPanelAlign,
+        KitPanelKind,
+        kitOpenPanel,
+        kitSceneRect,
+        showKitPanel;
 import 'package:denial_design/kit_store.dart' show kitStore;
 import 'package:denial_flutter_sdk/services.dart' show ShellServices;
 import 'package:denial_flutter_sdk/state.dart'
-    show
-        microphonesProvider,
-        shellControllerProvider,
-        systemTrayProvider,
-        upowerProvider;
+    show shellControllerProvider, systemTrayProvider;
 import 'package:denial_module_engine/kit_module_schema.dart'
     show
         ShellActionEnvelope,
@@ -22,7 +24,6 @@ import 'package:denial_module_engine/kit_module_schema.dart'
 import 'package:denial_module_engine/kit_presets.dart' show kitPreset;
 import 'package:denial_services/audio_spectrum_feed.dart'
     show AudioSpectrumFeed;
-import 'package:denial_services/caffeine.dart' show caffeineProvider;
 import 'package:denial_services/kit_requests.dart' show KitRequests;
 import 'package:denial_services/lyric_service.dart'
     show LyricSnapshot, shellLyricService;
@@ -257,6 +258,8 @@ class _DuxBarSurfaceState extends ConsumerState<DuxBarSurface> {
       KitRequests.send(KitRequests.notificationCentre);
     } else if (slot == 'primaryPanel') {
       KitRequests.send(KitRequests.controlCentre);
+    } else if (slot == 'launcherPanel') {
+      _dispatchAction('omni_launcher.toggle');
     }
   }
 
@@ -286,6 +289,39 @@ class _DuxBarSurfaceState extends ConsumerState<DuxBarSurface> {
     );
   }
 
+  /// Opens DDash. Once the manifest dashboard surface exists it wins, so the
+  /// clock and the dock dashboard button share one surface id and one toggle;
+  /// otherwise the clock-anchored popover is used.
+  void _toggleDashboardPopout(int tab, double hostExtent) {
+    final manifest = shellManifestRegistry.resolveActive(kitPreset.value);
+    final surface = manifest?.surfaceById('dux.dash');
+    if (surface != null) {
+      final sid = surface.id;
+      if (kitOpenPanel.value == sid) {
+        _dispatchAction('surface.close');
+        return;
+      }
+      // The requested tab travels as surface local state, which the `dux.dash`
+      // atom reads on build, so the clock and weather pills land on their tab.
+      _dispatchAction('surface.open', <String, Object?>{
+        'surfaceId': sid,
+        'initialTab': tab,
+      });
+      return;
+    }
+    _openAnchoredPopout(
+      panelId: 'dux.dash',
+      anchorKey: _clockKey,
+      width: 680,
+      align: KitPanelAlign.anchorCenter,
+      hostExtent: hostExtent,
+      builder: (_) => DuxDashPanel(
+        services: widget.services,
+        initialTab: tab,
+      ),
+    );
+  }
+
   Widget _buildWidget(
     BuildContext context,
     String id,
@@ -304,7 +340,8 @@ class _DuxBarSurfaceState extends ConsumerState<DuxBarSurface> {
           minimal: cfg.minimal,
           segmented: cfg.segmented,
           semanticLabel: 'Launcher',
-          onTap: () => _dispatchAction('omni_launcher.toggle'),
+          onTap: () => _toggleManifestSlot('launcherPanel'),
+          onSecondaryTap: () => _dispatchAction('omni_launcher.toggle'),
           child: switch (cfg.launcherIcon) {
             'search' => BarGlyph(BarIcons.search, size: 13.5, color: c.text),
             'denial' => BarGlyph(KitIcons.squareGrid, size: 13.5, color: c.primary),
@@ -343,14 +380,7 @@ class _DuxBarSurfaceState extends ConsumerState<DuxBarSurface> {
         return _DuxClockPill(
           key: _clockKey,
           cfg: cfg,
-          onTap: () => _openAnchoredPopout(
-            panelId: 'dux.dash',
-            anchorKey: _clockKey,
-            width: 680,
-            align: KitPanelAlign.anchorCenter,
-            hostExtent: totalBarHeight,
-            builder: (_) => DuxDashPanel(services: widget.services),
-          ),
+          onTap: () => _toggleDashboardPopout(0, totalBarHeight),
         );
 
       case 'notepad':
@@ -381,17 +411,7 @@ class _DuxBarSurfaceState extends ConsumerState<DuxBarSurface> {
       case 'weather':
         return _DuxWeatherPill(
           cfg: cfg,
-          onTap: () => _openAnchoredPopout(
-            panelId: 'dux.dash',
-            anchorKey: _clockKey,
-            width: 680,
-            align: KitPanelAlign.anchorCenter,
-            hostExtent: totalBarHeight,
-            builder: (_) => DuxDashPanel(
-              services: widget.services,
-              initialTab: 3,
-            ),
-          ),
+          onTap: () => _toggleDashboardPopout(3, totalBarHeight),
         );
 
       case 'tray':
@@ -581,10 +601,10 @@ class _DuxBarSurfaceState extends ConsumerState<DuxBarSurface> {
         return DuxCapsLockPill(cfg: cfg);
 
       case 'privacy':
-        return _DuxPrivacyPill(cfg: cfg);
+        return DuxPrivacyPill(cfg: cfg);
 
       case 'idleInhibitor':
-        return _DuxIdleInhibitorPill(
+        return DuxIdleInhibitorPill(
           key: _idleKey,
           cfg: cfg,
           onSecondaryTap: () => _openAnchoredPopout(
@@ -604,7 +624,7 @@ class _DuxBarSurfaceState extends ConsumerState<DuxBarSurface> {
         );
 
       case 'battery':
-        return _DuxBatteryPill(
+        return DuxBatteryPill(
           key: _batteryKey,
           services: widget.services,
           cfg: cfg,
@@ -769,8 +789,9 @@ class _DuxBarSurfaceState extends ConsumerState<DuxBarSurface> {
     final totalHeight = cfg.topMargin + cfg.pillHeight + 4.0;
 
     if (cfg.vertical) {
-      return BackdropGroup(
-        child: SizedBox(
+      return RepaintBoundary(
+        child: BackdropGroup(
+          child: SizedBox(
           width: cfg.pillHeight + cfg.horizontalMargin + 6.0,
           child: Padding(
             padding: EdgeInsets.symmetric(
@@ -809,11 +830,13 @@ class _DuxBarSurfaceState extends ConsumerState<DuxBarSurface> {
             ),
           ),
         ),
+        ),
       );
     }
 
-    return BackdropGroup(
-      child: LayoutBuilder(
+    return RepaintBoundary(
+      child: BackdropGroup(
+        child: LayoutBuilder(
         builder: (context, constraints) {
           final narrow = constraints.maxWidth > 0 && constraints.maxWidth < 980;
           final visibleRight = narrow && cfg.rightWidgets.length > 5
@@ -936,6 +959,7 @@ class _DuxBarSurfaceState extends ConsumerState<DuxBarSurface> {
             ),
           );
         },
+      ),
       ),
     );
   }
@@ -1212,9 +1236,32 @@ class _DuxClockPillState extends State<_DuxClockPill> {
   @override
   void initState() {
     super.initState();
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() => _now = DateTime.now());
-    });
+    _scheduleTimer();
+  }
+
+  @override
+  void didUpdateWidget(covariant _DuxClockPill oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.cfg.clockShowSeconds != widget.cfg.clockShowSeconds) {
+      _timer?.cancel();
+      _scheduleTimer();
+    }
+  }
+
+  void _scheduleTimer() {
+    _timer = Timer.periodic(
+      Duration(seconds: widget.cfg.clockShowSeconds ? 1 : 15),
+      (_) {
+        if (!mounted) return;
+        final next = DateTime.now();
+        if (widget.cfg.clockShowSeconds ||
+            next.minute != _now.minute ||
+            next.hour != _now.hour ||
+            next.day != _now.day) {
+          setState(() => _now = next);
+        }
+      },
+    );
   }
 
   @override
@@ -1567,14 +1614,26 @@ class _DuxSystemMonitorPill extends ConsumerWidget {
       frostOpacity: cfg.frostOpacity,
       borderless: cfg.borderless,
     );
-    final telemetry = ref.watch(systemTelemetryProvider);
-    final cpuSeries = ref.watch(services.cpu);
-    final cpuRatio = telemetry.cpuUsage ?? cpuSeries.current;
-    final cpuPct = cpuRatio == null ? null : (cpuRatio * 100).round().clamp(0, 100);
-    final mem = telemetry.memory;
-    final ramPct = mem.ramTotalBytes > 0
-        ? (mem.ramUsageRatio * 100).round().clamp(0, 100)
-        : null;
+    final telCpuPct = ref.watch(
+      systemTelemetryProvider.select(
+        (t) => t.cpuUsage == null ? null : (t.cpuUsage! * 100).round().clamp(0, 100),
+      ),
+    );
+    final fallbackCpuPct = telCpuPct != null
+        ? null
+        : ref.watch(
+            services.cpu.select(
+              (s) => s.current == null ? null : (s.current! * 100).round().clamp(0, 100),
+            ),
+          );
+    final cpuPct = telCpuPct ?? fallbackCpuPct;
+    final ramPct = ref.watch(
+      systemTelemetryProvider.select(
+        (t) => t.memory.ramTotalBytes > 0
+            ? (t.memory.ramUsageRatio * 100).round().clamp(0, 100)
+            : null,
+      ),
+    );
 
     final cpuColor = cpuPct == null
         ? c.text
@@ -1654,10 +1713,19 @@ class _DuxCpuPill extends ConsumerWidget {
       frostOpacity: cfg.frostOpacity,
       borderless: cfg.borderless,
     );
-    final telemetry = ref.watch(systemTelemetryProvider);
-    final cpuSeries = ref.watch(services.cpu);
-    final ratio = telemetry.cpuUsage ?? cpuSeries.current;
-    final pct = ratio == null ? null : (ratio * 100).round().clamp(0, 100);
+    final telPct = ref.watch(
+      systemTelemetryProvider.select(
+        (t) => t.cpuUsage == null ? null : (t.cpuUsage! * 100).round().clamp(0, 100),
+      ),
+    );
+    final fallbackPct = telPct != null
+        ? null
+        : ref.watch(
+            services.cpu.select(
+              (s) => s.current == null ? null : (s.current! * 100).round().clamp(0, 100),
+            ),
+          );
+    final pct = telPct ?? fallbackPct;
     final levelColor = pct == null
         ? c.text
         : pct > 80
@@ -1834,150 +1902,6 @@ class _DuxCpuTempPillState extends State<_DuxCpuTempPill> {
           fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
           decoration: TextDecoration.none,
         ),
-      ),
-    );
-  }
-}
-
-class _DuxPrivacyPill extends ConsumerWidget {
-  const _DuxPrivacyPill({required this.cfg});
-
-  final BarPillsConfig cfg;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final mic = ref.watch(microphonesProvider);
-    final muted = mic?.muted ?? true;
-    final active = !muted && (mic?.level ?? 0) > 0.01;
-    if (!active) return const SizedBox.shrink();
-    final c = DuxThemeColors.of(
-      context,
-      frostOpacity: cfg.frostOpacity,
-      borderless: cfg.borderless,
-    );
-    return DuxBarPillSurface(
-      circular: true,
-      pillHeight: cfg.pillHeight,
-      frostOpacity: cfg.frostOpacity,
-      blurSigma: cfg.blurSigma,
-      borderless: cfg.borderless,
-      minimal: cfg.minimal,
-      segmented: cfg.segmented,
-      semanticLabel: 'Microphone Active',
-      child: Container(
-        width: 8,
-        height: 8,
-        decoration: BoxDecoration(color: c.warning, shape: BoxShape.circle),
-      ),
-    );
-  }
-}
-
-class _DuxIdleInhibitorPill extends ConsumerWidget {
-  const _DuxIdleInhibitorPill({
-    required this.cfg,
-    this.onSecondaryTap,
-    super.key,
-  });
-
-  final BarPillsConfig cfg;
-  final VoidCallback? onSecondaryTap;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final c = DuxThemeColors.of(
-      context,
-      frostOpacity: cfg.frostOpacity,
-      borderless: cfg.borderless,
-    );
-    final active = ref.watch(caffeineProvider.select((s) => s.active));
-    return DuxBarPillSurface(
-      circular: true,
-      active: active,
-      pillHeight: cfg.pillHeight,
-      frostOpacity: cfg.frostOpacity,
-      blurSigma: cfg.blurSigma,
-      borderless: cfg.borderless,
-      minimal: cfg.minimal,
-      segmented: cfg.segmented,
-      semanticLabel: 'Keep Awake',
-      onTap: () => unawaited(ref.read(caffeineProvider.notifier).toggle()),
-      onSecondaryTap: onSecondaryTap,
-      child: BarGlyph(
-        BarIcons.boltFill,
-        size: 13,
-        color: active ? c.primary : c.text,
-      ),
-    );
-  }
-}
-
-class _DuxBatteryPill extends ConsumerWidget {
-  const _DuxBatteryPill({
-    required this.services,
-    required this.cfg,
-    required this.onTap,
-    super.key,
-  });
-
-  final ShellServices services;
-  final BarPillsConfig cfg;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final c = DuxThemeColors.of(
-      context,
-      frostOpacity: cfg.frostOpacity,
-      borderless: cfg.borderless,
-    );
-    final bat = ref.watch(services.battery);
-    final plugged = ref.watch(
-      upowerProvider.select((s) => s.snapshot?.onBattery == false),
-    );
-    final cap = bat.capacity;
-    final charging = bat.charging || bat.held || plugged;
-    if (cap != null) {
-      DuxBatteryHistoryStore.record(cap, charging);
-    }
-    final iconColor = charging
-        ? c.success
-        : (cap != null && cap <= 15)
-        ? c.danger
-        : (cap != null && cap <= 30)
-        ? c.warning
-        : c.text;
-
-    return DuxBarPillSurface(
-      horizontalPadding: 9,
-      pillHeight: cfg.pillHeight,
-      frostOpacity: cfg.frostOpacity,
-      blurSigma: cfg.blurSigma,
-      borderless: cfg.borderless,
-      minimal: cfg.minimal,
-      segmented: cfg.segmented,
-      semanticLabel: 'Battery ${cap ?? 0}%',
-      onTap: onTap,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          BarGlyph(
-            charging ? BarIcons.boltFill : BarIcons.battery75,
-            size: 13.5,
-            color: iconColor,
-          ),
-          const SizedBox(width: 5),
-          Text(
-            cap == null ? '--%' : '$cap%',
-            style: TextStyle(
-              fontSize: DuxBarMetrics.fontSize,
-              fontWeight: FontWeight.w500,
-              color: c.text,
-              fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
-              decoration: TextDecoration.none,
-            ),
-          ),
-        ],
       ),
     );
   }

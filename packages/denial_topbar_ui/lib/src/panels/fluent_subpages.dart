@@ -36,24 +36,7 @@ import 'fluent_quick_settings_atoms.dart' show FluentQuickSettingsSlidersAtom;
 import 'fluent_subpage_chrome.dart';
 import 'popovers.dart' show outputDeviceIcon, outputDeviceLabel;
 
-Color _fluentCardBg(ShellThemeData theme, {bool elevated = false}) {
-  final dark = theme.brightness == Brightness.dark;
-  if (elevated) {
-    return dark
-        ? const Color(0xFFFFFFFF).withValues(alpha: 0.085)
-        : const Color(0xFFFFFFFF).withValues(alpha: 0.84);
-  }
-  return dark
-      ? const Color(0xFFFFFFFF).withValues(alpha: 0.045)
-      : const Color(0xFFFFFFFF).withValues(alpha: 0.52);
-}
-
-Color _fluentCardBorder(ShellThemeData theme) {
-  final dark = theme.brightness == Brightness.dark;
-  return dark
-      ? const Color(0xFFFFFFFF).withValues(alpha: 0.10)
-      : const Color(0xFF000000).withValues(alpha: 0.08);
-}
+const double _cardRadius = fluentSubpageRadius;
 
 // ── 1. Windows 11 Wi-Fi Subpage ──────────────────────────────────────────────
 
@@ -174,7 +157,7 @@ class _FluentWifiSubpageAtomState extends ConsumerState<FluentWifiSubpageAtom> {
                 onTap: () => unawaited(launchExternalUri(signInUri)),
                 scale: Pressable.small,
                 wash: true,
-                shape: BorderRadius.circular(8),
+                shape: BorderRadius.circular(_cardRadius),
                 child: Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
@@ -182,7 +165,7 @@ class _FluentWifiSubpageAtomState extends ConsumerState<FluentWifiSubpageAtom> {
                   ),
                   decoration: BoxDecoration(
                     color: theme.kitAccent.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(_cardRadius),
                     border: Border.all(
                       color: theme.kitAccent.withValues(alpha: 0.35),
                     ),
@@ -298,12 +281,12 @@ class _FluentWifiSubpageAtomState extends ConsumerState<FluentWifiSubpageAtom> {
     return AnimatedContainer(
       duration: const Duration(milliseconds: 140),
       decoration: BoxDecoration(
-        color: _fluentCardBg(theme, elevated: network.connected || expanded),
-        borderRadius: BorderRadius.circular(6),
+        color: fluentSubpageCardFill(theme, elevated: network.connected || expanded),
+        borderRadius: BorderRadius.circular(_cardRadius),
         border: Border.all(
           color: network.connected
               ? accent.withValues(alpha: 0.42)
-              : _fluentCardBorder(theme),
+              : fluentSubpageCardBorder(theme),
           width: 0.85,
         ),
       ),
@@ -317,7 +300,7 @@ class _FluentWifiSubpageAtomState extends ConsumerState<FluentWifiSubpageAtom> {
                 : () => _selectNetwork(network.identity),
             scale: 0.99,
             wash: !network.connected,
-            shape: BorderRadius.circular(6),
+            shape: BorderRadius.circular(_cardRadius),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
               child: Row(
@@ -412,7 +395,7 @@ class _FluentWifiSubpageAtomState extends ConsumerState<FluentWifiSubpageAtom> {
                         color: dark
                             ? const Color(0xFF1A1A1D)
                             : const Color(0xFFFFFFFF),
-                        borderRadius: BorderRadius.circular(5),
+                        borderRadius: BorderRadius.circular(_cardRadius),
                         border: Border.all(
                           color: accent.withValues(alpha: 0.65),
                           width: 1.0,
@@ -628,12 +611,12 @@ class _FluentBluetoothSubpageAtomState
       return Container(
         padding: const EdgeInsets.fromLTRB(12, 9, 10, 9),
         decoration: BoxDecoration(
-          color: _fluentCardBg(theme, elevated: device.connected),
-          borderRadius: BorderRadius.circular(6),
+          color: fluentSubpageCardFill(theme, elevated: device.connected),
+          borderRadius: BorderRadius.circular(_cardRadius),
           border: Border.all(
             color: device.connected
                 ? accent.withValues(alpha: 0.42)
-                : _fluentCardBorder(theme),
+                : fluentSubpageCardBorder(theme),
             width: 0.85,
           ),
         ),
@@ -842,14 +825,14 @@ class FluentSoundSubpageAtom extends ConsumerWidget {
                             .select(d.name),
                   scale: 0.99,
                   wash: true,
-                  shape: BorderRadius.circular(6),
+                  shape: BorderRadius.circular(_cardRadius),
                   child: Container(
                     padding: const EdgeInsets.fromLTRB(6, 10, 12, 10),
                     decoration: BoxDecoration(
-                      color: _fluentCardBg(theme, elevated: d.active),
-                      borderRadius: BorderRadius.circular(6),
+                      color: fluentSubpageCardFill(theme, elevated: d.active),
+                      borderRadius: BorderRadius.circular(_cardRadius),
                       border: Border.all(
-                        color: _fluentCardBorder(theme),
+                        color: fluentSubpageCardBorder(theme),
                         width: 0.85,
                       ),
                     ),
@@ -898,9 +881,9 @@ class FluentSoundSubpageAtom extends ConsumerWidget {
           Container(
             padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
             decoration: BoxDecoration(
-              color: _fluentCardBg(theme),
-              borderRadius: BorderRadius.circular(6),
-              border: Border.all(color: _fluentCardBorder(theme), width: 0.85),
+              color: fluentSubpageCardFill(theme),
+              borderRadius: BorderRadius.circular(_cardRadius),
+              border: Border.all(color: fluentSubpageCardBorder(theme), width: 0.85),
             ),
             child: FluentQuickSettingsSlidersAtom(
               services: services,
@@ -967,10 +950,10 @@ class FluentPowerSubpageAtom extends ConsumerWidget {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: _fluentCardBg(theme, elevated: true),
-                borderRadius: BorderRadius.circular(6),
+                color: fluentSubpageCardFill(theme, elevated: true),
+                borderRadius: BorderRadius.circular(_cardRadius),
                 border: Border.all(
-                  color: _fluentCardBorder(theme),
+                  color: fluentSubpageCardBorder(theme),
                   width: 0.85,
                 ),
               ),
@@ -1016,14 +999,14 @@ class FluentPowerSubpageAtom extends ConsumerWidget {
                     : null,
                 scale: 0.99,
                 wash: true,
-                shape: BorderRadius.circular(6),
+                shape: BorderRadius.circular(_cardRadius),
                 child: Container(
                   padding: const EdgeInsets.fromLTRB(6, 10, 12, 10),
                   decoration: BoxDecoration(
-                    color: _fluentCardBg(theme, elevated: selected),
-                    borderRadius: BorderRadius.circular(6),
+                    color: fluentSubpageCardFill(theme, elevated: selected),
+                    borderRadius: BorderRadius.circular(_cardRadius),
                     border: Border.all(
-                      color: _fluentCardBorder(theme),
+                      color: fluentSubpageCardBorder(theme),
                       width: 0.85,
                     ),
                   ),

@@ -13,8 +13,11 @@ import 'package:flutter/widgets.dart';
 
 import 'dux_manifest.dart';
 import 'src/bar_pills_settings_section.dart';
+import 'src/dux_app_drawer.dart';
 import 'src/dux_bar_surface.dart';
 import 'src/dux_control_center.dart';
+import 'src/dux_dash.dart';
+import 'src/dux_dock.dart';
 import 'src/dux_notifications.dart';
 import 'src/dux_osd.dart';
 import 'src/dux_qr_code.dart';
@@ -46,9 +49,16 @@ final class DuxShellNativeExtension implements ShellNativeUiExtension {
     context.registerWindowFrame(kDuxWindowFrameSpec);
     context.registerLook(kDuxLook);
     context.registerPreset(kDuxPreset);
+    ShellPreset.registerAlias('dux_shell', 'dux');
+    ShellPreset.registerAlias('material', 'dux');
+    ShellPreset.registerAlias('dms', 'dux');
+    // `material` and `dms` keep older DMS/Material presets resolving to the
+    // one canonical Dux manifest.
     context.manifests
       ..registerBuiltin(duxShellManifest)
-      ..registerAlias('dux_shell', 'dux');
+      ..registerAlias('dux_shell', 'dux')
+      ..registerAlias('material', 'dux')
+      ..registerAlias('dms', 'dux');
   }
 
   @override
@@ -137,6 +147,57 @@ final class DuxShellNativeExtension implements ShellNativeUiExtension {
         description: 'Backwards-compatible alias for panel.notifications_grouped',
         builder: (ctx, {required host, required options, required compact}) =>
             const DuxNotificationCenterPanel(),
+      ),
+      KitModAtomSpec(
+        id: 'dux.launcher',
+        label: 'Dux App Drawer',
+        zhLabel: 'Dux 应用抽屉',
+        icon: 'square.grid.2x2',
+        description:
+            'Native M3 app drawer with rounded search pill, category filter chips, 4-column grid and list views, running-app focus, and keyboard launch',
+        builder: (ctx, {required host, required options, required compact}) =>
+            DuxAppDrawerPanel(services: services, options: options),
+      ),
+      KitModAtomSpec(
+        id: 'dux.dock',
+        label: 'Dux Floating Dock',
+        zhLabel: 'Dux 浮动程序坞',
+        icon: 'dock.rectangle',
+        description:
+            'Native Dux M3 capsule dock with launcher, running apps with focus indicators, dashboard and settings actions',
+        builder: (ctx, {required host, required options, required compact}) =>
+            DuxDockSurface(services: services, options: options),
+      ),
+      KitModAtomSpec(
+        id: 'dux.dash',
+        label: 'Dux Dashboard',
+        zhLabel: 'Dux 仪表盘',
+        icon: 'square.grid.2x2',
+        description:
+            'Native DDash with Overview, Media, Notifications, Weather, Wallpaper, and Wellbeing tabs in Dark and Light',
+        builder: (ctx, {required host, required options, required compact}) {
+          // The host passes `initialTab` as surface local state on open, so the
+          // clock and weather pills land on their own tab in one click.
+          final scope = ShellSurfaceHostScope.maybeOf(ctx);
+          final panel = KitModPanelScope.of(ctx);
+          final sid = panel.surfaceId ?? scope?.surface.id;
+          var tab = (options['initialTab'] as num?)?.toInt() ?? 0;
+          if (sid != null && scope != null) {
+            final live = shellSurfaceRuntime.localState(
+              scope.output.name,
+              sid,
+            )['initialTab'];
+            if (live is num) tab = live.toInt();
+          }
+          return DuxDashPanel(
+            services: services,
+            initialTab: tab < 0
+                ? 0
+                : tab > 5
+                ? 5
+                : tab,
+          );
+        },
       ),
       KitModAtomSpec(
         id: 'osd.capsule',

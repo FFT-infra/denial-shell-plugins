@@ -1,4 +1,5 @@
 import 'package:denial_module_engine/desktop_icons_spec.dart';
+import 'package:denial_module_engine/shell_surface_manifest.dart';
 
 void _expect(bool ok, String what) {
   if (!ok) throw StateError('desktop_icons_spec_test failed: $what');
@@ -253,5 +254,44 @@ void main() {
   _expect(
     pMid > 0.0 && pMid < pLate && pLate < 1.0 && pEnd == 1.0,
     'ramps spring-load ring monotonically from grace end to 1.0',
+  );
+
+  // 10. Plugin-owned DesktopIconsPresetPolicy + ShellManifestCapabilities JSON round-trip.
+  const customPolicy = DesktopIconsPresetPolicy(
+    presetId: 'custom_pack',
+    defaultEnabled: false,
+    defaultFlow: DesktopIconsFlow.topLeftVertical,
+    defaultSize: DesktopIconsSizePreset.small,
+    visualStyle: DesktopIconsVisualStyle.omarchyMono,
+    defaultShowHome: false,
+    defaultShowTrash: false,
+    defaultShowVolumes: false,
+    defaultUseStacks: false,
+    defaultAutoArrange: true,
+    defaultSnapToGrid: true,
+    macKeybindings: false,
+    gridGapX: 6,
+    gridGapY: 8,
+    edgePadding: 10,
+  );
+  const manifest = ShellManifest(
+    id: 'custom_pack',
+    capabilities: ShellManifestCapabilities.nonMacDefaults,
+    desktopIconsPolicy: customPolicy,
+  );
+  final roundTripped = ShellManifest.fromJson(manifest.toJson());
+  _expect(
+    roundTripped != null &&
+        !roundTripped.capabilities.desktopWidgets &&
+        !roundTripped.capabilities.desktopRevealOnClick &&
+        !roundTripped.capabilities.stageManager &&
+        !roundTripped.capabilities.launchpad &&
+        !roundTripped.capabilities.hotCorners &&
+        roundTripped.desktopIconsPolicy?.presetId == 'custom_pack' &&
+        roundTripped.desktopIconsPolicy?.defaultEnabled == false &&
+        roundTripped.desktopIconsPolicy?.visualStyle ==
+            DesktopIconsVisualStyle.omarchyMono &&
+        roundTripped.desktopIconsPolicy?.gridGapX == 6,
+    'ShellManifest capabilities and plugin-owned desktopIconsPolicy round-trip losslessly',
   );
 }
