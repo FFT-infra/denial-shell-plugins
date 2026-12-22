@@ -257,22 +257,25 @@ class _DrawerHero extends ConsumerWidget {
             children: <Widget>[
               NoctaliaCircleButton(
                 icon: KitIcons.camera,
-                label: 'Screenshot',
+                label: zh ? '截图' : 'Screenshot',
                 onTap: () => unawaited(ScreenTools.captureRegion()),
               ),
               const SizedBox(width: NoctaliaMetrics.spaceSm),
               NoctaliaCircleButton(
                 icon: KitIcons.gear,
-                label: 'Settings',
+                label: zh ? '设置' : 'Settings',
                 onTap: () {
                   noctaliaDispatch('surface.close');
-                  noctaliaDispatch('panel.settings');
+                  noctaliaDispatch(
+                    'panel.settings',
+                    params: const <String, Object?>{'page': 'appearance'},
+                  );
                 },
               ),
               const SizedBox(width: NoctaliaMetrics.spaceSm),
               NoctaliaCircleButton(
                 icon: KitIcons.lock,
-                label: 'Lock',
+                label: zh ? '锁定' : 'Lock',
                 onTap: () {
                   noctaliaDispatch('surface.close');
                   noctaliaDispatch('power.lock');
@@ -281,7 +284,7 @@ class _DrawerHero extends ConsumerWidget {
               const SizedBox(width: NoctaliaMetrics.spaceSm),
               NoctaliaCircleButton(
                 icon: KitIcons.power,
-                label: 'Power',
+                label: zh ? '电源' : 'Power',
                 active: powerMenuOpen,
                 onTap: onTogglePowerMenu,
               ),
@@ -831,7 +834,7 @@ class _WeatherCalendarPod extends StatelessWidget {
           const SizedBox(width: NoctaliaMetrics.spaceMd),
           Expanded(
             flex: 4,
-            child: _MonthCalendar(color: color, now: now),
+            child: _MonthCalendar(color: color, now: now, zh: zh),
           ),
         ],
       ),
@@ -840,16 +843,38 @@ class _WeatherCalendarPod extends StatelessWidget {
 
   String _weatherLine(WeatherSummary? weather) {
     if (weather == null) return zh ? '暂无天气数据' : 'No weather data';
-    return '${weather.city} ${weather.condition} '
-        '${weather.lowC}°/${weather.highC}°';
+    final cond = zh ? _localizeCondition(weather.condition) : weather.condition;
+    return '${weather.city} $cond ${weather.lowC}°/${weather.highC}°';
+  }
+
+  String _localizeCondition(String raw) {
+    final lower = raw.toLowerCase();
+    if (lower.contains('partly cloudy')) return '多云';
+    if (lower.contains('mostly cloudy') || lower.contains('overcast')) {
+      return '阴';
+    }
+    if (lower.contains('cloudy')) return '多云';
+    if (lower.contains('thunder') || lower.contains('storm')) return '雷阵雨';
+    if (lower.contains('snow')) return '雪';
+    if (lower.contains('rain') || lower.contains('shower')) return '雨';
+    if (lower.contains('fog') || lower.contains('mist') || lower.contains('haze')) {
+      return '雾';
+    }
+    if (lower.contains('clear') || lower.contains('sunny')) return '晴';
+    return raw;
   }
 }
 
 class _MonthCalendar extends StatelessWidget {
-  const _MonthCalendar({required this.color, required this.now});
+  const _MonthCalendar({
+    required this.color,
+    required this.now,
+    required this.zh,
+  });
 
   final NoctaliaColors color;
   final DateTime now;
+  final bool zh;
 
   @override
   Widget build(BuildContext context) {
@@ -860,8 +885,16 @@ class _MonthCalendar extends StatelessWidget {
       for (var i = 0; i < leading; i++) null,
       for (var d = 1; d <= daysInMonth; d++) d,
     ];
+    while (cells.length % 7 != 0) {
+      cells.add(null);
+    }
+    final weekHeaders = zh
+        ? const <String>['一', '二', '三', '四', '五', '六', '日']
+        : const <String>['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+    final rows = cells.length ~/ 7;
+
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Text(
           '${now.year} / ${now.month.toString().padLeft(2, '0')}',
@@ -869,47 +902,75 @@ class _MonthCalendar extends StatelessWidget {
             fontSize: NoctaliaMetrics.fontMini,
             fontWeight: FontWeight.w700,
             color: color.textFaint,
+            fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
             decoration: TextDecoration.none,
           ),
         ),
         const SizedBox(height: NoctaliaMetrics.spaceXs),
-        Wrap(
-          spacing: 2,
-          runSpacing: 2,
+        Row(
           children: <Widget>[
-            for (final day in cells)
-              SizedBox(
-                width: 15,
-                height: 15,
+            for (final h in weekHeaders)
+              Expanded(
                 child: Center(
-                  child: Container(
-                    width: 14,
-                    height: 14,
-                    decoration: BoxDecoration(
-                      color: day == now.day
-                          ? color.accent
-                          : const Color(0x00000000),
-                      shape: BoxShape.circle,
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      day == null ? '' : '$day',
-                      style: TextStyle(
-                        fontSize: 8.5,
-                        fontWeight: day == now.day
-                            ? FontWeight.w700
-                            : FontWeight.w400,
-                        color: day == now.day
-                            ? color.onAccent
-                            : color.textMuted,
-                        decoration: TextDecoration.none,
-                      ),
+                  child: Text(
+                    h,
+                    style: TextStyle(
+                      fontSize: 8.5,
+                      fontWeight: FontWeight.w600,
+                      color: color.textFaint,
+                      decoration: TextDecoration.none,
                     ),
                   ),
                 ),
               ),
           ],
         ),
+        const SizedBox(height: 2),
+        for (var r = 0; r < rows; r++)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 1),
+            child: Row(
+              children: <Widget>[
+                for (var col = 0; col < 7; col++)
+                  Expanded(
+                    child: SizedBox(
+                      height: 16,
+                      child: Center(
+                        child: Container(
+                          width: 15,
+                          height: 15,
+                          decoration: BoxDecoration(
+                            color: cells[r * 7 + col] == now.day
+                                ? color.accent
+                                : const Color(0x00000000),
+                            shape: BoxShape.circle,
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            cells[r * 7 + col] == null
+                                ? ''
+                                : '${cells[r * 7 + col]}',
+                            style: TextStyle(
+                              fontSize: 8.5,
+                              fontWeight: cells[r * 7 + col] == now.day
+                                  ? FontWeight.w700
+                                  : FontWeight.w400,
+                              color: cells[r * 7 + col] == now.day
+                                  ? color.onAccent
+                                  : color.textMuted,
+                              fontFeatures: const <FontFeature>[
+                                FontFeature.tabularFigures(),
+                              ],
+                              decoration: TextDecoration.none,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
       ],
     );
   }
@@ -1305,7 +1366,10 @@ class _DrawerFooter extends StatelessWidget {
           label: zh ? '设置' : 'Settings',
           onTap: () {
             noctaliaDispatch('surface.close');
-            noctaliaDispatch('panel.settings');
+            noctaliaDispatch(
+              'panel.settings',
+              params: const <String, Object?>{'page': 'appearance'},
+            );
           },
         ),
         const SizedBox(width: NoctaliaMetrics.spaceSm),

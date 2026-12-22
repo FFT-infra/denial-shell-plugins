@@ -34,7 +34,6 @@ class PlasmaSystemTrayPanel extends ConsumerStatefulWidget {
 
 class _PlasmaSystemTrayPanelState extends ConsumerState<PlasmaSystemTrayPanel> {
   PlasmaTrayTab _tab = PlasmaTrayTab.overview;
-  bool _pinned = false;
 
   @override
   void initState() {
@@ -81,9 +80,15 @@ class _PlasmaSystemTrayPanelState extends ConsumerState<PlasmaSystemTrayPanel> {
             _TrayHeader(
               title: _title(zh),
               zh: zh,
-              pinned: _pinned,
-              onPin: () => setState(() => _pinned = !_pinned),
-              onSettings: () => plasmaDispatch('panel.settings'),
+              isDark: c.isDark,
+              onToggleTheme: () => plasmaDispatch('theme.toggle'),
+              onSettings: () {
+                plasmaClosePanel();
+                plasmaDispatch(
+                  'panel.settings',
+                  params: const <String, Object?>{'page': 'appearance'},
+                );
+              },
               onClose: plasmaClosePanel,
             ),
             Container(height: 1, color: c.cardBorder),
@@ -111,16 +116,16 @@ class _TrayHeader extends StatelessWidget {
   const _TrayHeader({
     required this.title,
     required this.zh,
-    required this.pinned,
-    required this.onPin,
+    required this.isDark,
+    required this.onToggleTheme,
     required this.onSettings,
     required this.onClose,
   });
 
   final String title;
   final bool zh;
-  final bool pinned;
-  final VoidCallback onPin;
+  final bool isDark;
+  final VoidCallback onToggleTheme;
   final VoidCallback onSettings;
   final VoidCallback onClose;
 
@@ -153,14 +158,13 @@ class _TrayHeader extends StatelessWidget {
               ),
             ),
             PlasmaIconButton(
-              icon: KitIcons.lockFill,
-              label: pinned
-                  ? (zh ? '取消固定' : 'Unpin panel')
-                  : (zh ? '固定面板' : 'Pin panel'),
+              icon: isDark ? KitIcons.moonFill : KitIcons.sunMax,
+              label: isDark
+                  ? (zh ? '切换浅色主题' : 'Switch to Light')
+                  : (zh ? '切换深色主题' : 'Switch to Dark'),
               size: 26,
               iconSize: 12,
-              active: pinned,
-              onTap: onPin,
+              onTap: onToggleTheme,
             ),
             const SizedBox(width: 2),
             PlasmaIconButton(

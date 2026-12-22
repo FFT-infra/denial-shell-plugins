@@ -4,10 +4,7 @@ import 'package:denial_design/kit_icons.dart' show KitGlyph, KitIcons;
 import 'package:denial_flutter_sdk/services.dart'
     show LaunchableApplication, ShellServices;
 import 'package:denial_flutter_sdk/state.dart'
-    show
-        SessionPowerAction,
-        desktopNotificationsProvider,
-        sessionPowerProvider;
+    show desktopNotificationsProvider;
 import 'package:denial_services/caffeine.dart' show caffeineProvider;
 import 'package:denial_services/night_light.dart' show NightLight;
 import 'package:denial_services/screen_tools.dart' show ScreenTools;
@@ -151,14 +148,14 @@ class _OmarchyMenuSurfaceState extends ConsumerState<OmarchyMenuSurface> {
         final systemRows = <_MenuRow>[
           _MenuRow(
             label: zh ? '设置' : 'Settings',
-            detail: 'dialog.open settings',
+            detail: 'panel.settings',
             icon: KitIcons.gear,
             onRun: () {
-              omarchyDispatch(
-                'dialog.open',
-                params: const <String, Object?>{'kind': 'settings'},
-              );
               _dismiss();
+              omarchyDispatch(
+                'panel.settings',
+                params: const <String, Object?>{'page': 'appearance'},
+              );
             },
           ),
           _MenuRow(
@@ -184,7 +181,7 @@ class _OmarchyMenuSurfaceState extends ConsumerState<OmarchyMenuSurface> {
           ),
           _MenuRow(
             label: zh ? '夜览' : 'Night Light',
-            detail: 'system.night_light',
+            detail: 'display.toggle_night_light',
             icon: KitIcons.moon,
             active: NightLight.enabled.value,
             onRun: () {
@@ -194,7 +191,7 @@ class _OmarchyMenuSurfaceState extends ConsumerState<OmarchyMenuSurface> {
           ),
           _MenuRow(
             label: zh ? '勿扰' : 'Do Not Disturb',
-            detail: 'system.dnd',
+            detail: 'notifications.toggle_dnd',
             icon: KitIcons.bellSlash,
             active: ref.read(desktopNotificationsProvider).doNotDisturb,
             onRun: () {
@@ -206,7 +203,7 @@ class _OmarchyMenuSurfaceState extends ConsumerState<OmarchyMenuSurface> {
           ),
           _MenuRow(
             label: zh ? '保持唤醒' : 'Caffeine',
-            detail: 'system.caffeine',
+            detail: 'power.caffeine_toggle',
             icon: KitIcons.boltFill,
             active: ref.read(caffeineProvider).active,
             onRun: () {
@@ -216,15 +213,11 @@ class _OmarchyMenuSurfaceState extends ConsumerState<OmarchyMenuSurface> {
           ),
           _MenuRow(
             label: zh ? '锁定' : 'Lock',
-            detail: 'system.lock',
+            detail: 'power.lock',
             icon: KitIcons.lock,
             onRun: () {
-              unawaited(
-                ref
-                    .read(sessionPowerProvider.notifier)
-                    .request(SessionPowerAction.lock),
-              );
               _dismiss();
+              omarchyDispatch('power.lock');
             },
           ),
         ];

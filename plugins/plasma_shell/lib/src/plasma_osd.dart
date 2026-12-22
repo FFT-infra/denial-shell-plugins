@@ -72,6 +72,7 @@ class _PlasmaOsdHostState extends ConsumerState<PlasmaOsdHost> {
       ValueNotifier<_OsdPayload?>(null);
   Timer? _hideTimer;
   bool _hovered = false;
+  bool _zh = false;
 
   final DateTime _born = DateTime.now();
   late final IslandLevelGate _brightnessGate = IslandLevelGate(
@@ -115,7 +116,7 @@ class _PlasmaOsdHostState extends ConsumerState<PlasmaOsdHost> {
           _OsdPayload(
             kind: _OsdKind.brightness,
             icon: KitIcons.sunMaxFill,
-            label: 'Brightness',
+            label: _zh ? '亮度' : 'Brightness',
             value: level,
           ),
         );
@@ -141,7 +142,9 @@ class _PlasmaOsdHostState extends ConsumerState<PlasmaOsdHost> {
         _OsdPayload(
           kind: _OsdKind.status,
           icon: next ? KitIcons.moonFill : KitIcons.moon,
-          label: next ? 'Night Color On' : 'Night Color Off',
+          label: next
+              ? (_zh ? '夜间颜色已开启' : 'Night Color On')
+              : (_zh ? '夜间颜色已关闭' : 'Night Color Off'),
         ),
       );
     }
@@ -181,6 +184,7 @@ class _PlasmaOsdHostState extends ConsumerState<PlasmaOsdHost> {
 
   @override
   Widget build(BuildContext context) {
+    _zh = kitIsChinese(context);
     ref.listen<double>(widget.services.volume, (prev, next) {
       if (_lastVolume != null && (next - _lastVolume!).abs() > 0.004) {
         final muted =
@@ -192,7 +196,7 @@ class _PlasmaOsdHostState extends ConsumerState<PlasmaOsdHost> {
             icon: muted
                 ? KitIcons.speakerSlashFill
                 : (next < 0.34 ? KitIcons.volumeDown : KitIcons.volumeUp),
-            label: muted ? 'Muted' : 'Volume',
+            label: muted ? (_zh ? '已静音' : 'Muted') : (_zh ? '音量' : 'Volume'),
             value: next,
             muted: muted,
           ),
@@ -213,7 +217,7 @@ class _PlasmaOsdHostState extends ConsumerState<PlasmaOsdHost> {
             _OsdPayload(
               kind: _OsdKind.volume,
               icon: next ? KitIcons.speakerSlashFill : KitIcons.volumeUp,
-              label: next ? 'Muted' : 'Volume',
+              label: next ? (_zh ? '已静音' : 'Muted') : (_zh ? '音量' : 'Volume'),
               value: volume,
               muted: next,
             ),
@@ -231,7 +235,9 @@ class _PlasmaOsdHostState extends ConsumerState<PlasmaOsdHost> {
             _OsdPayload(
               kind: _OsdKind.status,
               icon: next ? KitIcons.bellSlash : KitIcons.bell,
-              label: next ? 'Do Not Disturb On' : 'Do Not Disturb Off',
+              label: next
+                  ? (_zh ? '勿扰模式已开启' : 'Do Not Disturb On')
+                  : (_zh ? '勿扰模式已关闭' : 'Do Not Disturb Off'),
             ),
           );
         }
@@ -245,7 +251,9 @@ class _PlasmaOsdHostState extends ConsumerState<PlasmaOsdHost> {
           _OsdPayload(
             kind: _OsdKind.status,
             icon: KitIcons.capsuleFill,
-            label: next ? 'Caffeine On' : 'Caffeine Off',
+            label: next
+                ? (_zh ? '防休眠已开启' : 'Caffeine On')
+                : (_zh ? '防休眠已关闭' : 'Caffeine Off'),
           ),
         );
       }

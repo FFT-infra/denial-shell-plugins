@@ -345,7 +345,13 @@ class _KickoffHeader extends StatelessWidget {
                 label: zh ? '会话' : 'Session',
                 icon: KitIcons.person,
                 height: 28,
-                onTap: () => plasmaDispatch('panel.settings'),
+                onTap: () {
+                  plasmaClosePanel();
+                  plasmaDispatch(
+                    'panel.settings',
+                    params: const <String, Object?>{'page': 'appearance'},
+                  );
+                },
               ),
             ],
           ),

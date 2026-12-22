@@ -101,7 +101,10 @@ class _OmarchyControlCenterPanelState
               },
               onSettings: () {
                 omarchyCloseSlot('primaryPanel');
-                omarchyDispatch('panel.settings');
+                omarchyDispatch(
+                  'panel.settings',
+                  params: const <String, Object?>{'page': 'appearance'},
+                );
               },
               onLock: () {
                 omarchyCloseSlot('primaryPanel');

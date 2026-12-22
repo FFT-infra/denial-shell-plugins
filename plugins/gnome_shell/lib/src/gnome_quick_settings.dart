@@ -129,7 +129,10 @@ class _GnomeQuickSettingsPanelState
               },
               onSettings: () {
                 _dismiss();
-                gnomeDispatch('panel.settings');
+                gnomeDispatch(
+                  'panel.settings',
+                  params: const <String, Object?>{'page': 'appearance'},
+                );
               },
               onLock: () {
                 _dismiss();

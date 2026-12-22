@@ -518,7 +518,7 @@ class FluentBatteryFooterAtom extends ConsumerWidget {
             theme: theme,
             icon: KitIcons.gear,
             tooltip: zh ? '设置' : 'Settings',
-            onTap: _openSettings,
+            onTap: () => _openSettings('dock'),
           ),
         ],
       ),

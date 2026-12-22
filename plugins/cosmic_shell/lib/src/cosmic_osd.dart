@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:denial_design/kit_icons.dart' show BarGlyph, KitIcons;
+import 'package:denial_design/kit_l10n.dart' show kitIsChinese;
 import 'package:denial_flutter_sdk/input.dart' show ShellInputRegion;
 import 'package:denial_flutter_sdk/models.dart' show DisplayOutput;
 import 'package:denial_flutter_sdk/services.dart' show ShellServices;
@@ -74,6 +75,7 @@ class _CosmicOsdHostState extends ConsumerState<CosmicOsdHost> {
   late final IslandLevelGate _brightnessGate = IslandLevelGate(born: _born);
   double? _lastVolume;
   double? _lastMicLevel;
+  bool _zh = false;
   bool? _lastMuted;
   bool? _lastDnd;
   bool? _lastCaffeine;
@@ -120,7 +122,9 @@ class _CosmicOsdHostState extends ConsumerState<CosmicOsdHost> {
         _CosmicOsdPayload(
           kind: _CosmicOsdKind.status,
           icon: KitIcons.moonFill,
-          label: enabled ? 'Night Light On' : 'Night Light Off',
+          label: enabled
+              ? (_zh ? '夜览已开启' : 'Night Light On')
+              : (_zh ? '夜览已关闭' : 'Night Light Off'),
         ),
       );
     }
@@ -156,7 +160,9 @@ class _CosmicOsdHostState extends ConsumerState<CosmicOsdHost> {
             icon: muted
                 ? KitIcons.speakerSlashFill
                 : (next < 0.5 ? KitIcons.volumeDown : KitIcons.volumeUp),
-            label: muted ? 'Muted' : 'Volume',
+            label: muted
+                ? (_zh ? '已静音' : 'Muted')
+                : (_zh ? '音量' : 'Volume'),
             value: next.clamp(0.0, 1.0),
             muted: muted,
           ),
@@ -172,7 +178,7 @@ class _CosmicOsdHostState extends ConsumerState<CosmicOsdHost> {
           _CosmicOsdPayload(
             kind: _CosmicOsdKind.volume,
             icon: next ? KitIcons.speakerSlashFill : KitIcons.volumeUp,
-            label: next ? 'Muted' : 'Volume',
+            label: next ? (_zh ? '已静音' : 'Muted') : (_zh ? '音量' : 'Volume'),
             value: volume.clamp(0.0, 1.0),
             muted: next,
           ),
@@ -200,7 +206,7 @@ class _CosmicOsdHostState extends ConsumerState<CosmicOsdHost> {
             _CosmicOsdPayload(
               kind: _CosmicOsdKind.brightness,
               icon: KitIcons.sunMaxFill,
-              label: 'Brightness',
+              label: _zh ? '亮度' : 'Brightness',
               value: next.level!.clamp(0.0, 1.0),
             ),
           );
@@ -220,7 +226,7 @@ class _CosmicOsdHostState extends ConsumerState<CosmicOsdHost> {
             _CosmicOsdPayload(
               kind: _CosmicOsdKind.brightness,
               icon: KitIcons.sunMaxFill,
-              label: 'Brightness',
+              label: _zh ? '亮度' : 'Brightness',
               value: next.clamp(0.0, 1.0),
             ),
           );
@@ -236,7 +242,9 @@ class _CosmicOsdHostState extends ConsumerState<CosmicOsdHost> {
             _CosmicOsdPayload(
               kind: _CosmicOsdKind.status,
               icon: next ? KitIcons.bellSlash : KitIcons.bell,
-              label: next ? 'Do Not Disturb On' : 'Do Not Disturb Off',
+              label: next
+                  ? (_zh ? '勿扰模式已开启' : 'Do Not Disturb On')
+                  : (_zh ? '勿扰模式已关闭' : 'Do Not Disturb Off'),
             ),
           );
         }
@@ -250,7 +258,9 @@ class _CosmicOsdHostState extends ConsumerState<CosmicOsdHost> {
           _CosmicOsdPayload(
             kind: _CosmicOsdKind.status,
             icon: KitIcons.boltFill,
-            label: next ? 'Keep Awake On' : 'Keep Awake Off',
+            label: next
+                ? (_zh ? '保持唤醒已开启' : 'Keep Awake On')
+                : (_zh ? '保持唤醒已关闭' : 'Keep Awake Off'),
           ),
         );
       }
@@ -266,7 +276,9 @@ class _CosmicOsdHostState extends ConsumerState<CosmicOsdHost> {
           _CosmicOsdPayload(
             kind: _CosmicOsdKind.status,
             icon: next ? KitIcons.speakerSlashFill : KitIcons.speaker1Fill,
-            label: next ? 'Mic Muted' : 'Mic Active',
+            label: next
+                ? (_zh ? '麦克风已静音' : 'Mic Muted')
+                : (_zh ? '麦克风已开启' : 'Mic Active'),
           ),
         );
       }
@@ -285,7 +297,8 @@ class _CosmicOsdHostState extends ConsumerState<CosmicOsdHost> {
             _CosmicOsdPayload(
               kind: _CosmicOsdKind.status,
               icon: muted ? KitIcons.speakerSlashFill : KitIcons.speaker1Fill,
-              label: 'Mic ${(next.clamp(0.0, 1.0) * 100).round()}%',
+              label:
+                  '${_zh ? '麦克风' : 'Mic'} ${(next.clamp(0.0, 1.0) * 100).round()}%',
               muted: muted,
             ),
           );
@@ -306,9 +319,9 @@ class _CosmicOsdHostState extends ConsumerState<CosmicOsdHost> {
               kind: _CosmicOsdKind.status,
               icon: KitIcons.boltFill,
               label: switch (next) {
-                PowerProfile.powerSave => 'Power Saver',
-                PowerProfile.performance => 'Performance',
-                _ => 'Balanced',
+                PowerProfile.powerSave => _zh ? '节能模式' : 'Power Saver',
+                PowerProfile.performance => _zh ? '性能模式' : 'Performance',
+                _ => _zh ? '平衡模式' : 'Balanced',
               },
             ),
           );
@@ -320,6 +333,7 @@ class _CosmicOsdHostState extends ConsumerState<CosmicOsdHost> {
 
   @override
   Widget build(BuildContext context) {
+    _zh = kitIsChinese(context);
     _registerListeners();
 
     return ValueListenableBuilder<_CosmicOsdPayload?>(

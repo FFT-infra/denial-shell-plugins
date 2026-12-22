@@ -424,8 +424,9 @@ class _CenterPod extends ConsumerWidget {
 
   String _dateLabel(bool zh, DateTime now) {
     const en = <String>['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const zhDays = <String>['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
     if (zh) {
-      return '${now.month}月${now.day}日 ${en[now.weekday - 1]}';
+      return '${now.month}月${now.day}日 ${zhDays[now.weekday - 1]}';
     }
     return '${en[now.weekday - 1]} ${now.day}/${now.month}';
   }

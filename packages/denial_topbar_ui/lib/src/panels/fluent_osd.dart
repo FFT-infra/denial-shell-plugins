@@ -15,6 +15,7 @@ library;
 import 'dart:async';
 
 import 'package:denial_design/kit_icons.dart';
+import 'package:denial_design/kit_l10n.dart' show kitIsChinese;
 import 'package:denial_flutter_sdk/input.dart' show ShellInputRegion;
 import 'package:denial_flutter_sdk/services.dart' show ShellServices;
 import 'package:denial_flutter_sdk/state.dart'
@@ -70,6 +71,7 @@ class _FluentOsdHostState extends ConsumerState<FluentOsdHost> {
       ValueNotifier<_FluentOsdPayload?>(null);
   Timer? _hideTimer;
   bool _hovered = false;
+  bool _zh = false;
 
   final DateTime _born = DateTime.now();
   late final IslandLevelGate _brightnessGate = IslandLevelGate(born: _born);
@@ -200,7 +202,9 @@ class _FluentOsdHostState extends ConsumerState<FluentOsdHost> {
           _FluentOsdPayload(
             kind: _FluentOsdKind.status,
             icon: next ? KitIcons.speakerSlashFill : KitIcons.speaker1Fill,
-            label: next ? 'Mic muted' : 'Mic active',
+            label: next
+                ? (_zh ? '麦克风已静音' : 'Mic muted')
+                : (_zh ? '麦克风已开启' : 'Mic active'),
           ),
         );
       },
@@ -216,7 +220,9 @@ class _FluentOsdHostState extends ConsumerState<FluentOsdHost> {
           _FluentOsdPayload(
             kind: _FluentOsdKind.status,
             icon: next ? KitIcons.bellSlash : KitIcons.bell,
-            label: next ? 'Do not disturb' : 'Notifications on',
+            label: next
+                ? (_zh ? '勿扰模式已开启' : 'Do not disturb')
+                : (_zh ? '通知已开启' : 'Notifications on'),
           ),
         );
       },
@@ -232,7 +238,9 @@ class _FluentOsdHostState extends ConsumerState<FluentOsdHost> {
           _FluentOsdPayload(
             kind: _FluentOsdKind.status,
             icon: KitIcons.airplane,
-            label: next ? 'Airplane mode on' : 'Airplane mode off',
+            label: next
+                ? (_zh ? '飞行模式已开启' : 'Airplane mode on')
+                : (_zh ? '飞行模式已关闭' : 'Airplane mode off'),
           ),
         );
       },
@@ -247,9 +255,9 @@ class _FluentOsdHostState extends ConsumerState<FluentOsdHost> {
           return;
         }
         final label = switch (next) {
-          'performance' => 'Best performance',
-          'power-saver' => 'Best power efficiency',
-          _ => 'Balanced',
+          'performance' => _zh ? '最佳性能' : 'Best performance',
+          'power-saver' => _zh ? '最佳能效' : 'Best power efficiency',
+          _ => _zh ? '平衡' : 'Balanced',
         };
         _show(
           _FluentOsdPayload(
@@ -277,6 +285,7 @@ class _FluentOsdHostState extends ConsumerState<FluentOsdHost> {
 
   @override
   Widget build(BuildContext context) {
+    _zh = kitIsChinese(context);
     _registerListeners();
     final theme = context.shellTheme;
     final dark = theme.brightness == Brightness.dark;

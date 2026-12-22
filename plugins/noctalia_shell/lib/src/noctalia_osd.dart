@@ -79,6 +79,7 @@ class _NoctaliaOsdHostState extends ConsumerState<NoctaliaOsdHost> {
   bool? _lastDnd;
   bool? _lastCaffeine;
   bool? _lastNightLight;
+  bool _zh = false;
 
   bool get _pastStartup =>
       DateTime.now().difference(_born) >= const Duration(seconds: 2);
@@ -104,7 +105,9 @@ class _NoctaliaOsdHostState extends ConsumerState<NoctaliaOsdHost> {
         _OsdPayload(
           kind: _OsdKind.status,
           icon: KitIcons.moon,
-          label: next ? 'Night Light On' : 'Night Light Off',
+          label: next
+              ? (_zh ? '夜间模式已开启' : 'Night Light On')
+              : (_zh ? '夜间模式已关闭' : 'Night Light Off'),
         ),
       );
     }
@@ -145,6 +148,7 @@ class _NoctaliaOsdHostState extends ConsumerState<NoctaliaOsdHost> {
 
   @override
   Widget build(BuildContext context) {
+    _zh = kitIsChinese(context);
     final monitorId = widget.environment.output.monitorId;
 
     ref.listen<double>(widget.services.volume, (prev, next) {
@@ -158,7 +162,7 @@ class _NoctaliaOsdHostState extends ConsumerState<NoctaliaOsdHost> {
             icon: muted
                 ? KitIcons.speakerSlashFill
                 : (next < 0.34 ? KitIcons.volumeDown : KitIcons.volumeUp),
-            label: muted ? 'Muted' : 'Volume',
+            label: muted ? (_zh ? '已静音' : 'Muted') : (_zh ? '音量' : 'Volume'),
             value: next,
             muted: muted,
           ),
@@ -180,7 +184,7 @@ class _NoctaliaOsdHostState extends ConsumerState<NoctaliaOsdHost> {
           _OsdPayload(
             kind: _OsdKind.volume,
             icon: next ? KitIcons.speakerSlashFill : KitIcons.volumeUp,
-            label: next ? 'Muted' : 'Volume',
+            label: next ? (_zh ? '已静音' : 'Muted') : (_zh ? '音量' : 'Volume'),
             value: volume,
             muted: next,
           ),
@@ -208,7 +212,7 @@ class _NoctaliaOsdHostState extends ConsumerState<NoctaliaOsdHost> {
             _OsdPayload(
               kind: _OsdKind.brightness,
               icon: KitIcons.sunMaxFill,
-              label: 'Brightness',
+              label: _zh ? '亮度' : 'Brightness',
               value: next.level,
             ),
           );
@@ -224,7 +228,9 @@ class _NoctaliaOsdHostState extends ConsumerState<NoctaliaOsdHost> {
             _OsdPayload(
               kind: _OsdKind.status,
               icon: next ? KitIcons.bellSlash : KitIcons.bell,
-              label: next ? 'Do Not Disturb On' : 'Do Not Disturb Off',
+              label: next
+                  ? (_zh ? '勿扰模式已开启' : 'Do Not Disturb On')
+                  : (_zh ? '勿扰模式已关闭' : 'Do Not Disturb Off'),
             ),
           );
         }
@@ -238,7 +244,9 @@ class _NoctaliaOsdHostState extends ConsumerState<NoctaliaOsdHost> {
           _OsdPayload(
             kind: _OsdKind.status,
             icon: KitIcons.capsuleFill,
-            label: next ? 'Caffeine On' : 'Caffeine Off',
+            label: next
+                ? (_zh ? '防休眠已开启' : 'Caffeine On')
+                : (_zh ? '防休眠已关闭' : 'Caffeine Off'),
           ),
         );
       }

@@ -1259,6 +1259,7 @@ const Map<String, String> zh = <String, String>{
   'Connectivity': '连接',
   'Wireless toggle and known network picker': '开关无线网络并快速切换已知网络',
   'Bluetooth radio and paired device switcher': '开关蓝牙并切换已配对设备',
+  'Disable Wi-Fi, Bluetooth, and cellular radios together': '一键关闭无线网络、蓝牙与蜂窝数据',
   'Media transport and playback controls': '媒体播放进度与切歌控制',
   'Do Not Disturb notification filter': '开启勿扰模式以过滤通知打扰',
   'Keep screen and system awake': '保持屏幕常亮并防止系统休眠',

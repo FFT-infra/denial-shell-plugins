@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:denial_design/kit_icons.dart' show BarGlyph, KitIcons;
+import 'package:denial_design/kit_l10n.dart' show kitIsChinese;
 import 'package:denial_flutter_sdk/input.dart' show ShellInputRegion;
 import 'package:denial_flutter_sdk/services.dart' show ShellServices;
 import 'package:denial_flutter_sdk/state.dart'
@@ -63,6 +64,7 @@ class _GnomeOsdHostState extends ConsumerState<GnomeOsdHost> {
       ValueNotifier<_GnomeOsdPayload?>(null);
   Timer? _hideTimer;
   bool _hovered = false;
+  bool _zh = false;
 
   final DateTime _born = DateTime.now();
   late final IslandLevelGate _brightnessGate = IslandLevelGate(born: _born);
@@ -112,7 +114,9 @@ class _GnomeOsdHostState extends ConsumerState<GnomeOsdHost> {
         _GnomeOsdPayload(
           kind: _GnomeOsdKind.status,
           icon: KitIcons.moonFill,
-          label: enabled ? 'Night Light On' : 'Night Light Off',
+          label: enabled
+              ? (_zh ? '夜灯已开启' : 'Night Light On')
+              : (_zh ? '夜灯已关闭' : 'Night Light Off'),
         ),
       );
     }
@@ -152,7 +156,9 @@ class _GnomeOsdHostState extends ConsumerState<GnomeOsdHost> {
               : next < 0.34
               ? KitIcons.volumeDown
               : KitIcons.volumeUp,
-          label: muted ? 'Muted' : '${(next * 100).round()}%',
+          label: muted
+              ? (_zh ? '已静音' : 'Muted')
+              : '${(next * 100).round()}%',
           value: muted ? 0.0 : next,
           muted: muted,
         ),
@@ -168,7 +174,9 @@ class _GnomeOsdHostState extends ConsumerState<GnomeOsdHost> {
         _GnomeOsdPayload(
           kind: _GnomeOsdKind.volume,
           icon: next ? KitIcons.speakerSlashFill : KitIcons.volumeUp,
-          label: next ? 'Muted' : '${(vol * 100).round()}%',
+          label: next
+              ? (_zh ? '已静音' : 'Muted')
+              : '${(vol * 100).round()}%',
           value: next ? 0.0 : vol,
           muted: next,
         ),
@@ -196,7 +204,9 @@ class _GnomeOsdHostState extends ConsumerState<GnomeOsdHost> {
           _GnomeOsdPayload(
             kind: _GnomeOsdKind.status,
             icon: next ? KitIcons.speakerSlashFill : KitIcons.speaker1Fill,
-            label: next ? 'Microphone Muted' : 'Microphone Active',
+            label: next
+                ? (_zh ? '麦克风已静音' : 'Microphone Muted')
+                : (_zh ? '麦克风已开启' : 'Microphone Active'),
           ),
         );
       },
@@ -212,7 +222,9 @@ class _GnomeOsdHostState extends ConsumerState<GnomeOsdHost> {
           _GnomeOsdPayload(
             kind: _GnomeOsdKind.status,
             icon: next ? KitIcons.bellSlash : KitIcons.bell,
-            label: next ? 'Do Not Disturb' : 'Notifications On',
+            label: next
+                ? (_zh ? '勿扰模式' : 'Do Not Disturb')
+                : (_zh ? '通知已开启' : 'Notifications On'),
           ),
         );
       },
@@ -228,7 +240,9 @@ class _GnomeOsdHostState extends ConsumerState<GnomeOsdHost> {
           _GnomeOsdPayload(
             kind: _GnomeOsdKind.status,
             icon: KitIcons.boltFill,
-            label: next ? 'Keep Awake On' : 'Keep Awake Off',
+            label: next
+                ? (_zh ? '保持唤醒已开启' : 'Keep Awake On')
+                : (_zh ? '保持唤醒已关闭' : 'Keep Awake Off'),
           ),
         );
       },
@@ -243,9 +257,9 @@ class _GnomeOsdHostState extends ConsumerState<GnomeOsdHost> {
           return;
         }
         final label = switch (next) {
-          'performance' => 'Performance Mode',
-          'power-saver' => 'Power Saver',
-          _ => 'Balanced Mode',
+          'performance' => _zh ? '性能模式' : 'Performance Mode',
+          'power-saver' => _zh ? '节能模式' : 'Power Saver',
+          _ => _zh ? '平衡模式' : 'Balanced Mode',
         };
         _show(
           _GnomeOsdPayload(
@@ -288,6 +302,7 @@ class _GnomeOsdHostState extends ConsumerState<GnomeOsdHost> {
 
   @override
   Widget build(BuildContext context) {
+    _zh = kitIsChinese(context);
     _registerListeners();
     final c = GnomeColors.of(context);
 

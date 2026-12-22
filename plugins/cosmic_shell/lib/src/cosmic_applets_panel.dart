@@ -341,6 +341,24 @@ class _QuickTab extends ConsumerWidget {
           ),
         ),
         CosmicSessionRow(colors: c, zh: zh),
+        const SizedBox(height: CosmicMetrics.spaceS),
+        CosmicListRow(
+          colors: c,
+          title: zh ? '桌面设置' : 'Desktop Settings',
+          leading: cosmicRowGlyph(KitIcons.gear, c),
+          trailing: BarGlyph(
+            KitIcons.chevronRight,
+            size: 12,
+            color: c.textFaint,
+          ),
+          onTap: () {
+            cosmicDispatch('surface.close');
+            cosmicDispatch(
+              'panel.settings',
+              params: const <String, Object?>{'page': 'appearance'},
+            );
+          },
+        ),
       ],
     );
   }
