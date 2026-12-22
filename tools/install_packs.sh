@@ -7,6 +7,11 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 ALL_PACKS=(
   denial_classic_shells
   dux_shell
+  gnome_shell
+  plasma_shell
+  omarchy_shell
+  cosmic_shell
+  noctalia_shell
 )
 
 usage() {

@@ -179,7 +179,7 @@ class _FluentTrayCellState extends State<_FluentTrayCell> {
                     ? const Color(0xFFFFFFFF).withValues(alpha: 0.09)
                     : const Color(0xFF000000).withValues(alpha: 0.06))
               : null,
-          borderRadius: BorderRadius.circular(5),
+          borderRadius: BorderRadius.circular(4),
         ),
         alignment: Alignment.center,
         child: widget.services.buildSystemTray(

@@ -78,7 +78,7 @@ Widget buildFluentAgendaStrip({
                 onTap: onManageSubscriptions,
                 scale: Pressable.small,
                 wash: true,
-                shape: BorderRadius.circular(5),
+                shape: BorderRadius.circular(4),
                 child: Padding(
                   padding: const EdgeInsets.all(4),
                   child: Icon(
@@ -100,7 +100,7 @@ Widget buildFluentAgendaStrip({
               ),
               scale: Pressable.small,
               wash: true,
-              shape: BorderRadius.circular(5),
+              shape: BorderRadius.circular(4),
               child: Padding(
                 padding: const EdgeInsets.all(4),
                 child: Icon(
@@ -290,7 +290,7 @@ class _FluentAgendaListAtomState extends State<FluentAgendaListAtom> {
                   onTap: () => setState(() => _managingSubscriptions = true),
                   scale: Pressable.small,
                   wash: true,
-                  shape: BorderRadius.circular(5),
+                  shape: BorderRadius.circular(4),
                   child: Padding(
                     padding: const EdgeInsets.all(4),
                     child: Icon(
@@ -311,7 +311,7 @@ class _FluentAgendaListAtomState extends State<FluentAgendaListAtom> {
                   ),
                   scale: Pressable.small,
                   wash: true,
-                  shape: BorderRadius.circular(5),
+                  shape: BorderRadius.circular(4),
                   child: Padding(
                     padding: const EdgeInsets.all(4),
                     child: Icon(

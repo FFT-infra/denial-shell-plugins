@@ -594,7 +594,7 @@ class _FluentStartMenuAtomState extends ConsumerState<FluentStartMenuAtom> {
           if (_accountMenuOpen)
             Positioned(
               left: 26,
-              bottom: 66,
+              bottom: 70,
               child: buildStartAccountPopover(
                 theme: theme,
                 dark: dark,
@@ -606,7 +606,7 @@ class _FluentStartMenuAtomState extends ConsumerState<FluentStartMenuAtom> {
           if (_powerMenuOpen)
             Positioned(
               right: 24,
-              bottom: 66,
+              bottom: 70,
               child: buildStartPowerPopover(
                 theme: theme,
                 dark: dark,
@@ -711,7 +711,7 @@ class _FluentStartMenuAtomState extends ConsumerState<FluentStartMenuAtom> {
               Pressable(
                 onTap: () => _searchCtrl.clear(),
                 scale: Pressable.small,
-                shape: BorderRadius.circular(10),
+                shape: BorderRadius.circular(4),
                 child: Padding(
                   padding: const EdgeInsets.all(4),
                   child: Icon(
@@ -991,7 +991,7 @@ class _FluentStartPinnedTile extends StatelessWidget {
           onTap: onLaunch,
           scale: 0.96,
           wash: true,
-          shape: BorderRadius.circular(5),
+          shape: BorderRadius.circular(4),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
             child: Column(
@@ -1088,7 +1088,7 @@ class _FluentStartRecommendedGrid extends StatelessWidget {
         },
         scale: 0.98,
         wash: true,
-        shape: BorderRadius.circular(5),
+        shape: BorderRadius.circular(4),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
           child: Row(
@@ -1101,7 +1101,7 @@ class _FluentStartRecommendedGrid extends StatelessWidget {
                     : Container(
                         decoration: BoxDecoration(
                           color: accent.withValues(alpha: 0.16),
-                          borderRadius: BorderRadius.circular(6),
+                          borderRadius: BorderRadius.circular(4),
                         ),
                         alignment: Alignment.center,
                         child: Icon(KitIcons.doc, size: 15, color: accent),

@@ -539,10 +539,12 @@ class _InteractiveOsdCapsuleState extends ConsumerState<_InteractiveOsdCapsule> 
     final canExpand = widget.payload.kind == _DuxOsdKind.volume ||
         widget.payload.kind == _DuxOsdKind.brightness;
 
+    // Upstream `DOSD.qml` and `SettingsData` default `osdPosition` to
+    // BottomCenter, with the sheet unfolding upward from the capsule.
     return Align(
-      alignment: Alignment.topCenter,
+      alignment: Alignment.bottomCenter,
       child: Padding(
-        padding: const EdgeInsets.only(top: 52),
+        padding: const EdgeInsets.only(bottom: 44),
         child: ShellInputRegion(
           debugLabel: 'dux.osd.capsule',
           child: MouseRegion(
@@ -576,6 +578,22 @@ class _InteractiveOsdCapsuleState extends ConsumerState<_InteractiveOsdCapsule> 
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
+                      AnimatedSize(
+                        duration: const Duration(milliseconds: 220),
+                        curve: DuxBarMetrics.defaultSpatialCurve,
+                        alignment: Alignment.bottomCenter,
+                        child: expanded && canExpand
+                            ? Padding(
+                                padding: const EdgeInsets.only(bottom: 6),
+                                child: _buildDetailSheet(
+                                  c,
+                                  zh,
+                                  devices,
+                                  outputs,
+                                ),
+                              )
+                            : const SizedBox.shrink(),
+                      ),
                       DuxPopoutSurface(
                         height: 48,
                         width: v != null ? 286 : null,
@@ -725,22 +743,6 @@ class _InteractiveOsdCapsuleState extends ConsumerState<_InteractiveOsdCapsule> 
                               ),
                           ],
                         ),
-                      ),
-                      AnimatedSize(
-                        duration: const Duration(milliseconds: 220),
-                        curve: DuxBarMetrics.defaultSpatialCurve,
-                        alignment: Alignment.topCenter,
-                        child: expanded && canExpand
-                            ? Padding(
-                                padding: const EdgeInsets.only(top: 6),
-                                child: _buildDetailSheet(
-                                  c,
-                                  zh,
-                                  devices,
-                                  outputs,
-                                ),
-                              )
-                            : const SizedBox.shrink(),
                       ),
                     ],
                   ),
@@ -1199,11 +1201,12 @@ class _AnimatedOsdEntranceState extends State<_AnimatedOsdEntrance>
 
   @override
   Widget build(BuildContext context) {
+    // A bottom-center capsule rises into place (archive `springDown`).
     return FadeTransition(
       opacity: _ctrl,
       child: SlideTransition(
         position: Tween<Offset>(
-          begin: const Offset(0, -0.32),
+          begin: const Offset(0, 0.32),
           end: Offset.zero,
         ).animate(_curved),
         child: ScaleTransition(

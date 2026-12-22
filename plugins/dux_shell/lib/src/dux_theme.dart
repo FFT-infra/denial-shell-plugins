@@ -39,8 +39,14 @@ abstract final class DuxBarMetrics {
 
 /// Dynamic Material 3 light & dark tonal surface palette derived from
 /// `ShellThemeData.brightness` + `KitStyle.look` (wallpaper HCT accent +
-/// frost opacity). Never hardcodes a dark-only surface when system switches
-/// to Light mode.
+/// frost opacity). Never hardcodes a dark-only surface when the system
+/// switches to Light mode.
+///
+/// The neutral ladder mirrors the exact stock M3 `purple` containers used by
+/// Dux (`#100E14`, `#1D1B20`, `#211F24`, `#2B292F`, `#36343A` in Dark and
+/// `#FFFFFF`, `#F7F2FA`, `#F3EDF7`, `#ECE6F0`, `#E6E0E9` in Light), then
+/// shifts each step a few percent toward the live accent so a wallpaper or
+/// palette change tints the shell without breaking contrast.
 class DuxThemeColors {
   const DuxThemeColors({
     required this.isDark,
@@ -58,6 +64,27 @@ class DuxThemeColors {
     required this.warning,
     required this.danger,
     required this.success,
+    required this.surfaceContainerLowest,
+    required this.surfaceContainerLow,
+    required this.surfaceContainer,
+    required this.surfaceContainerHigh,
+    required this.surfaceContainerHighest,
+    required this.outline,
+    required this.outlineLight,
+    required this.outlineMedium,
+    required this.secondary,
+    required this.secondaryContainer,
+    required this.onSecondaryContainer,
+    required this.primaryContainer,
+    required this.onPrimaryContainer,
+    required this.error,
+    required this.onError,
+    required this.errorContainer,
+    required this.ccTileActiveBg,
+    required this.ccTileActiveText,
+    required this.ccPillInactiveBg,
+    required this.ccPillHoverBg,
+    required this.ccIconBoxInactiveBg,
   });
 
   final bool isDark;
@@ -76,6 +103,42 @@ class DuxThemeColors {
   final Color danger;
   final Color success;
 
+  /// Full M3 tonal container ladder, lowest to highest.
+  final Color surfaceContainerLowest;
+  final Color surfaceContainerLow;
+  final Color surfaceContainer;
+  final Color surfaceContainerHigh;
+  final Color surfaceContainerHighest;
+
+  /// M3 outline strengths. `outlineLight` only edges outer popout shells,
+  /// never inner cards.
+  final Color outline;
+  final Color outlineLight;
+  final Color outlineMedium;
+
+  final Color secondary;
+  final Color secondaryContainer;
+  final Color onSecondaryContainer;
+  final Color primaryContainer;
+  final Color onPrimaryContainer;
+  final Color error;
+  final Color onError;
+  final Color errorContainer;
+
+  /// Exact Control Center tokens (`Theme.qml` `ccTileActiveBg`,
+  /// `ccPillInactiveBg`, `ccPillHoverBg`, `ccIconBoxInactiveBg`).
+  final Color ccTileActiveBg;
+  final Color ccTileActiveText;
+  final Color ccPillInactiveBg;
+  final Color ccPillHoverBg;
+  final Color ccIconBoxInactiveBg;
+
+  /// Ink that stays legible on [fill]: near-black on light pastels, white on
+  /// deep fills.
+  static Color inkOn(Color fill) => fill.computeLuminance() > 0.5
+      ? const Color(0xFF141414)
+      : const Color(0xFFFFFFFF);
+
   static DuxThemeColors of(
     BuildContext context, {
     double frostOpacity = 0.76,
@@ -85,76 +148,111 @@ class DuxThemeColors {
     final theme = context.shellTheme;
     final isDark = theme.brightness == Brightness.dark;
     final alpha = frostOpacity.clamp(0.35, 0.98);
-    // Use KitStyle.accent(theme) so dynamic wallpaper HCT palette and user
-    // accent overrides flow automatically into Dux tonal surfaces.
+    // `KitStyle.accent` already resolves a wallpaper HCT palette or user
+    // palette override, so live accent adaptation flows in for free.
     final resolvedAccent = style.accent(theme);
     final accentSeed = resolvedAccent.a > 0
         ? resolvedAccent
         : const Color(0xFFA6E3A1);
 
-    if (isDark) {
-      // Warm wallpaper-tinted matte dark charcoal (`#252825` base shifted 6% toward accent)
-      final surface = Color.lerp(const Color(0xFF232624), accentSeed, 0.06)!;
-      final hoverSurface = Color.lerp(const Color(0xFF303531), accentSeed, 0.09)!;
-      final popoutSurface = Color.lerp(const Color(0xFF1A1D1B), accentSeed, 0.05)!;
-      final cardSurface = Color.lerp(const Color(0xFF252927), accentSeed, 0.07)!;
-      final primary = HSLColor.fromColor(accentSeed)
-          .withLightness(
-            HSLColor.fromColor(accentSeed).lightness.clamp(0.68, 0.80),
-          )
-          .toColor();
-      return DuxThemeColors(
-        isDark: true,
-        pillBg: surface.withValues(alpha: alpha),
-        pillHoverBg: hoverSurface.withValues(alpha: (alpha + 0.12).clamp(0.0, 0.96)),
-        pillActiveBg: Color.lerp(surface, primary, 0.24)!.withValues(alpha: 0.90),
-        pillBorder: borderless
-            ? const Color(0x10FFFFFF)
-            : const Color(0x28FFFFFF),
-        popoutBg: popoutSurface.withValues(alpha: 0.93),
-        popoutCardBg: cardSurface.withValues(alpha: 0.90),
-        popoutBorder: const Color(0x1FFFFFFF),
-        text: const Color(0xFFEBEEF0),
-        textMuted: const Color(0xFFA6B0AC),
-        primary: primary,
-        onPrimary: const Color(0xFF141815),
-        warning: const Color(0xFFF3C669),
-        danger: const Color(0xFFF38BA8),
-        success: const Color(0xFFA6E3A1),
-      );
-    }
+    // Stock M3 neutral containers, tinted a few percent toward the accent.
+    final tint = isDark ? 0.08 : 0.06;
+    Color step(int base) => Color.lerp(Color(base), accentSeed, tint)!;
+    final lowest = step(isDark ? 0xFF100E14 : 0xFFFFFFFF);
+    final low = step(isDark ? 0xFF1D1B20 : 0xFFF7F2FA);
+    final container = step(isDark ? 0xFF211F24 : 0xFFF3EDF7);
+    final high = step(isDark ? 0xFF2B292F : 0xFFECE6F0);
+    final highest = step(isDark ? 0xFF36343A : 0xFFE6E0E9);
 
-    // Light mode: crisp frosted warm-white tonal containers with deep AA-contrast accent
-    final surface = Color.lerp(const Color(0xFFF1F4F2), accentSeed, 0.08)!;
-    final hoverSurface = Color.lerp(const Color(0xFFE4EAE6), accentSeed, 0.12)!;
-    final popoutSurface = Color.lerp(const Color(0xFFF6F8F7), accentSeed, 0.05)!;
-    final cardSurface = Color.lerp(const Color(0xFFEAEFEA), accentSeed, 0.08)!;
-    final primary = HSLColor.fromColor(accentSeed)
-        .withLightness(
-          HSLColor.fromColor(accentSeed).lightness.clamp(0.30, 0.42),
-        )
-        .withSaturation(
-          HSLColor.fromColor(accentSeed).saturation.clamp(0.38, 0.65),
-        )
-        .toColor();
+    final seedHsl = HSLColor.fromColor(accentSeed);
+    final primary = isDark
+        ? seedHsl
+              .withLightness(seedHsl.lightness.clamp(0.68, 0.80))
+              .toColor()
+        : seedHsl
+              .withLightness(seedHsl.lightness.clamp(0.30, 0.42))
+              .withSaturation(seedHsl.saturation.clamp(0.38, 0.65))
+              .toColor();
+    final onPrimary = inkOn(primary);
+    final primaryContainer = isDark
+        ? Color.lerp(high, primary, 0.32)!
+        : Color.lerp(container, primary, 0.22)!;
+    final onPrimaryContainer = isDark
+        ? HSLColor.fromColor(primary)
+              .withLightness(0.90)
+              .withSaturation(0.55)
+              .toColor()
+        : HSLColor.fromColor(primary)
+              .withLightness(0.18)
+              .withSaturation(0.55)
+              .toColor();
+    final secondary = isDark
+        ? Color.lerp(primary, const Color(0xFFCCC2DC), 0.55)!
+        : Color.lerp(primary, const Color(0xFF625B71), 0.45)!;
+    final secondaryContainer = isDark
+        ? Color.lerp(container, secondary, 0.22)!
+        : Color.lerp(high, secondary, 0.18)!;
+    final onSecondaryContainer = isDark
+        ? Color.lerp(const Color(0xFFE6E0E9), secondary, 0.20)!
+        : Color.lerp(const Color(0xFF1D1B20), secondary, 0.25)!;
+
+    final outline = isDark
+        ? const Color(0xFF948F99)
+        : const Color(0xFF79747E);
+    final text = isDark
+        ? const Color(0xFFE6E0E9)
+        : const Color(0xFF1D1B20);
+    final textMuted = isDark
+        ? const Color(0xFFCAC4CF)
+        : const Color(0xFF49454F);
+
+    final error = isDark ? const Color(0xFFF2B8B5) : const Color(0xFFB3261E);
+    final onError = isDark
+        ? const Color(0xFF601410)
+        : const Color(0xFFFFFFFF);
+    final errorContainer = isDark
+        ? const Color(0xFF8C1D18)
+        : const Color(0xFFF9DEDC);
+
     return DuxThemeColors(
-      isDark: false,
-      pillBg: surface.withValues(alpha: (alpha + 0.06).clamp(0.55, 0.96)),
-      pillHoverBg: hoverSurface.withValues(alpha: 0.94),
-      pillActiveBg: Color.lerp(surface, primary, 0.18)!.withValues(alpha: 0.94),
+      isDark: isDark,
+      pillBg: container.withValues(alpha: alpha),
+      pillHoverBg: high.withValues(alpha: (alpha + 0.12).clamp(0.0, 0.96)),
+      pillActiveBg: secondaryContainer.withValues(alpha: 0.96),
       pillBorder: borderless
-          ? const Color(0x14000000)
-          : const Color(0x26000000),
-      popoutBg: popoutSurface.withValues(alpha: 0.95),
-      popoutCardBg: cardSurface.withValues(alpha: 0.92),
-      popoutBorder: const Color(0x1C000000),
-      text: const Color(0xFF1A1F1C),
-      textMuted: const Color(0xFF56625B),
+          ? const Color(0x10FFFFFF)
+          : outline.withValues(alpha: 0.28),
+      popoutBg: low.withValues(alpha: isDark ? 0.96 : 0.97),
+      popoutCardBg: container.withValues(alpha: isDark ? 0.90 : 0.92),
+      popoutBorder: outline.withValues(alpha: isDark ? 0.18 : 0.16),
+      text: text,
+      textMuted: textMuted,
       primary: primary,
-      onPrimary: const Color(0xFFF8FBF9),
-      warning: const Color(0xFFC27C10),
-      danger: const Color(0xFFC7365B),
-      success: const Color(0xFF287D49),
+      onPrimary: onPrimary,
+      warning: isDark ? const Color(0xFFFFB74D) : const Color(0xFFE65100),
+      danger: error,
+      success: isDark ? const Color(0xFF81C995) : const Color(0xFF2E7D32),
+      surfaceContainerLowest: lowest,
+      surfaceContainerLow: low,
+      surfaceContainer: container,
+      surfaceContainerHigh: high,
+      surfaceContainerHighest: highest,
+      outline: outline,
+      outlineLight: outline.withValues(alpha: 0.14),
+      outlineMedium: outline.withValues(alpha: 0.24),
+      secondary: secondary,
+      secondaryContainer: secondaryContainer,
+      onSecondaryContainer: onSecondaryContainer,
+      primaryContainer: primaryContainer,
+      onPrimaryContainer: onPrimaryContainer,
+      error: error,
+      onError: onError,
+      errorContainer: errorContainer,
+      ccTileActiveBg: primary,
+      ccTileActiveText: onPrimary,
+      ccPillInactiveBg: high,
+      ccPillHoverBg: highest,
+      ccIconBoxInactiveBg: highest,
     );
   }
 }
@@ -483,27 +581,36 @@ class DuxPopoutSurface extends StatelessWidget {
 /// Crisp geometric six-arm distro/snowflake launcher emblem (`launcherIcon: 'distro'`),
 /// matching the luminous violet-blue geometric mark in reference screenshots.
 class DuxDistroEmblem extends StatelessWidget {
-  const DuxDistroEmblem({this.size = 15.0, super.key});
+  const DuxDistroEmblem({this.size = 15.0, this.tint, super.key});
 
   final double size;
+
+  /// When supplied, the six arms draw in this colour instead of the default
+  /// blue/violet pair (used on primary-container fills such as the dock
+  /// launcher).
+  final Color? tint;
 
   @override
   Widget build(BuildContext context) {
     return SizedBox(
       width: size,
       height: size,
-      child: CustomPaint(painter: _DuxDistroEmblemPainter()),
+      child: CustomPaint(painter: _DuxDistroEmblemPainter(tint: tint)),
     );
   }
 }
 
 class _DuxDistroEmblemPainter extends CustomPainter {
+  const _DuxDistroEmblemPainter({this.tint});
+
+  final Color? tint;
+
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
     final r = size.shortestSide * 0.44;
-    const blue = Color(0xFF7EB6FF);
-    const violet = Color(0xFF8B7DFF);
+    final blue = tint ?? const Color(0xFF7EB6FF);
+    final violet = tint ?? const Color(0xFF8B7DFF);
 
     for (var i = 0; i < 6; i++) {
       final angle = i * (math.pi / 3.0) - math.pi / 6.0;

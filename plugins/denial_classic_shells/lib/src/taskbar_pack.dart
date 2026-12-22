@@ -296,13 +296,17 @@ final ShellManifest taskbarShellManifest = ShellManifest(
         kind: KitModNodeKind.column,
         gap: 0,
         align: 'stretch',
+        // Authentic Windows 11 23H2/24H2 Quick Settings compact height:
+        // 3x2 action tiles + brightness & volume sliders + 48px battery footer.
+        height: 368,
         children: <KitModNode>[
           KitModNode(
             id: 'win_cc_body',
-            kind: KitModNodeKind.column,
+            kind: KitModNodeKind.scroll,
             padding: 18,
             gap: 18,
             align: 'stretch',
+            flex: 1,
             children: <KitModNode>[
               editableCcTileGridNode(
                 id: 'win_cc_grid',
@@ -310,32 +314,27 @@ final ShellManifest taskbarShellManifest = ShellManifest(
                 layoutScope: 'windows',
                 columns: 3,
                 gap: 12,
-                cellHeight: 74.0,
-                paginated: false,
-                maxGridHeight: 162.0,
+                cellHeight: 68.0,
+                paginated: true,
+                maxItemsPerPage: 6,
+                // Authentic Windows 11 23H2/24H2 default: one 3x2 page of six
+                // quick actions. Extra actions are added from Edit mode, which
+                // paginates six per page.
                 defaultControls: const <String>[
                   'wifi',
                   'bluetooth',
                   'airplane',
-                  'focus',
                   'night',
+                  'focus',
                   'powermode',
-                  'vpn',
-                  'caffeine',
-                  'screenshot',
-                  'rotateLock',
                 ],
                 defaultTileSizes: const <String>[
                   'wifi:1x1',
                   'bluetooth:1x1',
                   'airplane:1x1',
-                  'focus:1x1',
                   'night:1x1',
+                  'focus:1x1',
                   'powermode:1x1',
-                  'vpn:1x1',
-                  'caffeine:1x1',
-                  'screenshot:1x1',
-                  'rotateLock:1x1',
                 ],
               ),
               const KitModNode(

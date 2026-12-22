@@ -1,10 +1,12 @@
-/// Optional standalone installable Denial bundle plugin providing the 7 classic
-/// desktop packs (`taskbar`, `gnome`, `plasma`, `cosmic`, `omarchy`, `capsule`,
-/// `material`) via Denial's `@Plugin()` / `@Provides(ShellNativeExtension)`
-/// composition.
+/// Optional standalone installable Denial bundle plugin providing the 6 classic
+/// desktop packs (`taskbar`, `gnome`, `plasma`, `cosmic`, `omarchy`, `capsule`)
+/// via Denial's `@Plugin()` / `@Provides(ShellNativeExtension)` composition.
 ///
-/// Each pack lives in its own self-contained file under `lib/src/` so any style
-/// can also be promoted to an independent plugin later.
+/// The `material` / `dms` style has been merged into `plugins/dux_shell`.
+/// Each style can also be upgraded in-place by installing its dedicated
+/// flagship 120Hz native UI plugin (`gnome_shell`, `plasma_shell`,
+/// `omarchy_shell`, `cosmic_shell`, `noctalia_shell`, `dux_shell`) at higher
+/// registration priority.
 ///
 /// Install/uninstall directly with Denial's plugin CLI:
 ///   denial-plugins add <repo-or-path> --path plugins/denial_classic_shells
@@ -18,7 +20,6 @@ import 'package:denial_sdk/composition.dart';
 import 'src/capsule_pack.dart';
 import 'src/cosmic_pack.dart';
 import 'src/gnome_pack.dart';
-import 'src/material_pack.dart';
 import 'src/omarchy_pack.dart';
 import 'src/plasma_pack.dart';
 import 'src/taskbar_pack.dart';
@@ -26,12 +27,11 @@ import 'src/taskbar_pack.dart';
 export 'src/capsule_pack.dart';
 export 'src/cosmic_pack.dart';
 export 'src/gnome_pack.dart';
-export 'src/material_pack.dart';
 export 'src/omarchy_pack.dart';
 export 'src/plasma_pack.dart';
 export 'src/taskbar_pack.dart';
 
-/// Compiled native Dart bundle plugin registering all 7 classic desktop packs.
+/// Compiled native Dart bundle plugin registering the 6 classic desktop packs.
 @Provides(ShellNativeExtension)
 final class DenialClassicShellsExtension implements ShellNativeExtension {
   const DenialClassicShellsExtension();
@@ -60,14 +60,15 @@ final class DenialClassicShellsExtension implements ShellNativeExtension {
       ..registerLook(kCosmicLook)
       ..registerLook(kOmarchyLook)
       ..registerLook(kNoctaliaLook)
-      ..registerLook(kDmsLook)
       ..registerPreset(kTaskbarPreset)
       ..registerPreset(kGnomePreset)
       ..registerPreset(kPlasmaPreset)
       ..registerPreset(kCosmicPreset)
       ..registerPreset(kOmarchyPreset)
-      ..registerPreset(kCapsulePreset)
-      ..registerPreset(kMaterialPreset);
+      ..registerPreset(kCapsulePreset);
+    ShellPreset.registerAlias('windows', 'taskbar');
+    ShellPreset.registerAlias('noctalia', 'capsule');
+    ShellPreset.registerAlias('caelestia', 'capsule');
     context.manifests
       ..registerBuiltin(taskbarShellManifest)
       ..registerBuiltin(gnomeShellManifest)
@@ -75,9 +76,7 @@ final class DenialClassicShellsExtension implements ShellNativeExtension {
       ..registerBuiltin(cosmicShellManifest)
       ..registerBuiltin(omarchyShellManifest)
       ..registerBuiltin(capsuleShellManifest)
-      ..registerBuiltin(materialShellManifest)
       ..registerAlias('windows', 'taskbar')
-      ..registerAlias('dms', 'material')
       ..registerAlias('noctalia', 'capsule')
       ..registerAlias('caelestia', 'capsule')
       ..registerAlias('hyprpanel', 'capsule')

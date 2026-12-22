@@ -26,6 +26,7 @@ import 'calendar_subscriptions_sheet.dart'
 import 'calendar_widget.dart'
     show calendarMonthCells, calendarMonthTitle, calendarShortWeekday;
 import 'fluent_calendar_agenda_views.dart';
+import 'fluent_quick_settings_atoms.dart' show fluentFooterTint;
 
 export 'fluent_calendar_agenda_views.dart' show FluentAgendaListAtom;
 
@@ -273,7 +274,7 @@ class _FluentCalendarFocusAtomState
             onTap: () => setState(() => _collapsed = !_collapsed),
             scale: Pressable.small,
             wash: true,
-            shape: BorderRadius.circular(5),
+            shape: BorderRadius.circular(4),
             child: Container(
               width: 28,
               height: 28,
@@ -281,7 +282,7 @@ class _FluentCalendarFocusAtomState
                 color: theme.colors.textPrimary.withValues(
                   alpha: dark ? 0.08 : 0.06,
                 ),
-                borderRadius: BorderRadius.circular(5),
+                borderRadius: BorderRadius.circular(4),
                 border: Border.all(
                   color: theme.colors.textPrimary.withValues(alpha: 0.10),
                   width: 0.8,
@@ -329,7 +330,7 @@ class _FluentCalendarFocusAtomState
               }),
               scale: Pressable.small,
               wash: true,
-              shape: BorderRadius.circular(5),
+              shape: BorderRadius.circular(4),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                 child: Text(
@@ -367,7 +368,7 @@ class _FluentCalendarFocusAtomState
       onTap: onTap,
       scale: Pressable.small,
       wash: true,
-      shape: BorderRadius.circular(5),
+      shape: BorderRadius.circular(4),
       child: SizedBox(
         width: 26,
         height: 26,
@@ -508,15 +509,13 @@ class _FluentCalendarFocusAtomState
   }) {
     final active = islandTimer.active;
     final left = active ? islandTimer.remaining(DateTime.now()) : Duration.zero;
-    final footerTint = dark
-        ? const Color(0xff000000).withValues(alpha: 0.24)
-        : const Color(0xff000000).withValues(alpha: 0.045);
+    final footerTint = fluentFooterTint(dark);
 
     return Container(
       height: 50,
       decoration: BoxDecoration(
         color: footerTint,
-        border: Border(top: BorderSide(color: hairline, width: 0.9)),
+        border: Border(top: BorderSide(color: hairline, width: 1.0)),
       ),
       padding: const EdgeInsets.symmetric(horizontal: 14),
       child: Row(
@@ -560,7 +559,7 @@ class _FluentCalendarFocusAtomState
                   islandTimer.add(const Duration(minutes: 5), DateTime.now()),
               scale: Pressable.small,
               wash: true,
-              shape: BorderRadius.circular(5),
+              shape: BorderRadius.circular(4),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                 child: Text(
@@ -579,7 +578,7 @@ class _FluentCalendarFocusAtomState
             onTap: _toggleFocusSession,
             scale: 0.96,
             wash: true,
-            shape: BorderRadius.circular(5),
+            shape: BorderRadius.circular(4),
             child: Container(
               height: 30,
               padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -589,7 +588,7 @@ class _FluentCalendarFocusAtomState
                     : theme.colors.textPrimary.withValues(
                         alpha: dark ? 0.10 : 0.08,
                       ),
-                borderRadius: BorderRadius.circular(5),
+                borderRadius: BorderRadius.circular(4),
                 border: Border.all(
                   color: active
                       ? accent.withValues(alpha: 0.4)
@@ -635,7 +634,7 @@ class _FluentCalendarFocusAtomState
       onTap: onTap,
       scale: Pressable.small,
       wash: true,
-      shape: BorderRadius.circular(5),
+      shape: BorderRadius.circular(4),
       child: Container(
         width: 26,
         height: 26,
@@ -643,7 +642,7 @@ class _FluentCalendarFocusAtomState
           color: theme.colors.textPrimary.withValues(
             alpha: dark ? 0.08 : 0.06,
           ),
-          borderRadius: BorderRadius.circular(5),
+          borderRadius: BorderRadius.circular(4),
           border: Border.all(
             color: theme.colors.textPrimary.withValues(alpha: 0.10),
             width: 0.8,

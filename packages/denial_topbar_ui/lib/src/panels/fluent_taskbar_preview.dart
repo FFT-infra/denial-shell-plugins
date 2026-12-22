@@ -94,6 +94,10 @@ class _FluentTaskbarPreviewStripState
   @override
   void dispose() {
     _clearEmphasis();
+    // The strip can be replaced by `showKitLayer` before this state disposes;
+    // release the hover bridge so the taskbar never believes the pointer is
+    // still inside a preview that no longer exists.
+    widget.onHoverChanged(false);
     super.dispose();
   }
 
@@ -167,37 +171,27 @@ class _FluentTaskbarPreviewStripState
     final bridgeTop = top + panelHeight;
     final bridgeHeight = (anchor.top - bridgeTop).clamp(0.0, 20.0).toDouble();
 
-    return Stack(
-      children: <Widget>[
-        if (bridgeHeight > 0)
-          Positioned(
-            left: left,
-            top: bridgeTop,
-            width: panelWidth,
-            height: bridgeHeight,
-            child: ShellInputRegion(
-              debugLabel: 'Windows Taskbar preview bridge',
-              child: MouseRegion(
-                onEnter: (_) => widget.onHoverChanged(true),
-                onExit: (_) => widget.onHoverChanged(false),
-                child: const ColoredBox(color: Color(0x00000000)),
-              ),
-            ),
-          ),
-        Positioned(
-          left: left,
-          top: top,
-          width: panelWidth,
-          height: panelHeight,
-          child: ShellInputRegion(
-            debugLabel: 'Windows Taskbar preview strip',
-            child: MouseRegion(
-              onEnter: (_) => widget.onHoverChanged(true),
-              onExit: (_) {
-                _clearEmphasis();
-                widget.onHoverChanged(false);
-              },
-              child: KitCard(
+    // One input region covers the card strip and the 8px gap above the
+    // taskbar, so moving the pointer from an app button into the preview never
+    // trips the strip's exit handler and schedules a close mid-travel.
+    return Positioned(
+      left: left,
+      top: top,
+      width: panelWidth,
+      height: panelHeight + bridgeHeight,
+      child: ShellInputRegion(
+        debugLabel: 'Windows Taskbar preview strip',
+        child: MouseRegion(
+          onEnter: (_) => widget.onHoverChanged(true),
+          onExit: (_) {
+            _clearEmphasis();
+            widget.onHoverChanged(false);
+          },
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              KitCard(
                 radius: 8,
                 tier: KitTier.popover,
                 elevation: 0.9,
@@ -253,10 +247,15 @@ class _FluentTaskbarPreviewStripState
                   ),
                 ),
               ),
-            ),
+              if (bridgeHeight > 0)
+                SizedBox(
+                  height: bridgeHeight,
+                  child: const ColoredBox(color: Color(0x00000000)),
+                ),
+            ],
           ),
         ),
-      ],
+      ),
     );
   }
 }
@@ -311,7 +310,7 @@ class _FluentWindowPreviewCardState extends State<_FluentWindowPreviewCard> {
         onTap: widget.onActivate,
         scale: 0.985,
         wash: true,
-        shape: BorderRadius.circular(6),
+        shape: BorderRadius.circular(8),
         semanticLabel: title,
         child: Container(
           width: widget.width,
@@ -321,7 +320,7 @@ class _FluentWindowPreviewCardState extends State<_FluentWindowPreviewCard> {
             color: widget.hovered
                 ? ink.withValues(alpha: dark ? 0.11 : 0.07)
                 : ink.withValues(alpha: dark ? 0.04 : 0.025),
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(8),
             border: Border.all(
               color: widget.active || widget.hovered
                   ? accent.withValues(alpha: widget.hovered ? 0.78 : 0.45)

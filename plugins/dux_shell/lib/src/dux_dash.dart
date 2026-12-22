@@ -127,6 +127,18 @@ class _DuxDashPanelState extends ConsumerState<DuxDashPanel> {
   }
 
   @override
+  void didUpdateWidget(covariant DuxDashPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Requested tabs arrive as surface local state when the clock or the
+    // weather pill opens DDash, so follow the new tab without a restart.
+    if (widget.initialTab != oldWidget.initialTab &&
+        widget.initialTab != _tab) {
+      _prevTab = _tab;
+      _tab = widget.initialTab;
+    }
+  }
+
+  @override
   void initState() {
     super.initState();
     _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
@@ -168,28 +180,17 @@ class _DuxDashPanelState extends ConsumerState<DuxDashPanel> {
       closeKitPanel();
       return KeyEventResult.handled;
     }
-    if (key == LogicalKeyboardKey.digit1) {
-      _selectTab(0);
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.digit2) {
-      _selectTab(1);
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.digit3) {
-      _selectTab(2);
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.digit4) {
-      _selectTab(3);
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.digit5) {
-      _selectTab(4);
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.digit6) {
-      _selectTab(5);
+    const digits = <LogicalKeyboardKey>[
+      LogicalKeyboardKey.digit1,
+      LogicalKeyboardKey.digit2,
+      LogicalKeyboardKey.digit3,
+      LogicalKeyboardKey.digit4,
+      LogicalKeyboardKey.digit5,
+      LogicalKeyboardKey.digit6,
+    ];
+    final digit = digits.indexOf(key);
+    if (digit >= 0) {
+      _selectTab(digit);
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.tab) {

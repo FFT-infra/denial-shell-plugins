@@ -166,7 +166,7 @@ class _FluentWinXMenuAtomState extends ConsumerState<FluentWinXMenuAtom> {
       onTap: () => _runAction(item.id),
       scale: 0.985,
       wash: true,
-      shape: BorderRadius.circular(5),
+      shape: BorderRadius.circular(4),
       child: Container(
         height: indent ? 30 : 32,
         padding: EdgeInsets.only(
@@ -176,7 +176,7 @@ class _FluentWinXMenuAtomState extends ConsumerState<FluentWinXMenuAtom> {
         decoration: isPowerToggle && _powerExpanded
             ? BoxDecoration(
                 color: fg.withValues(alpha: dark ? 0.08 : 0.05),
-                borderRadius: BorderRadius.circular(5),
+                borderRadius: BorderRadius.circular(4),
               )
             : null,
         child: Row(

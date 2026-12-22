@@ -48,17 +48,10 @@ _packs = <({String presetId, String lookId, String zhLabel, KitShellArchetype ar
     zhLabel: '极简悬浮胶囊',
     archetype: KitShellArchetype.noctalia,
   ),
-  (
-    presetId: 'material',
-    lookId: 'dms',
-    zhLabel: '壁纸动态配色',
-    archetype: KitShellArchetype.dms,
-  ),
 ];
 
 const Map<String, String> _aliases = <String, String>{
   'windows': 'taskbar',
-  'dms': 'material',
   'noctalia': 'capsule',
   'caelestia': 'capsule',
   'hyprpanel': 'capsule',

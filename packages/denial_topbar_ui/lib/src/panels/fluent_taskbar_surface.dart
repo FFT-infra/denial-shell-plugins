@@ -614,70 +614,138 @@ class _FluentTaskbarSurfaceState extends ConsumerState<FluentTaskbarSurface> {
         ? const Color(0xFF202020).withValues(alpha: 0.72)
         : const Color(0xFFF3F3F3).withValues(alpha: 0.70);
 
-    final mainStrip = SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          _WindowsStartButton(
-            dark: dark,
-            ink: ink,
-            zh: zh,
-            onTap: () => _toggleSlot(
-              'launcherPanel',
-              fallbackActionId: 'omni_launcher.toggle',
-            ),
-            onSecondaryTap: () => _toggleSlot('launcherContextMenu'),
-          ),
-          if (_showSearchPill) ...<Widget>[
-            const SizedBox(width: 4),
-            const TaskbarSearchPillAtom(),
-          ],
-          const SizedBox(width: 4),
-          const TaskbarTaskViewAtom(),
-          if (_alignLeft) ...<Widget>[
-            const SizedBox(width: 4),
-            const TaskbarWidgetsButtonAtom(),
-          ],
-          const SizedBox(width: 4),
-          for (final item in items) ...<Widget>[
-            DecoratedBox(
-              decoration: _fileDropHoverAppId == item.appId
-                  ? BoxDecoration(
-                      color: accent.withValues(alpha: 0.28),
-                      borderRadius: BorderRadius.circular(6),
-                    )
-                  : const BoxDecoration(),
-              child: _FluentTaskbarAppButton(
-                key: _keyForApp(item.appId),
-                item: item,
-                services: widget.services,
-                accent: accent,
+    // The centered group is centred on the bar itself (as Windows 11 does),
+    // yet still scrolls horizontally once pinned apps outgrow the free space.
+    final mainStrip = LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minWidth: constraints.maxWidth),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: <Widget>[
+              _WindowsStartButton(
                 dark: dark,
                 ink: ink,
-                onTap: () => _handleAppClick(item, openWindows, appByKey),
-                onMiddleTap: () {
-                  _dismissPreview();
-                  _launchNewInstance(item, appByKey);
-                },
-                onSecondaryTap: () => _showAppContextMenu(
-                  item: item,
-                  openWindows: openWindows,
-                  appByKey: appByKey,
-                  currentPins: effectivePins,
-                  zh: zh,
+                zh: zh,
+                onTap: () => _toggleSlot(
+                  'launcherPanel',
+                  fallbackActionId: 'omni_launcher.toggle',
                 ),
-                onHoverChanged: (entering) => _onButtonHover(item, entering),
-                onDragStarted: _dismissPreview,
-                onAcceptReorder: (sourceAppId) => _persistPins(
-                  reorderFluentTaskbarPins(effectivePins, sourceAppId, item.appId),
-                ),
+                onSecondaryTap: () => _toggleSlot('launcherContextMenu'),
               ),
-            ),
-            const SizedBox(width: 2),
-          ],
-        ],
+              if (_showSearchPill) ...<Widget>[
+                const SizedBox(width: 4),
+                const TaskbarSearchPillAtom(),
+              ],
+              const SizedBox(width: 4),
+              const TaskbarTaskViewAtom(),
+              if (_alignLeft) ...<Widget>[
+                const SizedBox(width: 4),
+                const TaskbarWidgetsButtonAtom(),
+              ],
+              const SizedBox(width: 4),
+              for (final item in items) ...<Widget>[
+                DecoratedBox(
+                  decoration: _fileDropHoverAppId == item.appId
+                      ? BoxDecoration(
+                          color: accent.withValues(alpha: 0.28),
+                          borderRadius: BorderRadius.circular(4),
+                        )
+                      : const BoxDecoration(),
+                  child: _FluentTaskbarAppButton(
+                    key: _keyForApp(item.appId),
+                    item: item,
+                    services: widget.services,
+                    accent: accent,
+                    dark: dark,
+                    ink: ink,
+                    onTap: () => _handleAppClick(item, openWindows, appByKey),
+                    onMiddleTap: () {
+                      _dismissPreview();
+                      _launchNewInstance(item, appByKey);
+                    },
+                    onSecondaryTap: () => _showAppContextMenu(
+                      item: item,
+                      openWindows: openWindows,
+                      appByKey: appByKey,
+                      currentPins: effectivePins,
+                      zh: zh,
+                    ),
+                    onHoverChanged: (entering) => _onButtonHover(item, entering),
+                    onDragStarted: _dismissPreview,
+                    onAcceptReorder: (sourceAppId) => _persistPins(
+                      reorderFluentTaskbarPins(effectivePins, sourceAppId, item.appId),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 2),
+              ],
+            ],
+          ),
+        ),
       ),
+    );
+
+    final trayCluster = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        if (trayItems.isNotEmpty)
+          ValueListenableBuilder<String?>(
+            valueListenable: kitOpenPanel,
+            builder: (context, openId, _) {
+              final trayOpen = openId == kFluentTrayOverflowPanelId;
+              return Pressable(
+                key: _trayChevronKey,
+                onTap: () {
+                  _dismissPreview();
+                  toggleFluentTrayOverflow(
+                    ref: ref,
+                    services: widget.services,
+                    anchorKey: _trayChevronKey,
+                    monitorId: KitModPanelScope.of(context).output?.monitorId,
+                  );
+                },
+                scale: 0.94,
+                wash: true,
+                shape: BorderRadius.circular(4),
+                semanticLabel: zh
+                    ? '显示隐藏的系统托盘图标'
+                    : 'Show hidden tray icons',
+                child: Container(
+                  width: 28,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: trayOpen
+                        ? ink.withValues(alpha: dark ? 0.14 : 0.09)
+                        : null,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Center(
+                    child: AnimatedRotation(
+                      duration: const Duration(milliseconds: 160),
+                      curve: const Cubic(0.1, 0.9, 0.2, 1.0),
+                      turns: trayOpen ? 0.5 : 0.0,
+                      child: Icon(
+                        KitIcons.chevronUp,
+                        size: 13,
+                        color: ink.withValues(alpha: 0.80),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        const TaskbarImeAtom(),
+        const SizedBox(width: 2),
+        TaskbarQuickPillAtom(services: widget.services),
+        const SizedBox(width: 2),
+        const TaskbarClockStackedAtom(),
+        const SizedBox(width: 2),
+        const TaskbarShowDesktopAtom(),
+      ],
     );
 
     return ApplicationDropTarget(
@@ -699,7 +767,7 @@ class _FluentTaskbarSurfaceState extends ConsumerState<FluentTaskbarSurface> {
                     : (dark
                           ? const Color(0xFFFFFFFF).withValues(alpha: 0.09)
                           : const Color(0xFF000000).withValues(alpha: 0.09)),
-                width: (fileDropHovered || _crossDragHovered) ? 1.5 : 0.9,
+                width: (fileDropHovered || _crossDragHovered) ? 1.5 : 1.0,
               ),
             ),
           ),
@@ -712,79 +780,18 @@ class _FluentTaskbarSurfaceState extends ConsumerState<FluentTaskbarSurface> {
                   alignment: Alignment.centerLeft,
                   child: TaskbarWidgetsButtonAtom(),
                 ),
-              Align(
-                alignment: _alignLeft ? Alignment.centerLeft : Alignment.center,
-                child: Padding(
-                  padding: _alignLeft
-                      ? const EdgeInsets.only(right: 240)
-                      : const EdgeInsets.symmetric(horizontal: 220),
-                  child: mainStrip,
+              Padding(
+                padding: _alignLeft
+                    ? const EdgeInsets.only(left: 10, right: 240)
+                    : const EdgeInsets.symmetric(horizontal: 236),
+                child: Align(
+                  alignment: _alignLeft
+                      ? Alignment.centerLeft
+                      : Alignment.center,
+                  child: ClipRect(child: mainStrip),
                 ),
               ),
-              Align(
-                alignment: Alignment.centerRight,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    if (trayItems.isNotEmpty)
-                      ValueListenableBuilder<String?>(
-                        valueListenable: kitOpenPanel,
-                        builder: (context, openId, _) {
-                          final trayOpen = openId == kFluentTrayOverflowPanelId;
-                          return Pressable(
-                            key: _trayChevronKey,
-                            onTap: () {
-                              _dismissPreview();
-                              toggleFluentTrayOverflow(
-                                ref: ref,
-                                services: widget.services,
-                                anchorKey: _trayChevronKey,
-                                monitorId: KitModPanelScope.of(
-                                  context,
-                                ).output?.monitorId,
-                              );
-                            },
-                            scale: 0.94,
-                            wash: true,
-                            shape: BorderRadius.circular(5),
-                            semanticLabel: zh
-                                ? '显示隐藏的系统托盘图标'
-                                : 'Show hidden tray icons',
-                            child: Container(
-                              width: 28,
-                              height: 38,
-                              decoration: BoxDecoration(
-                                color: trayOpen
-                                    ? ink.withValues(alpha: dark ? 0.14 : 0.09)
-                                    : null,
-                                borderRadius: BorderRadius.circular(5),
-                              ),
-                              child: Center(
-                                child: AnimatedRotation(
-                                  duration: const Duration(milliseconds: 160),
-                                  curve: const Cubic(0.1, 0.9, 0.2, 1.0),
-                                  turns: trayOpen ? 0.5 : 0.0,
-                                  child: Icon(
-                                    KitIcons.chevronUp,
-                                    size: 13,
-                                    color: ink.withValues(alpha: 0.80),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    const TaskbarImeAtom(),
-                    const SizedBox(width: 2),
-                    TaskbarQuickPillAtom(services: widget.services),
-                    const SizedBox(width: 2),
-                    const TaskbarClockStackedAtom(),
-                    const SizedBox(width: 2),
-                    const TaskbarShowDesktopAtom(),
-                  ],
-                ),
-              ),
+              Align(alignment: Alignment.centerRight, child: trayCluster),
             ],
           ),
         ),
@@ -825,7 +832,7 @@ class _WindowsStartButton extends StatelessWidget {
             onTap: onTap,
             scale: 0.88,
             wash: true,
-            shape: BorderRadius.circular(5),
+            shape: BorderRadius.circular(4),
             semanticLabel:
                 zh ? '开始菜单（右键打开 Win+X）' : 'Start (right-click for Win+X)',
             child: Container(
@@ -837,7 +844,7 @@ class _WindowsStartButton extends StatelessWidget {
                           ? const Color(0xFFFFFFFF).withValues(alpha: 0.11)
                           : const Color(0xFFFFFFFF).withValues(alpha: 0.72))
                     : null,
-                borderRadius: BorderRadius.circular(5),
+                borderRadius: BorderRadius.circular(4),
                 border: active
                     ? Border.all(
                         color: ink.withValues(alpha: dark ? 0.10 : 0.08),
@@ -985,7 +992,7 @@ class _FluentTaskbarAppButtonState extends State<_FluentTaskbarAppButton> {
       height: 40,
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(5),
+        borderRadius: BorderRadius.circular(4),
         border: border,
       ),
       child: Stack(
@@ -1031,7 +1038,7 @@ class _FluentTaskbarAppButtonState extends State<_FluentTaskbarAppButton> {
                           ? const Color(0xFFFFFFFF).withValues(alpha: 0.06)
                           : const Color(0xFFFFFFFF).withValues(alpha: 0.48),
                       borderRadius: const BorderRadius.horizontal(
-                        right: Radius.circular(5),
+                        right: Radius.circular(4),
                       ),
                       border: Border.all(
                         color: ink.withValues(alpha: dark ? 0.12 : 0.09),
@@ -1068,7 +1075,7 @@ class _FluentTaskbarAppButtonState extends State<_FluentTaskbarAppButton> {
           onTap: widget.onTap,
           scale: 0.92,
           wash: false,
-          shape: BorderRadius.circular(5),
+          shape: BorderRadius.circular(4),
           semanticLabel: item.windowCount > 1
               ? '${item.title} (${item.windowCount})'
               : item.title,
@@ -1098,7 +1105,7 @@ class _FluentTaskbarAppButtonState extends State<_FluentTaskbarAppButton> {
                   height: 40,
                   decoration: BoxDecoration(
                     color: ink.withValues(alpha: dark ? 0.24 : 0.14),
-                    borderRadius: BorderRadius.circular(6),
+                    borderRadius: BorderRadius.circular(4),
                   ),
                   child: Center(
                     child: SizedBox.square(

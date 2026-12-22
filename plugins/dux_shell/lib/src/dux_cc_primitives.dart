@@ -12,17 +12,23 @@ abstract final class DuxCcMetrics {
   static const int defaultColumns = 7;
   static const double sheetPadding = 14.0;
   static const double gridGap = 8.0;
-  static const double tileHeight = 56.0;
-  static const double smallRowHeight = 42.0;
-  static const double iconBoxSize = 40.0;
-  static const double tilePadding = 8.0;
-  static const double pillRadius = 28.0;
-  static const double tileActiveRadius = 18.0;
-  static const double iconBoxActiveRadius = 13.0;
-  static const double pressRadius = 12.0;
+  static const double tileHeight = 64.0;
+  static const double smallRowHeight = 48.0;
+  static const double iconBoxSize = 46.0;
+  static const double tilePadding = 9.0;
+  static const double pillRadius = 32.0;
+  static const double tileActiveRadius = 22.0;
+  static const double iconBoxActiveRadius = 14.0;
+  static const double pressRadius = 14.0;
   static const double detailBandRadius = 20.0;
   static const double sliderTrackHeight = 24.0;
-  static const double sheetWidthDefault = 448.0;
+  static const double sliderActionSize = 44.0;
+  static const double sheetWidthDefault = 520.0;
+
+  /// `sheetWidthFor(columns)`: padding on both sides, one tile per column,
+  /// and the gaps between columns.
+  static double sheetWidthFor(int columns) =>
+      sheetPadding * 2 + columns * tileHeight + (columns - 1) * gridGap;
 }
 
 /// 1:1 translation of `Modules/ControlCenter/Widgets/CcTile.qml`.
@@ -110,12 +116,14 @@ class _DuxCcTileState extends State<DuxCcTile>
     final bodyActive = showsActive && !widget.hasIconBox;
 
     final bodyBg = !widget.available
-        ? c.popoutCardBg.withValues(alpha: 0.45)
+        ? c.ccPillInactiveBg.withValues(alpha: 0.45)
         : bodyActive
-        ? (_bodyHover ? c.primary.withValues(alpha: 0.90) : c.primary)
+        ? (_bodyHover
+              ? Color.lerp(c.ccTileActiveBg, const Color(0xFFFFFFFF), 0.08)!
+              : c.ccTileActiveBg)
         : (_bodyHover || widget.expanded
-              ? c.pillHoverBg.withValues(alpha: 0.96)
-              : c.popoutCardBg);
+              ? c.ccPillHoverBg
+              : c.ccPillInactiveBg);
 
     final bodyRadius = _bodyPressed
         ? DuxCcMetrics.pressRadius
@@ -126,21 +134,21 @@ class _DuxCcTileState extends State<DuxCcTile>
     final titleColor = !widget.available
         ? c.textMuted.withValues(alpha: 0.55)
         : bodyActive
-        ? c.onPrimary
+        ? c.ccTileActiveText
         : c.text;
     final subtitleColor = !widget.available
         ? c.textMuted.withValues(alpha: 0.45)
         : bodyActive
-        ? c.onPrimary.withValues(alpha: 0.78)
+        ? c.ccTileActiveText.withValues(alpha: 0.82)
         : c.textMuted;
 
+    // Authentic Dux tiles are borderless pure tonal M3; only edit and expand
+    // states draw an accent ring.
     final borderColor = widget.editMode
         ? c.primary.withValues(alpha: 0.65)
         : widget.expanded
         ? c.primary.withValues(alpha: 0.60)
-        : bodyActive
-        ? c.primary.withValues(alpha: 0.25)
-        : c.popoutBorder;
+        : const Color(0x00000000);
 
     Widget content;
     if (widget.small) {
@@ -148,16 +156,16 @@ class _DuxCcTileState extends State<DuxCcTile>
         child: BarGlyph(
           widget.icon,
           size: 16,
-          color: bodyActive ? c.onPrimary : c.text,
+          color: bodyActive ? c.ccTileActiveText : c.text,
         ),
       );
     } else if (widget.hasIconBox) {
       final boxBg = showsActive
-          ? (_boxHover ? c.primary.withValues(alpha: 0.88) : c.primary)
-          : (_boxHover
-                ? c.text.withValues(alpha: 0.16)
-                : c.text.withValues(alpha: 0.08));
-      final boxIconColor = showsActive ? c.onPrimary : c.text;
+          ? (_boxHover
+                ? Color.lerp(c.ccTileActiveBg, const Color(0xFFFFFFFF), 0.08)!
+                : c.ccTileActiveBg)
+          : (_boxHover ? c.ccPillHoverBg : c.ccIconBoxInactiveBg);
+      final boxIconColor = showsActive ? c.ccTileActiveText : c.text;
       final boxRadius = _boxPressed
           ? 10.0
           : showsActive
@@ -232,17 +240,8 @@ class _DuxCcTileState extends State<DuxCcTile>
                 ],
               ),
             ),
-            const SizedBox(width: 4),
-            AnimatedRotation(
-              turns: widget.expanded ? 0.25 : 0.0,
-              duration: DuxBarMetrics.fastSpatial,
-              curve: Curves.easeOutCubic,
-              child: BarGlyph(
-                KitIcons.chevronRight,
-                size: 11,
-                color: widget.expanded ? c.primary : c.textMuted,
-              ),
-            ),
+            // Upstream CcTile draws no chevron: the icon box toggles, the body
+            // opens the inline detail band.
           ],
         ),
       );
@@ -254,7 +253,7 @@ class _DuxCcTileState extends State<DuxCcTile>
             BarGlyph(
               widget.icon,
               size: 17,
-              color: bodyActive ? c.onPrimary : c.text,
+              color: bodyActive ? c.ccTileActiveText : c.text,
             ),
             const SizedBox(width: 11),
             Expanded(
@@ -346,10 +345,14 @@ class _DuxCcTileState extends State<DuxCcTile>
                       decoration: BoxDecoration(
                         color: bodyBg,
                         borderRadius: BorderRadius.circular(bodyRadius),
-                        border: Border.all(
-                          color: borderColor,
-                          width: widget.editMode || widget.expanded ? 1.2 : 1.0,
-                        ),
+                        border: borderColor.a > 0
+                            ? Border.all(
+                                color: borderColor,
+                                width: widget.editMode || widget.expanded
+                                    ? 1.2
+                                    : 1.0,
+                              )
+                            : null,
                       ),
                       child: content,
                     ),
@@ -361,7 +364,7 @@ class _DuxCcTileState extends State<DuxCcTile>
                             painter: DuxStateLayerPainter(
                               origin: _rippleOrigin,
                               progress: _rippleCtrl.value,
-                              color: bodyActive ? c.onPrimary : c.text,
+                              color: bodyActive ? c.ccTileActiveText : c.text,
                               hovered: _bodyHover,
                               pressed: _bodyPressed,
                             ),
@@ -433,7 +436,7 @@ class _DuxCcTileState extends State<DuxCcTile>
           child: BarGlyph(
             icon,
             size: 9,
-            color: danger ? c.onPrimary : c.text,
+            color: danger ? c.onError : c.text,
           ),
         ),
       ),
@@ -504,7 +507,7 @@ class _DuxCcSliderRowState extends State<DuxCcSliderRow> {
           }
         },
         child: SizedBox(
-          height: DuxCcMetrics.smallRowHeight,
+          height: DuxCcMetrics.sliderActionSize,
           child: Row(
             children: <Widget>[
               MouseRegion(
@@ -517,21 +520,20 @@ class _DuxCcSliderRowState extends State<DuxCcSliderRow> {
                   onTap: widget.enabled ? widget.onIconTap : null,
                   child: AnimatedContainer(
                     duration: DuxBarMetrics.fastSpatial,
-                    width: DuxCcMetrics.smallRowHeight,
-                    height: DuxCcMetrics.smallRowHeight,
+                    width: DuxCcMetrics.sliderActionSize,
+                    height: DuxCcMetrics.sliderActionSize,
                     decoration: BoxDecoration(
                       color: widget.muted
-                          ? c.popoutCardBg
+                          ? c.ccPillInactiveBg
                           : _iconHover
-                          ? c.pillHoverBg
-                          : c.popoutCardBg,
+                          ? c.ccPillHoverBg
+                          : c.ccPillInactiveBg,
                       shape: BoxShape.circle,
-                      border: Border.all(color: c.popoutBorder),
                     ),
                     child: Center(
                       child: BarGlyph(
                         widget.icon,
-                        size: 16,
+                        size: 17,
                         color: !widget.enabled || widget.muted
                             ? c.textMuted
                             : c.text,
@@ -587,13 +589,12 @@ class _DuxCcSliderRowState extends State<DuxCcSliderRow> {
                               setState(() => _dragValue = null);
                             },
                       child: Container(
-                        height: DuxCcMetrics.smallRowHeight,
+                        height: DuxCcMetrics.sliderTrackHeight,
                         decoration: BoxDecoration(
-                          color: c.popoutCardBg,
+                          color: c.surfaceContainerHighest,
                           borderRadius: BorderRadius.circular(
-                            DuxCcMetrics.smallRowHeight / 2,
+                            DuxCcMetrics.sliderTrackHeight / 2,
                           ),
-                          border: Border.all(color: c.popoutBorder),
                         ),
                         clipBehavior: Clip.antiAlias,
                         child: Stack(
@@ -605,10 +606,10 @@ class _DuxCcSliderRowState extends State<DuxCcSliderRow> {
                               child: Container(
                                 decoration: BoxDecoration(
                                   color: widget.enabled
-                                      ? c.primary
+                                      ? (widget.muted ? c.danger : c.primary)
                                       : c.textMuted.withValues(alpha: 0.35),
                                   borderRadius: BorderRadius.circular(
-                                    DuxCcMetrics.smallRowHeight / 2,
+                                    DuxCcMetrics.sliderTrackHeight / 2,
                                   ),
                                 ),
                               ),
@@ -620,14 +621,13 @@ class _DuxCcSliderRowState extends State<DuxCcSliderRow> {
                                   const Spacer(),
                                   Container(
                                     padding: const EdgeInsets.symmetric(
-                                      horizontal: 5,
+                                      horizontal: 6,
                                       vertical: 1,
                                     ),
                                     decoration: (!widget.muted && v > 0.42 && v < 0.85)
                                         ? BoxDecoration(
-                                            color: c.popoutBg.withValues(
-                                              alpha: 0.72,
-                                            ),
+                                            color: c.surfaceContainerLowest
+                                                .withValues(alpha: 0.72),
                                             borderRadius: BorderRadius.circular(
                                               6,
                                             ),
@@ -666,13 +666,12 @@ class _DuxCcSliderRowState extends State<DuxCcSliderRow> {
                   child: AnimatedContainer(
                     duration: DuxBarMetrics.fastSpatial,
                     width: 28,
-                    height: DuxCcMetrics.smallRowHeight,
+                    height: DuxCcMetrics.sliderActionSize,
                     decoration: BoxDecoration(
-                      color: widget.expanded ? c.primary : c.popoutCardBg,
+                      color: widget.expanded
+                          ? c.secondaryContainer
+                          : c.ccPillInactiveBg,
                       borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: widget.expanded ? c.primary : c.popoutBorder,
-                      ),
                     ),
                     child: Center(
                       child: BarGlyph(
@@ -680,7 +679,9 @@ class _DuxCcSliderRowState extends State<DuxCcSliderRow> {
                             ? KitIcons.chevronUp
                             : KitIcons.chevronDown,
                         size: 11,
-                        color: widget.expanded ? c.onPrimary : c.textMuted,
+                        color: widget.expanded
+                            ? c.onSecondaryContainer
+                            : c.textMuted,
                       ),
                     ),
                   ),
@@ -751,27 +752,23 @@ class _DuxCcUserTileState extends State<DuxCcUserTile> {
     final sub = uptime.isNotEmpty ? '$_host - $uptime' : _host;
 
     return SizedBox(
-      height: DuxCcMetrics.smallRowHeight,
+      height: DuxCcMetrics.iconBoxSize,
       child: Row(
         children: <Widget>[
           Container(
-            width: DuxCcMetrics.smallRowHeight,
-            height: DuxCcMetrics.smallRowHeight,
+            width: DuxCcMetrics.iconBoxSize,
+            height: DuxCcMetrics.iconBoxSize,
             decoration: BoxDecoration(
-              color: c.primary.withValues(alpha: 0.22),
+              color: c.primaryContainer,
               shape: BoxShape.circle,
-              border: Border.all(
-                color: c.primary.withValues(alpha: 0.55),
-                width: 1.2,
-              ),
             ),
             child: Center(
               child: Text(
                 initial,
                 style: TextStyle(
-                  fontSize: 16,
+                  fontSize: 17,
                   fontWeight: FontWeight.w700,
-                  color: c.primary,
+                  color: c.onPrimaryContainer,
                   decoration: TextDecoration.none,
                 ),
               ),

@@ -859,7 +859,7 @@ class _DuxControlCenterPanelState extends ConsumerState<DuxControlCenterPanel> {
     final pageDir = _pageIndex >= _prevPageIndex ? 1.0 : -1.0;
 
     return DuxPopoutSurface(
-      radius: 22,
+      radius: 24,
       padding: const EdgeInsets.all(DuxCcMetrics.sheetPadding),
       child: SingleChildScrollView(
         child: Column(

@@ -18,14 +18,19 @@ Denial Shell (`plugins/denial_shell`) is an external Denial plugin backed intern
 Denial Shell keeps the core lean while offering full extensibility without QuickJS:
 
 1. **Core shell (`plugins/denial_shell`)**: Ships only `mac` as the built-in default desktop shell.
-2. **Optional classic bundle (`plugins/denial_classic_shells`)**: One pure-Dart `@Plugin()` bundle providing the 7 classic desktop styles (`taskbar`, `gnome`, `plasma`, `cosmic`, `omarchy`, `capsule`, `material`) and legacy aliases.
-3. **Standalone native packs (`plugins/dux_shell`, `examples/plugins/denial_shader_pack`, third-party plugins)**: Equal on-demand `@Plugin()` folders implementing `@Provides(ShellNativeExtension)` (or `ShellNativeUiExtension` for custom Flutter widget atoms, window frames, and settings sections).
+2. **Optional classic bundle (`plugins/denial_classic_shells`)**: One pure-Dart `@Plugin()` bundle providing Windows 11 (`taskbar`) plus lightweight pure-Dart fallbacks for `gnome`, `plasma`, `cosmic`, `omarchy`, and `capsule` (`material` / `dms` merged into `dux_shell`).
+3. **Standalone flagship native packs (`plugins/dux_shell`, `plugins/gnome_shell`, `plugins/plasma_shell`, `plugins/omarchy_shell`, `plugins/cosmic_shell`, `plugins/noctalia_shell`, `examples/plugins/denial_shader_pack`, third-party plugins)**: Equal on-demand `@Plugin()` folders implementing `@Provides(ShellNativeExtension)` / `ShellNativeUiExtension` with 120Hz custom Flutter widget atoms, window frames, launchers, OSDs, and settings sections.
 4. **User-directory pure-JSON skins (`~/.config/denial/plugins/shells/<id>/`)**: Zero-code 4-JSON desktop packs (`pack.json`, `look.json`, `window_frame.json`, `manifest.json`) loaded and remixed through `desktop_pack_loader.dart` and `desktop_pack_composer.dart` with zero QuickJS runtime.
 
 | Plugin | Path | Description |
 |---|---|---|
-| `denial_classic_shells` | `plugins/denial_classic_shells` | Optional pure-Dart bundle with 7 classic styles: `taskbar` (alias `windows`), `gnome`, `plasma`, `cosmic`, `omarchy`, `capsule` (aliases `noctalia`, `caelestia`, `hyprpanel`, `axshell`, `clavis`), and `material` (alias `dms`) |
-| `dux_shell` | `plugins/dux_shell` | Standalone Flutter UI pack: independent capsule pill bar, 7-column Control Center, grouped notifications, interactive OSD, Niri gradient focus border |
+| `denial_classic_shells` | `plugins/denial_classic_shells` | Optional pure-Dart bundle providing Windows 11 Fluent 2 (`taskbar`, alias `windows`) and lightweight fallback definitions for `gnome`, `plasma`, `cosmic`, `omarchy`, and `capsule` |
+| `dux_shell` | `plugins/dux_shell` | Standalone 120Hz Flutter UI pack (absorbs `material` / `dms`): independent capsule pill bar, 7-column Control Center, DDash, App Drawer, floating Dock, grouped notifications, interactive OSD, Niri gradient focus border |
+| `gnome_shell` | `plugins/gnome_shell` | Standalone 120Hz GNOME 46/47/48 Adwaita pack: Activities dynamic workspace pills, inline accordion Quick Settings, centered dual-pane Date and Notifications popover, Activities Overview launcher, Adwaita OSD |
+| `plasma_shell` | `plugins/plasma_shell` | Standalone 120Hz KDE Plasma 6 Breeze pack: floating `defloatOnTouch` bottom panel, Icon-Only Task Manager, multi-tab Breeze System Tray applet, Kickoff launcher, Calendar and Notifications popover, Breeze OSD |
+| `omarchy_shell` | `plugins/omarchy_shell` | Standalone 120Hz Omarchy pack: 0px sharp monospace Waybar, 10 official live-switching color themes, keyboard-first `omarchy-menu` and Walker launcher, Mako notifications, SwayOSD |
+| `cosmic_shell` | `plugins/cosmic_shell` | Standalone 120Hz Pop!_OS COSMIC pack: libcosmic slate/teal top panel, multi-tab COSMIC Applets panel, Date and Notifications popover, Applications Library launcher, COSMIC OSD |
+| `noctalia_shell` | `plugins/noctalia_shell` | Standalone 120Hz Noctalia / Capsule (`capsule`) pack: concave-corner capsule bar, 396px full-height right drawer with live HCT wallpaper accents, audio spectrum visualizer, vitals rings, launcher, glowing capsule OSD |
 | `denial_shader_pack` | `examples/plugins/denial_shader_pack` | Minimal standalone GLSL `.frag` shader pack example |
 
 Every standalone plugin depends only on Layers 1-3 plus `denial_sdk` (and `denial_flutter_sdk` when providing UI), with zero dependency on `denial_topbar_ui`, `denial_dock_ui`, or `denial_shell`.

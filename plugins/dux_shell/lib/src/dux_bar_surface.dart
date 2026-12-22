@@ -4,7 +4,13 @@ import 'dart:io';
 import 'package:denial_design/kit_icons.dart' show BarGlyph, BarIcons, KitIcons;
 import 'package:denial_design/kit_l10n.dart' show kitIsChinese;
 import 'package:denial_design/kit_layer.dart'
-    show KitEdge, KitPanelAlign, KitPanelKind, kitSceneRect, showKitPanel;
+    show
+        KitEdge,
+        KitPanelAlign,
+        KitPanelKind,
+        kitOpenPanel,
+        kitSceneRect,
+        showKitPanel;
 import 'package:denial_design/kit_store.dart' show kitStore;
 import 'package:denial_flutter_sdk/services.dart' show ShellServices;
 import 'package:denial_flutter_sdk/state.dart'
@@ -35,6 +41,7 @@ import 'package:denial_services/shell_pack_helpers.dart'
     show cachedWeatherSummary;
 import 'dux_bar_popouts_extra.dart';
 import 'dux_bar_widgets_extra.dart';
+import 'dux_battery_meter.dart';
 import 'dux_dash.dart';
 import 'dux_dash_wellbeing.dart';
 import 'dux_popouts.dart';
@@ -257,6 +264,8 @@ class _DuxBarSurfaceState extends ConsumerState<DuxBarSurface> {
       KitRequests.send(KitRequests.notificationCentre);
     } else if (slot == 'primaryPanel') {
       KitRequests.send(KitRequests.controlCentre);
+    } else if (slot == 'launcherPanel') {
+      _dispatchAction('omni_launcher.toggle');
     }
   }
 
@@ -286,6 +295,39 @@ class _DuxBarSurfaceState extends ConsumerState<DuxBarSurface> {
     );
   }
 
+  /// Opens DDash. Once the manifest dashboard surface exists it wins, so the
+  /// clock and the dock dashboard button share one surface id and one toggle;
+  /// otherwise the clock-anchored popover is used.
+  void _toggleDashboardPopout(int tab, double hostExtent) {
+    final manifest = shellManifestRegistry.resolveActive(kitPreset.value);
+    final surface = manifest?.surfaceById('dux.dash');
+    if (surface != null) {
+      final sid = surface.id;
+      if (kitOpenPanel.value == sid) {
+        _dispatchAction('surface.close');
+        return;
+      }
+      // The requested tab travels as surface local state, which the `dux.dash`
+      // atom reads on build, so the clock and weather pills land on their tab.
+      _dispatchAction('surface.open', <String, Object?>{
+        'surfaceId': sid,
+        'initialTab': tab,
+      });
+      return;
+    }
+    _openAnchoredPopout(
+      panelId: 'dux.dash',
+      anchorKey: _clockKey,
+      width: 680,
+      align: KitPanelAlign.anchorCenter,
+      hostExtent: hostExtent,
+      builder: (_) => DuxDashPanel(
+        services: widget.services,
+        initialTab: tab,
+      ),
+    );
+  }
+
   Widget _buildWidget(
     BuildContext context,
     String id,
@@ -304,7 +346,8 @@ class _DuxBarSurfaceState extends ConsumerState<DuxBarSurface> {
           minimal: cfg.minimal,
           segmented: cfg.segmented,
           semanticLabel: 'Launcher',
-          onTap: () => _dispatchAction('omni_launcher.toggle'),
+          onTap: () => _toggleManifestSlot('launcherPanel'),
+          onSecondaryTap: () => _dispatchAction('omni_launcher.toggle'),
           child: switch (cfg.launcherIcon) {
             'search' => BarGlyph(BarIcons.search, size: 13.5, color: c.text),
             'denial' => BarGlyph(KitIcons.squareGrid, size: 13.5, color: c.primary),
@@ -343,14 +386,7 @@ class _DuxBarSurfaceState extends ConsumerState<DuxBarSurface> {
         return _DuxClockPill(
           key: _clockKey,
           cfg: cfg,
-          onTap: () => _openAnchoredPopout(
-            panelId: 'dux.dash',
-            anchorKey: _clockKey,
-            width: 680,
-            align: KitPanelAlign.anchorCenter,
-            hostExtent: totalBarHeight,
-            builder: (_) => DuxDashPanel(services: widget.services),
-          ),
+          onTap: () => _toggleDashboardPopout(0, totalBarHeight),
         );
 
       case 'notepad':
@@ -381,17 +417,7 @@ class _DuxBarSurfaceState extends ConsumerState<DuxBarSurface> {
       case 'weather':
         return _DuxWeatherPill(
           cfg: cfg,
-          onTap: () => _openAnchoredPopout(
-            panelId: 'dux.dash',
-            anchorKey: _clockKey,
-            width: 680,
-            align: KitPanelAlign.anchorCenter,
-            hostExtent: totalBarHeight,
-            builder: (_) => DuxDashPanel(
-              services: widget.services,
-              initialTab: 3,
-            ),
-          ),
+          onTap: () => _toggleDashboardPopout(3, totalBarHeight),
         );
 
       case 'tray':
@@ -1926,11 +1952,6 @@ class _DuxBatteryPill extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final c = DuxThemeColors.of(
-      context,
-      frostOpacity: cfg.frostOpacity,
-      borderless: cfg.borderless,
-    );
     final bat = ref.watch(services.battery);
     final plugged = ref.watch(
       upowerProvider.select((s) => s.snapshot?.onBattery == false),
@@ -1940,16 +1961,9 @@ class _DuxBatteryPill extends ConsumerWidget {
     if (cap != null) {
       DuxBatteryHistoryStore.record(cap, charging);
     }
-    final iconColor = charging
-        ? c.success
-        : (cap != null && cap <= 15)
-        ? c.danger
-        : (cap != null && cap <= 30)
-        ? c.warning
-        : c.text;
 
     return DuxBarPillSurface(
-      horizontalPadding: 9,
+      horizontalPadding: 8,
       pillHeight: cfg.pillHeight,
       frostOpacity: cfg.frostOpacity,
       blurSigma: cfg.blurSigma,
@@ -1958,26 +1972,11 @@ class _DuxBatteryPill extends ConsumerWidget {
       segmented: cfg.segmented,
       semanticLabel: 'Battery ${cap ?? 0}%',
       onTap: onTap,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          BarGlyph(
-            charging ? BarIcons.boltFill : BarIcons.battery75,
-            size: 13.5,
-            color: iconColor,
-          ),
-          const SizedBox(width: 5),
-          Text(
-            cap == null ? '--%' : '$cap%',
-            style: TextStyle(
-              fontSize: DuxBarMetrics.fontSize,
-              fontWeight: FontWeight.w500,
-              color: c.text,
-              fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
-              decoration: TextDecoration.none,
-            ),
-          ),
-        ],
+      child: DuxBatteryMeter(
+        level: cap,
+        charging: charging,
+        available: cap != null,
+        scale: (cfg.pillHeight / DuxBarMetrics.pillHeight).clamp(0.85, 1.15),
       ),
     );
   }

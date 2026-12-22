@@ -287,6 +287,21 @@ String? resolveFluentTaskbarDesktopDropAppId(
   return null;
 }
 
+/// Formats the stacked taskbar clock exactly as Windows 11 does: 24-hour
+/// `HH:mm` on the first line, and the regional short date below it
+/// (`M/d/yyyy` in en-US, `yyyy/M/d` in zh-CN).
+({String time, String date}) formatFluentTaskbarClock(
+  DateTime now, {
+  required bool zh,
+}) {
+  final hh = now.hour.toString().padLeft(2, '0');
+  final mm = now.minute.toString().padLeft(2, '0');
+  final date = zh
+      ? '${now.year}/${now.month}/${now.day}'
+      : '${now.month}/${now.day}/${now.year}';
+  return (time: '$hh:$mm', date: date);
+}
+
 /// Formats a raw keyboard/IME badge (e.g. `US`, `WE`, `PINYIN`, `ZH`) into the
 /// authentic Windows 11 system-tray IME indicator (`中` / `英` in Chinese,
 /// `CHN` / `ENG` in English).
