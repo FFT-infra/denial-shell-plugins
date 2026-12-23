@@ -23,6 +23,12 @@ void main() {
     'denial_shell_window_frames must provide ShellWindowFrame',
   );
   _expect(
+    pubspec.contains('denial_window_frame_ui:') &&
+        !pubspec.contains('denial_topbar_ui:') &&
+        !pubspec.contains('../../packs/'),
+    'denial_shell_window_frames must depend on lightweight denial_window_frame_ui rather than denial_topbar_ui or packs/*',
+  );
+  _expect(
     !corePubspec.contains('ShellWindowFrame') &&
         !coreContrib.contains('@Provides(ShellWindowFrame)'),
     'core denial_shell must NOT provide ShellWindowFrame by default',

@@ -9,11 +9,12 @@ Denial Shell (`plugins/denial_shell`) is an external Denial plugin organized as 
 | 1 | `denial_design` | Theme tokens, glass and shaders, motion curves, vendored icons and fonts, shared controls, settings core, default `KitLook.mac` |
 | 2 | `denial_services` | Headless probes, telemetry, audio spectrum, shared file thumbnails (`file_thumbs.dart`), pack helpers (`shell_pack_helpers.dart`), read-only evdev modifier probe (`evdev_modifier_probe.dart`), `detached_run`, `KitRequests`, `kitActions`, hooks, IPC |
 | 3 | `denial_module_engine` | Pure-Dart `KitModSpec` schema, expression evaluator, renderer, default `mac` manifest, JSON user-pack loader/composer, `@ExtensionPoint` `ShellNativeExtension` / `ShellNativeUiExtension` registries, pack SDK barrels (`shell_pack_sdk.dart`, `shell_pack_ui_sdk.dart`) |
+| 3 | `denial_window_frame_ui` | Lightweight persona-adaptive decorated window frame widgets, traffic light controls, quick-tile popovers, and window edge color probe (depends only on L1-L2 and `denial_flutter_sdk`) |
 | 4 | `denial_topbar_ui` | Menu Bar, Dynamic Island, Control and Notification Centres, Spotlight, Widgets, Overview, built-in Windows 11 Fluent 2 atoms, fallback overlay host (`BaseOverlayFallbackPolicy`), Settings UI |
 | 4 | `denial_dock_ui` | Dock, folder stacks, live window previews, Dock settings |
 | 4 | `packs/*` | Bundled desktop pack packages compiled into `denial_shell` with strict L1-L3 boundaries (no peer imports, no `@Plugin()` / `denial_plugin:` declarations) |
 | 5 | `denial_shell` | Unified `@Plugin()` entrypoint (`ShellSurface`, `ShellWorkArea`, `ShellAction`), bundling all 8 official desktops (`mac` + 7 `packs/*`) and also accepting external DI-injected `List<ShellNativeExtension>` plugins (leaves window frames untouched by default) |
-| 5 | `denial_shell_window_frames` | Optional opt-in `@Plugin()` providing `@Provides(ShellWindowFrame)` for per-desktop custom window borders (mutually exclusive with official `denial_window_frames`) |
+| 5 | `denial_shell_window_frames` | Optional opt-in `@Plugin()` providing `@Provides(ShellWindowFrame)` for per-desktop custom window borders via `denial_window_frame_ui` (mutually exclusive with official `denial_window_frames`; no dependency on `denial_topbar_ui` or `packs/*`) |
 
 ## Bundled Desktop Packs and External Extensions
 

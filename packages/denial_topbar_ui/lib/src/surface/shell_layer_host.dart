@@ -52,7 +52,7 @@ import 'bar_chrome_shell.dart';
 import 'desktop_canvas_guides_overlay.dart';
 import 'shell_fullscreen_reveal.dart';
 import 'shell_notification_banner_host.dart';
-import 'shell_window_color_probe.dart';
+import 'package:denial_window_frame_ui/denial_window_frame_ui.dart';
 import 'desktop_reveal_controller.dart';
 import 'desktop_visibility_gate.dart';
 import 'dock_minimize_genie_overlay.dart';

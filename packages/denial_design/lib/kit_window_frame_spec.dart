@@ -1002,9 +1002,9 @@ class KitWindowFrameSpec {
       'breeze' || 'plasma' || 'kde' => breeze,
       'adwaita' || 'gnome' => adwaita,
       'cosmic' => cosmic,
-      'niri' || 'niri_pills' => niri,
+      'niri' || 'niri_pills' || 'dux' => niri,
       'omarchy' => omarchy,
-      'capsule' => capsule,
+      'capsule' || 'noctalia' => capsule,
       'material' || 'dms' => materialTonal,
       _ => null,
     };

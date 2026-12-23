@@ -15,8 +15,6 @@ import 'package:denial_flutter_sdk/state.dart'
     show denialBridgeProvider, displayLayoutProvider;
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_flutter_sdk/window_frames.dart';
-import 'package:denial_module_engine/shell_native_ui_extensions.dart'
-    show shellNativeWindowFrames;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart' show HardwareKeyboard, KeyEvent;
 import 'package:flutter/widgets.dart';
@@ -32,14 +30,37 @@ import 'shell_window_frame_traffic_orb.dart';
 /// Unified data-driven decorated window frame implementing Denial's
 /// `ShellWindowFrame` contract.
 ///
+/// Custom native window frame builder callback supplied by an extension host.
+typedef ShellCustomWindowFrameBuilder =
+    Widget Function(
+      BuildContext context, {
+      required ShellWindowFrameContext frame,
+      required KitWindowFrameSpec spec,
+    });
+
+/// Lookup callback returning a custom native window frame entry for [specId].
+typedef ShellCustomWindowFrameLookup =
+    ({
+      ShellCustomWindowFrameBuilder builder,
+      bool includeDefaultResizeZones,
+    })?
+    Function(String specId);
+
 /// Renders exclusively from [KitStyle.effectiveWindowFrame] ([KitWindowFrameSpec])
 /// with zero preset/archetype branching, supporting solid fills, multi-stop
 /// gradients, Aero translucent gloss glass, 3D bevels, 9-slice bitmap skins,
 /// and arbitrary caption button placement/styles.
 class ShellPersonaWindowFrame extends ConsumerStatefulWidget {
-  const ShellPersonaWindowFrame({required this.frame, super.key});
+  const ShellPersonaWindowFrame({
+    required this.frame,
+    this.customFrameLookup,
+    this.customFrameListenable,
+    super.key,
+  });
 
   final ShellWindowFrameContext frame;
+  final ShellCustomWindowFrameLookup? customFrameLookup;
+  final Listenable? customFrameListenable;
 
   @override
   ConsumerState<ShellPersonaWindowFrame> createState() =>
@@ -94,8 +115,17 @@ class _ShellPersonaWindowFrameState
     kitWindowFrameOverride.addListener(_onStyleChanged);
     kitWindowAppRules.addListener(_onStyleChanged);
     kitWindowSampledColors.addListener(_onSampledColorsChanged);
-    shellNativeWindowFrames.addListener(_onStyleChanged);
+    widget.customFrameListenable?.addListener(_onStyleChanged);
     HardwareKeyboard.instance.addHandler(_onHardwareKey);
+  }
+
+  @override
+  void didUpdateWidget(covariant ShellPersonaWindowFrame oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.customFrameListenable != widget.customFrameListenable) {
+      oldWidget.customFrameListenable?.removeListener(_onStyleChanged);
+      widget.customFrameListenable?.addListener(_onStyleChanged);
+    }
   }
 
   @override
@@ -110,7 +140,7 @@ class _ShellPersonaWindowFrameState
     kitWindowFrameOverride.removeListener(_onStyleChanged);
     kitWindowAppRules.removeListener(_onStyleChanged);
     kitWindowSampledColors.removeListener(_onSampledColorsChanged);
-    shellNativeWindowFrames.removeListener(_onStyleChanged);
+    widget.customFrameListenable?.removeListener(_onStyleChanged);
     super.dispose();
   }
 
@@ -509,7 +539,12 @@ class _ShellPersonaWindowFrameState
     final theme = context.shellTheme;
     final style = kitStyle.value;
     final spec = style.effectiveWindowFrame;
-    final customFrame = _buildCustomNativeWindowFrame(context, frame, spec);
+    final customFrame = _buildCustomNativeWindowFrame(
+      context,
+      frame,
+      spec,
+      widget.customFrameLookup,
+    );
     if (customFrame != null) return customFrame;
     final accent = style.accent(theme);
     final sampledArgb = lookupWindowSampledColor(_window);
@@ -989,8 +1024,9 @@ Widget? _buildCustomNativeWindowFrame(
   BuildContext context,
   ShellWindowFrameContext frame,
   KitWindowFrameSpec spec,
+  ShellCustomWindowFrameLookup? lookup,
 ) {
-  final entry = shellNativeWindowFrames.entryFor(spec.id);
+  final entry = lookup?.call(spec.id);
   if (entry == null) return null;
   final child = entry.builder(context, frame: frame, spec: spec);
   if (!entry.includeDefaultResizeZones || !frame.interactive || frame.maximized) {

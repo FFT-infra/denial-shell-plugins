@@ -19,8 +19,7 @@ import 'package:denial_topbar_ui/src/panels/desktop_widget_drop.dart';
 import 'package:denial_topbar_ui/src/shell_power_profiles.dart';
 import 'package:denial_topbar_ui/src/surface/cross_surface_drag_ghost.dart';
 import 'package:denial_topbar_ui/src/surface/declarative_panel_layout.dart';
-import 'package:denial_topbar_ui/src/surface/shell_window_frame_tiling.dart';
-import 'package:denial_topbar_ui/src/surface/shell_window_frame_touch.dart';
+import 'package:denial_window_frame_ui/denial_window_frame_ui.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 

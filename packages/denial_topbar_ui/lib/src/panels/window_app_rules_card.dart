@@ -8,7 +8,7 @@ import 'package:denial_flutter_sdk/theme.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../surface/shell_window_color_probe.dart'
+import 'package:denial_window_frame_ui/denial_window_frame_ui.dart'
     show
         kitWindowAppRules,
         kitWindowSampledColors,

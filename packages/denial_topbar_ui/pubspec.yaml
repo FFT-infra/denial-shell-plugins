@@ -17,6 +17,8 @@ dependencies:
   denial_sdk: '0.0.0'
   denial_services:
     path: ../denial_services
+  denial_window_frame_ui:
+    path: ../denial_window_frame_ui
   flutter:
     sdk: flutter
   material_ui: ^1.14.0

@@ -314,7 +314,7 @@ void main() {
     'ShellRuntimeController must persist widget size under widgetSizeKey(id) and suppress compositor default notification banners even when a desktop pack claims notificationBanner',
   );
   final winFrameSrc = File(
-    'lib/src/surface/shell_window_frame.dart',
+    '../denial_window_frame_ui/lib/src/shell_window_frame.dart',
   ).readAsStringSync();
   _expect(
     !winFrameSrc.contains('WindowPlane.child('),

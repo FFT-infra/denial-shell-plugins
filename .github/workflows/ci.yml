@@ -10,6 +10,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  DENIAL_SDK_VERSION: '0.7.7'
+
 jobs:
   arch-and-tooling-checks:
     runs-on: ubuntu-latest
@@ -30,58 +33,69 @@ jobs:
     needs: arch-and-tooling-checks
     steps:
       - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - name: Cache Denial plugin-build-kit SDK and Pub cache
+        id: cache-denial-sdk
+        uses: actions/cache@v4
         with:
-          channel: stable
-          flutter-version: '3.47.5'
-          cache: true
-      - name: Resolve dependencies with CI SDK stubs
+          path: |
+            ~/.denial-sdk-v${{ env.DENIAL_SDK_VERSION }}
+            ~/.pub-cache
+          key: denial-sdk-${{ env.DENIAL_SDK_VERSION }}-amd64-v1
+          restore-keys: |
+            denial-sdk-${{ env.DENIAL_SDK_VERSION }}-amd64-
+      - name: Install real Denial plugin-build-kit SDK
         run: |
           set -eu
-          for d in packages/* packs/* plugins/*; do
+          SDK_DIR="$HOME/.denial-sdk-v${DENIAL_SDK_VERSION}"
+          FLUTTER_BIN="$SDK_DIR/usr/lib/denial/plugin-build-kit/flutter/bin/flutter"
+          DART_BIN="$SDK_DIR/usr/lib/denial/dart-sdk/bin/dart"
+          if [ ! -x "$FLUTTER_BIN" ] || [ ! -x "$DART_BIN" ]; then
+            rm -rf "$SDK_DIR"
+            mkdir -p "$SDK_DIR"
+            DEB_URL="https://github.com/denialwm/denial/releases/download/v${DENIAL_SDK_VERSION}/denial-plugin-manager_${DENIAL_SDK_VERSION}-1_amd64.deb"
+            echo "Downloading $DEB_URL"
+            curl -fsSL "$DEB_URL" -o /tmp/denial-plugin-manager.deb
+            dpkg-deb -x /tmp/denial-plugin-manager.deb "$SDK_DIR"
+            rm -f /tmp/denial-plugin-manager.deb
+          fi
+          ln -sfn "$SDK_DIR/usr/lib/denial/dart-sdk" \
+            "$SDK_DIR/usr/lib/denial/plugin-build-kit/flutter/bin/cache/dart-sdk"
+          echo "DENIAL_SDK_DIR=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "DENIAL_FLUTTER=$FLUTTER_BIN" >> "$GITHUB_ENV"
+          echo "DENIAL_DART=$DART_BIN" >> "$GITHUB_ENV"
+          "$DART_BIN" --version
+      - name: Resolve dependencies against real Denial SDK
+        run: |
+          set -eu
+          SDK_PKGS="$DENIAL_SDK_DIR/usr/lib/denial/plugin-build-kit/runtime/packages"
+          for d in packages/* packs/* plugins/* examples/plugins/*; do
             [ -f "$d/pubspec.yaml" ] || continue
-            cat > "$d/pubspec_overrides.yaml" <<'YAML'
+            cat > "$d/pubspec_overrides.yaml" <<YAML
           dependency_overrides:
             denial_flutter_sdk:
-              path: ../../tools/ci_sdk_stub
+              path: $SDK_PKGS/denial_flutter_sdk
             denial_sdk:
-              path: ../../tools/ci_denial_sdk_stub
+              path: $SDK_PKGS/denial_sdk
           YAML
             echo "== PUB GET $d"
-            (cd "$d" && flutter pub get)
+            (cd "$d" && "$DENIAL_FLUTTER" pub get)
           done
-          for d in examples/plugins/*; do
-            [ -f "$d/pubspec.yaml" ] || continue
-            cat > "$d/pubspec_overrides.yaml" <<'YAML'
-          dependency_overrides:
-            denial_flutter_sdk:
-              path: ../../../tools/ci_sdk_stub
-            denial_sdk:
-              path: ../../../tools/ci_denial_sdk_stub
-          YAML
-            echo "== PUB GET $d"
-            (cd "$d" && flutter pub get)
-          done
-      - name: Analyze standalone packs, plugins, and examples
+      - name: Analyze 100% of packages, packs, plugins, and examples
         run: |
           set -eu
           analyzed=0
-          for d in packs/* plugins/* examples/plugins/*; do
+          for d in packages/* packs/* plugins/* examples/plugins/*; do
             [ -f "$d/pubspec.yaml" ] || continue
-            if awk '/^[[:space:]]*denial_flutter_sdk:/{f=1} END{exit !f}' "$d/pubspec.yaml"; then
-              echo "== SKIP ANALYZE $d (uses full denial_flutter_sdk)"
-              continue
-            fi
             echo "== ANALYZE $d"
-            (cd "$d" && dart analyze)
+            (cd "$d" && "$DENIAL_DART" analyze lib)
             analyzed=$((analyzed + 1))
           done
-          echo "Pure-Dart packs/plugins/examples analyzed: $analyzed"
-          if [ "$analyzed" -lt 2 ]; then
-            echo "ERROR: expected >= 2 analyzed pure-Dart packs/examples, ran $analyzed" >&2
+          echo "Total packages/packs/plugins/examples analyzed with real Denial SDK: $analyzed"
+          if [ "$analyzed" -lt 15 ]; then
+            echo "ERROR: expected >= 15 analyzed units, ran $analyzed" >&2
             exit 1
           fi
-      - name: Run all pure-Dart package and pack tests
+      - name: Run all pure-Dart package, pack, and plugin tests
         run: |
           set -eu
           passed=0
@@ -96,12 +110,12 @@ jobs:
                 continue
               fi
               echo "== RUN $t"
-              (cd "$d" && dart "test/$(basename "$t")")
+              (cd "$d" && "$DENIAL_DART" "test/$(basename "$t")")
               passed=$((passed + 1))
             done
           done
-          echo "Pure-Dart package and plugin tests passed: $passed"
-          if [ "$passed" -lt 180 ]; then
-            echo "ERROR: expected >= 180 pure-Dart tests, ran $passed" >&2
+          echo "Pure-Dart package, pack, and plugin tests passed: $passed"
+          if [ "$passed" -lt 200 ]; then
+            echo "ERROR: expected >= 200 pure-Dart tests, ran $passed" >&2
             exit 1
           fi

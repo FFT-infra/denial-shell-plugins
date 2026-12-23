@@ -103,7 +103,9 @@ void main() {
   final fluentPreviewSrc = _read('lib/src/panels/fluent_taskbar_preview.dart');
   final fluentSurfaceSrc = _read('lib/src/panels/fluent_taskbar_surface.dart');
   final runtimeCtrlSrc = _read('lib/src/surface/shell_runtime_controller.dart');
-  final winFrameSrc = _read('lib/src/surface/shell_window_frame.dart');
+  final winFrameSrc = _read(
+    '../denial_window_frame_ui/lib/src/shell_window_frame.dart',
+  );
   final fsRevealSrc = _read('lib/src/surface/shell_fullscreen_reveal.dart');
   _expect(
     !fluentPreviewSrc.contains('shellPopupControllerProvider') &&

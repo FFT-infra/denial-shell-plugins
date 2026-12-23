@@ -1,40 +1,15 @@
 @Plugin()
 library;
 
-import 'package:cosmic_shell/cosmic_shell.dart' show CosmicShellNativeExtension;
 import 'package:denial_flutter_sdk/window_frames.dart';
 import 'package:denial_module_engine/kit_module_schema.dart'
-    show
-        ShellNativeExtension,
-        registerCoreShellManifests,
-        shellNativeExtensions;
+    show ShellNativeExtension, registerCoreShellManifests, shellNativeExtensions;
+import 'package:denial_module_engine/shell_native_ui_extensions.dart'
+    show shellNativeWindowFrames;
 import 'package:denial_sdk/composition.dart';
-import 'package:denial_topbar_ui/denial_topbar_ui.dart'
+import 'package:denial_window_frame_ui/denial_window_frame_ui.dart'
     show ShellPersonaFrameReach, ShellPersonaWindowFrame;
-import 'package:dux_shell/dux_shell.dart' show DuxShellNativeExtension;
 import 'package:flutter/widgets.dart';
-import 'package:gnome_shell/gnome_shell.dart' show GnomeShellNativeExtension;
-import 'package:noctalia_shell/noctalia_shell.dart'
-    show NoctaliaShellNativeExtension;
-import 'package:omarchy_shell/omarchy_shell.dart'
-    show OmarchyShellNativeExtension;
-import 'package:plasma_shell/plasma_shell.dart'
-    show PlasmaShellNativeExtension;
-import 'package:windows_shell/windows_shell.dart'
-    show WindowsShellNativeExtension;
-
-const List<ShellNativeExtension> _kBundledFrameExtensions =
-    <ShellNativeExtension>[
-      WindowsShellNativeExtension(),
-      DuxShellNativeExtension(),
-      GnomeShellNativeExtension(),
-      PlasmaShellNativeExtension(),
-      OmarchyShellNativeExtension(),
-      CosmicShellNativeExtension(),
-      NoctaliaShellNativeExtension(),
-    ];
-
-bool _frameBundledRegistered = false;
 
 /// Optional persona-adaptive decorated window frame plugin (`ShellWindowFrame`):
 /// macOS traffic lights, Windows 11 Fluent caption bar, or Omarchy monochrome
@@ -42,7 +17,9 @@ bool _frameBundledRegistered = false;
 ///
 /// Split out of `plugins/denial_shell` so default installs never modify window
 /// borders and remain compatible with Denial's built-in window frames or the
-/// official `denial_window_frames` plugin.
+/// official `denial_window_frames` plugin. Depends only on the lightweight
+/// `denial_window_frame_ui` package rather than the full `denial_topbar_ui`
+/// shell or desktop UI packs.
 @Provides(ShellWindowFrame)
 final class DenialShellWindowFrame implements ShellWindowFrame {
   const DenialShellWindowFrame({
@@ -78,15 +55,22 @@ final class DenialShellWindowFrame implements ShellWindowFrame {
   @override
   Widget build(BuildContext context, {required ShellWindowFrameContext frame}) {
     registerCoreShellManifests();
-    if (!_frameBundledRegistered) {
-      _frameBundledRegistered = true;
-      shellNativeExtensions.registerAll(_kBundledFrameExtensions);
-    }
     if (nativeExtensions.isNotEmpty) {
       shellNativeExtensions.registerAll(nativeExtensions);
     }
     shellNativeExtensions.applyAll();
-    return ShellPersonaWindowFrame(frame: frame);
+    return ShellPersonaWindowFrame(
+      frame: frame,
+      customFrameListenable: shellNativeWindowFrames,
+      customFrameLookup: (specId) {
+        final entry = shellNativeWindowFrames.entryFor(specId);
+        if (entry == null) return null;
+        return (
+          builder: entry.builder,
+          includeDefaultResizeZones: entry.includeDefaultResizeZones,
+        );
+      },
+    );
   }
 
   @override

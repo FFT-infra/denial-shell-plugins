@@ -21,6 +21,7 @@ import 'package:denial_flutter_sdk/surfaces.dart'
     show ShellServices, ShellSurfaceEnvironment;
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:denial_module_engine/kit_module_schema.dart';
+import 'package:denial_window_frame_ui/denial_window_frame_ui.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart' show HardwareKeyboard, KeyEvent;
 import 'package:flutter/widgets.dart';
@@ -28,11 +29,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../bar_settings.dart' show BarSettings, BarSide;
 import 'shell_manifest_work_area.dart' show resolveBarStripPanelEdge;
-import 'shell_window_color_probe.dart'
-    show kitWindowAppRules, kitWindowSampledColors, lookupWindowSampledColor;
-import 'shell_window_frame_tiling.dart';
-import 'shell_window_frame_touch.dart';
-import 'shell_window_frame_traffic_orb.dart';
 
 /// Output names currently revealing their top menu bar and fullscreen window
 /// titlebar in response to top-edge pointer hover or touch swipe.

@@ -14,6 +14,7 @@ const Map<String, int> _layerRank = <String, int>{
   'denial_design': 1,
   'denial_services': 2,
   'denial_module_engine': 3,
+  'denial_window_frame_ui': 3,
   'denial_topbar_ui': 4,
   'denial_dock_ui': 4,
   'denial_shell': 5,
