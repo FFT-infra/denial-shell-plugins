@@ -161,9 +161,13 @@ class _WindowSwitcherOverlayHostState
   ui.KeyDataCallback? _prevOnKeyData;
   ui.KeyDataCallback? _boundRawKeyHandler;
   final EvdevModifierProbe _evdevProbe = EvdevModifierProbe();
+  EvdevModifierMask _evdevMask = EvdevModifierMask.altOrSuper;
   Timer? _evdevPollTimer;
   bool _sawEvdevModifierHeld = false;
 
+  /// Frozen MRU window ID order captured when the switcher session starts so
+  /// focus capture while open never shuffles icons mid-switch.
+  List<int> _sessionOrder = const <int>[];
   List<DenialWindow> _activeWindows = const <DenialWindow>[];
   int _activeIndex = 0;
 
@@ -234,14 +238,30 @@ class _WindowSwitcherOverlayHostState
     _evdevPollTimer?.cancel();
     _evdevPollTimer = null;
     _sawEvdevModifierHeld = false;
-    _evdevProbe.open();
-    final heldNow = _evdevProbe.isAltOrSuperHeld();
+    _evdevMask = readDenialSwitcherShortcutModifiers();
+    if (!_evdevMask.hasAny) {
+      _evdevProbe.close();
+      return;
+    }
+    _evdevProbe.open(mask: _evdevMask);
+    final heldNow = _evdevProbe.isModifierHeld(mask: _evdevMask);
     if (heldNow == null) {
       _evdevProbe.close();
       return;
     }
     if (heldNow) {
       _sawEvdevModifierHeld = true;
+    } else if (shellWindowSwitcher.openedFromShortcut) {
+      // Single quick tap ("Alt+Tab" released before Flutter processed the IPC
+      // action): commit the previous MRU window immediately instead of leaving
+      // the switcher stuck open.
+      _evdevProbe.close();
+      scheduleMicrotask(() {
+        if (mounted && shellWindowSwitcher.isOpen) {
+          _commitCurrent();
+        }
+      });
+      return;
     }
     _evdevPollTimer = Timer.periodic(
       const Duration(milliseconds: 16),
@@ -250,7 +270,7 @@ class _WindowSwitcherOverlayHostState
           _stopEvdevModifierWatch();
           return;
         }
-        final held = _evdevProbe.isAltOrSuperHeld();
+        final held = _evdevProbe.isModifierHeld(mask: _evdevMask);
         if (held == null) {
           _stopEvdevModifierWatch();
           return;
@@ -373,6 +393,7 @@ class _WindowSwitcherOverlayHostState
       _hoverGate.reset();
     }
     if (justOpened) {
+      _captureSessionOrder();
       _attachKeyHooks();
       final reduced = KitMotion.reduced(context);
       if (reduced) {
@@ -383,6 +404,7 @@ class _WindowSwitcherOverlayHostState
     } else if (justClosed) {
       _detachKeyHooks();
       _enterCtrl.value = 0.0;
+      _sessionOrder = const <int>[];
       _activeWindows = const <DenialWindow>[];
       _activeIndex = 0;
     }
@@ -390,6 +412,43 @@ class _WindowSwitcherOverlayHostState
     if (nowOpen) {
       _focusNode.requestFocus();
     }
+  }
+
+  /// Freezes MRU order (focused window at index 0, previous window at index 1)
+  /// once at session open before keyboard capture unfocuses the foreground app.
+  void _captureSessionOrder() {
+    final shell = ref.read(shellControllerProvider);
+    final userApps = shell.openAppWindows
+        .where((w) => w.isUserApp)
+        .toList(growable: false);
+    final ordered = orderSwitcherWindowsMru<DenialWindow>(
+      userApps,
+      idOf: (w) => w.objectId,
+      foregroundId: shell.foregroundObjectId,
+    );
+    _sessionOrder = <int>[for (final w in ordered) w.objectId];
+  }
+
+  List<DenialWindow> _applySessionOrder(List<DenialWindow> liveRaw) {
+    if (_sessionOrder.isEmpty) {
+      final shell = ref.read(shellControllerProvider);
+      return orderSwitcherWindowsMru<DenialWindow>(
+        liveRaw,
+        idOf: (w) => w.objectId,
+        foregroundId: shell.foregroundObjectId,
+      );
+    }
+    final byId = <int, DenialWindow>{for (final w in liveRaw) w.objectId: w};
+    final out = <DenialWindow>[];
+    final seen = <int>{};
+    for (final id in _sessionOrder) {
+      final w = byId[id];
+      if (w != null && seen.add(id)) out.add(w);
+    }
+    for (final w in liveRaw.reversed) {
+      if (seen.add(w.objectId)) out.add(w);
+    }
+    return out;
   }
 
   List<DenialWindow> _resolveLiveWindows() {
@@ -400,13 +459,14 @@ class _WindowSwitcherOverlayHostState
         .where((w) => w.isUserApp)
         .toList(growable: false);
     if (raw.isEmpty) return const <DenialWindow>[];
+    final ordered = _applySessionOrder(raw);
     final resolved = resolveSwitcherPresentation(
       chrome: kitStyle.value.chrome,
       styleOverride: kitWindowSwitcherStyle.value,
       groupOverride: kitWindowSwitcherGroup.value,
     );
     final entries = groupSwitcherEntries<DenialWindow>(
-      raw,
+      ordered,
       appKeyOf: (w) => normalizeSwitcherAppKey(w.appId, '${w.objectId}'),
       groupByApp: resolved.groupByApp,
     );
@@ -479,8 +539,9 @@ class _WindowSwitcherOverlayHostState
       styleOverride: styleOverride,
       groupOverride: kitWindowSwitcherGroup.value,
     );
+    final orderedRaw = _applySessionOrder(rawWindows);
     final entries = groupSwitcherEntries<DenialWindow>(
-      rawWindows,
+      orderedRaw,
       appKeyOf: (w) => normalizeSwitcherAppKey(w.appId, '${w.objectId}'),
       groupByApp: resolved.groupByApp,
     );

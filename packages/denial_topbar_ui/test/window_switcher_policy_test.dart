@@ -101,6 +101,51 @@ void main() {
     'ungrouped mode keeps all 4 windows intact',
   );
 
+  // MRU ordering reverses bottom-to-top compositor stacking order and places
+  // the currently focused window at index 0 so single-tap Alt+Tab (index 1)
+  // always switches to the previous window — even with only 2 open windows!
+  final twoWindows = <({int id, String name, bool active})>[
+    (id: 57, name: 'StarNote', active: false),
+    (id: 31, name: 'Settings', active: true),
+  ];
+  final mruTwo = orderSwitcherWindowsMru(
+    twoWindows,
+    idOf: (w) => w.id,
+    foregroundId: 31,
+    isActiveOf: (w) => w.active,
+  );
+  _expect(
+    mruTwo[0].id == 31 && mruTwo[1].id == 57,
+    '2-window MRU puts focused Settings at 0 and StarNote at 1',
+  );
+
+  final threeWindows = <({int id, String name, bool active})>[
+    (id: 31, name: 'Settings', active: false),
+    (id: 51, name: 'Alacritty', active: false),
+    (id: 52, name: 'Luciole', active: true),
+  ];
+  final mruThree = orderSwitcherWindowsMru(
+    threeWindows,
+    idOf: (w) => w.id,
+    foregroundId: 52,
+    isActiveOf: (w) => w.active,
+  );
+  _expect(
+    mruThree[0].id == 52 && mruThree[1].id == 51 && mruThree[2].id == 31,
+    '3-window MRU puts focused Luciole at 0, previous Alacritty at 1, oldest Settings at 2',
+  );
+
+  // Foreground window in middle still gets promoted to index 0.
+  final mruMid = orderSwitcherWindowsMru(
+    threeWindows,
+    idOf: (w) => w.id,
+    foregroundId: 51,
+  );
+  _expect(
+    mruMid[0].id == 51 && mruMid[1].id == 52 && mruMid[2].id == 31,
+    'explicit foregroundId is promoted to index 0 while preserving remaining MRU order',
+  );
+
   // Parse aliases cleanly.
   _expect(
     WindowSwitcherStyleOverride.parse('win11') ==

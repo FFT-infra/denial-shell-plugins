@@ -1,8 +1,11 @@
+import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
 
-/// Linux `input-event-codes.h` key codes for Alt and Super/Meta modifiers.
+/// Linux `input-event-codes.h` key codes for Alt, Super/Meta, and Ctrl.
+const int kEvdevKeyLeftCtrl = 29;
 const int kEvdevKeyLeftAlt = 56;
+const int kEvdevKeyRightCtrl = 97;
 const int kEvdevKeyRightAlt = 100;
 const int kEvdevKeyLeftMeta = 125;
 const int kEvdevKeyRightMeta = 126;
@@ -16,6 +19,34 @@ const int _kEviocgbitKey96 = 0x80604521;
 /// `_IOC(_IOC_READ, 'E', 0x18, 96)` (`EVIOCGKEY(96)`).
 const int _kEviocgkey96 = 0x80604518;
 
+/// Which hardware modifier families should commit the window switcher on
+/// release.
+class EvdevModifierMask {
+  const EvdevModifierMask({
+    this.alt = true,
+    this.superKey = true,
+    this.ctrl = false,
+  });
+
+  static const EvdevModifierMask altOrSuper = EvdevModifierMask(
+    alt: true,
+    superKey: true,
+    ctrl: false,
+  );
+
+  static const EvdevModifierMask none = EvdevModifierMask(
+    alt: false,
+    superKey: false,
+    ctrl: false,
+  );
+
+  final bool alt;
+  final bool superKey;
+  final bool ctrl;
+
+  bool get hasAny => alt || superKey || ctrl;
+}
+
 /// Returns true when [keyCode] is set in a Linux `EV_KEY` bitmask [bits].
 bool evdevKeyBitIsSet(List<int> bits, int keyCode) {
   if (keyCode < 0) return false;
@@ -24,13 +55,79 @@ bool evdevKeyBitIsSet(List<int> bits, int keyCode) {
   return (bits[byteIndex] & (1 << (keyCode & 7))) != 0;
 }
 
+/// Returns true when any modifier enabled in [mask] is set in a Linux `EV_KEY`
+/// bitmask [bits].
+bool evdevHasModifierBit(
+  List<int> bits, {
+  EvdevModifierMask mask = EvdevModifierMask.altOrSuper,
+}) =>
+    (mask.alt &&
+        (evdevKeyBitIsSet(bits, kEvdevKeyLeftAlt) ||
+            evdevKeyBitIsSet(bits, kEvdevKeyRightAlt))) ||
+    (mask.superKey &&
+        (evdevKeyBitIsSet(bits, kEvdevKeyLeftMeta) ||
+            evdevKeyBitIsSet(bits, kEvdevKeyRightMeta))) ||
+    (mask.ctrl &&
+        (evdevKeyBitIsSet(bits, kEvdevKeyLeftCtrl) ||
+            evdevKeyBitIsSet(bits, kEvdevKeyRightCtrl)));
+
 /// Returns true when any of Left/Right Alt or Left/Right Super/Meta is set in
 /// a Linux `EV_KEY` bitmask [bits].
 bool evdevHasAltOrSuperBit(List<int> bits) =>
-    evdevKeyBitIsSet(bits, kEvdevKeyLeftAlt) ||
-    evdevKeyBitIsSet(bits, kEvdevKeyRightAlt) ||
-    evdevKeyBitIsSet(bits, kEvdevKeyLeftMeta) ||
-    evdevKeyBitIsSet(bits, kEvdevKeyRightMeta);
+    evdevHasModifierBit(bits, mask: EvdevModifierMask.altOrSuper);
+
+/// Parses Denial's `shortcuts.json` structure to determine which modifier keys
+/// are bound to `denial_shell.window_switcher_next` / `_prev`.
+///
+/// Returns [EvdevModifierMask.altOrSuper] if no switcher shortcut is present,
+/// or [EvdevModifierMask.none] if explicitly bound to a bare key with no
+/// modifier (e.g. `F8`).
+EvdevModifierMask parseDenialSwitcherShortcutModifiers(Object? decoded) {
+  if (decoded is! Map) return EvdevModifierMask.altOrSuper;
+  final rawList = decoded['shortcuts'];
+  if (rawList is! List) return EvdevModifierMask.altOrSuper;
+  var matchedAny = false;
+  var alt = false;
+  var superKey = false;
+  var ctrl = false;
+  for (final item in rawList) {
+    if (item is! Map) continue;
+    final target = item['target'];
+    if (target is! Map) continue;
+    final id = target['id']?.toString() ?? '';
+    if (id != 'denial_shell.window_switcher_next' &&
+        id != 'denial_shell.window_switcher_prev') {
+      continue;
+    }
+    matchedAny = true;
+    final shortcut = item['shortcut']?.toString() ?? '';
+    for (final rawPart in shortcut.split('+')) {
+      final part = rawPart.trim().toLowerCase();
+      if (part == 'alt' || part == 'option') alt = true;
+      if (part == 'super' || part == 'meta' || part == 'cmd' || part == 'win') {
+        superKey = true;
+      }
+      if (part == 'ctrl' || part == 'control') ctrl = true;
+    }
+  }
+  if (!matchedAny) return EvdevModifierMask.altOrSuper;
+  return EvdevModifierMask(alt: alt, superKey: superKey, ctrl: ctrl);
+}
+
+/// Reads `$HOME/.config/denial/shortcuts.json` to resolve the bound modifier
+/// family for the window switcher without ever throwing.
+EvdevModifierMask readDenialSwitcherShortcutModifiers() {
+  try {
+    final home = Platform.environment['HOME'];
+    if (home == null || home.isEmpty) return EvdevModifierMask.altOrSuper;
+    final file = File('$home/.config/denial/shortcuts.json');
+    if (!file.existsSync()) return EvdevModifierMask.altOrSuper;
+    final decoded = jsonDecode(file.readAsStringSync());
+    return parseDenialSwitcherShortcutModifiers(decoded);
+  } catch (_) {
+    return EvdevModifierMask.altOrSuper;
+  }
+}
 
 typedef _OpenNative = Int32 Function(Pointer<Uint8>, Int32);
 typedef _OpenDart = int Function(Pointer<Uint8>, int);
@@ -79,11 +176,10 @@ class _LibcEvdev {
 /// Zero-subprocess, read-only Linux `EVIOCGKEY` modifier state probe.
 ///
 /// Used exclusively while the global Alt-Tab / Super-Tab window switcher is
-/// open: queries only the 4 modifier bits (`AltLeft`, `AltRight`, `MetaLeft`,
-/// `MetaRight`) via `ioctl(EVIOCGKEY)` without ever calling `read()` on any
-/// input device, so releasing `Alt` or `Super` commits immediately even when
-/// the compositor routed the modifier key-up to the previously focused Wayland
-/// client instead of Flutter.
+/// open: queries only the configured modifier bits via `ioctl(EVIOCGKEY)`
+/// without ever calling `read()` on any input device, so releasing `Alt`,
+/// `Super`, or `Ctrl` commits immediately even when the compositor routed the
+/// modifier key-up to the previously focused Wayland client instead of Flutter.
 ///
 /// Degrades cleanly (returns `null`) on non-Linux hosts or when the user does
 /// not have read access to `/dev/input/event*`.
@@ -93,10 +189,11 @@ class EvdevModifierProbe {
 
   bool get isAvailable => _fds.isNotEmpty && _buf != null;
 
-  /// Scans `/dev/input/event*` for readable keyboard devices supporting Alt or
-  /// Super/Meta keys. Safe to call repeatedly; always pair with [close].
-  void open() {
+  /// Scans `/dev/input/event*` for readable keyboard devices supporting any
+  /// modifier in [mask]. Safe to call repeatedly; always pair with [close].
+  void open({EvdevModifierMask mask = EvdevModifierMask.altOrSuper}) {
     close();
+    if (!mask.hasAny) return;
     final libc = _LibcEvdev.tryLoad();
     if (libc == null) return;
     final inputDir = Directory('/dev/input');
@@ -136,7 +233,7 @@ class EvdevModifierProbe {
 
         bitsView.fillRange(0, kEvdevKeyBitsLength, 0);
         final rc = libc.ioctl(fd, _kEviocgbitKey96, buf);
-        if (rc >= 0 && evdevHasAltOrSuperBit(bitsView)) {
+        if (rc >= 0 && evdevHasModifierBit(bitsView, mask: mask)) {
           _fds.add(fd);
         } else {
           libc.close(fd);
@@ -153,10 +250,10 @@ class EvdevModifierProbe {
     }
   }
 
-  /// Returns `true` if Alt or Super/Meta is currently depressed on any open
-  /// keyboard device, `false` if none are depressed, or `null` if kernel evdev
-  /// state is unavailable (missing permissions or non-Linux).
-  bool? isAltOrSuperHeld() {
+  /// Returns `true` if any modifier in [mask] is currently depressed on any
+  /// open keyboard device, `false` if none are depressed, or `null` if kernel
+  /// evdev state is unavailable (missing permissions or non-Linux).
+  bool? isModifierHeld({EvdevModifierMask mask = EvdevModifierMask.altOrSuper}) {
     final buf = _buf;
     final libc = _LibcEvdev.tryLoad();
     if (buf == null || libc == null || _fds.isEmpty) return null;
@@ -166,11 +263,14 @@ class EvdevModifierProbe {
       bitsView.fillRange(0, kEvdevKeyBitsLength, 0);
       if (libc.ioctl(fd, _kEviocgkey96, buf) >= 0) {
         queried++;
-        if (evdevHasAltOrSuperBit(bitsView)) return true;
+        if (evdevHasModifierBit(bitsView, mask: mask)) return true;
       }
     }
     return queried > 0 ? false : null;
   }
+
+  bool? isAltOrSuperHeld() =>
+      isModifierHeld(mask: EvdevModifierMask.altOrSuper);
 
   /// Closes all open keyboard file descriptors and frees the native ioctl
   /// buffer. Safe to call multiple times.

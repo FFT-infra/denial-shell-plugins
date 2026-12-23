@@ -20,6 +20,18 @@ void main() {
     _expect(evdevHasAltOrSuperBit(bits), 'modifier $code triggers Alt/Super');
   }
 
+  // Ctrl bits only match when ctrl is requested in the mask.
+  final ctrlBits = List<int>.filled(kEvdevKeyBitsLength, 0);
+  ctrlBits[kEvdevKeyLeftCtrl >> 3] |= 1 << (kEvdevKeyLeftCtrl & 7);
+  _expect(
+    !evdevHasAltOrSuperBit(ctrlBits) &&
+        evdevHasModifierBit(
+          ctrlBits,
+          mask: const EvdevModifierMask(alt: false, superKey: false, ctrl: true),
+        ),
+    'Ctrl modifier matches only when enabled in mask',
+  );
+
   // Non-modifier keys (e.g. Tab = 15, Q = 16) do not trigger Alt/Super.
   final tabBits = List<int>.filled(kEvdevKeyBitsLength, 0);
   tabBits[15 >> 3] |= 1 << (15 & 7);
@@ -27,6 +39,45 @@ void main() {
   _expect(
     evdevKeyBitIsSet(tabBits, 15) && !evdevHasAltOrSuperBit(tabBits),
     'Tab and Q do not trigger Alt/Super',
+  );
+
+  // Parse Denial shortcuts.json modifier families cleanly.
+  final altMask = parseDenialSwitcherShortcutModifiers(<String, Object?>{
+    'shortcuts': <Object?>[
+      <String, Object?>{
+        'shortcut': 'Alt+Tab',
+        'target': <String, Object?>{
+          'type': 'pluginAction',
+          'id': 'denial_shell.window_switcher_next',
+        },
+      },
+    ],
+  });
+  _expect(
+    altMask.alt && !altMask.superKey && !altMask.ctrl && altMask.hasAny,
+    'Alt+Tab resolves to Alt-only modifier mask',
+  );
+
+  final bareKeyMask = parseDenialSwitcherShortcutModifiers(<String, Object?>{
+    'shortcuts': <Object?>[
+      <String, Object?>{
+        'shortcut': 'F8',
+        'target': <String, Object?>{
+          'type': 'pluginAction',
+          'id': 'denial_shell.window_switcher_next',
+        },
+      },
+    ],
+  });
+  _expect(
+    !bareKeyMask.hasAny,
+    'bare key shortcut F8 resolves to no modifier required',
+  );
+
+  final fallbackMask = parseDenialSwitcherShortcutModifiers(null);
+  _expect(
+    fallbackMask.alt && fallbackMask.superKey && !fallbackMask.ctrl,
+    'missing shortcuts falls back to Alt+Super mask',
   );
 
   // Out-of-bounds indices return false cleanly without throwing.

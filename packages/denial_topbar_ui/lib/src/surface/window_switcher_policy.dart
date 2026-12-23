@@ -127,6 +127,31 @@ List<({T primary, int count})> groupSwitcherEntries<T>(
   ];
 }
 
+/// Converts compositor bottom-to-top stacking order into top-to-bottom MRU
+/// switcher order where index `0` is always the currently focused window and
+/// index `1` is the previously focused window.
+List<T> orderSwitcherWindowsMru<T>(
+  List<T> bottomToTop, {
+  required int Function(T item) idOf,
+  int? foregroundId,
+  bool Function(T item)? isActiveOf,
+}) {
+  if (bottomToTop.length <= 1) return List<T>.of(bottomToTop);
+  final reversed = bottomToTop.reversed.toList(growable: true);
+  var frontIdx = -1;
+  if (foregroundId != null) {
+    frontIdx = reversed.indexWhere((w) => idOf(w) == foregroundId);
+  }
+  if (frontIdx < 0 && isActiveOf != null) {
+    frontIdx = reversed.indexWhere(isActiveOf);
+  }
+  if (frontIdx > 0) {
+    final front = reversed.removeAt(frontIdx);
+    reversed.insert(0, front);
+  }
+  return reversed;
+}
+
 /// USB HID physical key codes (Usage Page 0x07) for Alt and Super/Meta
 /// modifier keys whose release commits the active window switcher selection.
 const int kSwitcherPhysicalAltLeft = 0x000700e2;
