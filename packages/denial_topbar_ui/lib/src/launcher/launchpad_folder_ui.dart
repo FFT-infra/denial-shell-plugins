@@ -612,9 +612,41 @@ class LaunchpadFolderOverlay extends StatefulWidget {
 
 class _LaunchpadFolderOverlayState extends State<LaunchpadFolderOverlay>
     with SingleTickerProviderStateMixin {
-  static const int _cols = 6;
-  static const int _rows = 3;
-  static const int _perPage = _cols * _rows;
+  int _cols = 6;
+  int _rows = 3;
+  double _cardPad = 34.0;
+  int get _perPage => _cols * _rows;
+
+  static ({
+    double cardWidth,
+    double cardHeight,
+    int cols,
+    int rows,
+    double pad,
+  }) _resolveFolderLayout(Size screen) {
+    final maxCardW = math.max(240.0, math.min(1120.0, screen.width - 28.0));
+    final minCardW = math.min(540.0, maxCardW);
+    final desiredW =
+        screen.width < 680.0 ? screen.width - 28.0 : screen.width * 0.70;
+    final cardWidth = desiredW.clamp(minCardW, maxCardW).toDouble();
+
+    final maxCardH = math.max(220.0, math.min(720.0, screen.height - 136.0));
+    final minCardH = math.min(400.0, maxCardH);
+    final cardHeight = (screen.height * 0.62)
+        .clamp(minCardH, maxCardH)
+        .toDouble();
+
+    final cols = cardWidth < 380.0 ? 3 : (cardWidth < 580.0 ? 4 : 6);
+    final rows = cardHeight < 340.0 ? 2 : 3;
+    final pad = (cardWidth < 580.0 || cardHeight < 360.0) ? 18.0 : 34.0;
+    return (
+      cardWidth: cardWidth,
+      cardHeight: cardHeight,
+      cols: cols,
+      rows: rows,
+      pad: pad,
+    );
+  }
 
   late final Ticker _motionTicker;
   final ValueNotifier<double> _motionProgressNotifier = ValueNotifier<double>(
@@ -940,7 +972,7 @@ class _LaunchpadFolderOverlayState extends State<LaunchpadFolderOverlay>
     int? nextHover;
     if (cardRect != null) {
       final local = localPos - cardRect.topLeft;
-      const pad = 34.0;
+      final pad = _cardPad;
       final innerW = cardRect.width - pad * 2;
       final innerH = cardRect.height - pad * 2;
       if (innerW > 0 && innerH > 0) {
@@ -1020,25 +1052,26 @@ class _LaunchpadFolderOverlayState extends State<LaunchpadFolderOverlay>
 
   @override
   Widget build(BuildContext context) {
+    final screen = MediaQuery.sizeOf(context);
+    final fl = _resolveFolderLayout(screen);
+    _cols = fl.cols;
+    _rows = fl.rows;
+    _cardPad = fl.pad;
+    final cardWidth = fl.cardWidth;
+    final cardHeight = fl.cardHeight;
+
     final apps = widget.folder.folderAppIds;
     final pageCount = math.max(1, (apps.length + _perPage - 1) ~/ _perPage);
     if (_folderPage >= pageCount) _folderPage = pageCount - 1;
-    final screen = MediaQuery.sizeOf(context);
-    final cardWidth = (screen.width * 0.70)
-        .clamp(
-          math.min(540.0, screen.width * 0.90),
-          math.min(1120.0, screen.width * 0.82),
-        )
-        .toDouble();
-    final cardHeight = (screen.height * 0.62)
-        .clamp(
-          math.min(400.0, screen.height * 0.76),
-          math.min(720.0, screen.height * 0.70),
-        )
-        .toDouble();
 
     final origin = widget.originRect;
-    final targetCenter = Offset(screen.width / 2, screen.height / 2 + 24);
+    final centerY = (screen.height / 2 + 24)
+        .clamp(
+          math.min(cardHeight / 2 + 64, screen.height / 2),
+          math.max(cardHeight / 2 + 64, screen.height - cardHeight / 2 - 24),
+        )
+        .toDouble();
+    final targetCenter = Offset(screen.width / 2, centerY);
     final cardRect = Rect.fromCenter(
       center: targetCenter,
       width: cardWidth,
@@ -1099,6 +1132,7 @@ class _LaunchpadFolderOverlayState extends State<LaunchpadFolderOverlay>
               cols: _cols,
               rows: _rows,
               iconSize: widget.iconSize,
+              cardPadding: _cardPad,
               showLabels: widget.showLabels,
               labelFontSize: widget.labelFontSize,
               lightText: widget.lightText,
@@ -1119,7 +1153,7 @@ class _LaunchpadFolderOverlayState extends State<LaunchpadFolderOverlay>
                 children: <Widget>[
                   Positioned(
                     left: cardRect.left,
-                    top: cardRect.top - 70,
+                    top: math.max(8.0, cardRect.top - 70),
                     width: cardRect.width,
                     child: _buildFolderTitle(context, cardWidth),
                   ),
@@ -1143,7 +1177,7 @@ class _LaunchpadFolderOverlayState extends State<LaunchpadFolderOverlay>
                               key: _cardKey,
                               width: cardWidth,
                               height: cardHeight,
-                              padding: const EdgeInsets.all(34),
+                              padding: EdgeInsets.all(_cardPad),
                               decoration: ShapeDecoration(
                                 gradient: LinearGradient(
                                   begin: Alignment.topLeft,
@@ -1279,7 +1313,7 @@ class _LaunchpadFolderOverlayState extends State<LaunchpadFolderOverlay>
       child: Center(
         child: _editingName
             ? Container(
-                width: 340,
+                width: math.min(340.0, math.max(180.0, cardWidth - 24.0)),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 16,
                   vertical: 6,
@@ -1417,12 +1451,21 @@ class _LaunchpadFolderOverlayState extends State<LaunchpadFolderOverlay>
     required int pageOffset,
     required int totalApps,
     required String? draggedAppId,
-    int rowCount = _rows,
+    int? rowCount,
   }) {
+    final effectiveRows = rowCount ?? _rows;
     return LayoutBuilder(
       builder: (context, constraints) {
         final cellW = constraints.maxWidth / _cols;
-        final cellH = constraints.maxHeight / math.max(1, rowCount);
+        final cellH = constraints.maxHeight / math.max(1, effectiveRows);
+        final maxIconByCell = math.max(
+          28.0,
+          math.min(
+            cellW - 18.0,
+            cellH - (widget.showLabels ? 38.0 : 16.0),
+          ),
+        );
+        final effectiveIconSize = math.min(widget.iconSize, maxIconByCell);
 
         return Stack(
           clipBehavior: Clip.none,
@@ -1488,7 +1531,7 @@ class _LaunchpadFolderOverlayState extends State<LaunchpadFolderOverlay>
                                         .withValues(alpha: 0.22)
                                     : const Color(0x00000000),
                                 shape: ContinuousCorners(
-                                  radius: widget.iconSize * 0.28,
+                                  radius: effectiveIconSize * 0.28,
                                   side: isFocused
                                       ? BorderSide(
                                           color: const Color(0xFFFFFFFF)
@@ -1499,8 +1542,8 @@ class _LaunchpadFolderOverlayState extends State<LaunchpadFolderOverlay>
                                 ),
                               ),
                               child: SizedBox(
-                                width: widget.iconSize,
-                                height: widget.iconSize,
+                                width: effectiveIconSize,
+                                height: effectiveIconSize,
                                 child: widget.services.buildApplicationIcon(
                                   context,
                                   widget.appIconIds[appId] ?? appId,

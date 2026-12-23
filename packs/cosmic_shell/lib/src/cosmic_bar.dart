@@ -77,65 +77,87 @@ class _CosmicBarSurfaceState extends ConsumerState<CosmicBarSurface> {
         height: height,
         child: ColoredBox(
           color: c.panel,
-          child: Stack(
-            children: <Widget>[
-              Positioned.fill(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: CosmicMetrics.barPadding,
-                  ),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: _LeftCluster(
-                      monitorId: widget.monitorId,
-                      services: widget.services,
-                      colors: c,
-                      zh: zh,
-                      showWorkspaces: _flag('showWorkspaces'),
-                      showAppButton: _flag('showAppButton'),
-                    ),
-                  ),
-                ),
-              ),
-              if (_flag('showClock'))
-                Positioned.fill(
-                  child: Center(
-                    child: _ClockButton(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.maxWidth;
+              final compact = width > 0 && width < 740;
+              final ultraCompact = width > 0 && width < 560;
+              final left = _LeftCluster(
+                monitorId: widget.monitorId,
+                services: widget.services,
+                colors: c,
+                zh: zh,
+                showWorkspaces:
+                    _flag('showWorkspaces') &&
+                    !(ultraCompact && _flag('showAppButton')),
+                showAppButton: _flag('showAppButton'),
+              );
+              final clock = _flag('showClock')
+                  ? _ClockButton(
                       zh: zh,
                       colors: c,
+                      compact: compact,
                       onTap: () => cosmicToggleSlot(
                         'notificationPanel',
                         monitorId: widget.monitorId,
                       ),
-                    ),
-                  ),
-                ),
-              Positioned.fill(
-                child: Padding(
+                    )
+                  : null;
+              final right = _RightCluster(
+                monitorId: widget.monitorId,
+                services: widget.services,
+                colors: c,
+                zh: zh,
+                showTiling: _flag('showTiling') && !compact,
+                showAudio: _flag('showAudio'),
+                showNetwork: _flag('showNetwork'),
+                showBluetooth: _flag('showBluetooth') && !compact,
+                showBattery: _flag('showBattery'),
+                showNotifications: _flag('showNotifications'),
+                showPower: _flag('showPower') && !ultraCompact,
+                onOpenPanel: _openPanel,
+                onAdjustVolume: _adjustVolume,
+              );
+              if (compact) {
+                return Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: CosmicMetrics.barPadding,
                   ),
-                  child: Align(
-                    alignment: Alignment.centerRight,
-                    child: _RightCluster(
-                      monitorId: widget.monitorId,
-                      services: widget.services,
-                      colors: c,
-                      zh: zh,
-                      showTiling: _flag('showTiling'),
-                      showAudio: _flag('showAudio'),
-                      showNetwork: _flag('showNetwork'),
-                      showBluetooth: _flag('showBluetooth'),
-                      showBattery: _flag('showBattery'),
-                      showNotifications: _flag('showNotifications'),
-                      showPower: _flag('showPower'),
-                      onOpenPanel: _openPanel,
-                      onAdjustVolume: _adjustVolume,
+                  child: Row(
+                    children: <Widget>[
+                      left,
+                      const Spacer(),
+                      if (clock != null) ...<Widget>[clock, const Spacer()],
+                      right,
+                    ],
+                  ),
+                );
+              }
+              return Stack(
+                children: <Widget>[
+                  Positioned.fill(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: CosmicMetrics.barPadding,
+                      ),
+                      child: Align(alignment: Alignment.centerLeft, child: left),
                     ),
                   ),
-                ),
-              ),
-            ],
+                  if (clock != null) Positioned.fill(child: Center(child: clock)),
+                  Positioned.fill(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: CosmicMetrics.barPadding,
+                      ),
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: right,
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
         ),
       ),
@@ -326,11 +348,13 @@ class _ClockButton extends StatefulWidget {
     required this.zh,
     required this.colors,
     required this.onTap,
+    this.compact = false,
   });
 
   final bool zh;
   final CosmicColors colors;
   final VoidCallback onTap;
+  final bool compact;
 
   @override
   State<_ClockButton> createState() => _ClockButtonState();
@@ -362,12 +386,16 @@ class _ClockButtonState extends State<_ClockButton> {
 
   @override
   Widget build(BuildContext context) {
-    final label = cosmicClockLabel(_now, chinese: widget.zh);
+    final label = widget.compact
+        ? cosmicClock(_now)
+        : cosmicClockLabel(_now, chinese: widget.zh);
     return CosmicAppletButton(
       colors: widget.colors,
-      semanticLabel: label,
+      semanticLabel: cosmicClockLabel(_now, chinese: widget.zh),
       onTap: widget.onTap,
-      horizontalPadding: CosmicMetrics.spaceM,
+      horizontalPadding: widget.compact
+          ? CosmicMetrics.spaceS
+          : CosmicMetrics.spaceM,
       child: Text(
         label,
         maxLines: 1,

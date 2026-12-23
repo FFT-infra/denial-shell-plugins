@@ -434,3 +434,151 @@ class DuxDashOverviewEditBar extends StatelessWidget {
     );
   }
 }
+
+/// Responsive DashTabHost pastel pill bar (`DuxDashPanel`).
+///
+/// Switches to a horizontally scrollable pill strip below `560dp` so all 6
+/// tabs remain readable without overflowing on narrow/portrait screens.
+class DuxDashTabBar extends StatelessWidget {
+  const DuxDashTabBar({
+    required this.tabs,
+    required this.activeTab,
+    required this.editOverview,
+    required this.zh,
+    required this.colors,
+    required this.onSelectTab,
+    required this.onToggleEditOverview,
+    super.key,
+  });
+
+  final List<(String, IconData)> tabs;
+  final int activeTab;
+  final bool editOverview;
+  final bool zh;
+  final DuxThemeColors colors;
+  final ValueChanged<int> onSelectTab;
+  final VoidCallback onToggleEditOverview;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = colors;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final narrow = constraints.maxWidth < 560.0;
+        Widget buildTabPill(int i) => Semantics(
+          button: true,
+          selected: activeTab == i,
+          label: tabs[i].$1,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => onSelectTab(i),
+            child: AnimatedContainer(
+              duration: DuxBarMetrics.fastSpatial,
+              curve: DuxBarMetrics.fastSpatialCurve,
+              height: 34,
+              padding: narrow
+                  ? const EdgeInsets.symmetric(horizontal: 11)
+                  : EdgeInsets.zero,
+              decoration: BoxDecoration(
+                color: activeTab == i ? c.primary : c.popoutCardBg,
+                borderRadius: BorderRadius.circular(17),
+                border: Border.all(
+                  color: activeTab == i ? c.primary : c.popoutBorder,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  BarGlyph(
+                    tabs[i].$2,
+                    size: 13.5,
+                    color: activeTab == i ? c.onPrimary : c.textMuted,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    tabs[i].$1,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: activeTab == i ? c.onPrimary : c.text,
+                      decoration: TextDecoration.none,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        final editBtn = activeTab == 0
+            ? Semantics(
+                button: true,
+                selected: editOverview,
+                label: zh ? '编辑卡片' : 'Edit Cards',
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onToggleEditOverview,
+                  child: AnimatedContainer(
+                    duration: DuxBarMetrics.fastSpatial,
+                    height: 34,
+                    width: 34,
+                    decoration: BoxDecoration(
+                      color: editOverview ? c.primary : c.popoutCardBg,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: editOverview ? c.primary : c.popoutBorder,
+                      ),
+                    ),
+                    child: Center(
+                      child: BarGlyph(
+                        KitIcons.sliderHorizontal3,
+                        size: 13.5,
+                        color: editOverview ? c.onPrimary : c.textMuted,
+                      ),
+                    ),
+                  ),
+                ),
+              )
+            : null;
+        if (narrow) {
+          return Row(
+            children: <Widget>[
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      for (var i = 0; i < tabs.length; i++) ...<Widget>[
+                        if (i > 0) const SizedBox(width: 6),
+                        buildTabPill(i),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              if (editBtn != null) ...<Widget>[
+                const SizedBox(width: 6),
+                editBtn,
+              ],
+            ],
+          );
+        }
+        return Row(
+          children: <Widget>[
+            for (var i = 0; i < tabs.length; i++) ...<Widget>[
+              if (i > 0) const SizedBox(width: 6),
+              Expanded(child: buildTabPill(i)),
+            ],
+            if (editBtn != null) ...<Widget>[
+              const SizedBox(width: 6),
+              editBtn,
+            ],
+          ],
+        );
+      },
+    );
+  }
+}

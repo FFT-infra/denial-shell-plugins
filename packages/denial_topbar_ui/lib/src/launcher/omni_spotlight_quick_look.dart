@@ -68,8 +68,10 @@ class _OmniSpotlightResizableSplitState
             ? constraints.maxWidth
             : 780.0;
         const handleW = 10.0;
-        final bodyW = (totalW - handleW).clamp(240.0, 2400.0);
-        final leftW = (bodyW * ratio).clamp(160.0, bodyW - 180.0);
+        final bodyW = (totalW - handleW).clamp(120.0, 2400.0).toDouble();
+        final minLeft = bodyW < 360.0 ? bodyW * 0.42 : 160.0;
+        final maxLeft = bodyW < 360.0 ? bodyW * 0.58 : bodyW - 180.0;
+        final leftW = (bodyW * ratio).clamp(minLeft, maxLeft).toDouble();
         final rightW = bodyW - leftW;
         return Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,

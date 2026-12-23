@@ -24,6 +24,7 @@ class LaunchpadSearchPill extends StatefulWidget {
     required this.zh,
     required this.lightText,
     required this.animationsEnabled,
+    this.width = 340.0,
     this.onSubmitted,
     super.key,
   });
@@ -33,6 +34,7 @@ class LaunchpadSearchPill extends StatefulWidget {
   final bool zh;
   final bool lightText;
   final bool animationsEnabled;
+  final double width;
   final ValueChanged<String>? onSubmitted;
 
   @override
@@ -92,7 +94,7 @@ class _LaunchpadSearchPillState extends State<LaunchpadSearchPill> {
         duration: widget.animationsEnabled
             ? const Duration(milliseconds: 170)
             : Duration.zero,
-        width: 340,
+        width: widget.width,
         height: 35,
         padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: ShapeDecoration(

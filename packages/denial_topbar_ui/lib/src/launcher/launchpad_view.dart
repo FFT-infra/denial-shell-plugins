@@ -172,6 +172,7 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
   List<LaunchableApplication>? _cachedRawApps;
   int _cachedLayoutRev = -1;
   int _cachedPrefsRev = -1;
+  int _cachedPerPage = -1;
   int _categoryRev = 0;
   int _cachedCategoryRev = -1;
   bool? _cachedZh;
@@ -188,6 +189,11 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
       const <String, LaunchableApplication>{};
   double _lastHorizPad = 120;
   double _lastIconSize = 86;
+  int _lastCols = 7;
+  int _lastRows = 5;
+  double _lastColGap = 20.0;
+  double _lastRowGap = 14.0;
+  int get _lastPerPage => math.max(1, _lastCols * _lastRows);
   bool _lastLightText = true;
   Rect? _lastCardRect;
 
@@ -350,6 +356,7 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
   void _ensureMemoizedModel(
     List<LaunchableApplication> rawApps, {
     required LaunchpadPrefsStore prefs,
+    required int perPage,
     required bool zh,
   }) {
     final layoutRev = shellLaunchpadLayout.revision;
@@ -357,6 +364,7 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
     if (identical(rawApps, _cachedRawApps) &&
         layoutRev == _cachedLayoutRev &&
         prefsRev == _cachedPrefsRev &&
+        perPage == _cachedPerPage &&
         _categoryRev == _cachedCategoryRev &&
         _cachedZh == zh &&
         _cachedPages.isNotEmpty) {
@@ -381,11 +389,12 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
     }
     _cachedLayoutRev = layoutRev;
     _cachedPrefsRev = prefsRev;
+    _cachedPerPage = perPage;
     _cachedCategoryRev = _categoryRev;
     _cachedZh = zh;
     _cachedPages = shellLaunchpadLayout.reconcilePages(
       _cachedAppMetas,
-      perPage: prefs.perPage,
+      perPage: perPage,
       zh: zh,
       deferPersist: true,
       categoriesForApp: (app) => shellSpotlightAppCategories.rawCategoriesFor(
@@ -502,51 +511,6 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
         ? box.localToGlobal(Offset.zero, ancestor: root)
         : box.localToGlobal(Offset.zero);
     return origin & box.size;
-  }
-
-  Rect? _cellLocalRect(int localIndex) {
-    final area = _gridAreaLocalRect();
-    if (area == null) return null;
-    final prefs = shellLaunchpadPrefs;
-    final b = launchpadCellBounds(
-      areaLeft: area.left,
-      areaTop: area.top,
-      areaWidth: area.width,
-      areaHeight: area.height,
-      horizPad: _lastHorizPad,
-      columns: prefs.columns,
-      rows: prefs.rows,
-      localIndex: localIndex,
-      columnSpacing: prefs.columnSpacing,
-      rowSpacing: prefs.rowSpacing,
-    );
-    return Rect.fromLTWH(b.left, b.top, b.width, b.height);
-  }
-
-  ({int local, bool inMergeBox})? _hitTestGridSlot(Offset localPos) {
-    final area = _gridAreaLocalRect();
-    if (area == null) return null;
-    final prefs = shellLaunchpadPrefs;
-    final currentMergeSlot =
-        (_displayedPreview.isMerge && _displayedPreview.page == _currentPage)
-        ? _displayedPreview.local
-        : null;
-    return launchpadHitTestSlot(
-      posX: localPos.dx,
-      posY: localPos.dy,
-      areaLeft: area.left,
-      areaTop: area.top,
-      areaWidth: area.width,
-      areaHeight: area.height,
-      horizPad: _lastHorizPad,
-      iconSize: _lastIconSize,
-      columns: prefs.columns,
-      rows: prefs.rows,
-      columnSpacing: prefs.columnSpacing,
-      rowSpacing: prefs.rowSpacing,
-      folderDropZoneScale: prefs.folderDropZoneScale,
-      currentlyMergingSlot: currentMergeSlot,
-    );
   }
 
   void _openFolder(
@@ -799,6 +763,8 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
     onLaunchApp: _launchApp,
     onOpenFolderByKey: (fid, local) =>
         _openFolder(fid, localIndex: local, byKeyboard: true),
+    columns: _lastCols,
+    rows: _lastRows,
     onRefresh: _refreshApps,
   );
 
@@ -808,20 +774,6 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
     final theme = context.shellTheme;
     final prefs = shellLaunchpadPrefs;
     final rawApps = ref.watch(widget.services.applications);
-    _ensureMemoizedModel(rawApps, prefs: prefs, zh: zh);
-
-    final sortedApps = _cachedSortedApps;
-    final appById = _cachedAppById;
-    final appMetas = _cachedAppMetas;
-    final pages = _cachedPages;
-
-    final basePageCount = math.max(1, pages.length);
-    final effectivePageCount = _pointerMode == _PointerMode.itemDrag
-        ? basePageCount + 1
-        : basePageCount;
-    if (_currentPage >= effectivePageCount) {
-      _currentPage = effectivePageCount - 1;
-    }
 
     final screen = MediaQuery.sizeOf(context);
     final windowed = prefs.isWindowed;
@@ -841,6 +793,39 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
 
     final viewportWidth = winSize.width;
     final viewportHeight = winSize.height;
+    final grid = resolveLaunchpadEffectiveGrid(
+      viewportWidth: viewportWidth,
+      viewportHeight: viewportHeight,
+      windowed: windowed,
+      prefColumns: prefs.columns,
+      prefRows: prefs.rows,
+      prefColumnSpacing: prefs.columnSpacing,
+      prefRowSpacing: prefs.rowSpacing,
+    );
+    _lastCols = grid.columns;
+    _lastRows = grid.rows;
+    _lastColGap = grid.columnSpacing;
+    _lastRowGap = grid.rowSpacing;
+    _ensureMemoizedModel(
+      rawApps,
+      prefs: prefs,
+      perPage: _lastPerPage,
+      zh: zh,
+    );
+
+    final sortedApps = _cachedSortedApps;
+    final appById = _cachedAppById;
+    final appMetas = _cachedAppMetas;
+    final pages = _cachedPages;
+
+    final basePageCount = math.max(1, pages.length);
+    final effectivePageCount = _pointerMode == _PointerMode.itemDrag
+        ? basePageCount + 1
+        : basePageCount;
+    if (_currentPage >= effectivePageCount) {
+      _currentPage = effectivePageCount - 1;
+    }
+
     final viewportChanged = (_lastViewportWidth - viewportWidth).abs() > 0.5;
     _lastViewportWidth = viewportWidth;
     if (!_scrollInitialized ||
@@ -853,12 +838,8 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
       _scrollXNotifier.value = -_currentPage * _pageStride;
     }
 
-    final horizPad = windowed
-        ? 28.0
-        : (viewportWidth * 0.088).clamp(52.0, 184.0);
-    final topPad = windowed
-        ? 16.0
-        : (viewportHeight * 0.044).clamp(24.0, 56.0);
+    final horizPad = grid.horizPad;
+    final topPad = grid.topPad;
     final effTopReserve = windowed ? 0.0 : widget.topReserve;
     final effBottomReserve = windowed ? 0.0 : widget.bottomReserve;
     final iconSize = computeLaunchpadIconSize(
@@ -867,13 +848,13 @@ class _LaunchpadViewState extends ConsumerState<LaunchpadView>
         240.0,
         viewportHeight - effTopReserve - effBottomReserve,
       ),
-      columns: prefs.columns,
-      rows: prefs.rows,
+      columns: grid.columns,
+      rows: grid.rows,
       iconScale: prefs.iconScale,
       horizPad: horizPad,
       topPad: topPad,
-      columnSpacing: prefs.columnSpacing,
-      rowSpacing: prefs.rowSpacing,
+      columnSpacing: grid.columnSpacing,
+      rowSpacing: grid.rowSpacing,
     );
 
     _lastPages = pages;

@@ -838,13 +838,140 @@ class _DuxBarSurfaceState extends ConsumerState<DuxBarSurface> {
       child: BackdropGroup(
         child: LayoutBuilder(
         builder: (context, constraints) {
-          final narrow = constraints.maxWidth > 0 && constraints.maxWidth < 980;
-          final visibleRight = narrow && cfg.rightWidgets.length > 5
-              ? cfg.rightWidgets.sublist(cfg.rightWidgets.length - 5)
-              : cfg.rightWidgets;
-          final overflowRight = narrow && cfg.rightWidgets.length > 5
-              ? cfg.rightWidgets.sublist(0, cfg.rightWidgets.length - 5)
+          final width = constraints.maxWidth;
+          final veryNarrow = width > 0 && width < 760;
+          final narrow = width > 0 && width < 980;
+          final activeCfg = veryNarrow
+              ? BarPillsConfig(
+                  style: cfg.style,
+                  orientation: cfg.orientation,
+                  pillHeight: cfg.pillHeight,
+                  topMargin: cfg.topMargin,
+                  horizontalMargin: cfg.horizontalMargin,
+                  pillGap: cfg.pillGap > 5.0 ? 5.0 : cfg.pillGap,
+                  borderless: cfg.borderless,
+                  frostOpacity: cfg.frostOpacity,
+                  blurSigma: cfg.blurSigma,
+                  launcherIcon: cfg.launcherIcon,
+                  workspaceStyle: cfg.workspaceStyle,
+                  focusedShowIcon: cfg.focusedShowIcon,
+                  focusedShowChevron: cfg.focusedShowChevron,
+                  clockShowSeconds: false,
+                  clockShowDate: false,
+                  leftWidgets: cfg.leftWidgets,
+                  centerWidgets: cfg.centerWidgets,
+                  rightWidgets: cfg.rightWidgets,
+                )
+              : cfg;
+          final visibleLeft = veryNarrow
+              ? cfg.leftWidgets
+                    .where((w) => w != 'focusedWindow')
+                    .toList(growable: false)
+              : cfg.leftWidgets;
+          final visibleCenter = veryNarrow
+              ? (cfg.centerWidgets.contains('clock')
+                    ? const <String>['clock']
+                    : cfg.centerWidgets.take(1).toList(growable: false))
+              : cfg.centerWidgets;
+          final overflowCenter = veryNarrow
+              ? cfg.centerWidgets
+                    .where((w) => !visibleCenter.contains(w))
+                    .toList(growable: false)
               : const <String>[];
+          final rightCap = veryNarrow ? 2 : 5;
+          final visibleRight = narrow && cfg.rightWidgets.length > rightCap
+              ? cfg.rightWidgets.sublist(cfg.rightWidgets.length - rightCap)
+              : cfg.rightWidgets;
+          final overflowRight = <String>[
+            ...overflowCenter,
+            if (narrow && cfg.rightWidgets.length > rightCap)
+              ...cfg.rightWidgets.sublist(0, cfg.rightWidgets.length - rightCap),
+          ];
+
+          final overflowBtn = overflowRight.isEmpty
+              ? null
+              : DuxBarPillSurface(
+                  key: _overflowKey,
+                  pillHeight: activeCfg.pillHeight,
+                  frostOpacity: activeCfg.frostOpacity,
+                  blurSigma: activeCfg.blurSigma,
+                  borderless: activeCfg.borderless,
+                  horizontalPadding: 8,
+                  onTap: () => _openAnchoredPopout(
+                    panelId: 'dux.section_overflow',
+                    anchorKey: _overflowKey,
+                    width: 240,
+                    align: KitPanelAlign.anchorCenter,
+                    hostExtent: totalHeight,
+                    builder: (ctx) => DuxPopoutSurface(
+                      radius: 16,
+                      padding: const EdgeInsets.all(10),
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: _buildZone(
+                          ctx,
+                          'rightWidgets',
+                          overflowRight,
+                          cfg,
+                          c,
+                          totalHeight,
+                        ),
+                      ),
+                    ),
+                  ),
+                  child: Text(
+                    '+${overflowRight.length}',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: c.primary,
+                      decoration: TextDecoration.none,
+                    ),
+                  ),
+                );
+
+          final leftWidgetsBuilt = _buildZone(
+            context,
+            'leftWidgets',
+            visibleLeft,
+            activeCfg,
+            c,
+            totalHeight,
+          );
+          final centerWidgetsBuilt = _buildZone(
+            context,
+            'centerWidgets',
+            visibleCenter,
+            activeCfg,
+            c,
+            totalHeight,
+          );
+          final rightWidgetsBuilt = _buildZone(
+            context,
+            'rightWidgets',
+            visibleRight,
+            activeCfg,
+            c,
+            totalHeight,
+          );
+
+          final doneEditBtn = _barEditMode
+              ? DuxBarPillSurface(
+                  pillHeight: activeCfg.pillHeight,
+                  active: true,
+                  onTap: () => setState(() => _barEditMode = false),
+                  child: Text(
+                    kitIsChinese(context) ? '完成编辑' : 'Done',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: c.primary,
+                      decoration: TextDecoration.none,
+                    ),
+                  ),
+                )
+              : null;
 
           return GestureDetector(
             behavior: HitTestBehavior.translucent,
@@ -853,108 +980,53 @@ class _DuxBarSurfaceState extends ConsumerState<DuxBarSurface> {
               height: totalHeight,
               child: Padding(
                 padding: EdgeInsets.fromLTRB(
-                  cfg.horizontalMargin,
-                  cfg.topMargin,
-                  cfg.horizontalMargin,
+                  activeCfg.horizontalMargin,
+                  activeCfg.topMargin,
+                  activeCfg.horizontalMargin,
                   4.0,
                 ),
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: <Widget>[
-                    Row(
-                      children: <Widget>[
-                        ..._buildZone(
-                          context,
-                          'leftWidgets',
-                          cfg.leftWidgets,
-                          cfg,
-                          c,
-                          totalHeight,
-                        ),
-                        if (_barEditMode) ...<Widget>[
-                          SizedBox(width: cfg.pillGap),
-                          DuxBarPillSurface(
-                            pillHeight: cfg.pillHeight,
-                            active: true,
-                            onTap: () => setState(() => _barEditMode = false),
-                            child: Text(
-                              kitIsChinese(context) ? '完成编辑' : 'Done',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: c.primary,
-                                decoration: TextDecoration.none,
-                              ),
-                            ),
+                child: veryNarrow
+                    ? Row(
+                        children: <Widget>[
+                          ...leftWidgetsBuilt,
+                          if (doneEditBtn != null) ...<Widget>[
+                            SizedBox(width: activeCfg.pillGap),
+                            doneEditBtn,
+                          ],
+                          const Spacer(),
+                          ...centerWidgetsBuilt,
+                          const Spacer(),
+                          if (overflowBtn != null) ...<Widget>[
+                            overflowBtn,
+                            SizedBox(width: activeCfg.pillGap),
+                          ],
+                          ...rightWidgetsBuilt,
+                        ],
+                      )
+                    : Stack(
+                        alignment: Alignment.center,
+                        children: <Widget>[
+                          Row(
+                            children: <Widget>[
+                              ...leftWidgetsBuilt,
+                              if (doneEditBtn != null) ...<Widget>[
+                                SizedBox(width: activeCfg.pillGap),
+                                doneEditBtn,
+                              ],
+                              const Spacer(),
+                              if (overflowBtn != null) ...<Widget>[
+                                overflowBtn,
+                                SizedBox(width: activeCfg.pillGap),
+                              ],
+                              ...rightWidgetsBuilt,
+                            ],
+                          ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: centerWidgetsBuilt,
                           ),
                         ],
-                        const Spacer(),
-                        if (overflowRight.isNotEmpty) ...<Widget>[
-                          DuxBarPillSurface(
-                            key: _overflowKey,
-                            pillHeight: cfg.pillHeight,
-                            frostOpacity: cfg.frostOpacity,
-                            blurSigma: cfg.blurSigma,
-                            borderless: cfg.borderless,
-                            horizontalPadding: 8,
-                            onTap: () => _openAnchoredPopout(
-                              panelId: 'dux.section_overflow',
-                              anchorKey: _overflowKey,
-                              width: 240,
-                              align: KitPanelAlign.anchorCenter,
-                              hostExtent: totalHeight,
-                              builder: (ctx) => DuxPopoutSurface(
-                                radius: 16,
-                                padding: const EdgeInsets.all(10),
-                                child: Wrap(
-                                  spacing: 6,
-                                  runSpacing: 6,
-                                  children: _buildZone(
-                                    ctx,
-                                    'rightWidgets',
-                                    overflowRight,
-                                    cfg,
-                                    c,
-                                    totalHeight,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            child: Text(
-                              '+${overflowRight.length}',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: c.primary,
-                                decoration: TextDecoration.none,
-                              ),
-                            ),
-                          ),
-                          SizedBox(width: cfg.pillGap),
-                        ],
-                        ..._buildZone(
-                          context,
-                          'rightWidgets',
-                          visibleRight,
-                          cfg,
-                          c,
-                          totalHeight,
-                        ),
-                      ],
-                    ),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: _buildZone(
-                        context,
-                        'centerWidgets',
-                        cfg.centerWidgets,
-                        cfg,
-                        c,
-                        totalHeight,
                       ),
-                    ),
-                  ],
-                ),
               ),
             ),
           );

@@ -87,27 +87,38 @@ class _NoctaliaBarSurfaceState extends ConsumerState<NoctaliaBarSurface> {
                   padding: const EdgeInsets.symmetric(
                     horizontal: NoctaliaMetrics.barPadding - 6,
                   ),
-                  child: Row(
-                    children: <Widget>[
-                      _LeftPod(
-                        monitorId: widget.monitorId,
-                        services: widget.services,
-                        frost: _frost,
-                      ),
-                      const Spacer(),
-                      _CenterPod(
-                        services: widget.services,
-                        showSeconds: _showSeconds,
-                        showDate: _showDate,
-                        frost: _frost,
-                      ),
-                      const Spacer(),
-                      _RightPod(
-                        monitorId: widget.monitorId,
-                        services: widget.services,
-                        frost: _frost,
-                      ),
-                    ],
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final width = constraints.maxWidth;
+                      final compact = width > 0 && width < 760;
+                      final ultraCompact = width > 0 && width < 600;
+                      return Row(
+                        children: <Widget>[
+                          _LeftPod(
+                            monitorId: widget.monitorId,
+                            services: widget.services,
+                            frost: _frost,
+                            showFocusedApp: !compact,
+                          ),
+                          const Spacer(),
+                          _CenterPod(
+                            services: widget.services,
+                            showSeconds: _showSeconds && !compact,
+                            showDate: _showDate && !compact,
+                            showMedia: !compact,
+                            frost: _frost,
+                          ),
+                          const Spacer(),
+                          _RightPod(
+                            monitorId: widget.monitorId,
+                            services: widget.services,
+                            frost: _frost,
+                            showVitals: !compact,
+                            compactStatus: ultraCompact,
+                          ),
+                        ],
+                      );
+                    },
                   ),
                 ),
               ],
@@ -124,11 +135,13 @@ class _LeftPod extends ConsumerWidget {
     required this.monitorId,
     required this.services,
     required this.frost,
+    this.showFocusedApp = true,
   });
 
   final int monitorId;
   final ShellServices services;
   final double frost;
+  final bool showFocusedApp;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -151,8 +164,10 @@ class _LeftPod extends ConsumerWidget {
           services: services,
           frost: frost,
         ),
-        const SizedBox(width: NoctaliaMetrics.widgetSpacing),
-        _FocusedAppPod(services: services, frost: frost, monitorId: monitorId),
+        if (showFocusedApp) ...<Widget>[
+          const SizedBox(width: NoctaliaMetrics.widgetSpacing),
+          _FocusedAppPod(services: services, frost: frost, monitorId: monitorId),
+        ],
       ],
     );
   }
@@ -355,12 +370,14 @@ class _CenterPod extends ConsumerStatefulWidget {
     required this.showSeconds,
     required this.showDate,
     required this.frost,
+    this.showMedia = true,
   });
 
   final ShellServices services;
   final bool showSeconds;
   final bool showDate;
   final double frost;
+  final bool showMedia;
 
   @override
   ConsumerState<_CenterPod> createState() => _CenterPodState();
@@ -443,8 +460,10 @@ class _CenterPodState extends ConsumerState<_CenterPod> {
               ),
             ),
           ],
-          const SizedBox(width: NoctaliaMetrics.spaceSm),
-          _MediaTicker(services: widget.services, frost: widget.frost),
+          if (widget.showMedia) ...<Widget>[
+            const SizedBox(width: NoctaliaMetrics.spaceSm),
+            _MediaTicker(services: widget.services, frost: widget.frost),
+          ],
         ],
       ),
     );
@@ -578,20 +597,31 @@ class _RightPod extends StatelessWidget {
     required this.monitorId,
     required this.services,
     required this.frost,
+    this.showVitals = true,
+    this.compactStatus = false,
   });
 
   final int monitorId;
   final ShellServices services;
   final double frost;
+  final bool showVitals;
+  final bool compactStatus;
 
   @override
   Widget build(BuildContext context) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        _VitalsPod(monitorId: monitorId, services: services, frost: frost),
-        const SizedBox(width: NoctaliaMetrics.widgetSpacing),
-        _StatusPods(monitorId: monitorId, services: services, frost: frost),
+        if (showVitals) ...<Widget>[
+          _VitalsPod(monitorId: monitorId, services: services, frost: frost),
+          const SizedBox(width: NoctaliaMetrics.widgetSpacing),
+        ],
+        _StatusPods(
+          monitorId: monitorId,
+          services: services,
+          frost: frost,
+          compact: compactStatus,
+        ),
       ],
     );
   }
@@ -687,11 +717,13 @@ class _StatusPods extends ConsumerWidget {
     required this.monitorId,
     required this.services,
     required this.frost,
+    this.compact = false,
   });
 
   final int monitorId;
   final ShellServices services;
   final double frost;
+  final bool compact;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -719,41 +751,44 @@ class _StatusPods extends ConsumerWidget {
             color: wifi == null ? c.textFaint : c.text,
           ),
         ),
-        const SizedBox(width: NoctaliaMetrics.widgetSpacing),
-        NoctaliaCapsule(
-          circular: true,
-          frostOpacity: frost,
-          active: btPowered,
-          semanticLabel: 'Bluetooth ${btPowered ? 'on' : 'off'}',
-          onTap: () => noctaliaToggleSlot('primaryPanel', monitorId: monitorId),
-          child: BarGlyph(
-            KitIcons.bluetooth,
-            size: 13,
-            color: btPowered ? c.accent : c.textFaint,
+        if (!compact) ...<Widget>[
+          const SizedBox(width: NoctaliaMetrics.widgetSpacing),
+          NoctaliaCapsule(
+            circular: true,
+            frostOpacity: frost,
+            active: btPowered,
+            semanticLabel: 'Bluetooth ${btPowered ? 'on' : 'off'}',
+            onTap: () =>
+                noctaliaToggleSlot('primaryPanel', monitorId: monitorId),
+            child: BarGlyph(
+              KitIcons.bluetooth,
+              size: 13,
+              color: btPowered ? c.accent : c.textFaint,
+            ),
           ),
-        ),
-        const SizedBox(width: NoctaliaMetrics.widgetSpacing),
-        NoctaliaCapsule(
-          circular: true,
-          frostOpacity: frost,
-          semanticLabel: 'Volume ${(volume * 100).round()}%',
-          onWheel: (dy) {
-            final next = (volume + (dy < 0 ? 0.05 : -0.05)).clamp(0.0, 1.0);
-            services.beginVolumeInteraction();
-            services.setVolume(next);
-            services.commitVolume(next);
-          },
-          onTap: () => services.setMuted(!muted),
-          child: BarGlyph(
-            muted
-                ? KitIcons.volumeMute
-                : volume < 0.34
-                ? KitIcons.volumeDown
-                : KitIcons.volumeUp,
-            size: 13,
-            color: muted ? c.danger : c.text,
+          const SizedBox(width: NoctaliaMetrics.widgetSpacing),
+          NoctaliaCapsule(
+            circular: true,
+            frostOpacity: frost,
+            semanticLabel: 'Volume ${(volume * 100).round()}%',
+            onWheel: (dy) {
+              final next = (volume + (dy < 0 ? 0.05 : -0.05)).clamp(0.0, 1.0);
+              services.beginVolumeInteraction();
+              services.setVolume(next);
+              services.commitVolume(next);
+            },
+            onTap: () => services.setMuted(!muted),
+            child: BarGlyph(
+              muted
+                  ? KitIcons.volumeMute
+                  : volume < 0.34
+                  ? KitIcons.volumeDown
+                  : KitIcons.volumeUp,
+              size: 13,
+              color: muted ? c.danger : c.text,
+            ),
           ),
-        ),
+        ],
         const SizedBox(width: NoctaliaMetrics.widgetSpacing),
         NoctaliaCapsule(
           frostOpacity: frost,

@@ -61,49 +61,65 @@ class _GnomeDateMenuPanelState extends ConsumerState<GnomeDateMenuPanel> {
     final state = ref.watch(desktopNotificationsProvider);
     final notifier = ref.read(desktopNotificationsProvider.notifier);
 
-    return GnomePopoverSurface(
+    final notificationsPane = _NotificationsPane(
       colors: c,
-      padding: const EdgeInsets.all(18),
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Expanded(
-              flex: 12,
-              child: _NotificationsPane(
-                colors: c,
-                zh: zh,
-                records: state.history
-                    .map((r) => r.notification)
-                    .toList(growable: false),
-                dnd: state.doNotDisturb,
-                onToggleDnd: (_) => notifier.toggleDoNotDisturb(),
-                onClearAll: state.history.isEmpty ? null : notifier.clearAll,
-                onDismissItem: notifier.dismissFromHistory,
-              ),
-            ),
-            Container(
-              width: 1,
-              margin: const EdgeInsets.symmetric(horizontal: 16),
-              color: c.divider,
-            ),
-            Expanded(
-              flex: 10,
-              child: _CalendarPane(
-                colors: c,
-                zh: zh,
-                today: _today,
-                visibleMonth: _visibleMonth,
-                selectedDay: _selectedDay,
-                onPrevious: () => _stepMonth(-1),
-                onNext: () => _stepMonth(1),
-                onSelectToday: _selectToday,
-                onSelectDay: (d) => setState(() => _selectedDay = d),
-              ),
-            ),
-          ],
-        ),
-      ),
+      zh: zh,
+      records: state.history
+          .map((r) => r.notification)
+          .toList(growable: false),
+      dnd: state.doNotDisturb,
+      onToggleDnd: (_) => notifier.toggleDoNotDisturb(),
+      onClearAll: state.history.isEmpty ? null : notifier.clearAll,
+      onDismissItem: notifier.dismissFromHistory,
+    );
+    final calendarPane = _CalendarPane(
+      colors: c,
+      zh: zh,
+      today: _today,
+      visibleMonth: _visibleMonth,
+      selectedDay: _selectedDay,
+      onPrevious: () => _stepMonth(-1),
+      onNext: () => _stepMonth(1),
+      onSelectToday: _selectToday,
+      onSelectDay: (d) => setState(() => _selectedDay = d),
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final narrow = constraints.maxWidth < 520.0;
+        return GnomePopoverSurface(
+          colors: c,
+          padding: EdgeInsets.all(narrow ? 14 : 18),
+          child: narrow
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    calendarPane,
+                    Container(
+                      height: 1,
+                      margin: const EdgeInsets.symmetric(vertical: 14),
+                      color: c.divider,
+                    ),
+                    notificationsPane,
+                  ],
+                )
+              : IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      Expanded(flex: 12, child: notificationsPane),
+                      Container(
+                        width: 1,
+                        margin: const EdgeInsets.symmetric(horizontal: 16),
+                        color: c.divider,
+                      ),
+                      Expanded(flex: 10, child: calendarPane),
+                    ],
+                  ),
+                ),
+        );
+      },
     );
   }
 }

@@ -974,5 +974,83 @@ void main() {
     'resetAll clears customizations across both fullscreen and windowed scopes',
   );
 
+  // 30. Responsive Launchpad grid & icon sizing: desktop stays untouched while
+  // narrow portrait and short landscape screens adapt without overflowing cells.
+  final desktopGrid = resolveLaunchpadEffectiveGrid(
+    viewportWidth: 1440,
+    viewportHeight: 900,
+    windowed: false,
+    prefColumns: 7,
+    prefRows: 5,
+    prefColumnSpacing: 20,
+    prefRowSpacing: 14,
+  );
+  _expect(
+    desktopGrid.columns == 7 &&
+        desktopGrid.rows == 5 &&
+        desktopGrid.columnSpacing == 20 &&
+        desktopGrid.rowSpacing == 14 &&
+        (desktopGrid.horizPad - 1440 * 0.088).abs() < 0.01,
+    'desktop 1440x900 keeps persisted 7x5 Launchpad grid verbatim',
+  );
+  final portraitGrid = resolveLaunchpadEffectiveGrid(
+    viewportWidth: 493,
+    viewportHeight: 1097,
+    windowed: false,
+    prefColumns: 7,
+    prefRows: 5,
+    prefColumnSpacing: 20,
+    prefRowSpacing: 14,
+  );
+  final portraitIcon = computeLaunchpadIconSize(
+    screenWidth: 493,
+    screenHeight: 1097,
+    columns: portraitGrid.columns,
+    rows: portraitGrid.rows,
+    iconScale: 1.0,
+    horizPad: portraitGrid.horizPad,
+    topPad: portraitGrid.topPad,
+    columnSpacing: portraitGrid.columnSpacing,
+    rowSpacing: portraitGrid.rowSpacing,
+  );
+  final portraitCellW =
+      (493 - portraitGrid.horizPad * 2 - portraitGrid.columnSpacing * (portraitGrid.columns - 1)) /
+      portraitGrid.columns;
+  _expect(
+    portraitGrid.columns == 4 &&
+        portraitGrid.rows == 5 &&
+        portraitIcon > 45 &&
+        portraitIcon <= portraitCellW * 0.85,
+    'portrait 493x1097 adapts to 4x5 Launchpad grid with icon fitting cleanly inside cell',
+  );
+  final landscapeGrid = resolveLaunchpadEffectiveGrid(
+    viewportWidth: 1097,
+    viewportHeight: 493,
+    windowed: false,
+    prefColumns: 7,
+    prefRows: 5,
+    prefColumnSpacing: 20,
+    prefRowSpacing: 14,
+  );
+  _expect(
+    landscapeGrid.columns == 7 && landscapeGrid.rows == 3,
+    'short landscape 1097x493 adapts to 7x3 Launchpad grid',
+  );
+  final tinyIcon = computeLaunchpadIconSize(
+    screenWidth: 320,
+    screenHeight: 480,
+    columns: 7,
+    rows: 5,
+    iconScale: 1.0,
+    horizPad: 16,
+    topPad: 12,
+    columnSpacing: 12,
+    rowSpacing: 10,
+  );
+  _expect(
+    tinyIcon >= 24 && tinyIcon <= 40,
+    'computeLaunchpadIconSize caps safely on cramped 320x480 fallback without throwing',
+  );
+
   print('PASS: launchpad_model_test');
 }

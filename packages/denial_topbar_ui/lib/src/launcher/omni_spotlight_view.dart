@@ -127,7 +127,9 @@ _clampSpotlightViewport(
               )
             : OmniSpotlightView._maxBodyHeight);
   final desiredCap = geo?.userBodyHeight != null
-      ? geo!.userBodyHeight!.clamp(geo.config.minHeight, availBodyH)
+      ? geo!.userBodyHeight!
+            .clamp(math.min(geo.config.minHeight, availBodyH), availBodyH)
+            .toDouble()
       : math.min(OmniSpotlightView._maxBodyHeight, availBodyH);
   final effectiveMaxBodyH = math.min(desiredCap, availBodyH);
   final effectiveMaxListH = math.max(
@@ -140,6 +142,12 @@ _clampSpotlightViewport(
     effectiveMaxListH: effectiveMaxListH,
   );
 }
+
+double _clampSpotlightStageWidthBound(
+  double desired,
+  double minCfgW,
+  double maxSafeW,
+) => desired.clamp(math.min(minCfgW, maxSafeW), maxSafeW).toDouble();
 
 class _OmniSpotlightViewState extends State<OmniSpotlightView>
     with TickerProviderStateMixin {
@@ -904,13 +912,11 @@ class _OmniSpotlightViewState extends State<OmniSpotlightView>
     final targetBodyH = rawTargetBodyH
         .clamp(0.0, clamp.effectiveMaxBodyH)
         .toDouble();
-    final desiredWidth = geoScope?.userWidth ?? vm.targetWidth;
-    final clampedTargetWidth = desiredWidth
-        .clamp(
-          geoScope?.config.minWidth ?? 480.0,
-          clamp.maxSafeWidth,
-        )
-        .toDouble();
+    final clampedTargetWidth = _clampSpotlightStageWidthBound(
+      geoScope?.userWidth ?? vm.targetWidth,
+      geoScope?.config.minWidth ?? 480.0,
+      clamp.maxSafeWidth,
+    );
     syncSpotlightShellSprings(
       springs: _springs,
       widthSpring: _widthSpring,
@@ -1449,9 +1455,15 @@ class _OmniSpotlightStage extends StatelessWidget {
                       currentBodyH,
                       geoScope!.config.minHeight,
                     ),
-                    minWidth: geoScope!.config.minWidth,
+                    minWidth: math.min(
+                      geoScope!.config.minWidth,
+                      clamp.maxSafeWidth,
+                    ),
                     maxWidth: clamp.maxSafeWidth,
-                    minBodyHeight: geoScope!.config.minHeight,
+                    minBodyHeight: math.min(
+                      geoScope!.config.minHeight,
+                      availBodyH,
+                    ),
                     maxBodyHeight: availBodyH,
                     dark: dark,
                     child: glassCard,

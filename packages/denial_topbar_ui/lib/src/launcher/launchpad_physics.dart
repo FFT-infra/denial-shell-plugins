@@ -701,6 +701,81 @@ double launchpadRubberBand(double overscroll, {required double limit}) {
   return overscroll.isNegative ? -damped : damped;
 }
 
+/// Effective Launchpad grid metrics resolved for the active viewport.
+///
+/// Desktop viewports (`>= 720x520`) use the user's persisted preferences
+/// verbatim; narrower portrait or short landscape screens adapt columns,
+/// rows, and margins non-destructively so cells never squeeze below usable
+/// tap targets.
+typedef LaunchpadEffectiveGrid = ({
+  int columns,
+  int rows,
+  double columnSpacing,
+  double rowSpacing,
+  double horizPad,
+  double topPad,
+});
+
+LaunchpadEffectiveGrid resolveLaunchpadEffectiveGrid({
+  required double viewportWidth,
+  required double viewportHeight,
+  required bool windowed,
+  required int prefColumns,
+  required int prefRows,
+  required double prefColumnSpacing,
+  required double prefRowSpacing,
+}) {
+  final isWide = viewportWidth >= 720.0 && viewportHeight >= 520.0;
+  final horizPad = windowed
+      ? (viewportWidth < 600.0 ? 16.0 : 28.0)
+      : (viewportWidth < 720.0
+            ? (viewportWidth * 0.045).clamp(16.0, 36.0).toDouble()
+            : (viewportWidth * 0.088).clamp(52.0, 184.0).toDouble());
+  final topPad = windowed
+      ? (viewportHeight < 520.0 ? 10.0 : 16.0)
+      : (viewportHeight < 520.0
+            ? (viewportHeight * 0.025).clamp(10.0, 20.0).toDouble()
+            : (viewportHeight * 0.044).clamp(24.0, 56.0).toDouble());
+  if (isWide) {
+    return (
+      columns: prefColumns,
+      rows: prefRows,
+      columnSpacing: prefColumnSpacing,
+      rowSpacing: prefRowSpacing,
+      horizPad: horizPad,
+      topPad: topPad,
+    );
+  }
+  final colGap = viewportWidth < 720.0
+      ? math.min(prefColumnSpacing, 12.0)
+      : prefColumnSpacing;
+  final rowGap = viewportHeight < 520.0
+      ? math.min(prefRowSpacing, 10.0)
+      : (viewportWidth < 720.0
+            ? math.min(prefRowSpacing, 12.0)
+            : prefRowSpacing);
+  final availW = math.max(120.0, viewportWidth - horizPad * 2);
+  final maxCols = ((availW + colGap) / (92.0 + colGap))
+      .floor()
+      .clamp(3, math.max(3, prefColumns))
+      .toInt();
+  final cols = math.min(prefColumns, maxCols);
+  final availH = math.max(180.0, viewportHeight - topPad - 116.0);
+  final maxRows = ((availH + rowGap) / (92.0 + rowGap))
+      .floor()
+      .clamp(2, math.max(2, prefRows))
+      .toInt();
+  final rows = viewportHeight < 520.0 ? math.min(prefRows, maxRows) : prefRows;
+  return (
+    columns: cols,
+    rows: rows,
+    columnSpacing: colGap,
+    rowSpacing: rowGap,
+    horizPad: horizPad,
+    topPad: topPad,
+  );
+}
+
 /// Computes the generous classic macOS icon size from viewport & grid metrics.
 double computeLaunchpadIconSize({
   required double screenWidth,
@@ -719,8 +794,15 @@ double computeLaunchpadIconSize({
   final gridH = math.max(1.0, screenHeight - topPad - 132.0 - totalRowGap);
   final cellW = gridW / math.max(1, columns);
   final cellH = gridH / math.max(1, rows);
-  final raw = math.min(cellW * 0.58, cellH * 0.54).clamp(58.0, 108.0);
-  return (raw * iconScale).clamp(46.0, 128.0);
+  final cellCap = math.max(
+    24.0,
+    math.min(cellW * 0.84, math.max(24.0, cellH - 22.0)),
+  );
+  final minRaw = math.min(58.0, cellCap);
+  final raw = math.min(cellW * 0.58, cellH * 0.54).clamp(minRaw, 108.0);
+  final minIcon = math.min(46.0, cellCap);
+  final maxIcon = math.max(minIcon, math.min(128.0, cellCap));
+  return (raw * iconScale).clamp(minIcon, maxIcon);
 }
 
 /// Computes a cell's global `Rect` (left, top, width, height) inside a grid

@@ -605,77 +605,80 @@ class _FluentTaskbarSurfaceState extends ConsumerState<FluentTaskbarSurface> {
 
     // The centered group is centred on the bar itself (as Windows 11 does),
     // yet still scrolls horizontally once pinned apps outgrow the free space.
-    final mainStrip = LayoutBuilder(
-      builder: (context, constraints) => SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minWidth: constraints.maxWidth),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: <Widget>[
-              _WindowsStartButton(
-                dark: dark,
-                ink: ink,
-                zh: zh,
-                onTap: () => _toggleSlot(
-                  'launcherPanel',
-                  fallbackActionId: 'omni_launcher.toggle',
-                ),
-                onSecondaryTap: () => _toggleSlot('launcherContextMenu'),
-              ),
-              if (_showSearchPill) ...<Widget>[
-                const SizedBox(width: 4),
-                const TaskbarSearchPillAtom(),
-              ],
-              const SizedBox(width: 4),
-              const TaskbarTaskViewAtom(),
-              if (_alignLeft) ...<Widget>[
-                const SizedBox(width: 4),
-                const TaskbarWidgetsButtonAtom(),
-              ],
-              const SizedBox(width: 4),
-              for (final item in items) ...<Widget>[
-                DecoratedBox(
-                  decoration: _fileDropHoverAppId == item.appId
-                      ? BoxDecoration(
-                          color: accent.withValues(alpha: 0.28),
-                          borderRadius: BorderRadius.circular(4),
-                        )
-                      : const BoxDecoration(),
-                  child: _FluentTaskbarAppButton(
-                    key: _keyForApp(item.appId),
-                    item: item,
-                    services: widget.services,
-                    accent: accent,
+    Widget buildMainStrip({required bool compact, required bool centerItems}) =>
+        LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: constraints.maxWidth),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: centerItems
+                    ? MainAxisAlignment.center
+                    : MainAxisAlignment.start,
+                children: <Widget>[
+                  _WindowsStartButton(
                     dark: dark,
                     ink: ink,
-                    onTap: () => _handleAppClick(item, openWindows, appByKey),
-                    onMiddleTap: () {
-                      _dismissPreview();
-                      _launchNewInstance(item, appByKey);
-                    },
-                    onSecondaryTap: () => _showAppContextMenu(
-                      item: item,
-                      openWindows: openWindows,
-                      appByKey: appByKey,
-                      currentPins: effectivePins,
-                      zh: zh,
+                    zh: zh,
+                    onTap: () => _toggleSlot(
+                      'launcherPanel',
+                      fallbackActionId: 'omni_launcher.toggle',
                     ),
-                    onHoverChanged: (entering) => _onButtonHover(item, entering),
-                    onDragStarted: _dismissPreview,
-                    onAcceptReorder: (sourceAppId) => _persistPins(
-                      reorderFluentTaskbarPins(effectivePins, sourceAppId, item.appId),
-                    ),
+                    onSecondaryTap: () => _toggleSlot('launcherContextMenu'),
                   ),
-                ),
-                const SizedBox(width: 2),
-              ],
-            ],
+                  if (_showSearchPill && !compact) ...<Widget>[
+                    const SizedBox(width: 4),
+                    const TaskbarSearchPillAtom(),
+                  ],
+                  const SizedBox(width: 4),
+                  const TaskbarTaskViewAtom(),
+                  if (_alignLeft && !compact) ...<Widget>[
+                    const SizedBox(width: 4),
+                    const TaskbarWidgetsButtonAtom(),
+                  ],
+                  const SizedBox(width: 4),
+                  for (final item in items) ...<Widget>[
+                    DecoratedBox(
+                      decoration: _fileDropHoverAppId == item.appId
+                          ? BoxDecoration(
+                              color: accent.withValues(alpha: 0.28),
+                              borderRadius: BorderRadius.circular(4),
+                            )
+                          : const BoxDecoration(),
+                      child: _FluentTaskbarAppButton(
+                        key: _keyForApp(item.appId),
+                        item: item,
+                        services: widget.services,
+                        accent: accent,
+                        dark: dark,
+                        ink: ink,
+                        onTap: () => _handleAppClick(item, openWindows, appByKey),
+                        onMiddleTap: () {
+                          _dismissPreview();
+                          _launchNewInstance(item, appByKey);
+                        },
+                        onSecondaryTap: () => _showAppContextMenu(
+                          item: item,
+                          openWindows: openWindows,
+                          appByKey: appByKey,
+                          currentPins: effectivePins,
+                          zh: zh,
+                        ),
+                        onHoverChanged: (entering) => _onButtonHover(item, entering),
+                        onDragStarted: _dismissPreview,
+                        onAcceptReorder: (sourceAppId) => _persistPins(
+                          reorderFluentTaskbarPins(effectivePins, sourceAppId, item.appId),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                  ],
+                ],
+              ),
+            ),
           ),
-        ),
-      ),
-    );
+        );
 
     final trayCluster = Row(
       mainAxisSize: MainAxisSize.min,
@@ -762,27 +765,54 @@ class _FluentTaskbarSurfaceState extends ConsumerState<FluentTaskbarSurface> {
             ),
           ),
           padding: const EdgeInsets.only(left: 10, right: 2),
-          child: Stack(
-            alignment: Alignment.center,
-            children: <Widget>[
-              if (!_alignLeft)
-                const Align(
-                  alignment: Alignment.centerLeft,
-                  child: TaskbarWidgetsButtonAtom(),
-                ),
-              Padding(
-                padding: _alignLeft
-                    ? const EdgeInsets.only(left: 10, right: 240)
-                    : const EdgeInsets.symmetric(horizontal: 236),
-                child: Align(
-                  alignment: _alignLeft
-                      ? Alignment.centerLeft
-                      : Alignment.center,
-                  child: ClipRect(child: mainStrip),
-                ),
-              ),
-              Align(alignment: Alignment.centerRight, child: trayCluster),
-            ],
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final barW = constraints.maxWidth;
+              if (barW > 0 && barW < 820) {
+                final hideSearch = barW < 680;
+                return Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: ClipRect(
+                        child: buildMainStrip(
+                          compact: hideSearch,
+                          centerItems: false,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    trayCluster,
+                  ],
+                );
+              }
+              return Stack(
+                alignment: Alignment.center,
+                children: <Widget>[
+                  if (!_alignLeft)
+                    const Align(
+                      alignment: Alignment.centerLeft,
+                      child: TaskbarWidgetsButtonAtom(),
+                    ),
+                  Padding(
+                    padding: _alignLeft
+                        ? const EdgeInsets.only(left: 10, right: 240)
+                        : const EdgeInsets.symmetric(horizontal: 236),
+                    child: Align(
+                      alignment: _alignLeft
+                          ? Alignment.centerLeft
+                          : Alignment.center,
+                      child: ClipRect(
+                        child: buildMainStrip(
+                          compact: false,
+                          centerItems: true,
+                        ),
+                      ),
+                    ),
+                  ),
+                  Align(alignment: Alignment.centerRight, child: trayCluster),
+                ],
+              );
+            },
           ),
         ),
       ),

@@ -258,6 +258,7 @@ class LaunchpadFolderHermiteFlight extends StatelessWidget {
     required this.labelWeight,
     required this.titleBuilder,
     required this.onTapCard,
+    this.cardPadding = 34.0,
     this.labelShadow,
     super.key,
   });
@@ -273,6 +274,7 @@ class LaunchpadFolderHermiteFlight extends StatelessWidget {
   final int cols;
   final int rows;
   final double iconSize;
+  final double cardPadding;
   final bool showLabels;
   final double labelFontSize;
   final bool lightText;
@@ -294,7 +296,7 @@ class LaunchpadFolderHermiteFlight extends StatelessWidget {
       m.plateSide,
       m.plateSide,
     );
-    const pad = 34.0;
+    final pad = cardPadding;
     final innerW = math.max(1.0, cardRect.width - pad * 2);
     final innerH = math.max(1.0, cardRect.height - pad * 2);
     final cellW = innerW / cols;

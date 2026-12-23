@@ -355,6 +355,9 @@ class LaunchpadSearchResultsGrid extends StatelessWidget {
     required this.zh,
     required this.onLaunchApp,
     required this.onSecondaryTapHit,
+    this.columns,
+    this.columnSpacing,
+    this.rowSpacing,
     this.labelShadow,
     super.key,
   });
@@ -362,6 +365,9 @@ class LaunchpadSearchResultsGrid extends StatelessWidget {
   final List<LaunchpadSearchHit> hits;
   final ShellServices services;
   final LaunchpadPrefsStore prefs;
+  final int? columns;
+  final double? columnSpacing;
+  final double? rowSpacing;
   final double horizPad;
   final double iconSize;
   final bool lightText;
@@ -411,9 +417,9 @@ class LaunchpadSearchResultsGrid extends StatelessWidget {
       child: GridView.builder(
         padding: const EdgeInsets.only(top: 12, bottom: 24),
         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: prefs.columns,
-          mainAxisSpacing: prefs.rowSpacing,
-          crossAxisSpacing: prefs.columnSpacing,
+          crossAxisCount: columns ?? prefs.columns,
+          mainAxisSpacing: rowSpacing ?? prefs.rowSpacing,
+          crossAxisSpacing: columnSpacing ?? prefs.columnSpacing,
           childAspectRatio: 0.88,
         ),
         itemCount: hits.length,
@@ -478,6 +484,10 @@ class LaunchpadCoordinatePageGrid extends StatelessWidget {
     required this.batchSelectedKeys,
     required this.onTapEntry,
     required this.onSecondaryTapEntry,
+    this.columns,
+    this.rows,
+    this.columnSpacing,
+    this.rowSpacing,
     this.labelShadow,
     this.hiddenMergeTargetKey,
     this.jiggleMode = false,
@@ -492,6 +502,10 @@ class LaunchpadCoordinatePageGrid extends StatelessWidget {
   final Map<String, LaunchableApplication> appById;
   final ShellServices services;
   final LaunchpadPrefsStore prefs;
+  final int? columns;
+  final int? rows;
+  final double? columnSpacing;
+  final double? rowSpacing;
   final double horizPad;
   final double iconSize;
   final bool lightText;
@@ -519,10 +533,10 @@ class LaunchpadCoordinatePageGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cols = prefs.columns;
-    final rows = prefs.rows;
-    final colGap = prefs.columnSpacing;
-    final rowGap = prefs.rowSpacing;
+    final cols = columns ?? prefs.columns;
+    final rows = this.rows ?? prefs.rows;
+    final colGap = columnSpacing ?? prefs.columnSpacing;
+    final rowGap = rowSpacing ?? prefs.rowSpacing;
 
     return RepaintBoundary(
       child: Padding(
@@ -707,6 +721,10 @@ class LaunchpadMainChrome extends StatelessWidget {
     this.searchPillKey,
     this.rightToolsKey,
     this.pageDotsKey,
+    this.effectiveColumns,
+    this.effectiveRows,
+    this.effectiveColGap,
+    this.effectiveRowGap,
     this.refreshSpinEpoch = 0,
     this.labelShadow,
     this.topReserve = 0.0,
@@ -723,6 +741,10 @@ class LaunchpadMainChrome extends StatelessWidget {
   final GlobalKey? searchPillKey;
   final GlobalKey? rightToolsKey;
   final GlobalKey? pageDotsKey;
+  final int? effectiveColumns;
+  final int? effectiveRows;
+  final double? effectiveColGap;
+  final double? effectiveRowGap;
   final int refreshSpinEpoch;
   final TextEditingController searchController;
   final FocusNode searchFocus;
@@ -809,126 +831,7 @@ class LaunchpadMainChrome extends StatelessWidget {
                 SizedBox(
                   height: topPad + (prefs.isWindowed ? 0.0 : topReserve),
                 ),
-                SizedBox(
-                  width: double.infinity,
-                  height: 38,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: <Widget>[
-                      LaunchpadSearchPill(
-                        key: searchPillKey,
-                        controller: searchController,
-                        focusNode: searchFocus,
-                        zh: zh,
-                        lightText: lightText,
-                        animationsEnabled: prefs.animationsEnabled,
-                        onSubmitted: onSubmitSearch == null
-                            ? null
-                            : (_) => onSubmitSearch!(),
-                      ),
-                      Positioned(
-                        right: math.max(20.0, horizPad),
-                        child: KeyedSubtree(
-                          key: rightToolsKey,
-                          child: (jiggleMode || batchMode)
-                              ? Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: <Widget>[
-                                    if (batchMode &&
-                                        batchSelectedKeys.length >= 2 &&
-                                        onCreateFolderFromBatch != null) ...<
-                                      Widget
-                                    >[
-                                      GestureDetector(
-                                        behavior: HitTestBehavior.opaque,
-                                        onTap: onCreateFolderFromBatch,
-                                        child: Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 12,
-                                            vertical: 5,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: const Color(0xFFFFFFFF)
-                                                .withValues(alpha: 0.22),
-                                            borderRadius: BorderRadius.circular(
-                                              999,
-                                            ),
-                                            border: Border.all(
-                                              color: const Color(0xFFFFFFFF)
-                                                  .withValues(alpha: 0.42),
-                                              width: 0.85,
-                                            ),
-                                          ),
-                                          child: Text(
-                                            zh ? '合成文件夹' : 'New Folder',
-                                            style: const TextStyle(
-                                              fontSize: 12.5,
-                                              fontWeight: FontWeight.w600,
-                                              color: Color(0xFFFFFFFF),
-                                              decoration: TextDecoration.none,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                    ],
-                                    GestureDetector(
-                                      behavior: HitTestBehavior.opaque,
-                                      onTap: onDoneEditing,
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 14,
-                                          vertical: 5,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: const Color(0xFF0A84FF),
-                                          borderRadius: BorderRadius.circular(
-                                            999,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          batchSelectedKeys.isNotEmpty
-                                              ? (zh
-                                                    ? '完成（已选 ${batchSelectedKeys.length}）'
-                                                    : 'Done (${batchSelectedKeys.length})')
-                                              : (zh ? '完成' : 'Done'),
-                                          style: const TextStyle(
-                                            fontSize: 12.5,
-                                            fontWeight: FontWeight.w600,
-                                            color: Color(0xFFFFFFFF),
-                                            decoration: TextDecoration.none,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                )
-                              : Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: <Widget>[
-                                    if (prefs.showQuickRefreshButton) ...<Widget>[
-                                      _LaunchpadHeaderIconButton(
-                                        icon: Icons.refresh_rounded,
-                                        lightText: lightText,
-                                        tooltip: zh ? '刷新应用列表' : 'Refresh',
-                                        spinEpoch: refreshSpinEpoch,
-                                        onTap: onRefreshLayout,
-                                      ),
-                                      const SizedBox(width: 6),
-                                    ],
-                                    _LaunchpadHeaderIconButton(
-                                      icon: Icons.more_horiz_rounded,
-                                      lightText: lightText,
-                                      tooltip: zh ? 'Launchpad 设置' : 'Settings',
-                                      onTap: onOpenSettings,
-                                    ),
-                                  ],
-                                ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                _buildHeaderRow(),
                 const SizedBox(height: 16),
                 Expanded(
                   key: gridAreaKey,
@@ -937,6 +840,9 @@ class LaunchpadMainChrome extends StatelessWidget {
                           hits: searchHits,
                           services: services,
                           prefs: prefs,
+                          columns: effectiveColumns,
+                          columnSpacing: effectiveColGap,
+                          rowSpacing: effectiveRowGap,
                           horizPad: horizPad,
                           iconSize: iconSize,
                           lightText: lightText,
@@ -957,6 +863,10 @@ class LaunchpadMainChrome extends StatelessWidget {
                           appById: appById,
                           services: services,
                           prefs: prefs,
+                          effectiveColumns: effectiveColumns,
+                          effectiveRows: effectiveRows,
+                          effectiveColGap: effectiveColGap,
+                          effectiveRowGap: effectiveRowGap,
                           horizPad: horizPad,
                           iconSize: iconSize,
                           lightText: lightText,
@@ -1011,6 +921,150 @@ class LaunchpadMainChrome extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildHeaderRow() {
+    final rightTools = KeyedSubtree(
+      key: rightToolsKey,
+      child: (jiggleMode || batchMode)
+          ? Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                if (batchMode &&
+                    batchSelectedKeys.length >= 2 &&
+                    onCreateFolderFromBatch != null) ...<Widget>[
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onCreateFolderFromBatch,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFFFFF).withValues(alpha: 0.22),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: const Color(0xFFFFFFFF)
+                              .withValues(alpha: 0.42),
+                          width: 0.85,
+                        ),
+                      ),
+                      child: Text(
+                        zh ? '合成文件夹' : 'New Folder',
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFFFFFFFF),
+                          decoration: TextDecoration.none,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onDoneEditing,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0A84FF),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      batchSelectedKeys.isNotEmpty
+                          ? (zh
+                                ? '完成（已选 ${batchSelectedKeys.length}）'
+                                : 'Done (${batchSelectedKeys.length})')
+                          : (zh ? '完成' : 'Done'),
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFFFFFFFF),
+                        decoration: TextDecoration.none,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            )
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                if (prefs.showQuickRefreshButton) ...<Widget>[
+                  _LaunchpadHeaderIconButton(
+                    icon: Icons.refresh_rounded,
+                    lightText: lightText,
+                    tooltip: zh ? '刷新应用列表' : 'Refresh',
+                    spinEpoch: refreshSpinEpoch,
+                    onTap: onRefreshLayout,
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                _LaunchpadHeaderIconButton(
+                  icon: Icons.more_horiz_rounded,
+                  lightText: lightText,
+                  tooltip: zh ? 'Launchpad 设置' : 'Settings',
+                  onTap: onOpenSettings,
+                ),
+              ],
+            ),
+    );
+    if (viewportWidth < 680.0) {
+      final pad = math.max(16.0, horizPad);
+      return SizedBox(
+        width: double.infinity,
+        height: 38,
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: pad),
+          child: Row(
+            children: <Widget>[
+              Expanded(
+                child: LaunchpadSearchPill(
+                  key: searchPillKey,
+                  controller: searchController,
+                  focusNode: searchFocus,
+                  zh: zh,
+                  lightText: lightText,
+                  animationsEnabled: prefs.animationsEnabled,
+                  width: double.infinity,
+                  onSubmitted: onSubmitSearch == null
+                      ? null
+                      : (_) => onSubmitSearch!(),
+                ),
+              ),
+              const SizedBox(width: 8),
+              rightTools,
+            ],
+          ),
+        ),
+      );
+    }
+    return SizedBox(
+      width: double.infinity,
+      height: 38,
+      child: Stack(
+        alignment: Alignment.center,
+        children: <Widget>[
+          LaunchpadSearchPill(
+            key: searchPillKey,
+            controller: searchController,
+            focusNode: searchFocus,
+            zh: zh,
+            lightText: lightText,
+            animationsEnabled: prefs.animationsEnabled,
+            onSubmitted: onSubmitSearch == null
+                ? null
+                : (_) => onSubmitSearch!(),
+          ),
+          Positioned(right: math.max(20.0, horizPad), child: rightTools),
+        ],
       ),
     );
   }
@@ -1131,6 +1185,10 @@ class LaunchpadPagesStrip extends StatelessWidget {
     required this.onTapEntry,
     required this.onSecondaryTapEntry,
     this.previewPages,
+    this.effectiveColumns,
+    this.effectiveRows,
+    this.effectiveColGap,
+    this.effectiveRowGap,
     this.labelShadow,
     this.hiddenMergeTargetKey,
     this.onHideApp,
@@ -1147,6 +1205,10 @@ class LaunchpadPagesStrip extends StatelessWidget {
   final Map<String, LaunchableApplication> appById;
   final ShellServices services;
   final LaunchpadPrefsStore prefs;
+  final int? effectiveColumns;
+  final int? effectiveRows;
+  final double? effectiveColGap;
+  final double? effectiveRowGap;
   final double horizPad;
   final double iconSize;
   final bool lightText;
@@ -1207,7 +1269,9 @@ class LaunchpadPagesStrip extends StatelessWidget {
                   draggedEntry: dragEntry!,
                   hoverLocalIndex: dragHoverReorderLocal!,
                   hiddenBatchKeys: hiddenBatchKeys,
-                  perPage: prefs.perPage,
+                  perPage:
+                      (effectiveColumns ?? prefs.columns) *
+                      (effectiveRows ?? prefs.rows),
                 );
               } else {
                 display = canonical;
@@ -1219,6 +1283,10 @@ class LaunchpadPagesStrip extends StatelessWidget {
                 appById: appById,
                 services: services,
                 prefs: prefs,
+                columns: effectiveColumns,
+                rows: effectiveRows,
+                columnSpacing: effectiveColGap,
+                rowSpacing: effectiveRowGap,
                 horizPad: horizPad,
                 iconSize: iconSize,
                 lightText: lightText,

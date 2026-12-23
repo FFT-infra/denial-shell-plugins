@@ -61,30 +61,44 @@ class _PlasmaNotificationPanelState
   @override
   Widget build(BuildContext context) {
     final zh = kitIsChinese(context);
-    return SizedBox(
-      height: 528,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Expanded(
-            flex: 5,
-            child: _NotificationFeed(zh: zh),
-          ),
-          Expanded(
-            flex: 4,
-            child: _CalendarPane(
-              zh: zh,
-              now: _now,
-              month: _month,
-              selected: _selected,
-              onPrevious: () => _shiftMonth(-1),
-              onNext: () => _shiftMonth(1),
-              onToday: _today,
-              onSelect: (day) => setState(() => _selected = day),
+    final screenH = MediaQuery.sizeOf(context).height;
+    final panelHeight = (screenH - 110.0).clamp(300.0, 528.0).toDouble();
+    final calendarPane = _CalendarPane(
+      zh: zh,
+      now: _now,
+      month: _month,
+      selected: _selected,
+      onPrevious: () => _shiftMonth(-1),
+      onNext: () => _shiftMonth(1),
+      onToday: _today,
+      onSelect: (day) => setState(() => _selected = day),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 520.0) {
+          return SizedBox(
+            height: panelHeight,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Expanded(flex: 5, child: _NotificationFeed(zh: zh)),
+                Container(height: 1, color: PlasmaColors.of(context).cardBorder),
+                Expanded(flex: 5, child: calendarPane),
+              ],
             ),
+          );
+        }
+        return SizedBox(
+          height: panelHeight,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Expanded(flex: 5, child: _NotificationFeed(zh: zh)),
+              Expanded(flex: 4, child: calendarPane),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

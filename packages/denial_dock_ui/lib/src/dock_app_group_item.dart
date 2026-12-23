@@ -518,8 +518,10 @@ class _DockPopupLayoutDelegate extends SingleChildLayoutDelegate {
         x = anchor.left - gap - childSize.width;
         y = anchor.center.dy - childSize.height / 2;
     }
-    x = x.clamp(bounds.left + 12, bounds.right - childSize.width - 12);
-    y = y.clamp(bounds.top + 12, bounds.bottom - childSize.height - 12);
+    final maxX = math.max(bounds.left + 12, bounds.right - childSize.width - 12);
+    final maxY = math.max(bounds.top + 12, bounds.bottom - childSize.height - 12);
+    x = x.clamp(bounds.left + 12, maxX);
+    y = y.clamp(bounds.top + 12, maxY);
     return Offset(x, y);
   }
 

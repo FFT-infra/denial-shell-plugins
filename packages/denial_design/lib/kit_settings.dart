@@ -243,21 +243,36 @@ void showKitSettings({
     _activeSettingsWindow!._focusWindow();
     return;
   }
-  final sceneWidth = MediaQuery.maybeSizeOf(ref.context)?.width ?? 1440.0;
+  final sceneSize =
+      MediaQuery.maybeSizeOf(ref.context) ?? const Size(1440.0, 900.0);
+  final marginX = sceneSize.width < 720.0 ? 16.0 : 48.0;
+  final marginY = sceneSize.height < 640.0 ? 24.0 : 80.0;
+  final dialogWidth = sceneSize.width < _settingsWidth + 32.0
+      ? math.max(280.0, sceneSize.width - marginX)
+      : math.max(_settingsWidth, sceneSize.width - 32.0);
   showKitDialog(
     ref: ref,
-    width: math.max(_settingsWidth, sceneWidth - 32),
+    width: dialogWidth,
     radius: 24,
     keyName: kitSettingsKey,
     debugLabel: 'Desktop settings',
     dismissOnOutsideTap: false,
     passthrough: true,
     captureKeyboardWhenActive: true,
-    builder: (context, close) => _KitSettingsWindow(
-      onClose: close,
-      maxWidth: MediaQuery.sizeOf(context).width - 48,
-      maxHeight: MediaQuery.sizeOf(context).height - 80,
+    insetPadding: EdgeInsets.symmetric(
+      horizontal: marginX / 2,
+      vertical: marginY / 2,
     ),
+    builder: (context, close) {
+      final liveSize = MediaQuery.sizeOf(context);
+      final liveMarginX = liveSize.width < 720.0 ? 16.0 : 48.0;
+      final liveMarginY = liveSize.height < 640.0 ? 24.0 : 80.0;
+      return _KitSettingsWindow(
+        onClose: close,
+        maxWidth: math.max(280.0, liveSize.width - liveMarginX),
+        maxHeight: math.max(240.0, liveSize.height - liveMarginY),
+      );
+    },
   );
 }
 
@@ -290,17 +305,24 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
   bool _drawerOpen = false;
   KitLayer? _kitLayer;
 
+  double get _effectiveMaxWidth => math.max(280.0, widget.maxWidth);
+  double get _effectiveMaxHeight => math.max(240.0, widget.maxHeight);
+  double get _effectiveMinWidth =>
+      math.min(_settingsMinWidth, _effectiveMaxWidth);
+  double get _effectiveMinHeight =>
+      math.min(_settingsMinHeight, _effectiveMaxHeight);
+
   late double _winWidth = _readDim(
     'settingsWidth',
     _settingsWidth,
-    min: _settingsMinWidth,
-    max: math.max(_settingsMinWidth, widget.maxWidth),
+    min: _effectiveMinWidth,
+    max: _effectiveMaxWidth,
   );
   late double _winHeight = _readDim(
     'settingsHeight',
     _settingsHeight,
-    min: _settingsMinHeight,
-    max: math.max(_settingsMinHeight, widget.maxHeight),
+    min: _effectiveMinHeight,
+    max: _effectiveMaxHeight,
   );
 
   static double _readDim(
@@ -328,11 +350,13 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
   }
 
   void _resizeBy(double dx, double dy) {
-    final maxW = math.max(_settingsMinWidth, widget.maxWidth);
-    final maxH = math.max(_settingsMinHeight, widget.maxHeight);
+    final minW = _effectiveMinWidth;
+    final maxW = _effectiveMaxWidth;
+    final minH = _effectiveMinHeight;
+    final maxH = _effectiveMaxHeight;
     setState(() {
-      _winWidth = (_winWidth + dx).clamp(_settingsMinWidth, maxW).toDouble();
-      _winHeight = (_winHeight + dy).clamp(_settingsMinHeight, maxH).toDouble();
+      _winWidth = (_winWidth + dx).clamp(minW, maxW).toDouble();
+      _winHeight = (_winHeight + dy).clamp(minH, maxH).toDouble();
       if (_winWidth >= _drawerCollapseWidth && _drawerOpen) {
         _drawerOpen = false;
       }
@@ -621,13 +645,10 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
     ];
     final allPages = rawPages.isEmpty ? registeredPages : rawPages;
     final width = _winWidth
-        .clamp(_settingsMinWidth, math.max(_settingsMinWidth, widget.maxWidth))
+        .clamp(_effectiveMinWidth, _effectiveMaxWidth)
         .toDouble();
     final height = _winHeight
-        .clamp(
-          _settingsMinHeight,
-          math.max(_settingsMinHeight, widget.maxHeight),
-        )
+        .clamp(_effectiveMinHeight, _effectiveMaxHeight)
         .toDouble();
     if (allPages.isEmpty) {
       return SizedBox(width: width, height: math.min(160, height));
@@ -774,7 +795,12 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
             children: <Widget>[
               KitWindowHandle(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(26, 15, 16, 13),
+                  padding: EdgeInsets.fromLTRB(
+                    collapsed ? 14 : 26,
+                    15,
+                    16,
+                    13,
+                  ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: <Widget>[
@@ -905,7 +931,7 @@ class _KitSettingsWindowState extends State<_KitSettingsWindow> {
                 left: 0,
                 top: 0,
                 bottom: 0,
-                width: _sidebarWidth,
+                width: math.min(_sidebarWidth, _effectiveMaxWidth * 0.78),
                 child: _buildSidebar(
                   context,
                   filtered: filtered,

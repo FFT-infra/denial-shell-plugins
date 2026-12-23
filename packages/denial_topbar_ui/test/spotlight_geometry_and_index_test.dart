@@ -186,5 +186,16 @@ Future<void> main() async {
     if (tmpDir.existsSync()) tmpDir.deleteSync(recursive: true);
   }
 
+  // Regression guard: narrow portrait viewports (< 520dp, e.g. handheld @1.75x)
+  // must clamp minWidth/minHeight <= maxSafeWidth/availBodyH before .clamp().
+  final viewSrc = File(
+    'lib/src/launcher/omni_spotlight_view.dart',
+  ).readAsStringSync();
+  _expect(
+    viewSrc.contains('desired.clamp(math.min(minCfgW, maxSafeW), maxSafeW)') &&
+        viewSrc.contains('.clamp(math.min(geo.config.minHeight, availBodyH), availBodyH)'),
+    'omni_spotlight_view.dart must guard narrow-viewport minWidth/minHeight bounds before clamp()',
+  );
+
   print('spotlight_geometry_and_index_test: all assertions passed');
 }

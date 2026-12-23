@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:denial_design/kit_form_controls.dart' show KitTextField;
 import 'package:denial_design/kit_icons.dart' show BarGlyph, KitIcons;
@@ -238,59 +239,69 @@ class _PlasmaKickoffSurfaceState extends ConsumerState<PlasmaKickoffSurface> {
     final visible = _visibleApps(apps);
     final user = plasmaUserName();
 
+    final screenH = MediaQuery.sizeOf(context).height;
+    final kickoffHeight = math.min(568.0, math.max(300.0, screenH - 110.0));
+
     return Focus(
       onKeyEvent: (node, event) => _onKey(event, visible),
       child: PlasmaPlate(
         radius: PlasmaMetrics.popupRadius,
         fill: c.cardFill,
         padding: EdgeInsets.zero,
-        child: SizedBox(
-          height: 568,
-          child: Column(
-            children: <Widget>[
-              _KickoffHeader(
-                user: user,
-                zh: zh,
-                controller: _query,
-                focusNode: _searchFocus,
-                color: c,
-              ),
-              Expanded(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    _CategoryRail(
-                      selected: _category,
-                      zh: zh,
-                      onSelect: (category) => setState(() {
-                        _category = category;
-                        _selected = 0;
-                      }),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final railWidth = constraints.maxWidth < 520.0 ? 124.0 : 176.0;
+            return SizedBox(
+              height: kickoffHeight,
+              child: Column(
+                children: <Widget>[
+                  _KickoffHeader(
+                    user: user,
+                    zh: zh,
+                    controller: _query,
+                    focusNode: _searchFocus,
+                    color: c,
+                  ),
+                  Expanded(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        _CategoryRail(
+                          width: railWidth,
+                          selected: _category,
+                          zh: zh,
+                          onSelect: (category) => setState(() {
+                            _category = category;
+                            _selected = 0;
+                          }),
+                        ),
+                        Container(width: 1, color: c.cardBorder),
+                        Expanded(
+                          child: _AppGrid(
+                            apps: visible,
+                            selected: _selected,
+                            zh: zh,
+                            query: _query.text.trim().isNotEmpty,
+                            services: widget.services,
+                            onLaunch: _launch,
+                            onHover: (index) =>
+                                setState(() => _selected = index),
+                          ),
+                        ),
+                      ],
                     ),
-                    Container(width: 1, color: c.cardBorder),
-                    Expanded(
-                      child: _AppGrid(
-                        apps: visible,
-                        selected: _selected,
-                        zh: zh,
-                        query: _query.text.trim().isNotEmpty,
-                        services: widget.services,
-                        onLaunch: _launch,
-                        onHover: (index) => setState(() => _selected = index),
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                  Container(height: 1, color: c.cardBorder),
+                  _KickoffFooter(
+                    footer: _footer,
+                    zh: zh,
+                    onFooter: (f) => setState(() => _footer = f),
+                    onPower: _requestPower,
+                  ),
+                ],
               ),
-              Container(height: 1, color: c.cardBorder),
-              _KickoffFooter(
-                footer: _footer,
-                zh: zh,
-                onFooter: (f) => setState(() => _footer = f),
-                onPower: _requestPower,
-              ),
-            ],
-          ),
+            );
+          },
         ),
       ),
     );
@@ -375,8 +386,10 @@ class _CategoryRail extends StatelessWidget {
     required this.selected,
     required this.zh,
     required this.onSelect,
+    this.width = 176.0,
   });
 
+  final double width;
   final _KickoffCategory selected;
   final bool zh;
   final ValueChanged<_KickoffCategory> onSelect;
@@ -395,7 +408,7 @@ class _CategoryRail extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = PlasmaColors.of(context);
     return SizedBox(
-      width: 176,
+      width: width,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
         children: <Widget>[

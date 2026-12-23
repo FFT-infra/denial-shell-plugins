@@ -29,6 +29,8 @@ KeyEventResult handleLaunchpadKeyEvent(
   required ValueChanged<int> onSetSearchIndex,
   required ValueChanged<String> onLaunchApp,
   required void Function(String folderId, int localIndex) onOpenFolderByKey,
+  int? columns,
+  int? rows,
   VoidCallback? onRefresh,
 }) {
   if (folderOpen) return KeyEventResult.ignored;
@@ -115,7 +117,7 @@ KeyEventResult handleLaunchpadKeyEvent(
 
   if (searchCtrl.text.trim().isNotEmpty) {
     if (searchHits.isEmpty) return KeyEventResult.ignored;
-    final cols = shellLaunchpadPrefs.columns;
+    final cols = columns ?? shellLaunchpadPrefs.columns;
     if (key == LogicalKeyboardKey.enter ||
         key == LogicalKeyboardKey.numpadEnter) {
       onLaunchApp(
@@ -162,8 +164,8 @@ KeyEventResult handleLaunchpadKeyEvent(
       current: cursor,
       dir: hw.isShiftPressed ? LaunchpadNavDir.left : LaunchpadNavDir.right,
       pages: pages,
-      columns: shellLaunchpadPrefs.columns,
-      rows: shellLaunchpadPrefs.rows,
+      columns: columns ?? shellLaunchpadPrefs.columns,
+      rows: rows ?? shellLaunchpadPrefs.rows,
       fallbackPage: currentPage,
     );
     if (next != null) {
@@ -206,8 +208,8 @@ KeyEventResult handleLaunchpadKeyEvent(
       current: cursor,
       dir: dir,
       pages: pages,
-      columns: shellLaunchpadPrefs.columns,
-      rows: shellLaunchpadPrefs.rows,
+      columns: columns ?? shellLaunchpadPrefs.columns,
+      rows: rows ?? shellLaunchpadPrefs.rows,
       fallbackPage: currentPage,
     );
     if (next != null) {

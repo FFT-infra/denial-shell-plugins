@@ -224,87 +224,17 @@ class _DuxDashPanelState extends ConsumerState<DuxDashPanel> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            // DashTabHost pastel pill bar
-            Row(
-              children: <Widget>[
-                for (var i = 0; i < tabs.length; i++) ...<Widget>[
-                  if (i > 0) const SizedBox(width: 6),
-                  Expanded(
-                    child: Semantics(
-                      button: true,
-                      selected: _tab == i,
-                      label: tabs[i].$1,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () => _selectTab(i),
-                        child: AnimatedContainer(
-                          duration: DuxBarMetrics.fastSpatial,
-                          curve: DuxBarMetrics.fastSpatialCurve,
-                          height: 34,
-                          decoration: BoxDecoration(
-                            color: _tab == i ? c.primary : c.popoutCardBg,
-                            borderRadius: BorderRadius.circular(17),
-                            border: Border.all(
-                              color: _tab == i ? c.primary : c.popoutBorder,
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: <Widget>[
-                              BarGlyph(
-                                tabs[i].$2,
-                                size: 13.5,
-                                color: _tab == i ? c.onPrimary : c.textMuted,
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                tabs[i].$1,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: _tab == i ? c.onPrimary : c.text,
-                                  decoration: TextDecoration.none,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-                if (_tab == 0) ...<Widget>[
-                  const SizedBox(width: 6),
-                  Semantics(
-                    button: true,
-                    selected: _editOverview,
-                    label: zh ? '编辑卡片' : 'Edit Cards',
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => setState(() => _editOverview = !_editOverview),
-                      child: AnimatedContainer(
-                        duration: DuxBarMetrics.fastSpatial,
-                        height: 34,
-                        width: 34,
-                        decoration: BoxDecoration(
-                          color: _editOverview ? c.primary : c.popoutCardBg,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: _editOverview ? c.primary : c.popoutBorder,
-                          ),
-                        ),
-                        child: Center(
-                          child: BarGlyph(
-                            KitIcons.sliderHorizontal3,
-                            size: 13.5,
-                            color: _editOverview ? c.onPrimary : c.textMuted,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ],
+            // DashTabHost pastel pill bar (switches to horizontal scroll on
+            // narrow screens so 6 tabs never overflow in CN or EN).
+            DuxDashTabBar(
+              tabs: tabs,
+              activeTab: _tab,
+              editOverview: _editOverview,
+              zh: zh,
+              colors: c,
+              onSelectTab: _selectTab,
+              onToggleEditOverview: () =>
+                  setState(() => _editOverview = !_editOverview),
             ),
             const SizedBox(height: 12),
             AnimatedSize(

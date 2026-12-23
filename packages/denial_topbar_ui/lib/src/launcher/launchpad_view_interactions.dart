@@ -1,6 +1,50 @@
 part of 'launchpad_view.dart';
 
 extension _LaunchpadViewInteractions on _LaunchpadViewState {
+  Rect? _cellLocalRect(int localIndex) {
+    final area = _gridAreaLocalRect();
+    if (area == null) return null;
+    final b = launchpadCellBounds(
+      areaLeft: area.left,
+      areaTop: area.top,
+      areaWidth: area.width,
+      areaHeight: area.height,
+      horizPad: _lastHorizPad,
+      columns: _lastCols,
+      rows: _lastRows,
+      localIndex: localIndex,
+      columnSpacing: _lastColGap,
+      rowSpacing: _lastRowGap,
+    );
+    return Rect.fromLTWH(b.left, b.top, b.width, b.height);
+  }
+
+  ({int local, bool inMergeBox})? _hitTestGridSlot(Offset localPos) {
+    final area = _gridAreaLocalRect();
+    if (area == null) return null;
+    final prefs = shellLaunchpadPrefs;
+    final currentMergeSlot =
+        (_displayedPreview.isMerge && _displayedPreview.page == _currentPage)
+        ? _displayedPreview.local
+        : null;
+    return launchpadHitTestSlot(
+      posX: localPos.dx,
+      posY: localPos.dy,
+      areaLeft: area.left,
+      areaTop: area.top,
+      areaWidth: area.width,
+      areaHeight: area.height,
+      horizPad: _lastHorizPad,
+      iconSize: _lastIconSize,
+      columns: _lastCols,
+      rows: _lastRows,
+      columnSpacing: _lastColGap,
+      rowSpacing: _lastRowGap,
+      folderDropZoneScale: prefs.folderDropZoneScale,
+      currentlyMergingSlot: currentMergeSlot,
+    );
+  }
+
   /// Resets transient interaction state when the permanently warm Launchpad
   /// host is re-presented (`warmOpenEpoch` incremented), preserving the warm
   /// mounted grid and cached bitmaps for instant 0ms re-open.
@@ -399,7 +443,7 @@ extension _LaunchpadViewInteractions on _LaunchpadViewState {
         : (fromPage != null && fromLocal != null && _currentPage == fromPage
               ? fromLocal
               : null);
-    final perPage = shellLaunchpadPrefs.perPage;
+    final perPage = _lastPerPage;
 
     final isBatchDrag =
         _batchMode &&
@@ -558,7 +602,7 @@ extension _LaunchpadViewInteractions on _LaunchpadViewState {
 
     shellLaunchpadLayout.dissolveFolder(
       folderId,
-      perPage: shellLaunchpadPrefs.perPage,
+      perPage: _lastPerPage,
     );
 
     if (folderRect == null || !shellLaunchpadPrefs.animationsEnabled) return;
@@ -777,7 +821,7 @@ extension _LaunchpadViewInteractions on _LaunchpadViewState {
     final created = shellLaunchpadLayout.createFolderFromApps(
       appIds,
       defaultName: zh ? '新建文件夹' : 'New Folder',
-      perPage: shellLaunchpadPrefs.perPage,
+      perPage: _lastPerPage,
     );
     if (created == null) return;
     KitHaptics.tick();
@@ -798,7 +842,7 @@ extension _LaunchpadViewInteractions on _LaunchpadViewState {
       onToggleEdit: () => _toggleBatchMode(!_jiggleMode),
       onSortAZ: () => shellLaunchpadLayout.alphabetizeOrder(
         (id) => _lastAppById[id]?.name ?? id,
-        perPage: shellLaunchpadPrefs.perPage,
+        perPage: _lastPerPage,
       ),
       onOpenSettings: _openSettings,
     ),
@@ -900,7 +944,7 @@ extension _LaunchpadViewInteractions on _LaunchpadViewState {
             fromLocal: _dragSourceLocal!,
             toPage: _displayedPreview.page,
             toLocal: _displayedPreview.local,
-            perPage: prefs.perPage,
+            perPage: _lastPerPage,
           )?.pages
         : null;
 
@@ -909,6 +953,10 @@ extension _LaunchpadViewInteractions on _LaunchpadViewState {
       searchPillKey: _searchPillKey,
       rightToolsKey: _rightToolsKey,
       pageDotsKey: _pageDotsKey,
+      effectiveColumns: _lastCols,
+      effectiveRows: _lastRows,
+      effectiveColGap: _lastColGap,
+      effectiveRowGap: _lastRowGap,
       refreshSpinEpoch: _refreshSpinEpoch,
       searchController: _searchCtrl,
       searchFocus: _searchFocus,
