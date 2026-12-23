@@ -1,7 +1,0 @@
-name: denial_sdk
-description: Minimal CI-only resolution stub for denial_sdk.
-version: 0.0.0
-publish_to: none
-
-environment:
-  sdk: ^3.10.0
