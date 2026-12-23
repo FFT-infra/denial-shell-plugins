@@ -104,7 +104,7 @@ class Pressable extends StatefulWidget {
   static const double small = 0.88;
 
   /// Interactive Liquid Glass press-grow scale & underdamped jelly spring
-  /// (macOS 26 Tahoe: response ~0.33 s, damping 0.64).
+  /// (macOS: response ~0.33 s, damping 0.64).
   static const double glassGrow = 1.024;
   static const KitSpringTuning glassPressTuning = KitSpringTuning(362, 0.64);
 

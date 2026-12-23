@@ -7,7 +7,7 @@ library;
 
 /// How Control Centre and shell flyout panels are framed and positioned.
 enum KitPanelStyle {
-  /// Independent floating glass modules with no outer slab (macOS 26 Tahoe).
+  /// Independent floating glass modules with no outer slab (macOS).
   floating,
 
   /// Single framed panel slab housing the full grid (Denial / Plasma / Cutefish).
@@ -80,7 +80,7 @@ enum KitSliderVariant {
   /// Clean 4–6px thin track + circular thumb (GNOME / Plasma / HyprPanel / Noctalia / COSMIC / Cutefish).
   thinTrack,
 
-  /// macOS 26 Tahoe / Denial capsule + Liquid Glass lens slider.
+  /// macOS / Denial capsule + Liquid Glass lens slider.
   capsuleGlass,
 }
 

@@ -616,7 +616,7 @@ class _ShellAppearanceHubPageState
               KitSettingsToggle(
                 label: context.tr('Accent-tinted glass'),
                 note: context.tr(
-                  'Neutral clear glass matches macOS 26/27; enable to wash glass panels with the active accent colour.',
+                  'Neutral clear glass matches macOS; enable to wash glass panels with the active accent colour.',
                 ),
                 value: kitGlassTint.value,
                 onReset: kitGlassTint.value
@@ -658,7 +658,7 @@ class _ShellAppearanceHubPageState
             KitSettingsSegmentedRow<KitPanelStyle>(
               label: context.tr('Control Center style'),
               note: context.tr(
-                'Floating draws independent glass modules like macOS 26; Framed, Anchored and Attached match classic desktop shells.',
+                'Floating draws independent glass modules like macOS; Framed, Anchored and Attached match classic desktop shells.',
               ),
               value: activeStyle.panelStyle,
               onReset: kitPanelStyle.value != null

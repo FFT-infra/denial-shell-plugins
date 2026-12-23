@@ -1,4 +1,4 @@
-/// Pure-Dart domain logic for the macOS 26 Liquid Glass Spotlight skin:
+/// Pure-Dart domain logic for the macOS Liquid Glass Spotlight skin:
 /// search history recall, Top Hit inline ghost autocomplete, grouped section
 /// layout with cross-section jumping, and per-item contextual actions.
 ///
@@ -94,7 +94,7 @@ String computeSpotlightInlineCompletion(String rawQuery, String? topTitle) {
   return topTitle.substring(rawQuery.length);
 }
 
-/// Concise macOS 26 Spotlight inline header action verb appended inside the
+/// Concise macOS Spotlight inline header action verb appended inside the
 /// completion pill (e.g. `Notes — 打开`).
 String spotlightPrimaryActionVerb(
   OmniLauncherEntry entry, {
@@ -329,7 +329,7 @@ String spotlightKindLabel(OmniLauncherMode mode, {required bool zh}) =>
       OmniLauncherMode.all => '',
     };
 
-/// Visual selection intensity matching macOS 26 Spotlight's three-state focus
+/// Visual selection intensity matching macOS Spotlight's three-state focus
 /// model:
 /// - [none]: empty grid before arrow navigation (zero selection ring/box).
 /// - [implicit]: typed query before arrow navigation (soft neutral gray pill or
@@ -339,7 +339,7 @@ String spotlightKindLabel(OmniLauncherMode mode, {required bool zh}) =>
 enum SpotlightFocusVisual { none, implicit, active }
 
 /// Groups [entries] into macOS Spotlight sections (Top Hit + categories) when
-/// [flat] is `false`, or produces macOS 26's clean headerless unified list when
+/// [flat] is `false`, or produces macOS's clean headerless unified list when
 /// [flat] is `true`, keeping Calc hero rows pinned first.
 ({List<OmniLauncherEntry> ordered, List<OmniSpotlightSection> sections})
 buildSpotlightSections(
@@ -507,7 +507,7 @@ String spotlightPathForEntry(OmniLauncherEntry? entry) {
   return entry.subtitle;
 }
 
-/// Canonical macOS 26 Spotlight Applications category filter buckets.
+/// Canonical macOS Spotlight Applications category filter buckets.
 const List<({String id, String en, String zh})> kSpotlightAppCategories =
     <({String id, String en, String zh})>[
       (id: 'all', en: 'All', zh: '全部'),
@@ -624,7 +624,7 @@ String classifySpotlightAppCategory({
   return 'other';
 }
 
-/// Orders empty `Ctrl+1` Applications grid matching macOS 26 Tahoe:
+/// Orders empty `Ctrl+1` Applications grid matching macOS:
 /// - When [showSuggestedRow] is true and there are more than [columns] apps,
 ///   keeps the top [columns] frequent/recent apps in Row 1 and sorts all
 ///   remaining apps cleanly A-Z (case-insensitive) below the divider.
@@ -687,7 +687,7 @@ String formatSpotlightFileSubtitle(
 }
 
 /// Trailing inline `tab` action label on the selected Spotlight row
-/// (e.g. `操作 Folio` for apps, matching macOS 26 Spotlight).
+/// (e.g. `操作 Folio` for apps, matching macOS Spotlight).
 String spotlightTabHintLabel(OmniLauncherEntry entry, {required bool zh}) =>
     switch (entry.mode) {
       OmniLauncherMode.apps =>
@@ -753,7 +753,7 @@ String formatSpotlightActionSubtitle(
   required bool zh,
 }) => spotlightActionCategoryGroup(actionId, zh: zh).label;
 
-/// Groups empty-query Spotlight Actions into a macOS 26 style `Suggested`
+/// Groups empty-query Spotlight Actions into a macOS style `Suggested`
 /// section followed by clean category sections (`Capture`, `System`, `Panels`,
 /// `Media`, `Workspaces`, `Dock`, ...), with zero duplicate entries.
 ({List<OmniLauncherEntry> ordered, List<OmniSpotlightSection> sections})

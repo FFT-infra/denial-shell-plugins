@@ -258,12 +258,14 @@ double measureDockSystemMenuWidth(
             extraWidth: extra,
           ));
         case 'dock.menu.magnification':
-          rows.add((
-            text: data.magnificationOn
-                ? (zh ? '关闭放大' : 'Turn Magnification Off')
-                : (zh ? '开启放大' : 'Turn Magnification On'),
-            extraWidth: extra,
-          ));
+          if (KitStyle.of(context).chrome.dockWaveMagnification) {
+            rows.add((
+              text: data.magnificationOn
+                  ? (zh ? '关闭放大' : 'Turn Magnification Off')
+                  : (zh ? '开启放大' : 'Turn Magnification On'),
+              extraWidth: extra,
+            ));
+          }
         case 'dock.menu.position':
           rows.add((
             text: zh ? '屏幕上的位置' : 'Position on Screen',
@@ -548,6 +550,9 @@ Widget _buildMagnificationAtom(
   required Map<String, Object?> options,
   required bool compact,
 }) {
+  if (!KitStyle.of(context).chrome.dockWaveMagnification) {
+    return const SizedBox.shrink();
+  }
   final s = _scopeOf(context, 'dock.menu.magnification');
   final icons = options['showIcons'] == true;
   return _section(s.leadingDivider, <Widget>[

@@ -16,3 +16,6 @@ plugins:
     path: plugins/cosmic_shell
   - git: https://github.com/FFT-infra/denial-shell-plugins.git
     path: plugins/noctalia_shell
+  # Optional opt-in persona window frames (omit to keep Denial native frames):
+  - git: https://github.com/FFT-infra/denial-shell-plugins.git
+    path: plugins/denial_shell_window_frames

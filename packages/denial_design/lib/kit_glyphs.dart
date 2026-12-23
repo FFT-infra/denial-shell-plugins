@@ -239,7 +239,7 @@ int volumeWaveCount(double volume, {required bool muted}) {
   return 3;
 }
 
-/// Low-level vector painter for macOS 26 Tahoe's `speaker.wave.3.fill` and
+/// Low-level vector painter for macOS's `speaker.wave.3.fill` and
 /// `speaker.slash.fill` SF Symbols with per-layer animation hooks:
 /// - Independent per-arc opacity (`variableValue`: active `1.0`, dim `0.34`)
 /// - Independent per-arc radial ripple pulse when stepping up tiers
@@ -637,7 +637,7 @@ class _VolumeLayerPose {
   }
 }
 
-/// Animated macOS 26 Tahoe speaker glyph with SF-Symbols variable-color wave
+/// Animated macOS speaker glyph with SF-Symbols variable-color wave
 /// fading (`1.0` active vs `0.34` dim), subtle upward tier ripple pulse, and
 /// continuous Magic Replace mute/unmute transitions (zero blank-frame gap).
 class AnimatedVolumeGlyph extends StatefulWidget {
@@ -825,7 +825,7 @@ class _AnimatedVolumeGlyphState extends State<AnimatedVolumeGlyph>
   }
 }
 
-/// Animated macOS 26 Tahoe Display brightness sun glyph (`sun.max.fill`).
+/// Animated macOS Display brightness sun glyph (`sun.max.fill`).
 ///
 /// Smoothly rotates (`0° -> 90°`) and breathes its 8 outer rays in proportion
 /// to the live brightness [level] (`0.0..1.0`).
@@ -1142,7 +1142,7 @@ class _PlayPauseMorphPainter extends CustomPainter {
 /// Active visual state displayed inside the Control Centre menu bar slot.
 enum ControlCentreVisual { controlCentre, volume, brightness }
 
-/// macOS 26 Tahoe overlapped spring SF-Symbols morph between the Control Centre
+/// macOS overlapped spring SF-Symbols morph between the Control Centre
 /// toggle glyph and transient Sound / Display icons.
 ///
 /// Outgoing and incoming layers gently overlap across the handoff window so

@@ -14,7 +14,7 @@ import 'omni_spotlight_rows.dart';
 export 'omni_spotlight_files_grid.dart' show OmniSpotlightFilesGridPane;
 
 /// Lazy in-memory XDG `.desktop` category index so Spotlight's Applications
-/// scope can show authentic macOS 26 category filter pills without blocking
+/// scope can show authentic macOS category filter pills without blocking
 /// the UI thread.
 class OmniAppCategoryIndex {
   final Map<String, String> _byKey = <String, String>{};
@@ -147,7 +147,7 @@ class OmniAppCategoryIndex {
 
 final OmniAppCategoryIndex shellSpotlightAppCategories = OmniAppCategoryIndex();
 
-/// macOS 26 Spotlight Applications-scope category filter pill strip.
+/// macOS Spotlight Applications-scope category filter pill strip.
 class OmniSpotlightAppCategoryBar extends StatelessWidget {
   const OmniSpotlightAppCategoryBar({
     required this.activeCategory,
@@ -168,7 +168,7 @@ class OmniSpotlightAppCategoryBar extends StatelessWidget {
     final style = KitStyle.of(context);
     final accent = style.accent(theme);
     final dark = theme.brightness == Brightness.dark;
-    // macOS 26 style: no redundant "All" pill — all pills unselected means All,
+    // macOS style: no redundant "All" pill — all pills unselected means All,
     // tapping a pill activates it and tapping again clears back to All.
     final pills = <({String id, String en, String zh})>[
       for (final cat in shellSpotlightPrefs.enabledAppCategories)
@@ -265,7 +265,7 @@ class OmniSpotlightAppCategoryBar extends StatelessWidget {
   }
 }
 
-/// Inline Global Search quick filter pill strip matching macOS 26 Spotlight
+/// Inline Global Search quick filter pill strip matching macOS Spotlight
 /// search results (shows only categories present in current results; tap to
 /// filter in place, tap again to clear).
 class OmniSpotlightGlobalFilterBar extends StatelessWidget {

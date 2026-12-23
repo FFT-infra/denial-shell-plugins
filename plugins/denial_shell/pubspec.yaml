@@ -42,5 +42,4 @@ denial_plugin:
     - contract: package:denial_flutter_sdk/dashboard.dart#ShellDashboardCard
     - contract: package:denial_flutter_sdk/dashboard.dart#ShellQuickTile
     - contract: package:denial_flutter_sdk/window_rules.dart#ShellWindowRules
-    - contract: package:denial_flutter_sdk/window_frames.dart#ShellWindowFrame
     - contract: package:denial_flutter_sdk/plugin_settings.dart#ShellSettingsPage

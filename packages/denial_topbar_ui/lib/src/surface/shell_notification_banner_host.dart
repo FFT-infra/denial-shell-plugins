@@ -4,15 +4,17 @@ import 'dart:math' as math;
 
 import 'package:denial_design/continuous_corners.dart'
     show continuousRoundedRectPath;
+import 'package:denial_design/kit_chrome_spec.dart'
+    show KitBannerAnchor, KitOverlayChromeSkin;
 import 'package:denial_design/kit_glass.dart' show KitGlass, kitMaterialOf;
 import 'package:denial_design/kit_icons.dart';
 import 'package:denial_design/kit_l10n.dart' show kitIsChinese;
 import 'package:denial_design/kit_layer.dart' show kitOpenPanel;
-import 'package:denial_design/kit_material.dart' show KitTier;
+import 'package:denial_design/kit_material.dart' show KitSurfaceMode, KitTier;
 import 'package:denial_design/kit_notification_routing.dart';
 import 'package:denial_design/kit_store.dart' show kitStore;
 import 'package:denial_design/kit_style.dart'
-    show KitScaleScope, kitDockEnabled, kitShellScale, resolveKitScale;
+    show KitScaleScope, KitStyle, kitDockEnabled, kitShellScale, resolveKitScale;
 import 'package:denial_design/kit_typography.dart';
 import 'package:denial_flutter_sdk/input.dart' show ShellInputRegion;
 import 'package:denial_flutter_sdk/models.dart'
@@ -255,12 +257,14 @@ class ShellNotificationBannerHost extends ConsumerStatefulWidget {
     required this.environment,
     required this.services,
     required this.topBarHeight,
+    this.bottomBarHeight = 0.0,
     super.key,
   });
 
   final ShellSurfaceEnvironment environment;
   final ShellServices services;
   final double topBarHeight;
+  final double bottomBarHeight;
 
   @override
   ConsumerState<ShellNotificationBannerHost> createState() =>
@@ -463,21 +467,29 @@ class _ShellNotificationBannerHostState
     );
     final defaultBoxH = 68.0 + _reach;
 
+    final style = KitStyle.of(context);
+    final anchor = style.chrome.notificationAnchor;
+    final skin = style.chrome.overlaySkin;
+    final accent = style.accent(context.shellTheme);
+
     final topBase = env.fullscreen
         ? geom.topGap
         : (widget.topBarHeight > 0.0 ? widget.topBarHeight : 30.0) +
               geom.topGap;
+    final bottomBase = env.fullscreen
+        ? 14.0
+        : (widget.bottomBarHeight > 0.0 ? widget.bottomBarHeight : 0.0) + 12.0;
 
     final controller = ref.read(desktopNotificationsProvider.notifier);
 
     var activeCursorY = 0.0;
-    final slotTops = <int, double>{};
+    final slotOffsets = <int, double>{};
     var maxExtent = 0.0;
     for (final entry in _tracked) {
       final id = entry.notification.id;
       final boxH = _heights[id] ?? defaultBoxH;
       final plateH = math.max(0.0, boxH - _reach);
-      slotTops[id] = activeCursorY;
+      slotOffsets[id] = activeCursorY;
       maxExtent = math.max(maxExtent, activeCursorY + boxH + 28.0);
       if (!entry.exiting) {
         activeCursorY += plateH + geom.stackGap;
@@ -485,10 +497,18 @@ class _ShellNotificationBannerHostState
     }
 
     final stackWidth = geom.width + _reach * 2;
+    final stackHeight = math.max(160.0, maxExtent);
+    final isBottom = anchor == KitBannerAnchor.bottomRight;
+    final isTopCenter = anchor == KitBannerAnchor.topCenter;
     final coordinatedTop = math.max(
       8.0,
-      topBase + shellTopRightStack.bannerTopOffset - _reach,
+      topBase +
+          (anchor == KitBannerAnchor.topRight
+              ? shellTopRightStack.bannerTopOffset
+              : 0.0) -
+          _reach,
     );
+    final centeredLeft = math.max(8.0, (shellW - stackWidth) / 2.0);
     final scaledBody = KitScaleScope(
       effectiveScale: effectiveScale,
       child: Stack(
@@ -497,10 +517,12 @@ class _ShellNotificationBannerHostState
           AnimatedPositioned(
             duration: const Duration(milliseconds: 180),
             curve: Curves.easeOutCubic,
-            top: coordinatedTop,
-            right: geom.rightMargin - _reach,
+            top: isBottom ? null : coordinatedTop,
+            bottom: isBottom ? bottomBase : null,
+            left: isTopCenter ? centeredLeft : null,
+            right: isTopCenter ? null : geom.rightMargin - _reach,
             width: stackWidth,
-            height: math.max(160.0, maxExtent),
+            height: stackHeight,
             child: Stack(
               clipBehavior: Clip.none,
               children: <Widget>[
@@ -511,7 +533,12 @@ class _ShellNotificationBannerHostState
                     curve: Curves.easeOutCubic,
                     left: 0.0,
                     right: 0.0,
-                    top: slotTops[entry.notification.id] ?? 0.0,
+                    top: isBottom
+                        ? null
+                        : (slotOffsets[entry.notification.id] ?? 0.0),
+                    bottom: isBottom
+                        ? (slotOffsets[entry.notification.id] ?? 0.0)
+                        : null,
                     child: _MeasureHeight(
                       onHeight: (h) =>
                           _recordHeight(entry.notification.id, h),
@@ -520,6 +547,9 @@ class _ShellNotificationBannerHostState
                         services: widget.services,
                         geom: geom,
                         reach: _reach,
+                        skin: skin,
+                        anchor: anchor,
+                        accent: accent,
                         externalExit: entry.exiting,
                         onExitStart: () =>
                             _markExiting(entry.notification.id),
@@ -557,6 +587,9 @@ class _MacNotificationBannerCard extends StatefulWidget {
     required this.services,
     required this.geom,
     required this.reach,
+    required this.skin,
+    required this.anchor,
+    required this.accent,
     required this.externalExit,
     required this.onExitStart,
     required this.onHideRequest,
@@ -569,6 +602,9 @@ class _MacNotificationBannerCard extends StatefulWidget {
   final ShellServices services;
   final MacBannerGeometry geom;
   final double reach;
+  final KitOverlayChromeSkin skin;
+  final KitBannerAnchor anchor;
+  final Color accent;
   final bool externalExit;
   final VoidCallback onExitStart;
   final VoidCallback onHideRequest;
@@ -780,10 +816,13 @@ class _MacNotificationBannerCardState
 
     return AnimatedBuilder(
       animation: _slideX,
-      builder: (context, child) => Transform.translate(
-        offset: Offset(_slideX.value, 0.0),
-        child: child,
-      ),
+      builder: (context, child) {
+        final offset =
+            widget.anchor == KitBannerAnchor.topCenter && !_dragging
+            ? Offset(0.0, -_slideX.value * 0.24)
+            : Offset(_slideX.value, 0.0);
+        return Transform.translate(offset: offset, child: child);
+      },
       child: Semantics(
         liveRegion: true,
         label: body.isEmpty ? title : '$title: $body',
@@ -821,8 +860,10 @@ class _MacNotificationBannerCardState
                 children: <Widget>[
                   Padding(
                     padding: EdgeInsets.fromLTRB(reach, reach, reach, 0.0),
-                    child: _MacLiquidGlassPlate(
+                    child: _BannerSurfacePlate(
                       geom: geom,
+                      skin: widget.skin,
+                      accent: widget.accent,
                       isDark: isDark,
                       isCritical: _isCritical,
                       hovered: _hovered,
@@ -1125,9 +1166,11 @@ class _MacNotificationBannerCardState
   }
 }
 
-class _MacLiquidGlassPlate extends StatelessWidget {
-  const _MacLiquidGlassPlate({
+class _BannerSurfacePlate extends StatelessWidget {
+  const _BannerSurfacePlate({
     required this.geom,
+    required this.skin,
+    required this.accent,
     required this.isDark,
     required this.isCritical,
     required this.hovered,
@@ -1135,6 +1178,8 @@ class _MacLiquidGlassPlate extends StatelessWidget {
   });
 
   final MacBannerGeometry geom;
+  final KitOverlayChromeSkin skin;
+  final Color accent;
   final bool isDark;
   final bool isCritical;
   final bool hovered;
@@ -1142,22 +1187,190 @@ class _MacLiquidGlassPlate extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final radius = geom.cornerRadius;
-    final glass = KitGlass(
-      material: kitMaterialOf(context, KitTier.card),
-      tier: KitTier.card,
-      radius: radius,
-      opticalSizeHint: 68.0 * geom.scale,
-      hover: hovered ? 1.0 : 0.0,
-      fill: isDark ? const Color(0x701C1E26) : const Color(0x52FFFFFF),
-      overrideLiquidAlpha: true,
-      child: child,
-    );
-    if (!isCritical) return glass;
-    return CustomPaint(
-      foregroundPainter: _CriticalRimPainter(radius: radius, isDark: isDark),
-      child: glass,
-    );
+    final theme = context.shellTheme;
+    final criticalColor = isDark
+        ? const Color(0xFFFF453A)
+        : const Color(0xFFD92D20);
+
+    switch (skin) {
+      case KitOverlayChromeSkin.liquidGlass:
+        final radius = geom.cornerRadius;
+        final glass = KitGlass(
+          material: kitMaterialOf(context, KitTier.card),
+          tier: KitTier.card,
+          radius: radius,
+          opticalSizeHint: 68.0 * geom.scale,
+          hover: hovered ? 1.0 : 0.0,
+          fill: isDark ? const Color(0x701C1E26) : const Color(0x52FFFFFF),
+          overrideLiquidAlpha: true,
+          child: child,
+        );
+        if (!isCritical) return glass;
+        return CustomPaint(
+          foregroundPainter: _CriticalRimPainter(
+            radius: radius,
+            isDark: isDark,
+          ),
+          child: glass,
+        );
+
+      case KitOverlayChromeSkin.omarchy:
+        return Container(
+          decoration: BoxDecoration(
+            color: theme.colors.panelBackground.withValues(alpha: 1.0),
+            borderRadius: BorderRadius.zero,
+            border: Border.all(
+              color: isCritical
+                  ? criticalColor
+                  : accent.withValues(alpha: hovered ? 0.95 : 0.72),
+              width: 2.0,
+            ),
+          ),
+          child: child,
+        );
+
+      case KitOverlayChromeSkin.adwaita:
+        return Container(
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFA2B2B2E) : const Color(0xFAFFFFFF),
+            borderRadius: BorderRadius.circular(20.0),
+            border: Border.all(
+              color: isCritical
+                  ? criticalColor.withValues(alpha: 0.75)
+                  : (isDark
+                        ? const Color(0x24FFFFFF)
+                        : const Color(0x1C000000)),
+              width: 1.0,
+            ),
+            boxShadow: <BoxShadow>[
+              BoxShadow(
+                color: const Color(0xFF000000).withValues(
+                  alpha: isDark ? 0.38 : 0.16,
+                ),
+                blurRadius: 18,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: child,
+        );
+
+      case KitOverlayChromeSkin.cosmic:
+        return Container(
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xF523252C) : const Color(0xF7F2F4F8),
+            borderRadius: BorderRadius.circular(14.0),
+            border: Border.all(
+              color: isCritical
+                  ? criticalColor.withValues(alpha: 0.85)
+                  : (hovered
+                        ? accent.withValues(alpha: 0.75)
+                        : (isDark
+                              ? const Color(0x2BFFFFFF)
+                              : const Color(0x1F000000))),
+              width: 1.0,
+            ),
+            boxShadow: <BoxShadow>[
+              BoxShadow(
+                color: const Color(0xFF000000).withValues(
+                  alpha: isDark ? 0.34 : 0.14,
+                ),
+                blurRadius: 14,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: child,
+        );
+
+      case KitOverlayChromeSkin.fluent:
+        return KitGlass(
+          material: kitMaterialOf(context, KitTier.card),
+          tier: KitTier.card,
+          radius: 8.0,
+          surfaceMode: KitSurfaceMode.blur,
+          convexityOverride: 0.0,
+          fill: isDark ? const Color(0xD8292929) : const Color(0xE8F9F9F9),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(8.0),
+              border: Border.all(
+                color: isCritical
+                    ? criticalColor.withValues(alpha: 0.85)
+                    : (isDark
+                          ? const Color(0x22FFFFFF)
+                          : const Color(0x18000000)),
+                width: 1.0,
+              ),
+            ),
+            child: child,
+          ),
+        );
+
+      case KitOverlayChromeSkin.breeze:
+        final stripColor = isCritical ? criticalColor : accent;
+        return KitGlass(
+          material: kitMaterialOf(context, KitTier.card),
+          tier: KitTier.card,
+          radius: 6.0,
+          surfaceMode: KitSurfaceMode.blur,
+          convexityOverride: 0.0,
+          fill: theme.colors.panelBackground.withValues(
+            alpha: isDark ? 0.90 : 0.94,
+          ),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(6.0),
+              border: Border.all(
+                color: isDark
+                    ? const Color(0x28FFFFFF)
+                    : const Color(0x22000000),
+                width: 1.0,
+              ),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Container(
+                  height: 2.5,
+                  decoration: BoxDecoration(
+                    color: stripColor,
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(5.5),
+                    ),
+                  ),
+                ),
+                child,
+              ],
+            ),
+          ),
+        );
+
+      case KitOverlayChromeSkin.frosted:
+        return KitGlass(
+          material: kitMaterialOf(context, KitTier.card),
+          tier: KitTier.card,
+          radius: 16.0,
+          surfaceMode: KitSurfaceMode.blur,
+          convexityOverride: 0.0,
+          fill: theme.colors.panelBackground.withValues(
+            alpha: isDark ? 0.84 : 0.88,
+          ),
+          child: isCritical
+              ? DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(16.0),
+                    border: Border.all(
+                      color: criticalColor.withValues(alpha: 0.8),
+                      width: 1.0,
+                    ),
+                  ),
+                  child: child,
+                )
+              : child,
+        );
+    }
   }
 }
 

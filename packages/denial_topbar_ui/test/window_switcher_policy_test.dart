@@ -1,5 +1,10 @@
 import 'package:denial_design/kit_chrome_spec.dart'
-    show KitChromeSpec, KitSwitcherStyle;
+    show
+        KitBannerAnchor,
+        KitChromeSpec,
+        KitDockLauncherStyle,
+        KitOverlayChromeSkin,
+        KitSwitcherStyle;
 import 'package:denial_design/kit_panel_style.dart' show KitShellArchetype;
 import 'package:denial_topbar_ui/src/surface/window_switcher_policy.dart';
 
@@ -105,6 +110,114 @@ void main() {
         WindowSwitcherGroupOverride.parse('all') ==
             WindowSwitcherGroupOverride.allWindows,
     'override enum parsers handle aliases',
+  );
+
+  // Modifier key release detection covers both Left/Right Alt and Super/Meta.
+  _expect(
+    isSwitcherCommitModifierPhysicalKey(kSwitcherPhysicalAltLeft) &&
+        isSwitcherCommitModifierPhysicalKey(kSwitcherPhysicalAltRight) &&
+        isSwitcherCommitModifierPhysicalKey(kSwitcherPhysicalMetaLeft) &&
+        isSwitcherCommitModifierPhysicalKey(kSwitcherPhysicalMetaRight) &&
+        !isSwitcherCommitModifierPhysicalKey(0x0007002b), // Tab
+    'commit modifier detection matches Alt and Super physical HID keys only',
+  );
+
+  // Preview aspect ratio preserves real window proportions within safe clamps.
+  _expect(
+    (computeSwitcherPreviewAspectRatio(null, null) - 1.6).abs() < 0.001 &&
+        (computeSwitcherPreviewAspectRatio(1920, 1080) - (16 / 9)).abs() <
+            0.01 &&
+        (computeSwitcherPreviewAspectRatio(400, 1200) - 0.65).abs() < 0.001 &&
+        (computeSwitcherPreviewAspectRatio(3440, 800) - 2.15).abs() < 0.001,
+    'window preview aspect ratio clamps portrait and ultrawide ratios cleanly',
+  );
+
+  final portraitW = computeSwitcherThumbnailWidth(
+    aspectRatio: 0.7,
+    previewHeight: 132,
+  );
+  final wideW = computeSwitcherThumbnailWidth(
+    aspectRatio: 1.8,
+    previewHeight: 132,
+  );
+  _expect(
+    portraitW >= 112 && wideW > portraitW + 80 && wideW <= 264,
+    'thumbnail card width scales proportionally with window aspect ratio',
+  );
+
+  // App label prefers desktop entry name, then humanized appId, then title.
+  _expect(
+    resolveSwitcherAppLabel(
+          appName: 'Firefox',
+          windowTitle: 'Issue #123 - GitHub',
+          appId: 'org.mozilla.firefox',
+        ) ==
+        'Firefox',
+    'prefers localized desktop application name over raw window title',
+  );
+  _expect(
+    resolveSwitcherAppLabel(
+          appName: null,
+          windowTitle: 'user@host: ~',
+          appId: 'com.mitchellh.ghostty',
+        ) ==
+        'Ghostty',
+    'humanizes reverse-DNS appId when desktop entry is missing',
+  );
+
+  // KitChromeSpec per-desktop overlay skins, banner anchors, and dock controls.
+  final gnome = KitChromeSpec.forArchetype(KitShellArchetype.gnome);
+  final plasma = KitChromeSpec.forArchetype(KitShellArchetype.plasma);
+  final cosmic = KitChromeSpec.forArchetype(KitShellArchetype.cosmic);
+  _expect(
+    mac.overlaySkin == KitOverlayChromeSkin.liquidGlass &&
+        mac.notificationAnchor == KitBannerAnchor.topRight &&
+        mac.dockLauncherStyle == KitDockLauncherStyle.launchpad &&
+        mac.dockWaveMagnification == true,
+    'mac chrome spec keeps Liquid Glass, topRight banners, Launchpad, and wave magnify',
+  );
+  _expect(
+    win.overlaySkin == KitOverlayChromeSkin.fluent &&
+        win.notificationAnchor == KitBannerAnchor.bottomRight &&
+        win.dockLauncherStyle == KitDockLauncherStyle.startMenu &&
+        !win.dockWaveMagnification,
+    'windows chrome spec uses Fluent skin, bottomRight banners, Start menu, no wave magnify',
+  );
+  _expect(
+    plasma.overlaySkin == KitOverlayChromeSkin.breeze &&
+        plasma.notificationAnchor == KitBannerAnchor.bottomRight &&
+        !plasma.dockWaveMagnification,
+    'plasma chrome spec uses Breeze skin and bottomRight banners',
+  );
+  _expect(
+    gnome.overlaySkin == KitOverlayChromeSkin.adwaita &&
+        gnome.notificationAnchor == KitBannerAnchor.topCenter &&
+        gnome.dockLauncherStyle == KitDockLauncherStyle.appGrid &&
+        !gnome.dockWaveMagnification,
+    'gnome chrome spec uses Adwaita skin, topCenter banners, Show Apps, no wave magnify',
+  );
+  _expect(
+    cosmic.overlaySkin == KitOverlayChromeSkin.cosmic &&
+        cosmic.dockLauncherStyle == KitDockLauncherStyle.cosmicDrawer &&
+        !cosmic.dockWaveMagnification,
+    'cosmic chrome spec uses COSMIC skin, App Library, no wave magnify',
+  );
+  _expect(
+    omarchy.overlaySkin == KitOverlayChromeSkin.omarchy &&
+        omarchy.notificationAnchor == KitBannerAnchor.topRight &&
+        !omarchy.dockWaveMagnification,
+    'omarchy chrome spec uses sharp Omarchy skin and topRight banners',
+  );
+
+  // JSON round-trip preserves all new KitChromeSpec fields.
+  final rtGnome = KitChromeSpec.fromJson(gnome.toJson());
+  _expect(
+    rtGnome != null &&
+        rtGnome.overlaySkin == KitOverlayChromeSkin.adwaita &&
+        rtGnome.notificationAnchor == KitBannerAnchor.topCenter &&
+        rtGnome.dockLauncherStyle == KitDockLauncherStyle.appGrid &&
+        rtGnome.dockWaveMagnification == false,
+    'KitChromeSpec JSON round-trip preserves overlaySkin, notificationAnchor, and dock flags',
   );
 
   print('window_switcher_policy_test: PASS');

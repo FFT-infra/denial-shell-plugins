@@ -900,6 +900,7 @@ class _ShellLayerHostState extends ConsumerState<ShellLayerHost> {
             barSettings:
                 ref.watch(barSettingsProvider).value ?? BarSettings.defaults,
           ),
+          bottomBarHeight: _resolveBottomPanelHeight(manifest, env),
         ),
     ];
 
@@ -1167,6 +1168,24 @@ Widget _wrapRelativeScale({
       : scoped;
 }
 
+double _resolveBottomPanelHeight(
+  ShellManifest manifest,
+  ShellSurfaceEnvironment env,
+) {
+  if (env.fullscreen) return 0.0;
+  var thickness = 0.0;
+  for (final s in manifest.surfaces) {
+    if (!s.enabled) continue;
+    if (s.placement.mode == ShellPlacementMode.edge &&
+        s.placement.edge == ShellSurfaceEdge.bottom &&
+        (s.role == ShellSurfaceRole.bar || s.role == ShellSurfaceRole.dock)) {
+      final t = s.placement.thickness;
+      if (t > thickness) thickness = t;
+    }
+  }
+  return thickness;
+}
+
 List<Widget> _buildOutputAboveWindowsOverlays({
   required ShellManifest manifest,
   required ShellSurfaceEnvironment env,
@@ -1174,6 +1193,7 @@ List<Widget> _buildOutputAboveWindowsOverlays({
   required bool isActiveOutput,
   required bool showActiveOverlays,
   required double topBarHeight,
+  required double bottomBarHeight,
 }) {
   final policy = BaseOverlayFallbackPolicy.forManifest(manifest);
   return <Widget>[
@@ -1212,6 +1232,7 @@ List<Widget> _buildOutputAboveWindowsOverlays({
         env: env,
         services: services,
         topBarHeight: topBarHeight,
+        bottomBarHeight: bottomBarHeight,
       ),
   ];
 }
@@ -1221,12 +1242,14 @@ List<Widget> _buildActiveAboveWindowsOverlays({
   required ShellSurfaceEnvironment env,
   required ShellServices services,
   required double topBarHeight,
+  required double bottomBarHeight,
 }) => <Widget>[
   if (policy.mountBaseNotificationBanner)
     ShellNotificationBannerHost(
       environment: env,
       services: services,
       topBarHeight: topBarHeight,
+      bottomBarHeight: bottomBarHeight,
     ),
   Positioned.fill(
     child: _wrapRelativeScale(

@@ -11,7 +11,8 @@ Denial Shell (`plugins/denial_shell`) is an external Denial plugin organized as 
 | 3 | `denial_module_engine` | Pure-Dart `KitModSpec` schema, expression evaluator, renderer, default `mac` manifest, JSON user-pack loader/composer, `@ExtensionPoint` `ShellNativeExtension` / `ShellNativeUiExtension` registries, pack SDK barrels (`shell_pack_sdk.dart`, `shell_pack_ui_sdk.dart`) |
 | 4 | `denial_topbar_ui` | Menu Bar, Dynamic Island, Control and Notification Centres, Spotlight, Widgets, Overview, built-in Windows 11 Fluent 2 atoms, fallback overlay host (`BaseOverlayFallbackPolicy`), Settings UI |
 | 4 | `denial_dock_ui` | Dock, folder stacks, live window previews, Dock settings |
-| 5 | `denial_shell` | `@Plugin()` entrypoint (`ShellSurface`, `ShellWorkArea`, `ShellAction`), shipping `mac` as the built-in shell and loading injected `List<ShellNativeExtension>` packs |
+| 5 | `denial_shell` | `@Plugin()` entrypoint (`ShellSurface`, `ShellWorkArea`, `ShellAction`), shipping `mac` as the built-in shell and loading injected `List<ShellNativeExtension>` packs (leaves window frames untouched by default) |
+| 5 | `denial_shell_window_frames` | Optional opt-in `@Plugin()` providing `@Provides(ShellWindowFrame)` for per-desktop custom window borders (mutually exclusive with official `denial_window_frames`) |
 
 ## Desktop Packs and User Skins
 

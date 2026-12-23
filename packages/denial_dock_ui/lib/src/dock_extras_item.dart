@@ -750,7 +750,7 @@ class _DockTrashItemState extends State<DockTrashItem> {
   }
 }
 
-/// Centered macOS 26 Tahoe confirmation alert for permanently emptying Trash.
+/// Centered macOS confirmation alert for permanently emptying Trash.
 class DockEmptyTrashDialog extends StatelessWidget {
   const DockEmptyTrashDialog({
     required this.zh,

@@ -66,7 +66,7 @@ part 'bar_hud_cards.dart';
 /// Kind of fallback macOS Tahoe top-right HUD capsule.
 enum BarHudKind { volume, brightness, charging, status }
 
-/// Snapshot rendered inside the macOS 26 Tahoe floating HUD capsule.
+/// Snapshot rendered inside the macOS floating HUD capsule.
 @immutable
 class BarHudSnapshot {
   const BarHudSnapshot({
@@ -103,7 +103,7 @@ class BarHudSnapshot {
   final bool forceHover;
 }
 
-/// Shared overlay controller for the macOS 26 Tahoe top-right HUD capsule.
+/// Shared overlay controller for the macOS top-right HUD capsule.
 ///
 /// Rendered directly inside `ShellLayerHost` (`aboveWindows`) via
 /// [BarHudOverlayHost] instead of `ShellPopupHost`, so the desktop, top bar,
@@ -119,7 +119,7 @@ class BarHudHost {
 
   /// Active HUD kind while visible and un-dissolving, driving the menu bar
   /// icon's translucent rounded capsule pill wash (`open: true`). Clears at the
-  /// start of the HUD's exit dissolve, matching macOS 26 Tahoe frame-for-frame.
+  /// start of the HUD's exit dissolve, matching macOS frame-for-frame.
   static final ValueNotifier<BarHudKind?> activeKind =
       ValueNotifier<BarHudKind?>(null);
 
@@ -154,7 +154,7 @@ class BarHudHost {
   static bool _dragging = false;
   static Duration _lastHold = const Duration(milliseconds: 3200);
 
-  /// Shows or updates the macOS 26 Tahoe HUD capsule anchored beneath
+  /// Shows or updates the macOS HUD capsule anchored beneath
   /// [anchorRect] (falling back to the top-right status edge).
   static void show(
     WidgetRef ref,
@@ -1057,7 +1057,7 @@ class _BarHudLayer extends StatefulWidget {
 
 class _BarHudLayerState extends State<_BarHudLayer>
     with TickerProviderStateMixin {
-  // Asymmetric macOS 26 Tahoe motion measured from 60fps reference capture:
+  // Asymmetric macOS motion measured from 60fps reference capture:
   // - Enter: Liquid Glass droplet blooms directly out of the lit menu bar icon
   //   on a velvety underdamped spring (scale 0.24 -> 1.0, dy -16 -> 0, ~420ms
   //   with ~1.5% organic overshoot) while glass materializes briskly (~160ms).

@@ -132,8 +132,8 @@ void main() {
     'Omarchy OSD is a full-screen click-through osd surface',
   );
   _expect(
-    manifest.surfaceBySlot('primaryDock')?.root.atomId == 'dock.surface',
-    'Omarchy keeps the standard dock surface while the preset hides it',
+    manifest.surfaceBySlot('primaryDock') == null,
+    'Omarchy tiling workflow does not inherit a macOS dock surface',
   );
 
   final roundTrip = ShellManifest.fromJson(manifest.toJson());

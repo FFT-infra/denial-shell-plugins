@@ -11,7 +11,7 @@ Denial Shell ships `mac` inside `plugins/denial_shell`, with additional styles i
 
 ## Install Core Shell
 
-Requires Denial `>= 0.7.0` (minimum `0.6.14`) with `denial-plugin-manager`. Keep built-in `denial_desktop` enabled, remove `denial_top_bar`, and remove `denial_window_frames` if installed:
+Requires Denial `>= 0.7.0` (minimum `0.6.14`) with `denial-plugin-manager`. Keep built-in `denial_desktop` enabled and remove `denial_top_bar`. `denial_shell` does not modify window frames by default and coexists with official `denial_window_frames` (custom frames live in the optional `plugins/denial_shell_window_frames` plugin):
 
 ```sh
 denial-plugins remove denial_top_bar

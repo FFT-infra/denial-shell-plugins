@@ -27,7 +27,7 @@ import 'omni_spotlight_rows.dart';
 
 const List<OmniLauncherMode> _kSpotlightScopes = kSpotlightAllScopes;
 
-/// Authentic macOS 26 (Tahoe) Liquid Glass Spotlight presentation:
+/// Authentic macOS Liquid Glass Spotlight presentation:
 /// - Bare state: floating 56px Liquid Glass capsule + 4 spring-budding 54px
 ///   circular scope buttons sharing one [BackdropGroup].
 /// - Typed / scoped state: buttons retract smoothly into the capsule while the
@@ -396,7 +396,7 @@ class _OmniSpotlightViewState extends State<OmniSpotlightView>
       final hadButtons = _buttons.value > 0.15;
       // Immediately release the 4 circular Stagecraft glass plates so they
       // never overlap the expanding capsule, and dissolve only their 4 icons
-      // softly in place inside the unified capsule (exact macOS 26 behavior).
+      // softly in place inside the unified capsule (exact macOS behavior).
       _buttons.value = 0.0;
       if (hadButtons && !KitMotion.now.reduced) {
         _absorbCtrl.reverse(from: 1.0);

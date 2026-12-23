@@ -18,7 +18,7 @@ import 'omni_launcher_cards.dart';
 import 'omni_launcher_models.dart';
 import 'omni_spotlight_logic.dart';
 
-/// Shared macOS 26 Spotlight typography helpers matching the original
+/// Shared macOS Spotlight typography helpers matching the original
 /// `denial_spotlight` proportions without relying on external package fonts.
 abstract final class OmniSpotType {
   static const List<String> _fallback = <String>[
@@ -60,7 +60,7 @@ abstract final class OmniSpotType {
 }
 
 /// Authentic monochrome glyph for each Spotlight scope, including a bespoke
-/// macOS 26/27 App Store `A` emblem for Applications (`Ctrl+1`).
+/// macOS App Store `A` emblem for Applications (`Ctrl+1`).
 class OmniSpotlightScopeGlyph extends StatelessWidget {
   const OmniSpotlightScopeGlyph({
     required this.mode,
@@ -251,7 +251,7 @@ class _OmniSpotlightScopeButtonState extends State<OmniSpotlightScopeButton> {
   }
 }
 
-/// 20px inset hairline separator matching macOS 26 Spotlight geometry.
+/// 20px inset hairline separator matching macOS Spotlight geometry.
 class OmniSpotlightHairline extends StatelessWidget {
   const OmniSpotlightHairline({this.horizontalInset = 20, super.key});
 
@@ -448,7 +448,7 @@ class OmniSpotlightCalcHeroRow extends StatelessWidget {
   }
 }
 
-/// 56px macOS 26 Spotlight result row with `21.4px` continuous squircle
+/// 56px macOS Spotlight result row with `21.4px` continuous squircle
 /// selection, `29px` icon, `16.5px` title, trailing kind label, and
 /// single-click select / double-click open (touch single-tap open).
 class OmniSpotlightResultRow extends StatelessWidget {
@@ -939,7 +939,7 @@ class _KeyHint extends StatelessWidget {
   );
 }
 
-/// macOS 26 Applications-scope icon grid pane (5/6/7 columns, optional top
+/// macOS Applications-scope icon grid pane (5/6/7 columns, optional top
 /// Suggested Apps row separated by a subtle hairline, and slim scrollbar).
 class OmniSpotlightAppGridPane extends StatelessWidget {
   const OmniSpotlightAppGridPane({
@@ -1051,7 +1051,7 @@ class OmniSpotlightAppGridPane extends StatelessWidget {
   }
 }
 
-/// macOS 26 Spotlight Applications-scope icon grid cell: clean icon + centered
+/// macOS Spotlight Applications-scope icon grid cell: clean icon + centered
 /// title with an accent-colored continuous-corner focus ring tightly hugging
 /// ONLY the icon (never painting a boxy background behind the label).
 class OmniSpotlightAppGridCell extends StatelessWidget {

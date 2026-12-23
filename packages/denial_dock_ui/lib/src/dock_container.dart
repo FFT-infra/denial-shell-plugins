@@ -6,6 +6,7 @@ import 'dart:ui' show PointerDeviceKind;
 
 import 'package:denial_design/continuous_corners.dart';
 import 'package:denial_design/glass_card.dart';
+import 'package:denial_design/kit_chrome_spec.dart' show KitDockLauncherStyle;
 import 'package:denial_design/kit_dock_minimize_prefs.dart';
 import 'package:denial_design/kit_l10n.dart';
 import 'package:denial_services/dock_minimize_bridge.dart';

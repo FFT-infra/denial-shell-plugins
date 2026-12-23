@@ -9,7 +9,7 @@ import '../launcher/omni_launcher_models.dart';
 import '../launcher/omni_spotlight_logic.dart';
 import '../launcher/omni_spotlight_prefs.dart';
 
-/// Customizable macOS 26 Spotlight settings section inside Settings -> Launcher:
+/// Customizable macOS Spotlight settings section inside Settings -> Launcher:
 /// search result categories, Ctrl+1..4 scope buttons, Ctrl+1 app category pills,
 /// grid density, view mode, suggested apps row, and footer hints policy.
 class SpotlightSettingsSection extends StatefulWidget {

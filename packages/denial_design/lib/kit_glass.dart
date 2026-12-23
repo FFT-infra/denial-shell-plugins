@@ -134,7 +134,7 @@ class KitGlass extends StatelessWidget {
   final Animation<double>? fade;
 
   /// When true and [fade] is actively advancing (`AnimationStatus.forward`),
-  /// runs the 2-stage macOS 26 Tahoe optical condensation sequence: a clear,
+  /// runs the 2-stage macOS optical condensation sequence: a clear,
   /// colorless optical blur lens establishes first (`0..24%`), followed by
   /// refractive bevels, smoked glass density, and crisp foreground ink locking
   /// into focus (`16..94%`).
@@ -194,7 +194,7 @@ class KitGlass extends StatelessWidget {
   /// Null follows the active [KitLiquidGlassTuning.convexity].
   final double? convexityOverride;
 
-  /// Optional short-edge logical dimension (in pt) for macOS 26 size-adaptive
+  /// Optional short-edge logical dimension (in pt) for macOS size-adaptive
   /// Liquid Glass thickness, bevel, and refraction scaling.
   final double? opticalSizeHint;
 
@@ -206,7 +206,7 @@ class KitGlass extends StatelessWidget {
 
   /// The filter for a Liquid Glass surface driven either by Denial's native
   /// `theme.glass` (when [useSystemGlass] is true) or by the plugin's
-  /// continuous `Clear <-> Tinted` macOS 26 Tahoe curve ([kitGlassFrost]),
+  /// continuous `Clear <-> Tinted` macOS curve ([kitGlassFrost]),
   /// clamping all shader parameters to official [ShellGlassConfiguration]
   /// bounds so Vulkan Stagecraft renders cleanly with zero fallbacks.
   static ImageFilterConfig liquidGlassFilterFor(

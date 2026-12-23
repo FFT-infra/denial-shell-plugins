@@ -110,7 +110,7 @@ class DockMetrics {
     menuTail: true,
   );
 
-  /// The macOS 26 Tahoe Dock: balanced 42px icons, clean 8px glass inset,
+  /// The macOS Dock: balanced 42px icons, clean 8px glass inset,
   /// restrained 0.4× magnification wave, and subtle running dots.
   static const DockMetrics mac = DockMetrics(
     iconSize: 42,

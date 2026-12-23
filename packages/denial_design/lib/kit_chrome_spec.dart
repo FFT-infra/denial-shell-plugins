@@ -101,6 +101,93 @@ enum KitWorkspaceChromeStyle {
   }
 }
 
+/// Visual skin family for transient system overlays (Window Switcher,
+/// Notification Banners, IME Switch HUD).
+enum KitOverlayChromeSkin {
+  liquidGlass,
+  fluent,
+  adwaita,
+  breeze,
+  omarchy,
+  cosmic,
+  frosted;
+
+  static KitOverlayChromeSkin parse(
+    Object? raw, {
+    KitOverlayChromeSkin fallback = KitOverlayChromeSkin.liquidGlass,
+  }) {
+    if (raw is String) {
+      final norm = raw.trim().toLowerCase();
+      for (final item in values) {
+        if (item.name.toLowerCase() == norm) return item;
+      }
+      if (norm == 'liquid_glass' || norm == 'macos' || norm == 'mac') {
+        return KitOverlayChromeSkin.liquidGlass;
+      }
+      if (norm == 'windows' || norm == 'win11') {
+        return KitOverlayChromeSkin.fluent;
+      }
+      if (norm == 'gnome') return KitOverlayChromeSkin.adwaita;
+      if (norm == 'plasma' || norm == 'kde') return KitOverlayChromeSkin.breeze;
+    }
+    return fallback;
+  }
+}
+
+/// Screen anchor used by the shared desktop notification banner host.
+enum KitBannerAnchor {
+  topRight,
+  bottomRight,
+  topCenter;
+
+  static KitBannerAnchor parse(
+    Object? raw, {
+    KitBannerAnchor fallback = KitBannerAnchor.topRight,
+  }) {
+    if (raw is String) {
+      final norm = raw.trim().toLowerCase();
+      for (final item in values) {
+        if (item.name.toLowerCase() == norm) return item;
+      }
+      if (norm == 'top_right') return KitBannerAnchor.topRight;
+      if (norm == 'bottom_right') return KitBannerAnchor.bottomRight;
+      if (norm == 'top_center') return KitBannerAnchor.topCenter;
+    }
+    return fallback;
+  }
+}
+
+/// Semantic launcher button identity on a Dock / Dash / Taskbar surface.
+enum KitDockLauncherStyle {
+  launchpad,
+  startMenu,
+  appGrid,
+  cosmicDrawer,
+  launcher;
+
+  static KitDockLauncherStyle parse(
+    Object? raw, {
+    KitDockLauncherStyle fallback = KitDockLauncherStyle.launcher,
+  }) {
+    if (raw is String) {
+      final norm = raw.trim().toLowerCase();
+      for (final item in values) {
+        if (item.name.toLowerCase() == norm) return item;
+      }
+      if (norm == 'start_menu' || norm == 'start') {
+        return KitDockLauncherStyle.startMenu;
+      }
+      if (norm == 'app_grid' || norm == 'gnome') {
+        return KitDockLauncherStyle.appGrid;
+      }
+      if (norm == 'cosmic_drawer' || norm == 'cosmic') {
+        return KitDockLauncherStyle.cosmicDrawer;
+      }
+    }
+    return fallback;
+  }
+}
+
 /// Settings window visual style token (`macos`, `fluent`, `tonalPill`, `omarchy`).
 enum KitSettingsSkin {
   macos,
@@ -175,6 +262,10 @@ class KitChromeSpec {
     this.switchWideCapsule = false,
     this.switcherStyle = KitSwitcherStyle.thumbnailGrid,
     this.switcherGroupByApp = false,
+    this.overlaySkin = KitOverlayChromeSkin.liquidGlass,
+    this.notificationAnchor = KitBannerAnchor.topRight,
+    this.dockLauncherStyle = KitDockLauncherStyle.launcher,
+    this.dockWaveMagnification = false,
     this.macWidgetGrid = false,
     this.spotlightSoftSelection = false,
   });
@@ -231,6 +322,10 @@ class KitChromeSpec {
   final KitSwitcherStyle switcherStyle;
   final bool switcherGroupByApp;
   bool get switcherIconBar => switcherStyle == KitSwitcherStyle.iconBar;
+  final KitOverlayChromeSkin overlaySkin;
+  final KitBannerAnchor notificationAnchor;
+  final KitDockLauncherStyle dockLauncherStyle;
+  final bool dockWaveMagnification;
   final bool macWidgetGrid;
   final bool spotlightSoftSelection;
 
@@ -258,6 +353,10 @@ class KitChromeSpec {
       switchWideCapsule: true,
       switcherStyle: KitSwitcherStyle.iconBar,
       switcherGroupByApp: true,
+      overlaySkin: KitOverlayChromeSkin.liquidGlass,
+      notificationAnchor: KitBannerAnchor.topRight,
+      dockLauncherStyle: KitDockLauncherStyle.launchpad,
+      dockWaveMagnification: true,
       macWidgetGrid: true,
       spotlightSoftSelection: true,
     ),
@@ -275,6 +374,10 @@ class KitChromeSpec {
       dockPlateMacGestures: false,
       islandDefaultObsidian: true,
       usesSystemGlassByDefault: true,
+      overlaySkin: KitOverlayChromeSkin.liquidGlass,
+      notificationAnchor: KitBannerAnchor.topRight,
+      dockLauncherStyle: KitDockLauncherStyle.launchpad,
+      dockWaveMagnification: true,
     ),
     KitShellArchetype.windows => const KitChromeSpec(
       settingsSkin: KitSettingsSkin.fluent,
@@ -297,6 +400,10 @@ class KitChromeSpec {
       launcherSkin: 'fluent',
       desktopIconsPolicy: 'taskbar',
       desktopIconCornerRadius: 8.0,
+      overlaySkin: KitOverlayChromeSkin.fluent,
+      notificationAnchor: KitBannerAnchor.bottomRight,
+      dockLauncherStyle: KitDockLauncherStyle.startMenu,
+      dockWaveMagnification: false,
     ),
     KitShellArchetype.plasma => const KitChromeSpec(
       settingsSkin: KitSettingsSkin.fluent,
@@ -317,6 +424,10 @@ class KitChromeSpec {
       contextMenuStyle: 'taskbar',
       launcherSkin: 'fluent',
       desktopIconsPolicy: 'taskbar',
+      overlaySkin: KitOverlayChromeSkin.breeze,
+      notificationAnchor: KitBannerAnchor.bottomRight,
+      dockLauncherStyle: KitDockLauncherStyle.launcher,
+      dockWaveMagnification: false,
     ),
     KitShellArchetype.omarchy => const KitChromeSpec(
       settingsSkin: KitSettingsSkin.omarchy,
@@ -339,6 +450,10 @@ class KitChromeSpec {
       desktopIconsPolicy: 'omarchy',
       desktopIconCornerRadius: 2.0,
       switcherStyle: KitSwitcherStyle.compactList,
+      overlaySkin: KitOverlayChromeSkin.omarchy,
+      notificationAnchor: KitBannerAnchor.topRight,
+      dockLauncherStyle: KitDockLauncherStyle.launcher,
+      dockWaveMagnification: false,
     ),
     KitShellArchetype.gnome => const KitChromeSpec(
       settingsSkin: KitSettingsSkin.tonalPill,
@@ -361,6 +476,10 @@ class KitChromeSpec {
       desktopIconsPolicy: 'capsule',
       switcherStyle: KitSwitcherStyle.iconBar,
       switcherGroupByApp: true,
+      overlaySkin: KitOverlayChromeSkin.adwaita,
+      notificationAnchor: KitBannerAnchor.topCenter,
+      dockLauncherStyle: KitDockLauncherStyle.appGrid,
+      dockWaveMagnification: false,
     ),
     KitShellArchetype.cosmic => const KitChromeSpec(
       settingsSkin: KitSettingsSkin.tonalPill,
@@ -384,6 +503,10 @@ class KitChromeSpec {
       contextMenuStyle: 'capsule',
       launcherSkin: 'grid',
       desktopIconsPolicy: 'capsule',
+      overlaySkin: KitOverlayChromeSkin.cosmic,
+      notificationAnchor: KitBannerAnchor.topRight,
+      dockLauncherStyle: KitDockLauncherStyle.cosmicDrawer,
+      dockWaveMagnification: false,
     ),
     KitShellArchetype.hyprpanel => const KitChromeSpec(
       settingsSkin: KitSettingsSkin.tonalPill,
@@ -403,6 +526,10 @@ class KitChromeSpec {
       contextMenuStyle: 'capsule',
       launcherSkin: 'terminal',
       desktopIconsPolicy: 'capsule',
+      overlaySkin: KitOverlayChromeSkin.frosted,
+      notificationAnchor: KitBannerAnchor.topRight,
+      dockLauncherStyle: KitDockLauncherStyle.launcher,
+      dockWaveMagnification: false,
     ),
     KitShellArchetype.material ||
     KitShellArchetype.caelestia ||
@@ -433,6 +560,10 @@ class KitChromeSpec {
           ? 'material'
           : 'capsule',
       desktopIconCornerRadius: arch == KitShellArchetype.material ? 16.0 : null,
+      overlaySkin: KitOverlayChromeSkin.frosted,
+      notificationAnchor: KitBannerAnchor.topRight,
+      dockLauncherStyle: KitDockLauncherStyle.launcher,
+      dockWaveMagnification: false,
     ),
     KitShellArchetype.noctalia ||
     KitShellArchetype.clavis ||
@@ -453,6 +584,10 @@ class KitChromeSpec {
           ? 'material'
           : 'capsule',
       desktopIconCornerRadius: arch == KitShellArchetype.dms ? 16.0 : null,
+      overlaySkin: KitOverlayChromeSkin.frosted,
+      notificationAnchor: KitBannerAnchor.topRight,
+      dockLauncherStyle: KitDockLauncherStyle.launcher,
+      dockWaveMagnification: false,
     ),
     KitShellArchetype.cutefish => const KitChromeSpec(
       settingsSkin: KitSettingsSkin.macos,
@@ -468,6 +603,10 @@ class KitChromeSpec {
       contextMenuStyle: 'desktop',
       launcherSkin: 'grid',
       desktopIconsPolicy: 'mac',
+      overlaySkin: KitOverlayChromeSkin.frosted,
+      notificationAnchor: KitBannerAnchor.topRight,
+      dockLauncherStyle: KitDockLauncherStyle.launcher,
+      dockWaveMagnification: true,
     ),
   };
 
@@ -521,6 +660,10 @@ class KitChromeSpec {
     'switcherStyle': switcherStyle.name,
     'switcherGroupByApp': switcherGroupByApp,
     'switcherIconBar': switcherIconBar,
+    'overlaySkin': overlaySkin.name,
+    'notificationAnchor': notificationAnchor.name,
+    'dockLauncherStyle': dockLauncherStyle.name,
+    'dockWaveMagnification': dockWaveMagnification,
     'macWidgetGrid': macWidgetGrid,
     'spotlightSoftSelection': spotlightSoftSelection,
   };
@@ -668,6 +811,22 @@ class KitChromeSpec {
                       : KitSwitcherStyle.thumbnailGrid)
                 : b.switcherStyle),
       switcherGroupByApp: bVal('switcherGroupByApp', b.switcherGroupByApp),
+      overlaySkin: KitOverlayChromeSkin.parse(
+        raw['overlaySkin'],
+        fallback: b.overlaySkin,
+      ),
+      notificationAnchor: KitBannerAnchor.parse(
+        raw['notificationAnchor'],
+        fallback: b.notificationAnchor,
+      ),
+      dockLauncherStyle: KitDockLauncherStyle.parse(
+        raw['dockLauncherStyle'],
+        fallback: b.dockLauncherStyle,
+      ),
+      dockWaveMagnification: bVal(
+        'dockWaveMagnification',
+        b.dockWaveMagnification,
+      ),
       macWidgetGrid: bVal('macWidgetGrid', b.macWidgetGrid),
       spotlightSoftSelection: bVal(
         'spotlightSoftSelection',

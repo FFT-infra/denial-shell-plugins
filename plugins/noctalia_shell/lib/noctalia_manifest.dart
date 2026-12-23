@@ -48,12 +48,18 @@ const KitLook kNoctaliaLook = KitLook(
     dockTerminology: KitDockTerminology.dock,
     dockPreviewStyle: KitDockPreviewStyle.macos,
     dockPreviewRadius: 14.0,
+    dockStackMacStyle: false,
+    dockPlateMacGestures: false,
     wideActiveWorkspaceDot: true,
     workspaceStyle: KitWorkspaceChromeStyle.tilingPill,
     contextMenuStyle: 'capsule',
     launcherSkin: 'material',
     desktopIconsPolicy: 'noctalia',
     desktopIconCornerRadius: 16.0,
+    overlaySkin: KitOverlayChromeSkin.frosted,
+    notificationAnchor: KitBannerAnchor.topRight,
+    dockLauncherStyle: KitDockLauncherStyle.launcher,
+    dockWaveMagnification: false,
   ),
   materials: KitMaterials.noctalia,
   shadow: 0.55,
@@ -254,13 +260,14 @@ final ShellManifest noctaliaShellManifest = ShellManifest(
       'capsule',
       barMaterial: ShellSurfaceMaterial.blur,
       barRadius: 16,
-      dockEnabled: true,
+      dockEnabled: false,
       dockMaterial: ShellSurfaceMaterial.blur,
       dockCornerRadius: 16,
       dockAutoHide: ShellAutoHideMode.smart,
     ).where(
       (s) =>
           s.slot != 'primaryBar' &&
+          s.slot != 'primaryDock' &&
           s.slot != 'primaryOsd' &&
           s.slot != 'launchpad' &&
           s.slot != 'omniLauncher',

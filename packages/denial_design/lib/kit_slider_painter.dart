@@ -416,7 +416,7 @@ class KitSliderPainter extends CustomPainter {
       ..clipRRect(knob);
     if (glass > 0) {
       // Optical dome magnification inside the lifted glass capsule (inspired
-      // by iOS/macOS 26 & glisse): magnify the underlying track 1.34x with
+      // by iOS/macOS & glisse): magnify the underlying track 1.34x with
       // subtle edge refraction flare at the left/right bevels, zero extra
       // BackdropFilter passes.
       final thick = track * (1.0 + 0.34 * glass);

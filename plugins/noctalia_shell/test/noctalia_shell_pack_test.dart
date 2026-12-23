@@ -116,11 +116,10 @@ void main() {
     'primaryOsd wires the fullScreen aboveWindows click-through OSD',
   );
 
-  // Standard chrome surfaces (dock for the optional floating capsule dock).
+  // Noctalia uses a top capsule bar + right drawer without inheriting a macOS dock.
   _expect(
-    manifest.surfaceBySlot('primaryDock') != null &&
-        manifest.surfaceBySlot('primaryDock')?.root.atomId == 'dock.surface',
-    'standard chrome surfaces include a floating capsule dock',
+    manifest.surfaceBySlot('primaryDock') == null,
+    'Noctalia does not inherit a macOS dock surface',
   );
 
   // Aliases.

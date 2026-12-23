@@ -231,7 +231,7 @@ void main() {
         float floorRim = 0.12;
         ef = clamp(floorRim + (1.0 - floorRim) * max(primary, opposite), 0.0, 1.0);
       }
-      // Flowing pointer-tracking rim glint (WWDC25 / macOS 26 interactive edge sheen).
+      // Flowing pointer-tracking rim glint (WWDC25 / macOS interactive edge sheen).
       if (touchIntensity > 0.005) {
         vec2 toTouch = touchPos - pos;
         float prox = exp(-dot(toTouch, toTouch) / (touchReach * touchReach));

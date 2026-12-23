@@ -1,9 +1,10 @@
 import 'dart:async';
 
+import 'package:denial_design/kit_chrome_spec.dart' show KitOverlayChromeSkin;
 import 'package:denial_design/kit_glass.dart';
 import 'package:denial_design/kit_l10n.dart'
     show kitIsChinese, kitIsChineseNoContext;
-import 'package:denial_design/kit_material.dart' show KitTier;
+import 'package:denial_design/kit_material.dart' show KitSurfaceMode, KitTier;
 import 'package:denial_design/kit_motion.dart';
 import 'package:denial_design/kit_store.dart';
 import 'package:denial_design/kit_style.dart';
@@ -370,34 +371,66 @@ class _MacImeCapsulePill extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
+    final skin = style.chrome.overlaySkin;
     final accent = style.accent(theme);
     final dark = theme.brightness == Brightness.dark;
 
     final capsuleLabel = (!hud.imActive && hud.badge == 'ABC') ? 'ABC' : hud.label;
-    final capsuleRadius = style.corner(9);
-    // Native macOS Sonoma / Tahoe compact IME badge (`ime_hud_live_2x`): crisp
-    // high-contrast white/charcoal rounded-rect pill with subtle 0.5pt border
-    // and soft drop shadow so input-source text stays razor-sharp over any wall.
-    final capsuleBg = dark
-        ? const Color(0xFF28282C).withValues(alpha: 0.94)
-        : const Color(0xFFFFFFFF).withValues(alpha: 0.96);
-    final capsuleBorder = dark
-        ? const Color(0xFFFFFFFF).withValues(alpha: 0.14)
-        : const Color(0xFF000000).withValues(alpha: 0.10);
-    final capsuleInk = dark ? const Color(0xFFF5F5F7) : const Color(0xFF1D1D1F);
+    final isOmarchy = skin == KitOverlayChromeSkin.omarchy;
+    final capsuleRadius = switch (skin) {
+      KitOverlayChromeSkin.omarchy => 0.0,
+      KitOverlayChromeSkin.fluent || KitOverlayChromeSkin.breeze => 6.0,
+      KitOverlayChromeSkin.adwaita => 16.0,
+      KitOverlayChromeSkin.cosmic => 10.0,
+      KitOverlayChromeSkin.frosted => 12.0,
+      KitOverlayChromeSkin.liquidGlass => style.corner(9),
+    };
+    final capsuleBg = switch (skin) {
+      KitOverlayChromeSkin.omarchy =>
+        theme.colors.panelBackground.withValues(alpha: 1.0),
+      KitOverlayChromeSkin.adwaita =>
+        dark ? const Color(0xFA2B2B2E) : const Color(0xFAFFFFFF),
+      KitOverlayChromeSkin.cosmic =>
+        dark ? const Color(0xF523252C) : const Color(0xF7F2F4F8),
+      KitOverlayChromeSkin.fluent =>
+        dark ? const Color(0xEB292929) : const Color(0xF5F9F9F9),
+      KitOverlayChromeSkin.breeze =>
+        theme.colors.panelBackground.withValues(alpha: dark ? 0.94 : 0.96),
+      KitOverlayChromeSkin.frosted =>
+        theme.colors.panelBackground.withValues(alpha: dark ? 0.90 : 0.94),
+      KitOverlayChromeSkin.liquidGlass =>
+        dark
+            ? const Color(0xFF28282C).withValues(alpha: 0.94)
+            : const Color(0xFFFFFFFF).withValues(alpha: 0.96),
+    };
+    final capsuleBorder = isOmarchy
+        ? accent.withValues(alpha: 0.78)
+        : (dark
+              ? const Color(0xFFFFFFFF).withValues(alpha: 0.14)
+              : const Color(0xFF000000).withValues(alpha: 0.10));
+    final capsuleInk = isOmarchy
+        ? theme.colors.textPrimary
+        : (dark ? const Color(0xFFF5F5F7) : const Color(0xFF1D1D1F));
 
     return DecoratedBox(
       decoration: BoxDecoration(
         color: capsuleBg,
         borderRadius: BorderRadius.circular(capsuleRadius),
-        border: Border.all(color: capsuleBorder, width: 0.6),
-        boxShadow: <BoxShadow>[
-          BoxShadow(
-            color: const Color(0xFF000000).withValues(alpha: dark ? 0.34 : 0.14),
-            blurRadius: 14,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        border: Border.all(
+          color: capsuleBorder,
+          width: isOmarchy ? 2.0 : 0.8,
+        ),
+        boxShadow: isOmarchy
+            ? const <BoxShadow>[]
+            : <BoxShadow>[
+                BoxShadow(
+                  color: const Color(0xFF000000).withValues(
+                    alpha: dark ? 0.34 : 0.14,
+                  ),
+                  blurRadius: 14,
+                  offset: const Offset(0, 4),
+                ),
+              ],
       ),
       child: AnimatedSize(
         duration: Duration(milliseconds: morphMs),
@@ -458,6 +491,7 @@ class _MacImeSwitcherPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
+    final skin = style.chrome.overlaySkin;
     final accent = style.accent(theme);
     final dark = theme.brightness == Brightness.dark;
     final ink = theme.colors.textPrimary;
@@ -465,8 +499,10 @@ class _MacImeSwitcherPanel extends StatelessWidget {
         ? const Color(0xFFFFFFFF).withValues(alpha: 0.16)
         : const Color(0xFF000000).withValues(alpha: 0.085);
 
-    return KitGlass(
-      material: kitMaterialOf(context, KitTier.popover),
+    return _ImeSurfaceFrame(
+      skin: skin,
+      accent: accent,
+      dark: dark,
       radius: style.corner(20),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minWidth: 216, maxWidth: 268),
@@ -484,8 +520,12 @@ class _MacImeSwitcherPanel extends StatelessWidget {
                   dark: dark,
                   ink: ink,
                   selBg: selBg,
-                  rowRadius: style.corner(11),
-                  badgeRadius: style.corner(6.5),
+                  rowRadius: skin == KitOverlayChromeSkin.omarchy
+                      ? 0.0
+                      : style.corner(11),
+                  badgeRadius: skin == KitOverlayChromeSkin.omarchy
+                      ? 0.0
+                      : style.corner(6.5),
                   morphMs: morphMs,
                 ),
               ],
@@ -579,12 +619,15 @@ class _MacImeCenterCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
+    final skin = style.chrome.overlaySkin;
     final accent = style.accent(theme);
     final dark = theme.brightness == Brightness.dark;
     final ink = theme.colors.textPrimary;
 
-    return KitGlass(
-      material: kitMaterialOf(context, KitTier.popover),
+    return _ImeSurfaceFrame(
+      skin: skin,
+      accent: accent,
+      dark: dark,
       radius: style.corner(18),
       child: AnimatedSize(
         duration: Duration(milliseconds: morphMs),
@@ -604,7 +647,9 @@ class _MacImeCenterCard extends StatelessWidget {
                 accent: accent,
                 dark: dark,
                 size: 36,
-                radius: style.corner(9),
+                radius: skin == KitOverlayChromeSkin.omarchy
+                    ? 0.0
+                    : style.corner(9),
                 morphMs: morphMs,
               ),
               const SizedBox(width: 12),
@@ -643,5 +688,106 @@ class _MacImeCenterCard extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+class _ImeSurfaceFrame extends StatelessWidget {
+  const _ImeSurfaceFrame({
+    required this.skin,
+    required this.accent,
+    required this.dark,
+    required this.radius,
+    required this.child,
+  });
+
+  final KitOverlayChromeSkin skin;
+  final Color accent;
+  final bool dark;
+  final double radius;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.shellTheme;
+    return switch (skin) {
+      KitOverlayChromeSkin.liquidGlass => KitGlass(
+        material: kitMaterialOf(context, KitTier.popover),
+        radius: radius,
+        child: child,
+      ),
+      KitOverlayChromeSkin.omarchy => Container(
+        decoration: BoxDecoration(
+          color: theme.colors.panelBackground.withValues(alpha: 1.0),
+          borderRadius: BorderRadius.zero,
+          border: Border.all(color: accent.withValues(alpha: 0.78), width: 2.0),
+        ),
+        child: child,
+      ),
+      KitOverlayChromeSkin.adwaita => Container(
+        decoration: BoxDecoration(
+          color: dark ? const Color(0xFA2B2B2E) : const Color(0xFAFFFFFF),
+          borderRadius: BorderRadius.circular(18.0),
+          border: Border.all(
+            color: dark ? const Color(0x24FFFFFF) : const Color(0x1C000000),
+            width: 1.0,
+          ),
+          boxShadow: <BoxShadow>[
+            BoxShadow(
+              color: const Color(0xFF000000).withValues(
+                alpha: dark ? 0.36 : 0.14,
+              ),
+              blurRadius: 18,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        child: child,
+      ),
+      KitOverlayChromeSkin.cosmic => Container(
+        decoration: BoxDecoration(
+          color: dark ? const Color(0xF523252C) : const Color(0xF7F2F4F8),
+          borderRadius: BorderRadius.circular(14.0),
+          border: Border.all(
+            color: dark ? const Color(0x2BFFFFFF) : const Color(0x1E000000),
+            width: 1.0,
+          ),
+          boxShadow: <BoxShadow>[
+            BoxShadow(
+              color: const Color(0xFF000000).withValues(
+                alpha: dark ? 0.32 : 0.14,
+              ),
+              blurRadius: 14,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: child,
+      ),
+      KitOverlayChromeSkin.fluent => KitGlass(
+        material: kitMaterialOf(context, KitTier.popover),
+        radius: 8.0,
+        surfaceMode: KitSurfaceMode.blur,
+        convexityOverride: 0.0,
+        fill: dark ? const Color(0xDC292929) : const Color(0xEAF9F9F9),
+        child: child,
+      ),
+      KitOverlayChromeSkin.breeze => KitGlass(
+        material: kitMaterialOf(context, KitTier.popover),
+        radius: 6.0,
+        surfaceMode: KitSurfaceMode.blur,
+        convexityOverride: 0.0,
+        fill: theme.colors.panelBackground.withValues(
+          alpha: dark ? 0.90 : 0.94,
+        ),
+        child: child,
+      ),
+      KitOverlayChromeSkin.frosted => KitGlass(
+        material: kitMaterialOf(context, KitTier.popover),
+        radius: 16.0,
+        surfaceMode: KitSurfaceMode.blur,
+        convexityOverride: 0.0,
+        child: child,
+      ),
+    };
   }
 }

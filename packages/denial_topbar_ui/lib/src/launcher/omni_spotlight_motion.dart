@@ -111,7 +111,7 @@ class OmniSpotlightLiquidNeckPainter extends CustomPainter {
 /// Renders ONLY the 4 monochrome scope icons fading out gently in place inside
 /// the expanding capsule when transitioning from bare -> scoped/typed.
 ///
-/// Mirrors real macOS 26 Spotlight frame-by-frame: no circular glass plates
+/// Mirrors real macOS Spotlight frame-by-frame: no circular glass plates
 /// overlap or collide with the expanding main capsule's Stagecraft pass.
 class OmniSpotlightAbsorbIcons extends StatelessWidget {
   const OmniSpotlightAbsorbIcons({
@@ -163,7 +163,7 @@ class OmniSpotlightAbsorbIcons extends StatelessWidget {
   }
 }
 
-/// True two-phase sequential scope/view transition matching real macOS 26
+/// True two-phase sequential scope/view transition matching real macOS
 /// Spotlight (`Ctrl+1/2/3/4`):
 /// - Phase 1 (`0..80ms`): outgoing pane softly defocuses (`0 -> 2.5px`) and
 ///   dissolves cleanly out — never double-exposing two dense views on top of

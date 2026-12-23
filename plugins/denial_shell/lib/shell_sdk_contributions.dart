@@ -10,7 +10,6 @@ import 'package:denial_flutter_sdk/dashboard.dart';
 import 'package:denial_flutter_sdk/lock_screen.dart';
 import 'package:denial_flutter_sdk/plugin_settings.dart';
 import 'package:denial_flutter_sdk/theme.dart';
-import 'package:denial_flutter_sdk/window_frames.dart';
 import 'package:denial_flutter_sdk/window_rules.dart';
 import 'package:denial_module_engine/kit_module_schema.dart'
     show ShellActionEnvelope, ShellNativeExtension, shellActions;
@@ -20,8 +19,6 @@ import 'package:denial_sdk/composition.dart';
 import 'package:denial_services/caffeine.dart';
 import 'package:denial_services/shell_window_rules_store.dart';
 import 'package:denial_services/system_telemetry.dart';
-import 'package:denial_topbar_ui/denial_topbar_ui.dart'
-    show ShellPersonaFrameReach, ShellPersonaWindowFrame;
 import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -338,7 +335,10 @@ final class WindowSwitcherNext implements ShellAction {
   void invoke(ShellActionContext context) {
     unawaited(
       shellActions.dispatch(
-        const ShellActionEnvelope(id: 'window.switcher_next'),
+        const ShellActionEnvelope(
+          id: 'window.switcher_next',
+          params: <String, Object?>{'fromShortcut': true},
+        ),
       ),
     );
   }
@@ -368,58 +368,13 @@ final class WindowSwitcherPrev implements ShellAction {
   void invoke(ShellActionContext context) {
     unawaited(
       shellActions.dispatch(
-        const ShellActionEnvelope(id: 'window.switcher_prev'),
+        const ShellActionEnvelope(
+          id: 'window.switcher_prev',
+          params: <String, Object?>{'fromShortcut': true},
+        ),
       ),
     );
   }
-}
-
-/// Persona-adaptive decorated window frame: macOS traffic lights, Windows 11
-/// Fluent caption bar, or Omarchy sharp monochrome tiling chrome, switching
-/// live alongside the active shell persona.
-@Provides(ShellWindowFrame)
-final class DenialShellWindowFrame implements ShellWindowFrame {
-  const DenialShellWindowFrame({
-    this.nativeExtensions = const <ShellNativeExtension>[],
-  });
-
-  final List<ShellNativeExtension> nativeExtensions;
-
-  static const double titleBarHeight = 36.0;
-  static const double border = 1.0;
-  static const double resizeReach = 12.0;
-
-  @override
-  DenialWindowFrameMargins get margins => const DenialWindowFrameMargins(
-    left: border,
-    top: titleBarHeight,
-    right: border,
-    bottom: border,
-  );
-
-  @override
-  DenialWindowFrameMargins get maximizedMargins =>
-      const DenialWindowFrameMargins(top: titleBarHeight);
-
-  @override
-  DenialWindowFrameMargins get reach => const DenialWindowFrameMargins(
-    left: resizeReach,
-    top: resizeReach,
-    right: resizeReach,
-    bottom: resizeReach,
-  );
-
-  @override
-  Widget build(BuildContext context, {required ShellWindowFrameContext frame}) {
-    bootstrapNativeExtensionsData(nativeExtensions);
-    return ShellPersonaWindowFrame(frame: frame);
-  }
-
-  @override
-  Widget buildReach(
-    BuildContext context, {
-    required ShellWindowFrameContext frame,
-  }) => ShellPersonaFrameReach(frame: frame);
 }
 
 /// Native Denial 0.6.14+ host-managed options for quick access inside Denial's

@@ -17,6 +17,7 @@ const Map<String, int> _layerRank = <String, int>{
   'denial_topbar_ui': 4,
   'denial_dock_ui': 4,
   'denial_shell': 5,
+  'denial_shell_window_frames': 5,
 };
 
 const String _shellNativeExtensionContract =
@@ -994,7 +995,10 @@ void _checkStandalonePlugins(
     for (final dir in entries) {
       final name = _dirName(dir);
       if (name.startsWith('.')) continue;
-      if (group == 'plugins' && name == 'denial_shell') continue;
+      if (group == 'plugins' &&
+          (name == 'denial_shell' || name == 'denial_shell_window_frames')) {
+        continue;
+      }
       standaloneDirs.add(dir);
     }
   }

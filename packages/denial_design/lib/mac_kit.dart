@@ -155,7 +155,7 @@ class MacDisc extends StatelessWidget {
   final bool meaning;
 
   /// Whether this disc sits inside a Control Centre floating glass card
-  /// (white disc + accent glyph on macOS 26/27) rather than a popover row
+  /// (white disc + accent glyph on macOS) rather than a popover row
   /// (solid accent disc + white glyph).
   final bool onGlassCard;
   final Widget? child;
@@ -167,7 +167,7 @@ class MacDisc extends StatelessWidget {
     final style = KitStyle.of(context);
     final dark = theme.brightness == Brightness.dark;
     final tokens = _MacPresetTokens.resolve(style, theme);
-    // macOS 26/27 uses a crisp white disc + accent glyph on Control Centre
+    // macOS uses a crisp white disc + accent glyph on Control Centre
     // floating glass cards and Control Centre smoked subpages, while standalone
     // menu-bar popovers keep a solid accent disc + white glyph.
     final isMacGlass = onGlassCard && tokens.macFloating;

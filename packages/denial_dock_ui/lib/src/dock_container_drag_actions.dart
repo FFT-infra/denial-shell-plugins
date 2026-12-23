@@ -1447,6 +1447,7 @@ extension _DockContainerDragActions on _DockContainerState {
     required double hover,
   }) {
     final waveEnabled =
+        kitStyle.value.chrome.dockWaveMagnification &&
         _settings.hoverAnimationStyle == DockHoverAnimationStyle.magnify &&
         _fit.magnify;
     return DockLayout.compute(

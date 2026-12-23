@@ -430,8 +430,8 @@ extension _DockBehaviorPage on _DockSettingsPanelState {
                 KitSettingsSegmentedRow<String>(
                   label: _t('Dock Launcher button opens', '点击程序坞「启动台」按钮打开'),
                   note: _t(
-                    'Choose classic full-screen Launchpad, macOS 26 Spotlight Apps grid, system launcher, or Spotlight Search.',
-                    '可自由切换经典全屏 Launchpad、macOS 26 应用程序网格、系统默认启动台或全局 Spotlight。',
+                    'Choose classic full-screen Launchpad, Spotlight Apps grid, system launcher, or Spotlight Search.',
+                    '可自由切换经典全屏 Launchpad、应用程序网格、系统默认启动台或全局 Spotlight。',
                   ),
                   expanded: true,
                   value: launcherAction,
@@ -445,7 +445,7 @@ extension _DockBehaviorPage on _DockSettingsPanelState {
                     ),
                     KitSegmentOption<String>(
                       value: 'spotlight_apps',
-                      label: _t('Apps Grid', 'macOS 26 应用'),
+                      label: _t('Apps Grid', '应用网格'),
                     ),
                     KitSegmentOption<String>(
                       value: 'system_launcher',

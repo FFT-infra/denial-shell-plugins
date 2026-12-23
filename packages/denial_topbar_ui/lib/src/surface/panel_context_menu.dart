@@ -65,7 +65,7 @@ class PanelContextMenuScope extends InheritedWidget {
       handle != oldWidget.handle;
 }
 
-/// Full-stack overlay rendering a macOS 26/27 Liquid Glass context menu
+/// Full-stack overlay rendering a macOS Liquid Glass context menu
 /// directly inside `_DeclarativePanelHost`.
 ///
 /// Clicking outside the menu card dismisses ONLY this menu (absorbing the tap

@@ -633,8 +633,8 @@ const Map<String, String> zh = <String, String>{
   'Framed': '整框面板',
   'Anchored': '锚点弹层',
   'Widget cards': '小组件卡片',
-  'Floating draws independent glass modules like macOS 26; Framed, Anchored and Attached match classic desktop shells.':
-      '「悬浮」如 macOS 26 独立液态玻璃模块；「整框 / 锚点 / 贴边」适配各类经典桌面外壳。',
+  'Floating draws independent glass modules like macOS; Framed, Anchored and Attached match classic desktop shells.':
+      '「悬浮」采用 macOS 风格的独立液态玻璃模块；「整框 / 锚点 / 贴边」适配各类经典桌面外壳。',
   'Glass matches the active surface material; Color uses distinct paper and tinted widget cards.':
       '「玻璃」跟随当前五档材质；「彩色卡片」使用日历纸面/深色表盘等独立色调。',
   'Today and monthly calendar grid': '今日日期与当月日历网格',
@@ -704,8 +704,8 @@ const Map<String, String> zh = <String, String>{
   'Denial look follows Denial system glass settings directly.':
       'Denial 预设默认直接跟随系统设置中的液态玻璃参数。',
   'Clear glass': '通透',
-  'Clear matches macOS 26 transparent glass; Tinted increases frost for legibility; Custom unlocks manual opacity and refraction.':
-      '「通透」贴近 macOS 26 透明液态玻璃；「着色」增强磨砂可读性；「自定义」可手动调节不透明度与折射强度。',
+  'Clear matches macOS transparent glass; Tinted increases frost for legibility; Custom unlocks manual opacity and refraction.':
+      '「通透」贴近 macOS 透明液态玻璃；「着色」增强磨砂可读性；「自定义」可手动调节不透明度与折射强度。',
   'Glass opacity': '玻璃不透明度',
   'Refraction strength': '折射强度',
   'Overview card size': '总览桌面卡片宽度',
@@ -1236,11 +1236,11 @@ const Map<String, String> zh = <String, String>{
   'Show power actions in Control Centre': '在控制中心显示电源按钮',
   'Custom Modules': '自定义模块',
   'Accent-tinted glass': '液态玻璃叠加强调色',
-  'Neutral clear glass matches macOS 26/27; enable to wash glass panels with the active accent colour.':
-      '默认中性无色玻璃贴合 macOS 26/27；开启后会将当前强调色淡染进玻璃底板。',
+  'Neutral clear glass matches macOS; enable to wash glass panels with the active accent colour.':
+      '默认中性无色玻璃贴合 macOS；开启后会将当前强调色淡染进玻璃底板。',
   'Show signal & band in Wi-Fi menu': '在网络弹窗中显示信号与频段详情',
-  'Clean single-line rows match macOS 26/27; enable for signal strength and frequency details.':
-      '默认简洁单行更贴近 macOS 26/27；开启后会显示连接状态、信号强度与频段。',
+  'Clean single-line rows match macOS; enable for signal strength and frequency details.':
+      '默认简洁单行更贴近 macOS；开启后会显示连接状态、信号强度与频段。',
   'Follow look': '跟随外观',
   'Design composable modules visually for Top Bar, Dock, Control Centre, and Widgets.':
       '可视化设计与组合可复用于顶栏、程序坞、控制中心与小组件的声明式模块。',

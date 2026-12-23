@@ -317,7 +317,7 @@ extension _BarItemsExtrasSection on _BarSettingsPanelState {
           KitSettingsToggle(
             label: context.tr('Show signal & band in Wi-Fi menu'),
             note: context.tr(
-              'Clean single-line rows match macOS 26/27; enable for signal strength and frequency details.',
+              'Clean single-line rows match macOS; enable for signal strength and frequency details.',
             ),
             value: s.popoverNetworkDetails,
             onReset: s.popoverNetworkDetails

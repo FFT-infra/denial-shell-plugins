@@ -126,3 +126,67 @@ List<({T primary, int count})> groupSwitcherEntries<T>(
       (primary: primaries[key] as T, count: counts[key] ?? 1),
   ];
 }
+
+/// USB HID physical key codes (Usage Page 0x07) for Alt and Super/Meta
+/// modifier keys whose release commits the active window switcher selection.
+const int kSwitcherPhysicalAltLeft = 0x000700e2;
+const int kSwitcherPhysicalAltRight = 0x000700e6;
+const int kSwitcherPhysicalMetaLeft = 0x000700e3;
+const int kSwitcherPhysicalMetaRight = 0x000700e7;
+
+/// True when [physicalKey] is Left/Right Alt or Left/Right Super/Meta.
+bool isSwitcherCommitModifierPhysicalKey(int physicalKey) =>
+    physicalKey == kSwitcherPhysicalAltLeft ||
+    physicalKey == kSwitcherPhysicalAltRight ||
+    physicalKey == kSwitcherPhysicalMetaLeft ||
+    physicalKey == kSwitcherPhysicalMetaRight;
+
+/// Clamped natural aspect ratio (`width / height`) for a live window preview
+/// tile so portrait terminals and ultrawide editors preserve real proportions.
+double computeSwitcherPreviewAspectRatio(double? width, double? height) {
+  if (width == null ||
+      height == null ||
+      !width.isFinite ||
+      !height.isFinite ||
+      width <= 0.0 ||
+      height <= 0.0) {
+    return 16.0 / 10.0;
+  }
+  return (width / height).clamp(0.65, 2.15).toDouble();
+}
+
+/// Computes the proportional thumbnail card width for [aspectRatio] at a
+/// uniform row preview [previewHeight].
+double computeSwitcherThumbnailWidth({
+  required double aspectRatio,
+  required double previewHeight,
+  double minWidth = 112.0,
+  double maxWidth = 264.0,
+}) => (previewHeight * aspectRatio + 14.0).clamp(minWidth, maxWidth).toDouble();
+
+/// Resolves a clean short application label for icon-bar switchers: prefers
+/// desktop [appName], then humanizes reverse-DNS [appId], falling back to
+/// [windowTitle].
+String resolveSwitcherAppLabel({
+  required String? appName,
+  required String windowTitle,
+  required String appId,
+}) {
+  final cleanName = appName?.trim() ?? '';
+  if (cleanName.isNotEmpty) return cleanName;
+  final cleanId = appId.trim();
+  if (cleanId.isNotEmpty) {
+    final withoutDesktop = cleanId.toLowerCase().endsWith('.desktop')
+        ? cleanId.substring(0, cleanId.length - 8)
+        : cleanId;
+    final segment = withoutDesktop.contains('.')
+        ? withoutDesktop.split('.').last.trim()
+        : withoutDesktop;
+    if (segment.isNotEmpty) {
+      return segment[0].toUpperCase() + segment.substring(1);
+    }
+  }
+  final cleanTitle = windowTitle.trim();
+  if (cleanTitle.isNotEmpty) return cleanTitle;
+  return cleanId;
+}

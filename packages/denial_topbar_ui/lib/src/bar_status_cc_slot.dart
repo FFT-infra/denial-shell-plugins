@@ -312,7 +312,7 @@ class _BarControlCentreSlotState extends ConsumerState<BarControlCentreSlot> {
 
             // Pill wash lights up while the HUD is active (`litHud`) and turns
             // off right as the HUD starts dissolving, while `visual` stays
-            // morphed until dissolution finishes — matching macOS 26 Tahoe.
+            // morphed until dissolution finishes — matching macOS.
             final lit =
                 widget.controlCenterOpen ||
                 (widget.morphVolume &&

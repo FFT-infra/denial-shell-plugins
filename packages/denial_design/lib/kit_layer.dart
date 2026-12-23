@@ -1732,7 +1732,7 @@ class KitPanelFrame extends StatelessWidget {
   final double alignOffset;
   final bool glass;
 
-  /// When true, omits the outer [KitCard] slab so modular panels (macOS 26
+  /// When true, omits the outer [KitCard] slab so modular panels (macOS
   /// floating Control Centre) render each module as its own glass block.
   final bool frameless;
   final Color? fill;

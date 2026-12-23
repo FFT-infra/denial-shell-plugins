@@ -25,7 +25,7 @@ import 'omni_spotlight_prefs.dart';
 import 'omni_spotlight_quick_look.dart';
 import 'omni_spotlight_rows.dart';
 
-/// Top 56px Spotlight header bar matching native macOS 26:
+/// Top 56px Spotlight header bar matching native macOS:
 /// - Neutral monochrome leading icon (click clears active scope).
 /// - Search input with flush inline completion + action verb pill (`— 打开`).
 /// - Crisp 28px opaque selected-entry icon on the right (syncs live with
@@ -612,7 +612,7 @@ class OmniSpotlightExpandedPanel extends StatelessWidget {
 }
 
 /// Unified Spotlight results list (Actions drawer, empty state, Calc hero, and
-/// flat macOS 26 result rows with three-state focus and slim scrollbar).
+/// flat macOS result rows with three-state focus and slim scrollbar).
 class OmniSpotlightResultsPane extends StatelessWidget {
   const OmniSpotlightResultsPane({
     required this.controller,

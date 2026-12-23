@@ -11,7 +11,7 @@ import '../surface/declarative_panel_geometry.dart'
     show DeclarativePanelDragZone, DeclarativePanelGeometryController;
 import 'omni_quick_look_engine.dart' show isSingleSpaceInsertion;
 
-/// Authentic macOS 26 Spotlight query field:
+/// Authentic macOS Spotlight query field:
 /// - Bare [EditableText] wrapped in [DefaultTextEditingShortcuts] and pointer
 ///   selection gestures so it never requires a Material ancestor.
 /// - Reports a lowered caret / marked-text rect to `SystemChannels.textInput`

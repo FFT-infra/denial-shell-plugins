@@ -11,7 +11,7 @@ Denial Shell 默认仅在 `plugins/denial_shell` 内置 `mac`，其余桌面风�
 
 ## 安装核心插件
 
-需要 Denial `>= 0.7.0`（最低 `0.6.14`）及 `denial-plugin-manager`。保留内置 `denial_desktop`，移除 `denial_top_bar`（若已安装 `denial_window_frames` 也需先移除）：
+需要 Denial `>= 0.7.0`（最低 `0.6.14`）及 `denial-plugin-manager`。保留内置 `denial_desktop`，移除 `denial_top_bar`。`denial_shell` 默认不修改窗口边框，可与官方 `denial_window_frames` 共存（如需自定义边框请选装 `plugins/denial_shell_window_frames`）：
 
 ```sh
 denial-plugins remove denial_top_bar

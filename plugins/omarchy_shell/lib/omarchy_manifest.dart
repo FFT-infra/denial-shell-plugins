@@ -243,13 +243,14 @@ final ShellManifest omarchyShellManifest = ShellManifest(
       'omarchy',
       barMaterial: ShellSurfaceMaterial.solid,
       barRadius: 0,
-      dockEnabled: true,
+      dockEnabled: false,
       dockMaterial: ShellSurfaceMaterial.solid,
       dockCornerRadius: 0,
       dockAutoHide: ShellAutoHideMode.smart,
     ).where(
       (s) =>
           s.slot != 'primaryBar' &&
+          s.slot != 'primaryDock' &&
           s.slot != 'primaryOsd' &&
           s.slot != 'launchpad' &&
           s.slot != 'omniLauncher',

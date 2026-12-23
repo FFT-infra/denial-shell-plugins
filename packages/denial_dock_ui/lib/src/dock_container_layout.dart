@@ -19,7 +19,13 @@ extension _DockContainerLayout on _DockContainerState {
     final theme = context.shellTheme;
     final colors = theme.colors;
     final chinese = kitIsChinese(context);
-    final launcherLabel = chinese ? '启动台' : 'Launcher';
+    final launcherLabel = switch (KitStyle.of(context).chrome.dockLauncherStyle) {
+      KitDockLauncherStyle.launchpad => chinese ? '启动台' : 'Launchpad',
+      KitDockLauncherStyle.startMenu => chinese ? '开始' : 'Start',
+      KitDockLauncherStyle.appGrid => chinese ? '显示应用' : 'Show Apps',
+      KitDockLauncherStyle.cosmicDrawer => chinese ? '应用库' : 'App Library',
+      KitDockLauncherStyle.launcher => chinese ? '应用启动器' : 'Launcher',
+    };
 
     final rawMinimized = <ApplicationWindow>[
       for (final w in windows)

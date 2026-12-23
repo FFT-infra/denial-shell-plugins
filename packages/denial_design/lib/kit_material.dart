@@ -57,15 +57,15 @@ KitSurfaceMode resolveEffectiveSurfaceMode({
         ? KitSurfaceMode.blur
         : configured;
 
-/// Liquid Glass tint & optical tuning preset (macOS 26 Clear / Tinted / Custom).
+/// Liquid Glass tint & optical tuning preset (macOS Clear / Tinted / Custom).
 enum KitGlassPreset {
   /// Follows Denial's native system `theme.glass` parameters live.
   system,
 
-  /// Authentic macOS 26 Tahoe Clear Liquid Glass: lighter tint, crisp refraction.
+  /// Authentic macOS Clear Liquid Glass: lighter tint, crisp refraction.
   clear,
 
-  /// Authentic macOS 26 Tahoe Tinted Liquid Glass: denser frosted legibility.
+  /// Authentic macOS Tinted Liquid Glass: denser frosted legibility.
   tinted,
 
   /// User-defined opacity and refraction strength multipliers.
@@ -303,7 +303,7 @@ double kitResolveControlCenterConvexity({
         .clamp(0.0, 1.6)
         .toDouble();
 
-/// Computes macOS 26 size-adaptive Liquid Glass thickness, bevel, and
+/// Computes macOS size-adaptive Liquid Glass thickness, bevel, and
 /// refraction scaling based on the control's short-edge logical dimension
 /// (`shortEdgePt`), aligned with CoreAnimation's observed control-size bands:
 /// - Compact pills (`<= 36 pt`, e.g. Edit Controls): thinner prism (`0.56x`)

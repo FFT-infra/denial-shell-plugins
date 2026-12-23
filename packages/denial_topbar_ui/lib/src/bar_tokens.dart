@@ -119,7 +119,7 @@ abstract final class BarTokens {
 
   // ── Popovers ─────────────────────────────────────────────────────────────
   /// Every popover hangs at `barH + 6` for floating bars and `barH + 2` for
-  /// attached menu bars (matching macOS 26 Tahoe); dropdown menus sit at `barH + 3`.
+  /// attached menu bars (matching macOS); dropdown menus sit at `barH + 3`.
   static const double popoverGap = 6;
   static const double statusPopoverAttachedGap = 2;
   static const double statusPopoverInsetX = -6;

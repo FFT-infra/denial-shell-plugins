@@ -1198,7 +1198,7 @@ class KitGlassFollowSystemNotifier extends KitStoredValue<bool> {
 }
 
 /// Active Liquid Glass preset (`system` follows Denial `theme.glass`, `clear`
-/// / `tinted` mirror macOS 26 Tahoe Clear/Tinted glass, `custom` applies user
+/// / `tinted` mirror macOS Clear/Tinted glass, `custom` applies user
 /// opacity and refraction multipliers).
 final KitGlassPresetNotifier kitGlassPreset = KitGlassPresetNotifier._();
 
@@ -1241,7 +1241,7 @@ final KitGlassRefractionNotifier kitGlassRefraction =
     KitGlassRefractionNotifier._();
 
 /// Whether Liquid Glass surfaces apply the active accent colour tint instead of
-/// pure neutral glass refraction (`false` matches macOS 26/27 default chrome).
+/// pure neutral glass refraction (`false` matches macOS default chrome).
 final KitGlassTintNotifier kitGlassTint = KitGlassTintNotifier._();
 
 class KitGlassTintNotifier extends KitStoredValue<bool> {
@@ -1447,7 +1447,7 @@ class KitDockGlassRefractionNotifier extends KitStoredValue<double?> {
 /// Per-surface (`dock`, `popover`, `menu`, `card`) Liquid Glass optical
 /// overrides persisted under `glassSurfaces` in `denial_shell_kit.json`.
 ///
-/// Mirrors macOS 26/27 Tahoe's per-surface glass variants: each tier starts
+/// Mirrors macOS's per-surface glass variants: each tier starts
 /// with its macOS-calibrated curve following global [kitGlassFrost],
 /// [kitGlassRefraction], [kitGlassRim], and [kitGlassBlur], while allowing
 /// independent overrides per surface role.
@@ -2082,7 +2082,7 @@ String _normalizeOmniSkin(String? raw) => switch (raw?.trim().toLowerCase()) {
 };
 
 /// Action invoked when clicking the Dock's Launcher / Applications button:
-/// `'launchpad'` (classic full-screen Launchpad), `'spotlight_apps'` (macOS 26
+/// `'launchpad'` (classic full-screen Launchpad), `'spotlight_apps'` (macOS
 /// Ctrl+1 Applications grid), `'system_launcher'` (host `denial_launcher`), or
 /// `'spotlight'` (bare Spotlight Search).
 final KitStoredValue<String> kitDockLauncherAction = KitStoredValue<String>(

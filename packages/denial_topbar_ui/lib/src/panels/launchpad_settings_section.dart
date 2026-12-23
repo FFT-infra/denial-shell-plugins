@@ -126,7 +126,7 @@ class _LaunchpadSettingsSectionState extends State<LaunchpadSettingsSection> {
       builder: (context, action, _) => KitSettingsSegmentedRow<String>(
         label: zh ? '程序坞「启动台」按钮打开' : 'Dock Launcher Button Opens',
         note: zh
-            ? '默认打开启动台，也可随时切到 macOS 26 应用网格或系统启动台。'
+            ? '默认打开启动台，也可随时切到应用网格或系统启动台。'
             : 'Defaults to Launchpad; switch anytime to Apps Grid or host launcher.',
         expanded: true,
         value: action,

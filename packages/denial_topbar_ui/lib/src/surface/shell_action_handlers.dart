@@ -304,12 +304,18 @@ class ShellActionHandlersHost {
       }
       return ShellActionResult.error('window not found');
     });
-    _bind('window.switcher_next', (_) {
-      shellWindowSwitcher.step(1);
+    _bind('window.switcher_next', (env) {
+      shellWindowSwitcher.step(
+        1,
+        fromShortcut: env.params['fromShortcut'] == true,
+      );
       return ShellActionResult.okResult;
     });
-    _bind('window.switcher_prev', (_) {
-      shellWindowSwitcher.step(-1);
+    _bind('window.switcher_prev', (env) {
+      shellWindowSwitcher.step(
+        -1,
+        fromShortcut: env.params['fromShortcut'] == true,
+      );
       return ShellActionResult.okResult;
     });
     _bind('window.minimize', (env) {

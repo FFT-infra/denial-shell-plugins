@@ -18,21 +18,28 @@ usage() {
   cat <<EOF
 Usage: $(basename "$0") [options] [pack ...]
 
-Install optional standalone Denial desktop pack plugins via denial-plugins.
+Install Denial Shell core and optional standalone desktop pack plugins via
+denial-plugins. Default installs do NOT modify window frames.
 
 Options:
-  --all          Install all optional desktop packs under plugins/
-  --apply        Run 'denial-plugins apply' after adding selected packs
-  --list         List available optional desktop packs and exit
-  -h, --help     Show this help message
+  --with-core           Remove denial_top_bar (if present) and add plugins/denial_shell
+  --all                 Install all 7 desktop packs (excludes denial_shell_window_frames)
+  --with-window-frames  Opt in to plugins/denial_shell_window_frames (mutually exclusive with denial_window_frames)
+  --apply               Run 'denial-plugins apply' after adding selected plugins
+  --list                List available desktop packs and optional extensions
+  -h, --help            Show this help message
 
-Available packs:
+Desktop packs (--all):
   ${ALL_PACKS[*]}
 
+Optional opt-in extension:
+  denial_shell_window_frames
+
 Examples:
-  $(basename "$0") denial_classic_shells
-  $(basename "$0") dux_shell --apply
-  $(basename "$0") --all --apply
+  $(basename "$0") --with-core --all --apply
+  $(basename "$0") --with-core --apply
+  $(basename "$0") dux_shell gnome_shell --apply
+  $(basename "$0") --with-core --all --with-window-frames --apply
 EOF
 }
 
@@ -42,13 +49,23 @@ if [[ $# -eq 0 ]]; then
 fi
 
 APPLY=0
+WITH_CORE=0
 INSTALL_ALL=0
+WITH_WINDOW_FRAMES=0
 SELECTED=()
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --with-core)
+      WITH_CORE=1
+      shift
+      ;;
     --all)
       INSTALL_ALL=1
+      shift
+      ;;
+    --with-window-frames)
+      WITH_WINDOW_FRAMES=1
       shift
       ;;
     --apply)
@@ -57,6 +74,7 @@ while [[ $# -gt 0 ]]; do
       ;;
     --list)
       printf '%s\n' "${ALL_PACKS[@]}"
+      printf '%s\n' "denial_shell_window_frames (opt-in)"
       exit 0
       ;;
     -h|--help)
@@ -83,8 +101,12 @@ if [[ $INSTALL_ALL -eq 1 ]]; then
   SELECTED=("${ALL_PACKS[@]}")
 fi
 
-if [[ ${#SELECTED[@]} -eq 0 ]]; then
-  echo "No packs specified. Pass pack names or --all." >&2
+if [[ $WITH_WINDOW_FRAMES -eq 1 ]]; then
+  SELECTED+=("denial_shell_window_frames")
+fi
+
+if [[ $WITH_CORE -eq 0 && ${#SELECTED[@]} -eq 0 ]]; then
+  echo "No plugins specified. Pass --with-core, pack names, --all, or --with-window-frames." >&2
   usage >&2
   exit 1
 fi
@@ -94,10 +116,17 @@ if ! command -v denial-plugins >/dev/null 2>&1; then
   exit 1
 fi
 
+if [[ $WITH_CORE -eq 1 ]]; then
+  echo "==> Ensuring built-in denial_top_bar is removed"
+  denial-plugins remove denial_top_bar >/dev/null 2>&1 || true
+  echo "==> Adding denial_shell (plugins/denial_shell)"
+  denial-plugins add "$REPO_ROOT" --path "plugins/denial_shell"
+fi
+
 for pack in "${SELECTED[@]}"; do
   pack_path="plugins/${pack}"
   if [[ ! -f "${REPO_ROOT}/${pack_path}/pubspec.yaml" ]]; then
-    echo "Error: pack '${pack}' not found at ${REPO_ROOT}/${pack_path}" >&2
+    echo "Error: plugin '${pack}' not found at ${REPO_ROOT}/${pack_path}" >&2
     exit 1
   fi
   echo "==> Adding ${pack} (${pack_path})"
@@ -108,5 +137,5 @@ if [[ $APPLY -eq 1 ]]; then
   echo "==> Applying plugins"
   denial-plugins apply
 else
-  echo "Done. Run 'denial-plugins apply' to build and activate installed packs."
+  echo "Done. Run 'denial-plugins apply' to build and activate installed plugins."
 fi

@@ -172,7 +172,7 @@ ImageFilterConfig kitLiquidGlassFilterFor(
               ShellGlassConfiguration.minimumBrightness,
               ShellGlassConfiguration.maximumBrightness,
             ),
-    // macOS 26/27 Control Centre tiles, horizontal Dock capsules, and Clear OSD
+    // macOS Control Centre tiles, horizontal Dock capsules, and Clear OSD
     // pills use a vertical (90 deg, 12 & 6 o'clock) symmetric specular axis so
     // adaptive rim glow highlights top/bottom horizontal bevels evenly.
     lightAngle: (controlCenter || tier == KitTier.dock || hudPill)
