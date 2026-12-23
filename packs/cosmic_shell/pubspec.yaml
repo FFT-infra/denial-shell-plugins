@@ -1,0 +1,24 @@
+name: cosmic_shell
+description: Bundled Denial Shell native desktop pack implementing Pop!_OS COSMIC (flat 32px system panel, libcosmic applet quick panel, centered date and notification popover, COSMIC launcher, and bottom-center OSD) with signature teal accents.
+version: 0.0.0
+publish_to: none
+
+environment:
+  sdk: ^3.13.0
+  flutter: '>=3.47.5 <3.51.0'
+
+dependencies:
+  denial_design:
+    path: ../../packages/denial_design
+  denial_flutter_sdk: '0.0.0'
+  denial_module_engine:
+    path: ../../packages/denial_module_engine
+  denial_services:
+    path: ../../packages/denial_services
+  flutter:
+    sdk: flutter
+  flutter_riverpod: ^3.3.2
+  material_ui: ^1.14.0
+
+dev_dependencies:
+  flutter_lints: ^6.0.0

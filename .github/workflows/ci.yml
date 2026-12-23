@@ -38,7 +38,7 @@ jobs:
       - name: Resolve dependencies with CI SDK stubs
         run: |
           set -eu
-          for d in packages/* plugins/*; do
+          for d in packages/* packs/* plugins/*; do
             [ -f "$d/pubspec.yaml" ] || continue
             cat > "$d/pubspec_overrides.yaml" <<'YAML'
           dependency_overrides:
@@ -62,11 +62,11 @@ jobs:
             echo "== PUB GET $d"
             (cd "$d" && flutter pub get)
           done
-      - name: Analyze standalone plugins and examples
+      - name: Analyze standalone packs, plugins, and examples
         run: |
           set -eu
           analyzed=0
-          for d in plugins/* examples/plugins/*; do
+          for d in packs/* plugins/* examples/plugins/*; do
             [ -f "$d/pubspec.yaml" ] || continue
             if awk '/^[[:space:]]*denial_flutter_sdk:/{f=1} END{exit !f}' "$d/pubspec.yaml"; then
               echo "== SKIP ANALYZE $d (uses full denial_flutter_sdk)"
@@ -76,16 +76,16 @@ jobs:
             (cd "$d" && dart analyze)
             analyzed=$((analyzed + 1))
           done
-          echo "Standalone plugins and examples analyzed: $analyzed"
+          echo "Pure-Dart packs/plugins/examples analyzed: $analyzed"
           if [ "$analyzed" -lt 2 ]; then
-            echo "ERROR: expected >= 2 analyzed standalone plugins/examples, ran $analyzed" >&2
+            echo "ERROR: expected >= 2 analyzed pure-Dart packs/examples, ran $analyzed" >&2
             exit 1
           fi
-      - name: Run all pure-Dart package and plugin tests
+      - name: Run all pure-Dart package and pack tests
         run: |
           set -eu
           passed=0
-          for d in packages/* plugins/* examples/plugins/*; do
+          for d in packages/* packs/* plugins/* examples/plugins/*; do
             [ -d "$d/test" ] || continue
             for t in "$d"/test/*_test.dart; do
               [ -f "$t" ] || continue

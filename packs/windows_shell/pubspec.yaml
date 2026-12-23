@@ -1,0 +1,13 @@
+name: windows_shell
+description: Bundled pure-Dart desktop pack providing the Windows 11 (taskbar / windows) look, Fluent 2 taskbar preset, settings blueprint, and surface manifest for Denial Shell.
+version: 0.0.0
+publish_to: none
+
+environment:
+  sdk: ^3.13.0
+
+dependencies:
+  denial_design:
+    path: ../../packages/denial_design
+  denial_module_engine:
+    path: ../../packages/denial_module_engine

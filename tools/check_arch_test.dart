@@ -579,6 +579,74 @@ void main() {
     ),
   );
 
+  _assertFailsWith(
+    guardScript,
+    'Bundled pack must not declare denial_plugin',
+    'Bundled pack must not declare denial_plugin',
+    (r) {
+      _write(
+        r,
+        'ARCHITECTURE.md',
+        'denial_design denial_services denial_module_engine '
+            'denial_topbar_ui denial_dock_ui denial_shell demo_pack\n',
+      );
+      _write(
+        r,
+        'packs/demo_pack/pubspec.yaml',
+        'name: demo_pack\nversion: 0.0.0\ndenial_plugin:\n  schema: 1\n',
+      );
+      _write(r, 'packs/demo_pack/lib/demo_pack.dart', 'final class D {}\n');
+    },
+  );
+
+  _assertFailsWith(
+    guardScript,
+    'Bundled pack must not depend on denial_topbar_ui',
+    'Bundled pack boundary violation',
+    (r) {
+      _write(
+        r,
+        'ARCHITECTURE.md',
+        'denial_design denial_services denial_module_engine '
+            'denial_topbar_ui denial_dock_ui denial_shell demo_pack\n',
+      );
+      _write(
+        r,
+        'packs/demo_pack/pubspec.yaml',
+        'name: demo_pack\n'
+            'version: 0.0.0\n'
+            'dependencies:\n'
+            '  denial_topbar_ui:\n'
+            '    path: ../../packages/denial_topbar_ui\n',
+      );
+      _write(r, 'packs/demo_pack/lib/demo_pack.dart', 'final class D {}\n');
+    },
+  );
+
+  _assertFailsWith(
+    guardScript,
+    'Bundled pack must not declare @Plugin()',
+    'Bundled pack must not declare @Plugin()',
+    (r) {
+      _write(
+        r,
+        'ARCHITECTURE.md',
+        'denial_design denial_services denial_module_engine '
+            'denial_topbar_ui denial_dock_ui denial_shell demo_pack\n',
+      );
+      _write(
+        r,
+        'packs/demo_pack/pubspec.yaml',
+        'name: demo_pack\nversion: 0.0.0\n',
+      );
+      _write(
+        r,
+        'packs/demo_pack/lib/demo_pack.dart',
+        '@Plugin()\nlibrary;\nfinal class D {}\n',
+      );
+    },
+  );
+
   void assertWarnsAndStrictFails(
     String name,
     String expectedSubstring,
@@ -663,6 +731,6 @@ void main() {
   }
 
   stdout.writeln(
-    'PASS: all 41 negative + 3 clean/exempt/plugin guard tests verified non-vacuous.',
+    'PASS: all 44 negative + 3 clean/exempt/plugin guard tests verified non-vacuous.',
   );
 }

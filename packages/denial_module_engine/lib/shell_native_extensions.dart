@@ -122,6 +122,7 @@ class ShellNativeExtensionRegistry {
   void registerAll(Iterable<ShellNativeExtension> extensions) {
     var changed = false;
     for (final ext in extensions) {
+      if (identical(_extensions[ext.id], ext)) continue;
       _extensions[ext.id] = ext;
       changed = true;
     }

@@ -2,20 +2,6 @@ schema: 1
 plugins:
   - git: https://github.com/FFT-infra/denial-shell-plugins.git
     path: plugins/denial_shell
-  - git: https://github.com/FFT-infra/denial-shell-plugins.git
-    path: plugins/denial_classic_shells
-  - git: https://github.com/FFT-infra/denial-shell-plugins.git
-    path: plugins/dux_shell
-  - git: https://github.com/FFT-infra/denial-shell-plugins.git
-    path: plugins/gnome_shell
-  - git: https://github.com/FFT-infra/denial-shell-plugins.git
-    path: plugins/plasma_shell
-  - git: https://github.com/FFT-infra/denial-shell-plugins.git
-    path: plugins/omarchy_shell
-  - git: https://github.com/FFT-infra/denial-shell-plugins.git
-    path: plugins/cosmic_shell
-  - git: https://github.com/FFT-infra/denial-shell-plugins.git
-    path: plugins/noctalia_shell
-  # Optional opt-in persona window frames (omit to keep Denial native frames):
+  # Optional opt-in custom window frames (omit to keep Denial native frames):
   - git: https://github.com/FFT-infra/denial-shell-plugins.git
     path: plugins/denial_shell_window_frames

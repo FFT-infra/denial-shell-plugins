@@ -2,7 +2,7 @@
 
 [English](README.md) | 简体中文
 
-面向 [Denial](https://github.com/denialwm/denial) 的模块化桌面外壳插件套件。安装核心插件与全部 7 个桌面风格包后，即可完整使用 8 套原生桌面环境（`mac`、Windows 11、GNOME Adwaita、KDE Plasma Breeze、Omarchy、COSMIC、Dux、Noctalia），并支持跨桌面任意混搭槽位组件。内部 5 层架构与自动守卫见 [ARCHITECTURE.md](ARCHITECTURE.md)。
+面向 [Denial](https://github.com/denialwm/denial) 的一体化模块化桌面外壳插件。只需安装单个 `denial_shell` 插件，即可直接使用全部 8 套原生桌面环境（`mac`、Windows 11、GNOME Adwaita、KDE Plasma Breeze、Omarchy、COSMIC、Dux、Noctalia）以及跨桌面槽位混搭；未激活的桌面零运行时挂载开销。内部 5 层架构与自动守卫见 [ARCHITECTURE.md](ARCHITECTURE.md)。
 
 ## 环境要求
 
@@ -11,28 +11,16 @@
 - 移除内置的 `denial_top_bar` 以免顶栏重叠。
 - **默认不修改窗口边框**：`denial_shell` 默认不接管窗口装饰，可与 Denial 原生窗口边框或官方 `denial_window_frames` 和平共存；如需按桌面主题接管窗口边框，可按需安装可选插件 `plugins/denial_shell_window_frames`。
 
-## 推荐安装：全套桌面套件
-
-安装 `denial_shell` 与 7 个桌面包即可解锁全部 8 套桌面，并支持跨桌面自由组合顶栏、底坞、控制中心、启动器与 OSD。
+## 安装
 
 ### 方式一：Denial 系统设置（图形界面）
 
 1. 打开 Denial **设置 -> 插件 -> 添加插件**。
-2. 粘贴一次 `https://github.com/FFT-infra/denial-shell-plugins.git`，点击查找插件。
-3. 勾选 `denial_shell` 与需要使用的桌面包（默认不建议勾选 `denial_shell_window_frames`，除非明确希望自定义窗口边框）。
+2. 粘贴 `https://github.com/FFT-infra/denial-shell-plugins.git`，点击查找插件。
+3. 勾选 `denial_shell`（默认不建议勾选 `denial_shell_window_frames`，除非明确希望自定义窗口边框）。
 4. 关闭 `denial_top_bar`，保留 `denial_desktop`，点击 **应用**。
 
-### 方式二：命令行一键安装（克隆 + 安装脚本）
-
-```sh
-git clone https://github.com/FFT-infra/denial-shell-plugins.git
-cd denial-shell-plugins
-./tools/install_packs.sh --with-core --all --apply
-```
-
-如需同时启用自定义窗口边框，可追加 `--with-window-frames`（若已安装官方 `denial_window_frames` 需先移除）。
-
-### 轻量安装（仅 macOS 桌面）
+### 方式二：CLI 直接从 GitHub 安装
 
 ```sh
 denial-plugins remove denial_top_bar
@@ -40,23 +28,42 @@ denial-plugins add https://github.com/FFT-infra/denial-shell-plugins.git --path 
 denial-plugins apply
 ```
 
-> **从旧版拆分插件（`denial_topbar` / `denial_dock`）升级**：请分别单条移除后再应用（`denial-plugins remove denial_topbar` 与 `denial-plugins remove denial_dock`）。
+### 方式三：本地克隆安装
+
+```sh
+git clone https://github.com/FFT-infra/denial-shell-plugins.git
+denial-plugins remove denial_top_bar
+denial-plugins add ./denial-shell-plugins --path plugins/denial_shell
+denial-plugins apply
+```
+
+### 可选：按桌面主题自定义窗口边框
+
+默认不需要安装此插件，以保留 Denial 原生窗口边框或官方 `denial_window_frames`。如需启用（若已装 `denial_window_frames` 请先移除）：
+
+```sh
+denial-plugins add https://github.com/FFT-infra/denial-shell-plugins.git --path plugins/denial_shell_window_frames
+denial-plugins apply
+```
+
+> **从旧版拆分插件（`denial_topbar` / `denial_dock` / `denial_classic_shells` / `dux_shell`）升级**：应用前请先逐个移除这些旧插件（`denial-plugins remove <名称>`），全部 8 套桌面现已整合进单个 `denial_shell` 插件中。
 
 随时可用 `denial-plugins undo` 回退。
 
-## 插件列表
+## 内置桌面环境
 
-| 插件 | 路径 | 包含在 `--all` | 说明 |
-|---|---|---|---|
-| `denial_shell` | `plugins/denial_shell` | 由 `--with-core` 安装 | 核心模块化外壳运行时与内置 `mac` 桌面（不修改窗口边框） |
-| `denial_classic_shells` | `plugins/denial_classic_shells` | 是 | Windows 11（`taskbar` / `windows`）Fluent 2 桌面与轻量回退清单 |
-| `dux_shell` | `plugins/dux_shell` | 是 | Dux 桌面（`dux` / `material` / `dms`）：胶囊顶栏、控制中心、DDash、应用抽屉、底坞、通知与 OSD |
-| `gnome_shell` | `plugins/gnome_shell` | 是 | GNOME Adwaita：活动顶栏、快捷设置、日期与通知、活动概览、Dash、OSD |
-| `plasma_shell` | `plugins/plasma_shell` | 是 | KDE Plasma Breeze：悬浮底部面板、任务栏、系统托盘、Kickoff、KRunner、通知与 OSD |
-| `omarchy_shell` | `plugins/omarchy_shell` | 是 | Omarchy 极简平铺：等宽 Waybar、10 套配色、Walker 菜单、通知与 OSD |
-| `cosmic_shell` | `plugins/cosmic_shell` | 是 | Pop!_OS COSMIC：顶部面板、Applets 面板、日期与通知、应用库、底坞与 OSD |
-| `noctalia_shell` | `plugins/noctalia_shell` | 是 | Noctalia / Capsule（`capsule`）：凹角融合胶囊顶栏、右侧抽屉、启动器、通知与 OSD |
-| `denial_shell_window_frames` | `plugins/denial_shell_window_frames` | 否（按需选装） | 可选自定义窗口边框（`ShellWindowFrame`），与官方 `denial_window_frames` 互斥 |
+以下 8 套桌面全部内置在 `denial_shell` 单一插件内，可在桌面设置里随时实时切换与混搭：
+
+| 桌面环境 | 预设 ID | 特性概要 |
+|---|---|---|
+| macOS 液态玻璃 | `mac` | 液态玻璃顶栏、灵动岛、控制与通知中心、支持 Quick Look 的 Spotlight、波浪程序坞、台前调度 |
+| Windows 11 Fluent 2 | `taskbar` | 底部 Fluent 2 任务栏、开始菜单、快捷设置、窗口实时预览、右下角 Fluent 通知横幅与 OSD |
+| Dux 桌面 | `dux` | 悬浮胶囊顶栏、7 列网格控制中心、DDash 仪表盘、应用抽屉、胶囊程序坞、通知与 OSD（覆盖 `material` / `dms`） |
+| GNOME Adwaita | `gnome` | 32px 纯黑活动顶栏、快捷设置、居中日期与通知双栏、活动概览、纯色 Dash、顶部居中通知横幅与 OSD |
+| KDE Plasma Breeze | `plasma` | 悬浮底部面板、任务管理器、系统托盘、Kickoff、KRunner、右下角 Breeze 通知横幅与 OSD |
+| Omarchy 极简平铺 | `omarchy` | 等宽 Waybar 状态栏、10 套官方配色、Walker 菜单、0px 锐利通知横幅与 OSD |
+| Pop!_OS COSMIC | `cosmic` | 顶部系统面板、Applets 快捷面板、日期与通知、应用库、底坞与 OSD |
+| Noctalia 胶囊桌面 | `capsule` | 凹角融合胶囊顶栏、右侧抽屉、悬浮启动器、通知与 OSD |
 
 ## 可选运行时依赖
 
@@ -83,8 +90,8 @@ printf 'action panel.control_center\n' | socat - UNIX-CONNECT:"$XDG_RUNTIME_DIR/
 ```sh
 dart tools/check_arch.dart --strict
 dart tools/check_arch_test.dart
-for d in packages/* plugins/*; do (cd "$d" && dart analyze lib $([ -d test ] && echo test)); done
-for d in packages/* plugins/*; do [ -d "$d/test" ] || continue; for t in "$d"/test/*_test.dart; do case "$t" in *_widget_test.dart) (cd "$d" && flutter test "$t") ;; *) (cd "$d" && dart "$t") ;; esac; done; done
+for d in packages/* packs/* plugins/*; do (cd "$d" && dart analyze lib $([ -d test ] && echo test)); done
+for d in packages/* packs/* plugins/*; do [ -d "$d/test" ] || continue; for t in "$d"/test/*_test.dart; do case "$t" in *_widget_test.dart) (cd "$d" && flutter test "$t") ;; *) (cd "$d" && dart "$t") ;; esac; done; done
 ```
 
 ## 文档与许可证

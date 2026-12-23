@@ -1,25 +1,26 @@
 # Desktop Pack Specification
 
-Denial Shell ships only `mac` inside `plugins/denial_shell`. Additional desktop styles are delivered in two ways:
+Denial Shell bundles all 8 official desktops inside the single `plugins/denial_shell` plugin via decoupled packages under `packs/`. Third-party and user desktop styles can be added in two ways:
 
-1. **Native Dart `@Plugin()` desktop packs** (`ShellNativeExtension` / `ShellNativeUiExtension`) installed via `denial-plugins`.
+1. **External native Dart `@Plugin()` desktop packs** (`ShellNativeExtension` / `ShellNativeUiExtension`) installed via `denial-plugins`.
 2. **User-directory pure-JSON 4-JSON skins** under `~/.config/denial/plugins/shells/<id>/` loaded and remixed at runtime by `desktop_pack_loader.dart` and `desktop_pack_composer.dart`.
 
 ---
 
-## 1. Official Plugin Layout
+## 1. Repository Layout
 
 | Role | Package | Pack IDs / Aliases |
 |---|---|---|
-| Core | `plugins/denial_shell` | Built-in `mac` (plus mac-family aliases) |
-| Classic bundle | `plugins/denial_classic_shells` | `taskbar` (`windows`), plus lightweight fallbacks for `gnome`, `plasma`, `cosmic`, `omarchy`, `capsule` |
-| Standalone UI packs | `plugins/dux_shell` | `dux` (`dux_shell`, `material`, `dms`) |
-| Standalone UI packs | `plugins/gnome_shell` | `gnome` |
-| Standalone UI packs | `plugins/plasma_shell` | `plasma` |
-| Standalone UI packs | `plugins/omarchy_shell` | `omarchy` |
-| Standalone UI packs | `plugins/cosmic_shell` | `cosmic` |
-| Standalone UI packs | `plugins/noctalia_shell` | `capsule` (`noctalia`, `caelestia`, `hyprpanel`, `axshell`, `clavis`) |
-| Shader example | `examples/plugins/denial_shader_pack` | `denial_shader_pack` (minimal GLSL `.frag` example) |
+| Main plugin | `plugins/denial_shell` | Built-in `mac` plus all 7 bundled `packs/*` desktops |
+| Optional window frames plugin | `plugins/denial_shell_window_frames` | Opt-in `ShellWindowFrame` provider (omitted by default) |
+| Bundled pack (pure Dart) | `packs/windows_shell` | `taskbar` (`windows`, `windows_shell`) |
+| Bundled UI pack | `packs/dux_shell` | `dux` (`dux_shell`, `material`, `dms`) |
+| Bundled UI pack | `packs/gnome_shell` | `gnome` (`adwaita`, `gnome_shell`) |
+| Bundled UI pack | `packs/plasma_shell` | `plasma` (`kde`, `breeze`, `plasma_shell`) |
+| Bundled UI pack | `packs/omarchy_shell` | `omarchy` (`waybar`, `hyprland`, `omarchy_shell`) |
+| Bundled UI pack | `packs/cosmic_shell` | `cosmic` (`pop_os`, `cosmic_shell`) |
+| Bundled UI pack | `packs/noctalia_shell` | `capsule` (`noctalia`, `caelestia`, `hyprpanel`, `axshell`, `clavis`, `noctalia_shell`) |
+| External shader plugin example | `examples/plugins/denial_shader_pack` | `denial_shader_pack` (minimal GLSL `.frag` `@Plugin()` example) |
 
 `denial_shell` persists raw `kitStyle` and `kitPreset` IDs across cold boot and resolves them automatically via `KitLook.addBuiltinChangedListener` and `ShellPreset.addBuiltinChangedListener` when installed plugins or user JSON skins register. Unknown/uninstalled IDs fall back cleanly to `mac`.
 
@@ -183,44 +184,34 @@ In the UI, user skins appear under "My Styles" alongside installed `@Plugin()` p
 
 ---
 
-## 4. Installing, Removing, and Applying Native Packs
+## 4. Installing, Removing, and Applying External Packs
 
-Install packs directly with `denial-plugins`:
+Official desktops are already built into `plugins/denial_shell`. To install a third-party `@Plugin()` pack or shader pack alongside `denial_shell`:
 
 ```sh
-denial-plugins add https://github.com/FFT-infra/denial-shell-plugins.git --path plugins/denial_classic_shells
-denial-plugins add https://github.com/FFT-infra/denial-shell-plugins.git --path plugins/dux_shell
+denial-plugins add <external-pack-repo-or-path>
 denial-plugins apply
 ```
 
-Remove a pack without touching `denial_shell`:
+Remove an external pack without touching `denial_shell`:
 
 ```sh
-denial-plugins remove denial_classic_shells
+denial-plugins remove <pack_name>
 denial-plugins apply
-```
-
-Or use the repository helper script from a local clone:
-
-```sh
-sh tools/install_packs.sh denial_classic_shells
-sh tools/install_packs.sh dux_shell
-sh tools/install_packs.sh --all
 ```
 
 ---
 
 ## 5. Testing and Mechanical Enforcement
 
-Pure-Dart pack plugins should include a `test/<pack_id>_test.dart` test verifying:
+Pure-Dart pack packages should include a `test/<pack_id>_test.dart` test verifying:
 
 - Look, preset, manifest, and alias registration via `ShellNativeExtensionContext`
 - Manifest JSON round-trip via `ShellManifestGuard.parseJsonString(manifest.toJsonString(), ...)`
 - Clean teardown via `unregisterBuiltin`
 
-`dart tools/check_arch.dart --strict` mechanically verifies every directory under `plugins/*` (other than `denial_shell`) and `examples/plugins/*` for:
+`dart tools/check_arch.dart --strict` mechanically verifies:
 
-1. `version: 0.0.0` and `denial_plugin:` section declaring `package:denial_module_engine/shell_native_extensions.dart#ShellNativeExtension`
-2. `@Plugin()` and `@Provides(...)` entrypoint in `lib/`
-3. Zero dependencies or imports on `denial_topbar_ui`, `denial_dock_ui`, or `denial_shell`
-4. Layer hygiene, subprocess routing, Stagecraft/BackdropFilter safety, and file/class/build LOC thresholds
+1. Bundled packages under `packs/*`: `version: 0.0.0`, zero `denial_plugin:` / `@Plugin()` / `@Provides(...)` markers, and L1-L3-only dependencies (no imports from `denial_topbar_ui`, `denial_dock_ui`, `denial_shell`, or peer packs).
+2. External standalone pack plugins under `examples/plugins/*` (or extra `plugins/*`): `version: 0.0.0`, `denial_plugin:` declaring `package:denial_module_engine/shell_native_extensions.dart#ShellNativeExtension`, `@Plugin()` + `@Provides(...)` entrypoint, and L1-L3-only dependencies.
+3. Layer hygiene, subprocess routing, Stagecraft/BackdropFilter safety, and file/class/build LOC thresholds.

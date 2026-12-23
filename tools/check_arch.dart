@@ -202,6 +202,7 @@ void main(List<String> args) {
   _checkConditionalTransformScale(repoRoot, allDartUnits, errors);
   _checkPureDartTests(repoRoot, packages, errors);
   _checkDocsSync(repoRoot, packages, errors);
+  _checkBundledPacks(repoRoot, packages, errors);
   _checkStandalonePlugins(repoRoot, packages, examplePlugins, errors);
   _checkNoMiddleDotInDocsAndComments(repoRoot, errors);
   _checkOrphanSrcFiles(repoRoot, allDartUnits, warnings);
@@ -251,7 +252,7 @@ Directory? _findRepoRoot() {
 
 Map<String, Directory> _discoverPackages(Directory root) {
   final found = <String, Directory>{};
-  for (final group in const <String>['packages', 'plugins']) {
+  for (final group in const <String>['packages', 'packs', 'plugins']) {
     final dir = Directory('${root.path}/$group');
     if (!dir.existsSync()) continue;
     for (final entity in dir.listSync()) {
@@ -592,18 +593,29 @@ String _normPath(String path) {
 String _dirName(Directory dir) =>
     dir.uri.pathSegments.where((s) => s.isNotEmpty).last;
 
+bool _isBundledPackDir(Directory root, Directory pkgDir) {
+  final parentNorm = _normPath(pkgDir.parent.path);
+  final packsNorm = _normPath('${root.path}/packs');
+  return parentNorm == packsNorm;
+}
+
 bool _isStandalonePluginDir(Directory root, Directory pkgDir) {
   final parentNorm = _normPath(pkgDir.parent.path);
   final pluginsNorm = _normPath('${root.path}/plugins');
   final examplesNorm = _normPath('${root.path}/examples/plugins');
   final name = _dirName(pkgDir);
-  if (parentNorm == pluginsNorm && name != 'denial_shell') return true;
+  if (parentNorm == pluginsNorm &&
+      name != 'denial_shell' &&
+      name != 'denial_shell_window_frames') {
+    return true;
+  }
   return parentNorm == examplesNorm;
 }
 
 int? _resolveLayerRank(Directory root, String pkgName, Directory pkgDir) {
   final explicit = _layerRank[pkgName];
   if (explicit != null) return explicit;
+  if (_isBundledPackDir(root, pkgDir)) return 4;
   if (_isStandalonePluginDir(root, pkgDir)) return 5;
   return null;
 }
@@ -977,6 +989,59 @@ String _stripYamlComments(String source) {
     out.writeln(line.substring(0, cut));
   }
   return out.toString();
+}
+
+void _checkBundledPacks(
+  Directory root,
+  Map<String, Directory> packages,
+  List<String> errors,
+) {
+  final packsDir = Directory('${root.path}/packs');
+  if (!packsDir.existsSync()) return;
+  final entries =
+      packsDir.listSync(followLinks: false).whereType<Directory>().toList()
+        ..sort((a, b) => a.path.compareTo(b.path));
+  for (final dir in entries) {
+    final name = _dirName(dir);
+    if (name.startsWith('.')) continue;
+    final relDir = _normPath(dir.path).substring(_normPath(root.path).length + 1);
+    final pubspec = File('${dir.path}/pubspec.yaml');
+    if (!pubspec.existsSync()) {
+      errors.add('Bundled pack missing pubspec.yaml: $relDir');
+      continue;
+    }
+    final pubspecNoComments = _stripYamlComments(pubspec.readAsStringSync());
+    if (RegExp(r'^denial_plugin:\s*$', multiLine: true)
+        .hasMatch(pubspecNoComments)) {
+      errors.add(
+        'Bundled pack must not declare denial_plugin (bundled inside denial_shell): $relDir/pubspec.yaml',
+      );
+    }
+    for (final dep in const <String>{
+      'denial_topbar_ui',
+      'denial_dock_ui',
+      'denial_shell',
+      'denial_shell_window_frames',
+    }) {
+      if (RegExp('^\\s*$dep:\\s*', multiLine: true)
+          .hasMatch(pubspecNoComments)) {
+        errors.add(
+          'Bundled pack boundary violation: $relDir/pubspec.yaml must not depend on $dep (L1-L3 only).',
+        );
+      }
+    }
+    final libDir = Directory('${dir.path}/lib');
+    if (!libDir.existsSync()) continue;
+    for (final f in libDir.listSync(recursive: true, followLinks: false)) {
+      if (f is! File || !f.path.endsWith('.dart')) continue;
+      final cleanSrc = _stripDartComments(f.readAsStringSync());
+      if (cleanSrc.contains('@Plugin()') || cleanSrc.contains('@Provides(')) {
+        errors.add(
+          'Bundled pack must not declare @Plugin() or @Provides(...): ${_rel(root, f)}',
+        );
+      }
+    }
+  }
 }
 
 void _checkStandalonePlugins(

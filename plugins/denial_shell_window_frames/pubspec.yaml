@@ -8,14 +8,28 @@ environment:
   flutter: '>=3.47.5 <3.51.0'
 
 dependencies:
+  cosmic_shell:
+    path: ../../packs/cosmic_shell
   denial_flutter_sdk: '0.0.0'
   denial_module_engine:
     path: ../../packages/denial_module_engine
   denial_sdk: '0.0.0'
   denial_topbar_ui:
     path: ../../packages/denial_topbar_ui
+  dux_shell:
+    path: ../../packs/dux_shell
   flutter:
     sdk: flutter
+  gnome_shell:
+    path: ../../packs/gnome_shell
+  noctalia_shell:
+    path: ../../packs/noctalia_shell
+  omarchy_shell:
+    path: ../../packs/omarchy_shell
+  plasma_shell:
+    path: ../../packs/plasma_shell
+  windows_shell:
+    path: ../../packs/windows_shell
 
 dev_dependencies:
   flutter_lints: ^6.0.0

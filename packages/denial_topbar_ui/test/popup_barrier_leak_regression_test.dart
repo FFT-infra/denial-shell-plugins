@@ -17,8 +17,8 @@ void main() {
   //    with tight ShellInputRegions (never via ShellPopupHost, whose barrier
   //    GestureDetector is full-screen opaque) and must not misfire on startup
   //    hydration before audio/mic providers settle.
-  final duxOsdSrc = _read('../../plugins/dux_shell/lib/src/dux_osd.dart');
-  final duxManifestSrc = _read('../../plugins/dux_shell/lib/dux_manifest.dart');
+  final duxOsdSrc = _read('../../packs/dux_shell/lib/src/dux_osd.dart');
+  final duxManifestSrc = _read('../../packs/dux_shell/lib/dux_manifest.dart');
   _expect(
     !duxOsdSrc.contains('shellPopupControllerProvider') &&
         !duxOsdSrc.contains('ShellDismissPolicy'),

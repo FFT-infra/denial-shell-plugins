@@ -160,8 +160,9 @@ class _InstalledDesktopPacksCardState extends State<InstalledDesktopPacksCard> {
     final packs = scan.packs;
     final shellsDir = '${_rootDir.path}/shells';
 
-    const installClassicCmd = 'sh tools/install_packs.sh denial_classic_shells';
-    const installAllCmd = 'sh tools/install_packs.sh --all';
+    const installExternalCmd =
+        'denial-plugins add <plugin-repo-or-path>';
+    const removeExternalCmd = 'denial-plugins remove <plugin_name>';
     const applyCmd = 'denial-plugins apply';
 
     final slotNames = <({String id, String en, String zh})>[
@@ -185,10 +186,10 @@ class _InstalledDesktopPacksCardState extends State<InstalledDesktopPacksCard> {
             ),
           ),
         KitSettingsSection(
-          title: zh ? '已安装的原生桌面包' : 'Installed Native Desktop Packs',
+          title: zh ? '已加载的原生桌面包' : 'Loaded Native Desktop Packs',
           note: zh
-              ? '核心仅内置 macOS 液态玻璃默认风格。其他风格包以独立 Denial @Plugin() 按需安装。'
-              : 'Core ships only the macOS Liquid Glass default. Additional packs install on demand as Denial @Plugin() extensions.',
+              ? '8 套官方原生桌面已直接内置在 Denial Shell 单一插件中；第三方 @Plugin() 扩展包安装后也会在此显示。'
+              : 'All 8 official native desktops are bundled inside Denial Shell; installed third-party @Plugin() extensions also appear here.',
           children: <Widget>[
             KitSettingsRow(
               label: 'macOS Liquid Glass',
@@ -200,10 +201,10 @@ class _InstalledDesktopPacksCardState extends State<InstalledDesktopPacksCard> {
             ),
             if (extensions.isEmpty && extraPresets.isEmpty)
               KitSettingsRow(
-                label: zh ? '尚未安装额外桌面包' : 'No additional desktop packs installed',
+                label: zh ? '尚未加载其他桌面包' : 'No additional desktop packs loaded',
                 note: zh
-                    ? '通过 denial-plugins add 安装 denial_classic_shells 或 dux_shell，然后运行 denial-plugins apply。'
-                    : 'Install denial_classic_shells or dux_shell with denial-plugins add, then run denial-plugins apply.',
+                    ? '可通过 denial-plugins add 安装第三方 ShellNativeExtension 插件，然后运行 denial-plugins apply。'
+                    : 'Install third-party ShellNativeExtension plugins with denial-plugins add, then run denial-plugins apply.',
                 trailing: const SizedBox.shrink(),
               )
             else
@@ -310,36 +311,27 @@ class _InstalledDesktopPacksCardState extends State<InstalledDesktopPacksCard> {
           ],
         ),
         KitSettingsSection(
-          title: zh ? '按需安装与卸载原生包' : 'Install & Remove Native Packs',
+          title: zh ? '第三方扩展包管理' : 'Third-Party Extension Packs',
           note: zh
-              ? '原生桌面包通过 Denial 插件管理器管理，增删后重新应用组合即可生效。'
-              : 'Manage native desktop packs through the Denial plugin CLI and re-apply composition.',
+              ? '第三方原生桌面包或着色器包通过 Denial 插件管理器安装，增删后重新应用组合即可生效。'
+              : 'Install third-party native desktop or shader packs via the Denial plugin CLI and re-apply composition.',
           children: <Widget>[
             KitSettingsRow(
-              label: zh ? '安装经典 7 风格合集' : 'Install classic 7-style bundle',
-              note: installClassicCmd,
+              label: zh ? '添加第三方扩展插件' : 'Add third-party extension plugin',
+              note: installExternalCmd,
               trailing: KitSettingsButton(
                 label: zh ? '复制' : 'Copy',
                 icon: Icons.copy_rounded,
-                onTap: () => _copy(installClassicCmd, zh),
+                onTap: () => _copy(installExternalCmd, zh),
               ),
             ),
             KitSettingsRow(
-              label: zh ? '批量安装全部原生包' : 'Install all bundled packs',
-              note: installAllCmd,
+              label: zh ? '移除扩展插件' : 'Remove extension plugin',
+              note: removeExternalCmd,
               trailing: KitSettingsButton(
                 label: zh ? '复制' : 'Copy',
                 icon: Icons.copy_rounded,
-                onTap: () => _copy(installAllCmd, zh),
-              ),
-            ),
-            KitSettingsRow(
-              label: zh ? '移除桌面包' : 'Remove a desktop pack',
-              note: 'denial-plugins remove <pack_name>',
-              trailing: KitSettingsButton(
-                label: zh ? '复制' : 'Copy',
-                icon: Icons.copy_rounded,
-                onTap: () => _copy('denial-plugins remove <pack_name>', zh),
+                onTap: () => _copy(removeExternalCmd, zh),
               ),
             ),
             KitSettingsRow(

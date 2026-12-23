@@ -2,7 +2,7 @@
 
 English | [简体中文](README.zh-CN.md)
 
-Modular desktop shell plugin suite for [Denial](https://github.com/denialwm/denial). Installing the core shell plus all 7 desktop packs unlocks 8 native desktop environments (`mac`, Windows 11, GNOME Adwaita, KDE Plasma Breeze, Omarchy, COSMIC, Dux, and Noctalia) and full cross-desktop slot mix-and-match. See [ARCHITECTURE.md](ARCHITECTURE.md) for the internal 5-layer package layout and automated enforcement.
+Unified modular desktop shell plugin for [Denial](https://github.com/denialwm/denial). A single `denial_shell` plugin ships 8 native desktop environments (`mac`, Windows 11, GNOME Adwaita, KDE Plasma Breeze, Omarchy, COSMIC, Dux, and Noctalia) with full cross-desktop slot mix-and-match and zero idle overhead for inactive desktops. See [ARCHITECTURE.md](ARCHITECTURE.md) for the internal 5-layer package layout and automated enforcement.
 
 ## Requirements
 
@@ -11,28 +11,16 @@ Modular desktop shell plugin suite for [Denial](https://github.com/denialwm/deni
 - Remove built-in `denial_top_bar` to avoid duplicate top bars.
 - **Window frames stay untouched by default**: `denial_shell` does not modify window borders and coexists with Denial's default frames or official `denial_window_frames`. Custom per-desktop frames are opt-in via `plugins/denial_shell_window_frames`.
 
-## Install (Recommended: Full Suite)
-
-Installing `denial_shell` together with the 7 desktop packs unlocks all 8 desktops and lets you mix any bar, dock, control center, launcher, or OSD across presets.
+## Install
 
 ### Option A: Denial Settings (GUI)
 
 1. Open Denial **Settings -> Plugins -> Add plugin**.
-2. Paste `https://github.com/FFT-infra/denial-shell-plugins.git` once and click **Find plugins**.
-3. Check `denial_shell` and the desktop packs you want (leave `denial_shell_window_frames` unchecked unless you want custom window borders).
+2. Paste `https://github.com/FFT-infra/denial-shell-plugins.git` and click **Find plugins**.
+3. Check `denial_shell` (leave `denial_shell_window_frames` unchecked unless you explicitly want custom window borders).
 4. Disable `denial_top_bar`, keep `denial_desktop` enabled, then click **Apply**.
 
-### Option B: CLI One-Liner (Clone + Installer)
-
-```sh
-git clone https://github.com/FFT-infra/denial-shell-plugins.git
-cd denial-shell-plugins
-./tools/install_packs.sh --with-core --all --apply
-```
-
-Add `--with-window-frames` if you also want to opt in to custom window frames (remove `denial_window_frames` first if installed).
-
-### Lightweight Install (macOS Desktop Only)
+### Option B: CLI (Direct from GitHub)
 
 ```sh
 denial-plugins remove denial_top_bar
@@ -40,23 +28,42 @@ denial-plugins add https://github.com/FFT-infra/denial-shell-plugins.git --path 
 denial-plugins apply
 ```
 
-> **Upgrading from retired split plugins (`denial_topbar` / `denial_dock`)**: remove them individually before applying (`denial-plugins remove denial_topbar` and `denial-plugins remove denial_dock`).
+### Option C: Local Clone
+
+```sh
+git clone https://github.com/FFT-infra/denial-shell-plugins.git
+denial-plugins remove denial_top_bar
+denial-plugins add ./denial-shell-plugins --path plugins/denial_shell
+denial-plugins apply
+```
+
+### Optional: Custom Per-Desktop Window Frames
+
+Omit this plugin to keep Denial's native window frames or official `denial_window_frames`. To opt in (remove `denial_window_frames` first if installed):
+
+```sh
+denial-plugins add https://github.com/FFT-infra/denial-shell-plugins.git --path plugins/denial_shell_window_frames
+denial-plugins apply
+```
+
+> **Upgrading from earlier split plugins (`denial_topbar` / `denial_dock` / `denial_classic_shells` / `dux_shell`)**: remove those old plugins individually before applying (`denial-plugins remove <name>`); all 8 desktops are now built directly into `denial_shell`.
 
 Use `denial-plugins undo` at any time to roll back.
 
-## Available Plugins
+## Included Desktops
 
-| Plugin | Path | Included in `--all` | Description |
-|---|---|---|---|
-| `denial_shell` | `plugins/denial_shell` | via `--with-core` | Core modular shell runtime and built-in `mac` desktop (does not modify window frames) |
-| `denial_classic_shells` | `plugins/denial_classic_shells` | Yes | Windows 11 (`taskbar` / `windows`) Fluent 2 shell plus lightweight fallbacks |
-| `dux_shell` | `plugins/dux_shell` | Yes | Dux desktop (`dux` / `material` / `dms`): capsule bar, Control Center, DDash, App Drawer, Dock, notifications, OSD |
-| `gnome_shell` | `plugins/gnome_shell` | Yes | GNOME Adwaita: Activities bar, Quick Settings, Date & Notifications, Activities Overview, Dash, OSD |
-| `plasma_shell` | `plugins/plasma_shell` | Yes | KDE Plasma Breeze: floating panel, Task Manager, System Tray, Kickoff, KRunner, notifications, OSD |
-| `omarchy_shell` | `plugins/omarchy_shell` | Yes | Omarchy tiling shell: monospace Waybar, 10 themes, Walker menu, notifications, OSD |
-| `cosmic_shell` | `plugins/cosmic_shell` | Yes | Pop!_OS COSMIC: top panel, Applets panel, Date & Notifications, Applications Library, dock, OSD |
-| `noctalia_shell` | `plugins/noctalia_shell` | Yes | Noctalia / Capsule (`capsule`): concave capsule bar, right drawer, launcher, notifications, OSD |
-| `denial_shell_window_frames` | `plugins/denial_shell_window_frames` | No (opt-in) | Optional custom `ShellWindowFrame` borders (mutually exclusive with official `denial_window_frames`) |
+All 8 desktops live inside the single `denial_shell` plugin and switch live from Settings:
+
+| Desktop | Preset ID | Highlights |
+|---|---|---|
+| macOS Liquid Glass | `mac` | Liquid Glass menu bar, Dynamic Island, Control & Notification Centres, Spotlight with Quick Look, Wave Dock, Stage Manager |
+| Windows 11 Fluent 2 | `taskbar` | Bottom Fluent 2 taskbar, Start menu, Quick Settings, hover window previews, bottom-right Fluent banners, OSD |
+| Dux Shell | `dux` | Floating capsule bar, 7-column Control Center, DDash, App Drawer, capsule Dock, notifications, OSD (also covers `material` / `dms`) |
+| GNOME Adwaita | `gnome` | Solid 32px Activities bar, Quick Settings, centered Date & Notifications, Activities Overview, Adwaita Dash, top-center banners, OSD |
+| KDE Plasma Breeze | `plasma` | Floating bottom panel, Task Manager, System Tray, Kickoff, KRunner, bottom-right Breeze banners, OSD |
+| Omarchy | `omarchy` | Monospace Waybar, 10 official themes, Walker menu, sharp 0px Mako banners, OSD |
+| Pop!_OS COSMIC | `cosmic` | Top system panel, Applets panel, Date & Notifications, Applications Library, dock, OSD |
+| Noctalia / Capsule | `capsule` | Concave fused capsule bar, right-edge drawer, launcher, notifications, OSD |
 
 ## Optional Runtime Dependencies
 
@@ -83,8 +90,8 @@ printf 'action panel.control_center\n' | socat - UNIX-CONNECT:"$XDG_RUNTIME_DIR/
 ```sh
 dart tools/check_arch.dart --strict
 dart tools/check_arch_test.dart
-for d in packages/* plugins/*; do (cd "$d" && dart analyze lib $([ -d test ] && echo test)); done
-for d in packages/* plugins/*; do [ -d "$d/test" ] || continue; for t in "$d"/test/*_test.dart; do case "$t" in *_widget_test.dart) (cd "$d" && flutter test "$t") ;; *) (cd "$d" && dart "$t") ;; esac; done; done
+for d in packages/* packs/* plugins/*; do (cd "$d" && dart analyze lib $([ -d test ] && echo test)); done
+for d in packages/* packs/* plugins/*; do [ -d "$d/test" ] || continue; for t in "$d"/test/*_test.dart; do case "$t" in *_widget_test.dart) (cd "$d" && flutter test "$t") ;; *) (cd "$d" && dart "$t") ;; esac; done; done
 ```
 
 ## Docs & License
