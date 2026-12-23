@@ -46,7 +46,7 @@ denial-plugins add https://github.com/FFT-infra/denial-shell-plugins.git --path 
 denial-plugins apply
 ```
 
-> **从旧版拆分插件（`denial_topbar` / `denial_dock` / `denial_classic_shells` / `dux_shell`）升级**：应用前请先逐个移除这些旧插件（`denial-plugins remove <名称>`），全部 8 套桌面现已整合进单个 `denial_shell` 插件中。
+> **从旧版拆分插件升级**：若此前安装过拆分的旧版子插件（如 `denial_topbar`、`denial_dock` 或独立桌面包插件），应用前请先通过 `denial-plugins remove <名称>` 移除；全部 8 套桌面现已整合进单个 `denial_shell` 插件中。
 
 随时可用 `denial-plugins undo` 回退。
 
@@ -72,7 +72,7 @@ denial-plugins apply
 - 截图与取色：`grim`、`slurp`、`magick`（或 `convert`）、`wl-copy`
 - 音频频谱与麦克风监听：`pw-cat`（或 `parec`）、`pw-dump`、`pactl`、`pw-play`（或 `paplay`）
 - 文件操作、检索、缩略图与 Quick Look PDF 预览：`gio`、`xdg-open`、`fd`、`ffmpeg`、`poppler` / `poppler-utils`（`pdftoppm`、`pdfinfo`）、`mutool`（或 `gs`）、`zenity`（或 `kdialog`）
-- 系统扩展：`denialctl`、`nmcli`、`tailscale`、`fcitx5-remote`（或 `ibus`）、`socat`（本地 IPC）
+- 系统扩展：`denialctl`、`nmcli`、`fcitx5-remote`（或 `ibus`）、`socat`（本地 IPC）
 
 ## 配置与本地 IPC
 

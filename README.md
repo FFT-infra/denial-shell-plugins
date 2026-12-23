@@ -46,7 +46,7 @@ denial-plugins add https://github.com/FFT-infra/denial-shell-plugins.git --path 
 denial-plugins apply
 ```
 
-> **Upgrading from earlier split plugins (`denial_topbar` / `denial_dock` / `denial_classic_shells` / `dux_shell`)**: remove those old plugins individually before applying (`denial-plugins remove <name>`); all 8 desktops are now built directly into `denial_shell`.
+> **Upgrading from earlier split plugins**: if you previously installed older split sub-plugins (such as `denial_topbar`, `denial_dock`, or standalone desktop-pack plugins), remove them first with `denial-plugins remove <name>`; all 8 desktops are now built directly into `denial_shell`.
 
 Use `denial-plugins undo` at any time to roll back.
 
@@ -72,7 +72,7 @@ Core desktop controls (volume, Bluetooth, Wi-Fi, power profiles, media, notifica
 - Screenshots and color picker: `grim`, `slurp`, `magick` (or `convert`), `wl-copy`
 - Audio spectrum and mic monitor: `pw-cat` (or `parec`), `pw-dump`, `pactl`, `pw-play` (or `paplay`)
 - File operations, search, thumbnails, and Quick Look PDF preview: `gio`, `xdg-open`, `fd`, `ffmpeg`, `poppler` / `poppler-utils` (`pdftoppm`, `pdfinfo`), `mutool` (or `gs`), `zenity` (or `kdialog`)
-- System helpers: `denialctl`, `nmcli`, `tailscale`, `fcitx5-remote` (or `ibus`), `socat` (for IPC)
+- System helpers: `denialctl`, `nmcli`, `fcitx5-remote` (or `ibus`), `socat` (for IPC)
 
 ## Config & IPC
 
