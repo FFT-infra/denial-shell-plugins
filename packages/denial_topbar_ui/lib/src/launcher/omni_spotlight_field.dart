@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 
 import '../surface/declarative_panel_geometry.dart'
     show DeclarativePanelDragZone, DeclarativePanelGeometryController;
+import 'omni_quick_look_engine.dart' show isSingleSpaceInsertion;
 
 /// Authentic macOS 26 Spotlight query field:
 /// - Bare [EditableText] wrapped in [DefaultTextEditingShortcuts] and pointer
@@ -28,6 +29,7 @@ class OmniSpotlightField extends StatefulWidget {
     required this.onKey,
     required this.onSubmit,
     required this.rowHeight,
+    this.onInterceptPlainSpace,
     this.dragController,
     super.key,
   });
@@ -40,6 +42,7 @@ class OmniSpotlightField extends StatefulWidget {
   final FocusOnKeyEventCallback onKey;
   final VoidCallback onSubmit;
   final double rowHeight;
+  final bool Function()? onInterceptPlainSpace;
   final DeclarativePanelGeometryController? dragController;
 
   @override
@@ -48,8 +51,27 @@ class OmniSpotlightField extends StatefulWidget {
 
 class _OmniSpotlightFieldState extends State<OmniSpotlightField>
     implements TextSelectionGestureDetectorBuilderDelegate {
-  static final List<TextInputFormatter> _formatters = <TextInputFormatter>[
+  late final List<TextInputFormatter> _formatters = <TextInputFormatter>[
     FilteringTextInputFormatter.deny(RegExp(r'[\u0000-\u001F\u007F]')),
+    TextInputFormatter.withFunction((oldValue, newValue) {
+      final oldComposing =
+          oldValue.composing.isValid && !oldValue.composing.isCollapsed;
+      final newComposing =
+          newValue.composing.isValid && !newValue.composing.isCollapsed;
+      if (oldComposing || newComposing) return newValue;
+      final intercept = widget.onInterceptPlainSpace;
+      if (intercept != null &&
+          newValue.selection.isCollapsed &&
+          isSingleSpaceInsertion(
+            oldValue.text,
+            newValue.text,
+            newValue.selection.extentOffset,
+          ) &&
+          intercept()) {
+        return oldValue;
+      }
+      return newValue;
+    }),
   ];
 
   static const double _candidateGap = 6.0;

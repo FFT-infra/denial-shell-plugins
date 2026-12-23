@@ -201,6 +201,19 @@ class ShellSurfaceRuntimeStore {
     return stack.last;
   }
 
+  /// Returns `true` if any mounted surface currently has an active subpage
+  /// whose identifier contains [needle] (case-insensitive).
+  bool hasActiveSubpageMatching(String needle) {
+    final q = needle.trim().toLowerCase();
+    if (q.isEmpty) return false;
+    for (final stack in _subpageStacks.values) {
+      if (stack.isNotEmpty && stack.last.toLowerCase().contains(q)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   void pushSubpage(
     String surfaceId,
     String subpageId, {

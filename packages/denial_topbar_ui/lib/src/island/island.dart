@@ -21,6 +21,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../bar_settings.dart';
 import '../debug_remote.dart';
 import '../surface/shell_drag_handle.dart' show ShellDragYieldScope;
+import '../surface/shell_notification_banner_host.dart'
+    show selectLiveNotificationForIsland;
+import '../surface/shell_top_right_stack.dart' show shellMountedIslands;
 import 'island_body.dart';
 import 'island_chrome.dart';
 import 'island_drop_shelf.dart';
@@ -204,6 +207,7 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
+    shellMountedIslands.register(widget.monitorId);
     _hud.init();
     kitOpenPanel.addListener(_onPanel);
     kitIslandHideWhenIdle.addListener(_requestState);
@@ -243,6 +247,10 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
   @override
   void didUpdateWidget(covariant Island oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.monitorId != oldWidget.monitorId) {
+      shellMountedIslands.unregister(oldWidget.monitorId);
+      shellMountedIslands.register(widget.monitorId);
+    }
     if (widget.toggleSignal != oldWidget.toggleSignal) {
       oldWidget.toggleSignal?.removeListener(_onToggleSignal);
       widget.toggleSignal?.addListener(_onToggleSignal);
@@ -267,6 +275,7 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
 
   @override
   void dispose() {
+    shellMountedIslands.unregister(widget.monitorId);
     _hud.dispose();
     _gestures.dispose();
     widget.toggleSignal?.removeListener(_onToggleSignal);
@@ -558,8 +567,22 @@ class _IslandState extends ConsumerState<Island> with TickerProviderStateMixin {
     _hud.recordingSince = recording ? (_hud.recordingSince ?? _now) : null;
     _updateEngineAndClock(playback, progress, recording, settings);
 
-    final note = ref.watch(
-      desktopNotificationsProvider.select((state) => state.bannerNotification),
+    final notifSlice = ref.watch(
+      desktopNotificationsProvider.select(
+        (s) => (
+          active: s.active,
+          queue: s.bannerQueue,
+          pending: s.pendingDismissals,
+          dnd: s.doNotDisturb,
+        ),
+      ),
+    );
+    final note = selectLiveNotificationForIsland(
+      active: notifSlice.active,
+      bannerQueue: notifSlice.queue,
+      pendingDismissals: notifSlice.pending,
+      doNotDisturb: notifSlice.dnd,
+      barSettings: settings,
     );
     if (note != null) _noticeAnswers = islandNoticeAnswers(note).isNotEmpty;
     final battery = ref.watch(_services.battery);

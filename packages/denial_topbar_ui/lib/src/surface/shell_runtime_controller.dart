@@ -1104,29 +1104,43 @@ void _suppressCoreNotificationBannerIfNeeded({
   required bool Function() isScheduled,
   required void Function(bool) setScheduled,
 }) {
-  final corePlacement = ref.watch(
-    shellSettingsProvider.select((s) => s.overlays.notifications),
-  );
-  if (corePlacement.width <= 0.0 && corePlacement.height <= 0.0) return;
+  final overlays = ref.watch(shellSettingsProvider.select((s) => s.overlays));
+  final needNotif =
+      overlays.notifications.width > 0.0 || overlays.notifications.height > 0.0;
+  final needHud =
+      overlays.systemHud.width > 0.0 || overlays.systemHud.height > 0.0;
+  if (!needNotif && !needHud) return;
   if (isScheduled()) return;
   setScheduled(true);
   WidgetsBinding.instance.addPostFrameCallback((_) {
     setScheduled(false);
     if (!isMounted()) return;
-    final current = ref.read(shellSettingsProvider).overlays.notifications;
-    if (current.width <= 0.0 && current.height <= 0.0) return;
-    ref
-        .read(shellSettingsProvider.notifier)
-        .setOverlayPlacement(
-          ShellOverlaySurface.notifications,
-          const ShellPopupPlacement(
-            anchor: ShellPopupAnchor.topRight,
-            width: 0,
-            height: 0,
-            margin: 0,
-            hoverTriggerEnabled: false,
-          ),
-        );
+    final cur = ref.read(shellSettingsProvider).overlays;
+    final notifier = ref.read(shellSettingsProvider.notifier);
+    if (cur.notifications.width > 0.0 || cur.notifications.height > 0.0) {
+      notifier.setOverlayPlacement(
+        ShellOverlaySurface.notifications,
+        const ShellPopupPlacement(
+          anchor: ShellPopupAnchor.topRight,
+          width: 0,
+          height: 0,
+          margin: 0,
+          hoverTriggerEnabled: false,
+        ),
+      );
+    }
+    if (cur.systemHud.width > 0.0 || cur.systemHud.height > 0.0) {
+      notifier.setOverlayPlacement(
+        ShellOverlaySurface.systemHud,
+        const ShellPopupPlacement(
+          anchor: ShellPopupAnchor.bottomCenter,
+          width: 0,
+          height: 0,
+          margin: 0,
+          hoverTriggerEnabled: false,
+        ),
+      );
+    }
   });
 }
 

@@ -48,6 +48,16 @@ import '../bar_preferences.dart';
 import '../bar_settings.dart';
 import '../island/island_options.dart';
 import 'shell_manifest_work_area.dart' show BarSideEdge, effectiveTopBarSide;
+import 'shell_top_right_stack.dart'
+    show
+        SystemStatusCategory,
+        SystemStatusPreferences,
+        doesOpenPanelBlockTopRightSurface,
+        isDuplicateExternalSystemNotification,
+        shellMountedIslands,
+        shellSystemStatusPrefs,
+        shellTopRightStack,
+        shouldSurfaceBannerUnderDnd;
 
 const String _kNotificationDeliveryStoreKey = 'notificationDeliveryMode';
 
@@ -115,12 +125,19 @@ bool shouldRouteNotificationToIsland({
 }
 
 /// Resolves whether the Dynamic Island is currently mounted and visible on the
-/// top bar for [env] and [settings].
+/// top bar (or standalone notch/floating surface) for [env] and [settings].
 bool isDynamicIslandVisibleForNotifications({
   required ShellSurfaceEnvironment env,
   required BarSettings settings,
 }) {
   if (env.fullscreen || env.locked || env.overview) return false;
+  if (shellMountedIslands.isMountedOn(env.output.monitorId)) {
+    return true;
+  }
+  if (shellMountedIslands.hasAnyMounted) {
+    // At least one monitor has a live Island mounted, and this output does not.
+    return false;
+  }
   final hostSide = effectiveTopBarSide(env.settings.layout);
   final side = settings.barSide.resolve(hostSide);
   final isTop = side == PanelEdge.top || side == PanelEdge.hidden;
@@ -130,6 +147,92 @@ bool isDynamicIslandVisibleForNotifications({
   );
   if (mode == KitBarMode.hidden) return false;
   return IslandOptions(settings, mode: mode, top: true).present;
+}
+
+/// Evaluates whether [note] passes user rules (mute / temporary mute /
+/// silentHistory), DND (`pinTop` / `critical` passthrough), low-urgency quiet
+/// delivery, and external daemon deduplication. Shared by both the top-right
+/// banner host and the Dynamic Island so rules behave identically everywhere.
+bool shouldSurfaceDesktopNotification({
+  required DesktopNotification note,
+  required bool doNotDisturb,
+  required BarSettings barSettings,
+  required SystemStatusPreferences statusPrefs,
+}) {
+  final appName = _displayAppName(note);
+  final ruleAction = shellNotificationHistory.evaluateAction(
+    appName: appName,
+    summary: note.summary,
+    body: note.body,
+  );
+  if (ruleAction == NotificationRuleAction.mute ||
+      ruleAction == NotificationRuleAction.silentHistory) {
+    return false;
+  }
+  final isCritical = note.urgency == DesktopNotificationUrgency.critical;
+  final isPinnedRule = ruleAction == NotificationRuleAction.pinTop;
+  if (!shouldSurfaceBannerUnderDnd(
+    doNotDisturb: doNotDisturb,
+    isCritical: isCritical,
+    isPinnedRule: isPinnedRule,
+  )) {
+    return false;
+  }
+  if (note.urgency == DesktopNotificationUrgency.low && !isPinnedRule) {
+    return false;
+  }
+  if (isDuplicateExternalSystemNotification(
+    appName: appName,
+    summary: note.summary,
+    body: note.body,
+    isCritical: isCritical,
+    bluetoothAlertsEnabled:
+        barSettings.activityStatus &&
+        statusPrefs.isCategoryEnabled(SystemStatusCategory.bluetooth),
+    wifiAlertsEnabled:
+        barSettings.activityStatus &&
+        statusPrefs.isCategoryEnabled(SystemStatusCategory.wifi),
+    dedupEnabled: statusPrefs.externalStatusDedup,
+  )) {
+    return false;
+  }
+  return true;
+}
+
+/// Selects the highest-priority live desktop notification routed to the
+/// Dynamic Island, applying the exact same filter, DND passthrough, and dedup
+/// rules as [ShellNotificationBannerHost].
+DesktopNotification? selectLiveNotificationForIsland({
+  required Map<int, DesktopNotification> active,
+  required List<int> bannerQueue,
+  required Set<int> pendingDismissals,
+  required bool doNotDisturb,
+  required BarSettings barSettings,
+}) {
+  final statusPrefs = shellSystemStatusPrefs.value;
+  for (final id in bannerQueue) {
+    final note = active[id];
+    if (note == null || note.historyOnly || pendingDismissals.contains(id)) {
+      continue;
+    }
+    if (!shouldSurfaceDesktopNotification(
+      note: note,
+      doNotDisturb: doNotDisturb,
+      barSettings: barSettings,
+      statusPrefs: statusPrefs,
+    )) {
+      continue;
+    }
+    if (!shouldRouteNotificationToIsland(
+      notification: note,
+      islandPresent: true,
+      islandNotificationsAllowed: barSettings.activityNotifications,
+    )) {
+      continue;
+    }
+    return note;
+  }
+  return null;
 }
 
 class _TrackedBanner {
@@ -178,6 +281,9 @@ class _ShellNotificationBannerHostState
     kitNotificationDeliveryMode.addListener(_onChanged);
     kitOpenPanel.addListener(_onChanged);
     kitShellScale.addListener(_onChanged);
+    shellTopRightStack.addListener(_onChanged);
+    shellSystemStatusPrefs.addListener(_onChanged);
+    shellMountedIslands.addListener(_onChanged);
   }
 
   @override
@@ -185,6 +291,9 @@ class _ShellNotificationBannerHostState
     kitNotificationDeliveryMode.removeListener(_onChanged);
     kitOpenPanel.removeListener(_onChanged);
     kitShellScale.removeListener(_onChanged);
+    shellTopRightStack.removeListener(_onChanged);
+    shellSystemStatusPrefs.removeListener(_onChanged);
+    shellMountedIslands.removeListener(_onChanged);
     super.dispose();
   }
 
@@ -274,7 +383,9 @@ class _ShellNotificationBannerHostState
     _ensureCoreBannerSuppressed();
 
     final env = widget.environment;
-    if (env.locked || env.overview || kitOpenPanel.value != null) {
+    if (env.locked ||
+        env.overview ||
+        doesOpenPanelBlockTopRightSurface(kitOpenPanel.value)) {
       _tracked.clear();
       _heights.clear();
       return const SizedBox.shrink();
@@ -286,22 +397,37 @@ class _ShellNotificationBannerHostState
       env: env,
       settings: barSettings,
     );
-    final bannerList = ref.watch(
-      desktopNotificationsProvider.select((s) => s.bannerNotifications),
+    final notifSlice = ref.watch(
+      desktopNotificationsProvider.select(
+        (s) => (
+          active: s.active,
+          queue: s.bannerQueue,
+          pending: s.pendingDismissals,
+          dnd: s.doNotDisturb,
+        ),
+      ),
     );
+    final statusPrefs = shellSystemStatusPrefs.value;
 
     final liveVisible = <DesktopNotification>[];
     final seenApps = <String>{};
-    for (final note in bannerList) {
-      final appName = _displayAppName(note);
-      if (shellNotificationHistory.evaluateAction(
-            appName: appName,
-            summary: note.summary,
-            body: note.body,
-          ) ==
-          NotificationRuleAction.mute) {
+    for (final id in notifSlice.queue) {
+      final note = notifSlice.active[id];
+      if (note == null ||
+          note.historyOnly ||
+          notifSlice.pending.contains(id)) {
         continue;
       }
+      if (!shouldSurfaceDesktopNotification(
+        note: note,
+        doNotDisturb: notifSlice.dnd,
+        barSettings: barSettings,
+        statusPrefs: statusPrefs,
+      )) {
+        continue;
+      }
+      final appName = _displayAppName(note);
+      final isCritical = note.urgency == DesktopNotificationUrgency.critical;
       if (shouldRouteNotificationToIsland(
         notification: note,
         islandPresent: islandPresent,
@@ -313,9 +439,7 @@ class _ShellNotificationBannerHostState
       // replaces the older banner cleanly (matching macOS), while older
       // notifications remain accessible in Notification Center history.
       final appKey = appName.toLowerCase();
-      if (appKey.isNotEmpty &&
-          note.urgency != DesktopNotificationUrgency.critical &&
-          !seenApps.add(appKey)) {
+      if (appKey.isNotEmpty && !isCritical && !seenApps.add(appKey)) {
         continue;
       }
       liveVisible.add(note);
@@ -361,13 +485,19 @@ class _ShellNotificationBannerHostState
     }
 
     final stackWidth = geom.width + _reach * 2;
+    final coordinatedTop = math.max(
+      8.0,
+      topBase + shellTopRightStack.bannerTopOffset - _reach,
+    );
     final scaledBody = KitScaleScope(
       effectiveScale: effectiveScale,
       child: Stack(
         fit: StackFit.expand,
         children: <Widget>[
-          Positioned(
-            top: math.max(8.0, topBase - _reach),
+          AnimatedPositioned(
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
+            top: coordinatedTop,
             right: geom.rightMargin - _reach,
             width: stackWidth,
             height: math.max(160.0, maxExtent),
@@ -518,14 +648,32 @@ class _MacNotificationBannerCardState
     });
   }
 
-  void _muteApp(String appName) {
+  void _muteApp(String appName, {Duration? duration}) {
+    final clean = appName.trim();
+    if (clean.isNotEmpty) {
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      shellNotificationHistory.addRule(
+        NotificationFilterRule(
+          id: duration != null
+              ? 'mute_1h_${clean.toLowerCase()}'
+              : 'mute_${nowMs}',
+          appPattern: clean,
+          action: NotificationRuleAction.mute,
+          expiresAtMs: duration == null ? null : nowMs + duration.inMilliseconds,
+        ),
+      );
+    }
+    _runExitFling(notifyHide: true);
+  }
+
+  void _deliverQuietly(String appName) {
     final clean = appName.trim();
     if (clean.isNotEmpty) {
       shellNotificationHistory.addRule(
         NotificationFilterRule(
-          id: 'mute_${DateTime.now().millisecondsSinceEpoch}',
+          id: 'quiet_${clean.toLowerCase()}',
           appPattern: clean,
-          action: NotificationRuleAction.mute,
+          action: NotificationRuleAction.silentHistory,
         ),
       );
     }
@@ -915,13 +1063,29 @@ class _MacNotificationBannerCardState
                       spacing: 6,
                       runSpacing: 6,
                       children: <Widget>[
-                        if (appName.isNotEmpty)
+                        if (appName.isNotEmpty) ...<Widget>[
+                          _BannerActionPill(
+                            label: zh ? '静音 1 小时' : 'Mute 1h',
+                            fontSize: math.max(11.0, geom.fontSize - 1.0),
+                            isDark: isDark,
+                            onTap: () => _muteApp(
+                              appName,
+                              duration: const Duration(hours: 1),
+                            ),
+                          ),
+                          _BannerActionPill(
+                            label: zh ? '静默入历史' : 'Deliver Quietly',
+                            fontSize: math.max(11.0, geom.fontSize - 1.0),
+                            isDark: isDark,
+                            onTap: () => _deliverQuietly(appName),
+                          ),
                           _BannerActionPill(
                             label: zh ? '静音此应用' : 'Mute App',
                             fontSize: math.max(11.0, geom.fontSize - 1.0),
                             isDark: isDark,
                             onTap: () => _muteApp(appName),
                           ),
+                        ],
                         _BannerActionPill(
                           label: zh ? '关闭横幅' : 'Dismiss',
                           fontSize: math.max(11.0, geom.fontSize - 1.0),

@@ -27,45 +27,6 @@ import 'omni_spotlight_rows.dart';
 
 const List<OmniLauncherMode> _kSpotlightScopes = kSpotlightAllScopes;
 
-List<OmniLauncherEntry> _filterSpotlightEntries(
-  List<OmniLauncherEntry> entries, {
-  required bool showFileFilters,
-  required String fileFilter,
-  required bool showAppCategories,
-  required String appCategory,
-  required OmniLauncherMode? globalFilter,
-}) {
-  if (globalFilter != null) {
-    return entries
-        .where((e) => e.mode == globalFilter)
-        .toList(growable: false);
-  }
-  if (showFileFilters && fileFilter != 'all') {
-    return entries
-        .where((e) => OmniSpotlightFileFilterBar.matchesFilter(e, fileFilter))
-        .toList(growable: false);
-  }
-  if (showAppCategories && appCategory != 'all') {
-    return entries
-        .where(
-          (e) => shellSpotlightAppCategories.categoryFor(e) == appCategory,
-        )
-        .toList(growable: false);
-  }
-  return entries;
-}
-
-List<OmniLauncherMode> _collectAvailableGlobalModes(
-  List<OmniLauncherEntry> entries,
-) {
-  final seen = <OmniLauncherMode>{};
-  final ordered = <OmniLauncherMode>[];
-  for (final e in entries) {
-    if (seen.add(e.mode)) ordered.add(e.mode);
-  }
-  return ordered;
-}
-
 /// Authentic macOS 26 (Tahoe) Liquid Glass Spotlight presentation:
 /// - Bare state: floating 56px Liquid Glass capsule + 4 spring-budding 54px
 ///   circular scope buttons sharing one [BackdropGroup].
@@ -236,7 +197,7 @@ class _OmniSpotlightViewState extends State<OmniSpotlightView>
           curve: Interval(
             (_firstDelay + i * _stagger) / _revealSeconds,
             (_firstDelay + i * _stagger + _budTime) / _revealSeconds,
-            curve: const _SmoothStepCurve(),
+            curve: const SpotlightSmoothStepCurve(),
           ),
         ),
       ),
@@ -250,7 +211,7 @@ class _OmniSpotlightViewState extends State<OmniSpotlightView>
             (_firstDelay + i * _stagger + _glyphDelay) / _revealSeconds,
             (_firstDelay + i * _stagger + _glyphDelay + _glyphTime) /
                 _revealSeconds,
-            curve: const _SmoothStepCurve(),
+            curve: const SpotlightSmoothStepCurve(),
           ),
         ),
       ),
@@ -261,6 +222,7 @@ class _OmniSpotlightViewState extends State<OmniSpotlightView>
 
   int _selectedIdx = 0;
   bool _previewOpen = false;
+  DateTime? _lastSpaceQuickLookAt;
   bool _lastAutoOpenPreview = false;
   bool _moreMenuOpen = false;
   bool _hasNavigatedResults = false;
@@ -331,6 +293,31 @@ class _OmniSpotlightViewState extends State<OmniSpotlightView>
     setState(() {});
   }
 
+  bool _tryToggleSpaceQuickLook({
+    required List<OmniLauncherEntry> ordered,
+    required bool isModalGridQuickLook,
+    required bool forcedByModifier,
+    required bool fromTextInput,
+  }) => handleSpotlightSpaceQuickLook(
+    ordered: ordered,
+    hasActionsMenu: _actionsFor != null,
+    previewOpen: _previewOpen,
+    isModalGridQuickLook: isModalGridQuickLook,
+    queryEmpty: widget.searchController.text.isEmpty,
+    hasNavigatedResults: _hasNavigatedResults,
+    forcedByModifier: forcedByModifier,
+    fromTextInput: fromTextInput,
+    lastToggleAt: _lastSpaceQuickLookAt,
+    setLastToggleAt: (t) => _lastSpaceQuickLookAt = t,
+    togglePreview: () {
+      if (!mounted) return;
+      setState(() {
+        _moreMenuOpen = false;
+        _previewOpen = !_previewOpen;
+      });
+    },
+  );
+
   @override
   void didUpdateWidget(covariant OmniSpotlightView oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -386,9 +373,7 @@ class _OmniSpotlightViewState extends State<OmniSpotlightView>
     if (!_walkingHistory) _historyCursor = null;
     if (_actionsFor != null) _closeActions();
     _selectedIdx = 0;
-    if (_scroll.hasClients && _scroll.offset != 0) {
-      _scroll.jumpTo(0);
-    }
+    if (_scroll.hasClients && _scroll.offset != 0) _scroll.jumpTo(0);
     _syncBareAnimations();
     if (mounted) setState(() {});
   }
@@ -401,11 +386,7 @@ class _OmniSpotlightViewState extends State<OmniSpotlightView>
     if (bare) {
       _hoveredScope = null;
       _absorbCtrl.value = 0.0;
-      if (KitMotion.now.reduced) {
-        _buttons.value = 1.0;
-      } else {
-        _buttons.forward(from: 0.0);
-      }
+      if (KitMotion.now.reduced) _buttons.value = 1.0; else _buttons.forward(from: 0.0);
       _yieldSpring
         ..tune(_giveWayTuning)
         ..target = 1.0;
@@ -478,33 +459,18 @@ class _OmniSpotlightViewState extends State<OmniSpotlightView>
   }
 
   bool _recallHistory(int delta) {
-    final next = shellSpotlightHistory.step(_historyCursor, delta);
-    if (next == null && _historyCursor == null) return false;
-    final text = next == null ? '' : shellSpotlightHistory.entries[next];
-    _walkingHistory = true;
-    widget.searchController.value = TextEditingValue(
-      text: text,
-      selection: TextSelection.collapsed(offset: text.length),
+    final next = recallSpotlightHistoryEntry(
+      widget.searchController,
+      _historyCursor,
+      delta,
+      setWalking: (v) => _walkingHistory = v,
     );
-    _walkingHistory = false;
-    _historyCursor = next;
+    if (!next.changed) return false;
+    _historyCursor = next.cursor;
     return true;
   }
 
-  void _scrollToSelected(int idx) {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final ctx = _rowKeys[idx]?.currentContext;
-      if (ctx != null) {
-        unawaited(
-          Scrollable.ensureVisible(
-            ctx,
-            duration: const Duration(milliseconds: 90),
-            alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-          ),
-        );
-      }
-    });
-  }
+  void _scrollToSelected(int idx) => scrollSpotlightRowIntoView(_rowKeys, idx);
 
   void _handleRowPress(
     int idx,
@@ -512,18 +478,16 @@ class _OmniSpotlightViewState extends State<OmniSpotlightView>
     required bool touch,
   }) {
     final now = DateTime.now();
-    final isDouble =
-        _lastPressedId == entry.id &&
-        now.difference(_lastPressedAt) < const Duration(milliseconds: 500);
+    final activate = touch ||
+        (_lastPressedId == entry.id &&
+            now.difference(_lastPressedAt) < const Duration(milliseconds: 500));
     _lastPressedId = entry.id;
     _lastPressedAt = now;
     setState(() => _selectedIdx = idx);
-    if (touch || isDouble) {
-      if (widget.searchController.text.trim().isNotEmpty) {
-        shellSpotlightHistory.record(widget.searchController.text);
-      }
-      widget.onActivateEntry(entry);
-    }
+    if (!activate) return;
+    final text = widget.searchController.text;
+    if (text.trim().isNotEmpty) shellSpotlightHistory.record(text);
+    widget.onActivateEntry(entry);
   }
 
   KeyEventResult _handleKey(
@@ -691,22 +655,12 @@ class _OmniSpotlightViewState extends State<OmniSpotlightView>
       return KeyEventResult.handled;
     }
 
-    // Toggle Quick Look split preview:
+    // Toggle Quick Look preview:
     // - `Cmd/Ctrl+Y` or `Cmd/Ctrl/Shift+Space` always toggles.
     // - Plain `Space` toggles immediately when the query is empty (browsing
     //   Ctrl+1..4), after navigating results with arrows, or when Quick Look is
     //   already open (while still allowing normal spaces mid-typing).
-    final plainSpaceQuickLook =
-        shellSpotlightPrefs.spaceQuickLook &&
-        key == LogicalKeyboardKey.space &&
-        (ctrl ||
-            meta ||
-            shift ||
-            widget.searchController.text.isEmpty ||
-            _hasNavigatedResults ||
-            _previewOpen);
-    if (((meta || ctrl) && key == LogicalKeyboardKey.keyY) ||
-        plainSpaceQuickLook) {
+    if ((meta || ctrl) && key == LogicalKeyboardKey.keyY) {
       if (ordered.isNotEmpty || _previewOpen) {
         KitHaptics.tick();
         setState(() {
@@ -715,6 +669,15 @@ class _OmniSpotlightViewState extends State<OmniSpotlightView>
         });
         return KeyEventResult.handled;
       }
+    }
+    if (key == LogicalKeyboardKey.space &&
+        _tryToggleSpaceQuickLook(
+          ordered: ordered,
+          isModalGridQuickLook: _previewOpen && gridCols > 0,
+          forcedByModifier: ctrl || meta || shift,
+          fromTextInput: false,
+        )) {
+      return KeyEventResult.handled;
     }
 
     // Cmd + C (when no text is selected in query) copies the selected result.
@@ -760,6 +723,10 @@ class _OmniSpotlightViewState extends State<OmniSpotlightView>
       return KeyEventResult.handled;
     }
 
+    if (_previewOpen && tryStepQuickLookPdfKey(key)) {
+      return KeyEventResult.handled;
+    }
+
     if (gridCols > 0 &&
         (key == LogicalKeyboardKey.arrowLeft ||
             key == LogicalKeyboardKey.arrowRight) &&
@@ -770,13 +737,13 @@ class _OmniSpotlightViewState extends State<OmniSpotlightView>
           val.selection.extentOffset == val.text.length;
       final canMoveRight =
           key == LogicalKeyboardKey.arrowRight &&
-          (val.text.isEmpty || atEnd || _hasNavigatedResults);
+          (_previewOpen || val.text.isEmpty || atEnd || _hasNavigatedResults);
       final canMoveLeft =
           key == LogicalKeyboardKey.arrowLeft &&
-          (val.text.isEmpty || _selectedIdx > 0);
+          (_previewOpen || val.text.isEmpty || _selectedIdx > 0);
       if (canMoveRight || canMoveLeft) {
         final int next;
-        if (!_hasNavigatedResults && val.text.isEmpty) {
+        if (!_hasNavigatedResults && val.text.isEmpty && !_previewOpen) {
           next = 0;
         } else {
           final delta = key == LogicalKeyboardKey.arrowRight ? 1 : -1;
@@ -796,7 +763,7 @@ class _OmniSpotlightViewState extends State<OmniSpotlightView>
         if (_recallHistory(-1)) return KeyEventResult.handled;
       }
       if (ordered.isNotEmpty) {
-        final step = gridCols > 0 ? gridCols : 1;
+        final step = (gridCols > 0 && !_previewOpen) ? gridCols : 1;
         final next = !_hasNavigatedResults && widget.searchController.text.isEmpty
             ? 0
             : (_selectedIdx - step).clamp(0, ordered.length - 1);
@@ -814,7 +781,7 @@ class _OmniSpotlightViewState extends State<OmniSpotlightView>
         if (_recallHistory(1)) return KeyEventResult.handled;
       }
       if (ordered.isNotEmpty) {
-        final step = gridCols > 0 ? gridCols : 1;
+        final step = (gridCols > 0 && !_previewOpen) ? gridCols : 1;
         final next = !_hasNavigatedResults && widget.searchController.text.isEmpty
             ? 0
             : (_selectedIdx + step).clamp(0, ordered.length - 1);
@@ -944,7 +911,7 @@ class _OmniSpotlightViewState extends State<OmniSpotlightView>
           clamp.maxSafeWidth,
         )
         .toDouble();
-    _syncSpotlightShellSprings(
+    syncSpotlightShellSprings(
       springs: _springs,
       widthSpring: _widthSpring,
       heightSpring: _heightSpring,
@@ -1053,6 +1020,12 @@ class _OmniSpotlightViewState extends State<OmniSpotlightView>
         sections: vm.sections,
         ghost: vm.ghost,
         zh: zh,
+      ),
+      onInterceptPlainSpace: () => _tryToggleSpaceQuickLook(
+        ordered: vm.ordered,
+        isModalGridQuickLook: vm.showGridQuickLook,
+        forcedByModifier: false,
+        fromTextInput: true,
       ),
       onSubmit: () => _submitSelected(vm.ordered),
       onToggleMoreMenu: () => setState(() => _moreMenuOpen = !_moreMenuOpen),
@@ -1371,7 +1344,7 @@ class _OmniSpotlightStage extends StatelessWidget {
               // springs smoothly toward the resolved target.
               if ((widthSpring.target - effectiveTargetW).abs() > 0.5 ||
                   (heightSpring.target - effectiveTargetBodyH).abs() > 0.5) {
-                _syncSpotlightShellSprings(
+                syncSpotlightShellSprings(
                   springs: springs,
                   widthSpring: widthSpring,
                   heightSpring: heightSpring,
@@ -1776,7 +1749,7 @@ _SpotlightResolvedLayout _resolveSpotlightLayout({
           rawMode == OmniLauncherMode.all &&
           hasQuery &&
           !inActionsMenu
-      ? _collectAvailableGlobalModes(entries)
+      ? collectAvailableGlobalModes(entries)
       : const <OmniLauncherMode>[];
   final showGlobalFilters = availableGlobalModes.length >= 2;
   final activeGlobalFilter =
@@ -1784,7 +1757,7 @@ _SpotlightResolvedLayout _resolveSpotlightLayout({
       ? globalFilter
       : null;
 
-  final filteredEntries = _filterSpotlightEntries(
+  final filteredEntries = filterSpotlightEntries(
     entries,
     showFileFilters: showFileFilters,
     fileFilter: activeFileFilter,
@@ -1932,39 +1905,4 @@ _SpotlightResolvedLayout _resolveSpotlightLayout({
     bodySignature: bodySignature,
     estimatedBodyH: estimatedBodyH,
   );
-}
-
-class _SmoothStepCurve extends Curve {
-  const _SmoothStepCurve();
-
-  @override
-  double transformInternal(double t) => t * t * (3 - 2 * t);
-}
-
-void _syncSpotlightShellSprings({
-  required KitSprings springs,
-  required KitSpring widthSpring,
-  required KitSpring heightSpring,
-  required double targetWidth,
-  required double targetBodyH,
-  required bool reducedMotion,
-}) {
-  var needsKick = false;
-  if ((widthSpring.target - targetWidth).abs() > 0.5) {
-    widthSpring.target = targetWidth;
-    if (reducedMotion) {
-      widthSpring.settle();
-    } else {
-      needsKick = true;
-    }
-  }
-  if ((heightSpring.target - targetBodyH).abs() > 0.5) {
-    heightSpring.target = targetBodyH;
-    if (reducedMotion) {
-      heightSpring.settle();
-    } else {
-      needsKick = true;
-    }
-  }
-  if (needsKick) springs.kick();
 }

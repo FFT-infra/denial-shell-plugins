@@ -20,7 +20,20 @@ import '../l10n.dart';
 import '../panels/popovers.dart' show audioLevelStateProvider;
 import '../surface/display_brightness_helper.dart';
 import '../surface/shell_notification_banner_host.dart'
-    show shouldRouteNotificationToIsland;
+    show selectLiveNotificationForIsland;
+import '../surface/shell_top_right_stack.dart'
+    show
+        BatteryThresholdEvent,
+        SystemStatusCategory,
+        SystemStatusDebouncer,
+        bluetoothIconForCategory,
+        checkBatteryThresholdEvent,
+        doesOpenPanelBlockIslandHud,
+        doesOpenPanelBlockIslandStatus,
+        formatBluetoothStatusTitle,
+        readBluezDeviceBatteryPercent,
+        resolveBluetoothDeviceCategory,
+        shellSystemStatusPrefs;
 import 'island_skin.dart';
 import 'island_timer.dart';
 
@@ -200,6 +213,7 @@ class IslandHudController {
   bool _micWas = false;
   bool? wasPlugged;
   int? _wasCharge;
+  int? _lastIslandNoticeId;
   IslandSkin skin = IslandSkin.plain;
 
   void init() {
@@ -221,13 +235,20 @@ class IslandHudController {
   }
 
   void showHud(IconData icon, double level, BarSettings settings) {
-    if (kitOpenPanel.value != null) return;
+    final isBrightness = icon == BarIcons.sunMaxFill;
+    if (doesOpenPanelBlockIslandHud(
+      kitOpenPanel.value,
+      isVolume: !isBrightness,
+      isBrightness: isBrightness,
+    )) {
+      return;
+    }
     final next = level.clamp(0.0, 1.0);
     if (icon == hudIcon && next != hudLevel) {
       hudTurn = next > hudLevel ? 1 : -1;
     }
     hudIcon = icon;
-    hudIsBrightness = icon == BarIcons.sunMaxFill;
+    hudIsBrightness = isBrightness;
     hudMuted =
         !hudIsBrightness &&
         (icon == BarIcons.speakerSlashFill || next <= 0.001);
@@ -428,10 +449,14 @@ class IslandHudController {
     String detail = '',
     Color? tint,
     Duration? hold,
+    bool skipSettleGuard = false,
   }) {
     // Sources report their first state as a change while the shell starts.
-    if (DateTime.now().difference(born) < IslandMetrics.settle) return;
-    if (kitOpenPanel.value != null) return;
+    if (!skipSettleGuard &&
+        DateTime.now().difference(born) < IslandMetrics.settle) {
+      return;
+    }
+    if (doesOpenPanelBlockIslandStatus(kitOpenPanel.value)) return;
     statusIcon = icon;
     statusTint = tint;
     statusLabel = label;
@@ -447,7 +472,9 @@ class IslandHudController {
     if (!isMounted()) return;
     final users = micWatch.value;
     final using = users.isNotEmpty;
-    if (using != _micWas && settings.activityStatus) {
+    if (using != _micWas &&
+        settings.activityStatus &&
+        shellSystemStatusPrefs.isEnabled(SystemStatusCategory.deviceAndFocus)) {
       triggerStatus(
         settings,
         BarIcons.circleFill,
@@ -513,6 +540,8 @@ class IslandHudController {
     }
   }
 
+  final SystemStatusDebouncer _statusDebouncer = SystemStatusDebouncer();
+
   void attachListeners(
     BuildContext context,
     WidgetRef ref, {
@@ -522,21 +551,63 @@ class IslandHudController {
     required IslandEngine engine,
   }) {
     ref.listen<BluetoothState>(bluetoothProvider, (previous, next) {
-      if (!settings.activityStatus || previous == null) return;
+      if (!settings.activityStatus ||
+          !shellSystemStatusPrefs.isEnabled(SystemStatusCategory.bluetooth) ||
+          previous == null) {
+        return;
+      }
       if (previous.initializing || !previous.available) return;
       final before = <String>{
         for (final device in previous.devices)
           if (device.connected) device.address,
       };
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
       for (final device in next.devices) {
         if (device.connected == before.contains(device.address)) continue;
+        if (!_statusDebouncer.shouldEmit(
+          'bt:${device.address}',
+          connected: device.connected,
+          nowMs: nowMs,
+        )) {
+          continue;
+        }
+        final icon = bluetoothIconForCategory(
+          resolveBluetoothDeviceCategory(icon: device.icon, name: device.name),
+        );
+        final fallback = context.tr('Bluetooth');
+        final detail = context.tr(
+          device.connected ? 'Connected' : 'Disconnected',
+        );
+        final tint = device.connected ? macBlue : skin.dim;
+        final baseLabel = formatBluetoothStatusTitle(
+          name: device.name,
+          fallbackTitle: fallback,
+        );
+        // Show immediately (0ms latency) even if Control Center / Bluetooth
+        // popover / Spotlight is open, then enrich with Battery1 % in-place.
         triggerStatus(
           settings,
-          BarIcons.bluetooth,
-          device.name.isEmpty ? context.tr('Bluetooth') : device.name,
-          detail: context.tr(device.connected ? 'Connected' : 'Disconnected'),
-          tint: device.connected ? macBlue : skin.dim,
+          icon,
+          baseLabel,
+          detail: detail,
+          tint: tint,
+          skipSettleGuard: true,
         );
+        if (device.connected && device.objectPath.isNotEmpty) {
+          unawaited(
+            readBluezDeviceBatteryPercent(device.objectPath).then((pct) {
+              if (!isMounted() || pct == null) return;
+              if (statusLabel == baseLabel && statusDetail == detail) {
+                statusLabel = formatBluetoothStatusTitle(
+                  name: device.name,
+                  batteryPercent: pct,
+                  fallbackTitle: fallback,
+                );
+                onRequestState();
+              }
+            }),
+          );
+        }
         break;
       }
     });
@@ -544,8 +615,19 @@ class IslandHudController {
       previous,
       next,
     ) {
-      if (!settings.activityStatus) return;
+      if (!settings.activityStatus ||
+          !shellSystemStatusPrefs.isEnabled(SystemStatusCategory.wifi)) {
+        return;
+      }
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
       if (next != null) {
+        if (!_statusDebouncer.shouldEmit(
+          'wifi:$next',
+          connected: true,
+          nowMs: nowMs,
+        )) {
+          return;
+        }
         triggerStatus(
           settings,
           BarIcons.wifi,
@@ -554,6 +636,13 @@ class IslandHudController {
           tint: macBlue,
         );
       } else if (previous != null) {
+        if (!_statusDebouncer.shouldEmit(
+          'wifi:$previous',
+          connected: false,
+          nowMs: nowMs,
+        )) {
+          return;
+        }
         triggerStatus(
           settings,
           BarIcons.wifiSlash,
@@ -566,7 +655,13 @@ class IslandHudController {
     ref.listen<bool>(
       desktopNotificationsProvider.select((state) => state.doNotDisturb),
       (previous, next) {
-        if (!settings.activityStatus || previous == null) return;
+        if (!settings.activityStatus ||
+            !shellSystemStatusPrefs.isEnabled(
+              SystemStatusCategory.deviceAndFocus,
+            ) ||
+            previous == null) {
+          return;
+        }
         triggerStatus(
           settings,
           next ? BarIcons.moonFill : BarIcons.moon,
@@ -603,24 +698,44 @@ class IslandHudController {
         }
       },
     );
-    ref.listen<DesktopNotification?>(
-      desktopNotificationsProvider.select((state) => state.bannerNotification),
+    ref.listen<
+      ({
+        Map<int, DesktopNotification> active,
+        List<int> queue,
+        Set<int> pending,
+        bool dnd,
+      })
+    >(
+      desktopNotificationsProvider.select(
+        (state) => (
+          active: state.active,
+          queue: state.bannerQueue,
+          pending: state.pendingDismissals,
+          dnd: state.doNotDisturb,
+        ),
+      ),
       (previous, next) {
         final now = DateTime.now();
-        if (next == null) {
+        final selected = selectLiveNotificationForIsland(
+          active: next.active,
+          bannerQueue: next.queue,
+          pendingDismissals: next.pending,
+          doNotDisturb: next.dnd,
+          barSettings: settings,
+        );
+        if (selected == null) {
+          _lastIslandNoticeId = null;
           engine.end(IslandKind.notice, now);
           onSync();
           return;
         }
-        if (!shouldRouteNotificationToIsland(
-          notification: next,
-          islandPresent: true,
-          islandNotificationsAllowed: settings.activityNotifications,
-        )) {
-          return;
-        }
-        if (next.id != previous?.id) {
-          onShow(IslandKind.notice, '${next.id}', settings.islandNoticeHold);
+        if (selected.id != _lastIslandNoticeId) {
+          _lastIslandNoticeId = selected.id;
+          onShow(
+            IslandKind.notice,
+            '${selected.id}',
+            settings.islandNoticeHold,
+          );
         }
       },
     );
@@ -731,9 +846,10 @@ class IslandHudController {
       upowerProvider.select((state) => state.snapshot?.onBattery),
     );
     final plugged = battery.charging || onBattery == false;
-    if (wasPlugged != null &&
-        wasPlugged != plugged &&
-        settings.activityCharging) {
+    final powerAllowed =
+        settings.activityCharging &&
+        shellSystemStatusPrefs.isEnabled(SystemStatusCategory.power);
+    if (wasPlugged != null && wasPlugged != plugged && powerAllowed) {
       final nowPlugged = plugged;
       scheduleMicrotask(() {
         if (isMounted()) {
@@ -742,28 +858,27 @@ class IslandHudController {
       });
     }
     wasPlugged = plugged;
-    // On battery, falling to a fifth and then to a tenth says so once each.
-    // While plugged in, reaching 100% notifies Battery Full once.
     final charge = battery.capacity;
     final before = _wasCharge;
     _wasCharge = charge;
-    if (charge != null && before != null && settings.activityCharging) {
-      if (!plugged) {
-        for (final mark in const <int>[20, 10]) {
-          if (before > mark && charge <= mark) {
-            scheduleMicrotask(() {
-              if (isMounted()) {
-                onShow(IslandKind.charging, 'low$mark', IslandMetrics.lowHold);
-              }
-            });
-            break;
-          }
-        }
-      } else if (before < 100 && charge >= 100) {
+    if (powerAllowed) {
+      final milestone = checkBatteryThresholdEvent(
+        previous: before,
+        current: charge,
+        plugged: plugged,
+      );
+      if (milestone != BatteryThresholdEvent.none) {
+        final key = switch (milestone) {
+          BatteryThresholdEvent.low20 => 'low20',
+          BatteryThresholdEvent.low10 => 'low10',
+          BatteryThresholdEvent.full => 'full',
+          BatteryThresholdEvent.none => '',
+        };
+        final hold = milestone == BatteryThresholdEvent.full
+            ? IslandMetrics.chargeHold
+            : IslandMetrics.lowHold;
         scheduleMicrotask(() {
-          if (isMounted()) {
-            onShow(IslandKind.charging, 'full', IslandMetrics.chargeHold);
-          }
+          if (isMounted()) onShow(IslandKind.charging, key, hold);
         });
       }
     }

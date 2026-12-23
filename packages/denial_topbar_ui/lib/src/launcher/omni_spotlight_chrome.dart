@@ -52,6 +52,7 @@ class OmniSpotlightHeaderBar extends StatelessWidget {
     required this.showMoreButton,
     required this.moreMenuOpen,
     required this.onToggleMoreMenu,
+    this.onInterceptPlainSpace,
     this.dragController,
     this.onResetPosition,
     super.key,
@@ -76,6 +77,7 @@ class OmniSpotlightHeaderBar extends StatelessWidget {
   final bool showMoreButton;
   final bool moreMenuOpen;
   final VoidCallback onToggleMoreMenu;
+  final bool Function()? onInterceptPlainSpace;
   final DeclarativePanelGeometryController? dragController;
   final VoidCallback? onResetPosition;
 
@@ -123,6 +125,7 @@ class OmniSpotlightHeaderBar extends StatelessWidget {
               onKey: onKey,
               onSubmit: onSubmit,
               rowHeight: fieldHeight,
+              onInterceptPlainSpace: onInterceptPlainSpace,
               dragController: dragController,
             ),
           ),
@@ -486,23 +489,21 @@ class OmniSpotlightExpandedPanel extends StatelessWidget {
           splitRatio: splitRatio,
           onSplitRatioChanged: onSplitRatioChanged,
           left: animatedMain,
-          right: Padding(
-            padding: const EdgeInsets.all(12),
-            child: OmniLauncherPreviewPane(
-              entry: selectedEntry,
-              services: services,
-              filePreview: filePreview,
-              heroMaxHeight: previewHeroH,
-              onActivate: () {
-                if (selectedEntry != null) onActivateEntry(selectedEntry!);
-              },
-              onCopy: () {
-                if (selectedEntry != null) onCopyEntry(selectedEntry!);
-              },
-              onToggleDockPin: selectedEntry?.supportsDockPin == true
-                  ? () => unawaited(onToggleDockPin(selectedEntry!))
-                  : null,
-            ),
+          right: OmniLauncherPreviewPane(
+            entry: selectedEntry,
+            services: services,
+            filePreview: filePreview,
+            frameless: true,
+            heroMaxHeight: previewHeroH,
+            onActivate: () {
+              if (selectedEntry != null) onActivateEntry(selectedEntry!);
+            },
+            onCopy: () {
+              if (selectedEntry != null) onCopyEntry(selectedEntry!);
+            },
+            onToggleDockPin: selectedEntry?.supportsDockPin == true
+                ? () => unawaited(onToggleDockPin(selectedEntry!))
+                : null,
           ),
         );
       }

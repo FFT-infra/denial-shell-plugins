@@ -264,7 +264,8 @@ class _OmniLauncherViewState extends ConsumerState<OmniLauncherView> {
     }
     if (path == _lastFilePreviewPath) return;
     _lastFilePreviewPath = path;
-    _filePreview = null;
+    // Retain the previous preview frame while the next file loads asynchronously
+    // so rapid arrow-key browsing never flashes blank between items.
     unawaited(
       readOmniFilePreview(path).then((data) {
         if (!mounted || _lastFilePreviewPath != path) return;

@@ -563,6 +563,14 @@ class _ShellNotificationRulesPaneState
             ),
             const SizedBox(width: 6),
             _actionPill(
+              NotificationRuleAction.silentHistory,
+              zh ? '静默入历史' : 'Quiet',
+              accent,
+              theme,
+              style,
+            ),
+            const SizedBox(width: 6),
+            _actionPill(
               NotificationRuleAction.pinTop,
               zh ? '置顶重要' : 'Pin Top',
               accent,
@@ -690,12 +698,17 @@ class _ShellNotificationRulesPaneState
         'kw: ${rule.keywordPattern.trim()}',
     ];
     final actionText = switch (rule.action) {
-      NotificationRuleAction.mute => zh ? '静音' : 'Mute',
+      NotificationRuleAction.mute =>
+        rule.expiresAtMs != null
+            ? (zh ? '临时静音' : 'Muted')
+            : (zh ? '静音' : 'Mute'),
+      NotificationRuleAction.silentHistory => zh ? '静默入历史' : 'Quiet',
       NotificationRuleAction.pinTop => zh ? '置顶' : 'Pin',
       NotificationRuleAction.allow => zh ? '允许' : 'Allow',
     };
     final actionColor = switch (rule.action) {
       NotificationRuleAction.mute => const Color(0xffff453a),
+      NotificationRuleAction.silentHistory => const Color(0xffff9f0a),
       NotificationRuleAction.pinTop => accent,
       NotificationRuleAction.allow => theme.colors.textSecondary,
     };

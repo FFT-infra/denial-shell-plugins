@@ -7,9 +7,16 @@ import 'dart:io';
 import 'package:denial_design/kit_store.dart';
 
 /// Action applied by a [NotificationFilterRule] when matched.
-enum NotificationRuleAction { allow, mute, pinTop }
+///
+/// - `allow`: normal delivery.
+/// - `mute`: drop completely (no banner, not stored in history).
+/// - `silentHistory`: record quietly in Notification Center history without
+///   popping a desktop banner.
+/// - `pinTop`: pin in history and allow breaking through Do Not Disturb.
+enum NotificationRuleAction { allow, mute, pinTop, silentHistory }
 
-/// Rule matching notification app name and/or summary/body keywords.
+/// Rule matching notification app name and/or summary/body keywords, with an
+/// optional expiry timestamp ([expiresAtMs]) for temporary mutes (e.g. 1 hour).
 class NotificationFilterRule {
   const NotificationFilterRule({
     required this.id,
@@ -17,6 +24,7 @@ class NotificationFilterRule {
     this.keywordPattern = '',
     this.action = NotificationRuleAction.allow,
     this.enabled = true,
+    this.expiresAtMs,
   });
 
   final String id;
@@ -24,13 +32,21 @@ class NotificationFilterRule {
   final String keywordPattern;
   final NotificationRuleAction action;
   final bool enabled;
+  final int? expiresAtMs;
+
+  bool isExpired(int nowMs) => expiresAtMs != null && nowMs >= expiresAtMs!;
 
   bool matches({
     required String appName,
     required String summary,
     required String body,
+    int? nowMs,
   }) {
     if (!enabled) return false;
+    if (expiresAtMs != null &&
+        (nowMs ?? DateTime.now().millisecondsSinceEpoch) >= expiresAtMs!) {
+      return false;
+    }
     final appPat = appPattern.trim().toLowerCase();
     final kwPat = keywordPattern.trim().toLowerCase();
     if (appPat.isEmpty && kwPat.isEmpty) return false;
@@ -50,6 +66,7 @@ class NotificationFilterRule {
     'keywordPattern': keywordPattern,
     'action': action.name,
     'enabled': enabled,
+    if (expiresAtMs != null) 'expiresAtMs': expiresAtMs,
   };
 
   static NotificationFilterRule? fromJson(Object? raw) {
@@ -61,12 +78,14 @@ class NotificationFilterRule {
       (v) => v.name == actionRaw,
       orElse: () => NotificationRuleAction.allow,
     );
+    final rawExp = raw['expiresAtMs'];
     return NotificationFilterRule(
       id: id,
       appPattern: raw['appPattern']?.toString() ?? '',
       keywordPattern: raw['keywordPattern']?.toString() ?? '',
       action: action,
       enabled: raw['enabled'] != false,
+      expiresAtMs: rawExp is num ? rawExp.toInt() : null,
     );
   }
 }
@@ -234,26 +253,36 @@ class NotificationHistoryStore {
     });
   }
 
-  /// Evaluates all enabled [rules] against a notification. `mute` takes
-  /// priority over `pinTop`, which takes priority over `allow`.
+  /// Evaluates all enabled non-expired [rules] against a notification.
+  /// Priority order: `mute` > `silentHistory` > `pinTop` > `allow`.
   NotificationRuleAction evaluateAction({
     required String appName,
     required String summary,
     String body = '',
   }) {
     _ensureLoaded();
+    final nowMs = _clock().millisecondsSinceEpoch;
+    var matchedSilent = false;
     var matchedPin = false;
     for (final rule in _rules) {
-      if (!rule.matches(appName: appName, summary: summary, body: body)) {
+      if (!rule.matches(
+        appName: appName,
+        summary: summary,
+        body: body,
+        nowMs: nowMs,
+      )) {
         continue;
       }
       if (rule.action == NotificationRuleAction.mute) {
         return NotificationRuleAction.mute;
       }
-      if (rule.action == NotificationRuleAction.pinTop) {
+      if (rule.action == NotificationRuleAction.silentHistory) {
+        matchedSilent = true;
+      } else if (rule.action == NotificationRuleAction.pinTop) {
         matchedPin = true;
       }
     }
+    if (matchedSilent) return NotificationRuleAction.silentHistory;
     return matchedPin
         ? NotificationRuleAction.pinTop
         : NotificationRuleAction.allow;
@@ -261,16 +290,20 @@ class NotificationHistoryStore {
 
   void setRules(List<NotificationFilterRule> rules) {
     _ensureLoaded();
+    final nowMs = _clock().millisecondsSinceEpoch;
     _rules
       ..clear()
-      ..addAll(rules);
+      ..addAll(rules.where((r) => !r.isExpired(nowMs)));
     save();
   }
 
   void addRule(NotificationFilterRule rule) {
     _ensureLoaded();
-    _rules.removeWhere((r) => r.id == rule.id);
-    _rules.add(rule);
+    final nowMs = _clock().millisecondsSinceEpoch;
+    _rules.removeWhere((r) => r.id == rule.id || r.isExpired(nowMs));
+    if (!rule.isExpired(nowMs)) {
+      _rules.add(rule);
+    }
     save();
   }
 

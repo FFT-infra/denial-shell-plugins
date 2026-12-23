@@ -1,10 +1,14 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:denial_design/glass_card.dart';
 import 'package:denial_design/kit_haptics.dart';
+import 'package:denial_design/kit_springs.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_design/kit_typography.dart';
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/theme.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart' show Icons;
 
@@ -13,7 +17,10 @@ import 'omni_launcher_models.dart';
 import 'omni_launcher_preview.dart';
 import 'omni_launcher_sources.dart';
 import 'omni_spotlight_chrome.dart';
+import 'omni_spotlight_grids.dart' show shellSpotlightAppCategories;
+import 'omni_spotlight_logic.dart' show shellSpotlightHistory;
 import 'omni_spotlight_prefs.dart';
+import 'omni_spotlight_rows.dart' show OmniSpotlightFileFilterBar;
 
 /// Draggable list/Quick Look split pane for Spotlight list views.
 class OmniSpotlightResizableSplit extends StatefulWidget {
@@ -158,117 +165,162 @@ class OmniSpotlightGridQuickLookOverlay extends StatelessWidget {
     final theme = context.shellTheme;
     final dark = theme.brightness == Brightness.dark;
     final style = KitStyle.of(context);
-    final surfaceBg = dark
-        ? const Color(0xEB1D1F25)
-        : const Color(0xF5F7F8FB);
+    final ink = theme.colors.textPrimary;
     final scrimColor = dark
-        ? const Color(0x66000000)
-        : const Color(0x30000000);
+        ? const Color(0x70000000)
+        : const Color(0x36000000);
+    final fill = dark
+        ? const Color(0xE620222A)
+        : const Color(0xF2FAFBFD);
 
     return Positioned.fill(
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onClose,
-        child: Container(
-          color: scrimColor,
-          padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
-          alignment: Alignment.center,
-          child: GestureDetector(
-            onTap: () {},
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 460),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: surfaceBg,
-                  borderRadius: BorderRadius.circular(style.corner(16)),
-                  border: Border.all(
-                    color: theme.colors.textPrimary.withValues(
-                      alpha: dark ? 0.16 : 0.12,
-                    ),
-                    width: 0.9,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final maxW = constraints.maxWidth.isFinite
+              ? math.min(740.0, math.max(360.0, constraints.maxWidth * 0.88))
+              : 620.0;
+          final maxH = constraints.maxHeight.isFinite
+              ? math.max(220.0, constraints.maxHeight - 20.0)
+              : 480.0;
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onClose,
+            child: TweenAnimationBuilder<double>(
+              tween: Tween<double>(begin: 0.0, end: 1.0),
+              duration: const Duration(milliseconds: 165),
+              curve: Curves.easeOutCubic,
+              builder: (context, t, _) {
+                final clampedT = t.clamp(0.0, 1.0);
+                return Container(
+                  color: scrimColor.withValues(alpha: scrimColor.a * clampedT),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
                   ),
-                  boxShadow: const <BoxShadow>[
-                    BoxShadow(
-                      color: Color(0x40000000),
-                      blurRadius: 28,
-                      offset: Offset(0, 10),
-                    ),
-                  ],
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 8, 8, 4),
-                      child: Row(
-                        children: <Widget>[
-                          Text(
-                            zh ? '快速查看' : 'Quick Look',
-                            style: KitTypography.caption.copyWith(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              color: theme.colors.textSecondary,
-                            ),
-                          ),
-                          if (totalCount > 1) ...<Widget>[
-                            const SizedBox(width: 8),
-                            Text(
-                              '${selectedIndex + 1} / $totalCount',
-                              style: KitTypography.caption.copyWith(
-                                fontSize: 11,
-                                color: theme.colors.textTertiary,
+                  alignment: Alignment.center,
+                  child: Transform.scale(
+                    scale: 0.94 + 0.06 * clampedT,
+                    child: GestureDetector(
+                      onTap: () {},
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: maxW,
+                          maxHeight: maxH,
+                        ),
+                        child: GlassCard(
+                          radius: style.corner(18),
+                          preserveRadius: true,
+                          elevation: 1.4,
+                          fill: fill,
+                          minOpacity: dark ? 0.86 : 0.90,
+                          fade: AlwaysStoppedAnimation<double>(clampedT),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: <Widget>[
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  14,
+                                  9,
+                                  8,
+                                  6,
+                                ),
+                                child: Row(
+                                  children: <Widget>[
+                                    Text(
+                                      zh ? '快速查看' : 'Quick Look',
+                                      style: KitTypography.caption.copyWith(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: theme.colors.textSecondary,
+                                      ),
+                                    ),
+                                    if (totalCount > 1) ...<Widget>[
+                                      const SizedBox(width: 8),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                          vertical: 1.5,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: ink.withValues(
+                                            alpha: dark ? 0.10 : 0.06,
+                                          ),
+                                          borderRadius: BorderRadius.circular(
+                                            999,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          '${selectedIndex + 1} / $totalCount',
+                                          style: KitTypography.caption.copyWith(
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w500,
+                                            color: theme.colors.textSecondary,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                    const Spacer(),
+                                    if (totalCount > 1) ...<Widget>[
+                                      _QlIconBtn(
+                                        icon: Icons.chevron_left_rounded,
+                                        enabled: selectedIndex > 0,
+                                        onTap: () {
+                                          KitHaptics.tick();
+                                          onStep(-1);
+                                        },
+                                      ),
+                                      _QlIconBtn(
+                                        icon: Icons.chevron_right_rounded,
+                                        enabled:
+                                            selectedIndex < totalCount - 1,
+                                        onTap: () {
+                                          KitHaptics.tick();
+                                          onStep(1);
+                                        },
+                                      ),
+                                    ],
+                                    _QlIconBtn(
+                                      icon: Icons.close_rounded,
+                                      enabled: true,
+                                      onTap: onClose,
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ),
-                          ],
-                          const Spacer(),
-                          if (totalCount > 1) ...<Widget>[
-                            _QlIconBtn(
-                              icon: Icons.chevron_left_rounded,
-                              enabled: selectedIndex > 0,
-                              onTap: () {
-                                KitHaptics.tick();
-                                onStep(-1);
-                              },
-                            ),
-                            _QlIconBtn(
-                              icon: Icons.chevron_right_rounded,
-                              enabled: selectedIndex < totalCount - 1,
-                              onTap: () {
-                                KitHaptics.tick();
-                                onStep(1);
-                              },
-                            ),
-                          ],
-                          _QlIconBtn(
-                            icon: Icons.close_rounded,
-                            enabled: true,
-                            onTap: onClose,
+                              Container(
+                                height: 0.6,
+                                color: ink.withValues(
+                                  alpha: dark ? 0.10 : 0.07,
+                                ),
+                              ),
+                              Expanded(
+                                child: OmniLauncherPreviewPane(
+                                  entry: entry,
+                                  services: services,
+                                  filePreview: filePreview,
+                                  frameless: true,
+                                  heroMaxHeight: math.max(
+                                    220.0,
+                                    maxH - 120.0,
+                                  ),
+                                  onActivate: onActivate,
+                                  onCopy: onCopy,
+                                  onToggleDockPin: entry?.supportsDockPin == true
+                                      ? () => unawaited(onToggleDockPin(entry!))
+                                      : null,
+                                ),
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
-                    ),
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
-                        child: OmniLauncherPreviewPane(
-                          entry: entry,
-                          services: services,
-                          filePreview: filePreview,
-                          heroMaxHeight: 240.0,
-                          onActivate: onActivate,
-                          onCopy: onCopy,
-                          onToggleDockPin: entry?.supportsDockPin == true
-                              ? () => unawaited(onToggleDockPin(entry!))
-                              : null,
                         ),
                       ),
                     ),
-                  ],
-                ),
-              ),
+                  ),
+                );
+              },
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }
@@ -344,6 +396,7 @@ String spotlightPlaceholderForMode(OmniLauncherMode mode, {required bool zh}) =>
   required DeclarativePanelGeometryScope? geoScope,
   required ValueChanged<OmniLauncherMode> onSelectMode,
   required FocusOnKeyEventCallback onKey,
+  bool Function()? onInterceptPlainSpace,
   required VoidCallback onSubmit,
   required VoidCallback onToggleMoreMenu,
   required VoidCallback onCloseMoreMenu,
@@ -366,6 +419,7 @@ String spotlightPlaceholderForMode(OmniLauncherMode mode, {required bool zh}) =>
     ghost: ghost,
     ghostActionHint: ghostActionHint,
     onKey: onKey,
+    onInterceptPlainSpace: onInterceptPlainSpace,
     onSubmit: onSubmit,
     selectedIconEntry: hasQuery && selectedEntry != null && !inActionsMenu
         ? selectedEntry
@@ -404,4 +458,161 @@ String spotlightPlaceholderForMode(OmniLauncherMode mode, {required bool zh}) =>
     onOpenSettings: onOpenSettings,
   );
   return (headerBar: headerBar, moreMenuOverlay: moreMenuOverlay);
+}
+
+List<OmniLauncherEntry> filterSpotlightEntries(
+  List<OmniLauncherEntry> entries, {
+  required bool showFileFilters,
+  required String fileFilter,
+  required bool showAppCategories,
+  required String appCategory,
+  required OmniLauncherMode? globalFilter,
+}) {
+  if (globalFilter != null) {
+    return entries
+        .where((e) => e.mode == globalFilter)
+        .toList(growable: false);
+  }
+  if (showFileFilters && fileFilter != 'all') {
+    return entries
+        .where((e) => OmniSpotlightFileFilterBar.matchesFilter(e, fileFilter))
+        .toList(growable: false);
+  }
+  if (showAppCategories && appCategory != 'all') {
+    return entries
+        .where(
+          (e) => shellSpotlightAppCategories.categoryFor(e) == appCategory,
+        )
+        .toList(growable: false);
+  }
+  return entries;
+}
+
+List<OmniLauncherMode> collectAvailableGlobalModes(
+  List<OmniLauncherEntry> entries,
+) {
+  final seen = <OmniLauncherMode>{};
+  final ordered = <OmniLauncherMode>[];
+  for (final e in entries) {
+    if (seen.add(e.mode)) ordered.add(e.mode);
+  }
+  return ordered;
+}
+
+class SpotlightSmoothStepCurve extends Curve {
+  const SpotlightSmoothStepCurve();
+
+  @override
+  double transformInternal(double t) => t * t * (3 - 2 * t);
+}
+
+void syncSpotlightShellSprings({
+  required KitSprings springs,
+  required KitSpring widthSpring,
+  required KitSpring heightSpring,
+  required double targetWidth,
+  required double targetBodyH,
+  required bool reducedMotion,
+}) {
+  var needsKick = false;
+  if ((widthSpring.target - targetWidth).abs() > 0.5) {
+    widthSpring.target = targetWidth;
+    if (reducedMotion) {
+      widthSpring.settle();
+    } else {
+      needsKick = true;
+    }
+  }
+  if ((heightSpring.target - targetBodyH).abs() > 0.5) {
+    heightSpring.target = targetBodyH;
+    if (reducedMotion) {
+      heightSpring.settle();
+    } else {
+      needsKick = true;
+    }
+  }
+  if (needsKick) springs.kick();
+}
+
+bool handleSpotlightSpaceQuickLook({
+  required List<OmniLauncherEntry> ordered,
+  required bool hasActionsMenu,
+  required bool previewOpen,
+  required bool isModalGridQuickLook,
+  required bool queryEmpty,
+  required bool hasNavigatedResults,
+  required bool forcedByModifier,
+  required bool fromTextInput,
+  required DateTime? lastToggleAt,
+  required ValueChanged<DateTime> setLastToggleAt,
+  required VoidCallback togglePreview,
+}) {
+  if (!shellSpotlightPrefs.spaceQuickLook || hasActionsMenu) return false;
+  if (ordered.isEmpty && !previewOpen) return false;
+  final eligible =
+      forcedByModifier ||
+      isModalGridQuickLook ||
+      queryEmpty ||
+      hasNavigatedResults;
+  if (!eligible) return false;
+  final now = DateTime.now();
+  if (lastToggleAt != null &&
+      now.difference(lastToggleAt) < const Duration(milliseconds: 120)) {
+    return true;
+  }
+  setLastToggleAt(now);
+  KitHaptics.tick();
+  if (fromTextInput) {
+    scheduleMicrotask(togglePreview);
+  } else {
+    togglePreview();
+  }
+  return true;
+}
+
+({bool changed, int? cursor}) recallSpotlightHistoryEntry(
+  TextEditingController controller,
+  int? cursor,
+  int delta, {
+  required ValueChanged<bool> setWalking,
+}) {
+  final next = shellSpotlightHistory.step(cursor, delta);
+  if (next == null && cursor == null) return (changed: false, cursor: null);
+  final text = next == null ? '' : shellSpotlightHistory.entries[next];
+  setWalking(true);
+  controller.value = TextEditingValue(
+    text: text,
+    selection: TextSelection.collapsed(offset: text.length),
+  );
+  setWalking(false);
+  return (changed: true, cursor: next);
+}
+
+void scrollSpotlightRowIntoView(Map<int, GlobalKey> rowKeys, int idx) {
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    final ctx = rowKeys[idx]?.currentContext;
+    if (ctx != null) {
+      unawaited(
+        Scrollable.ensureVisible(
+          ctx,
+          duration: const Duration(milliseconds: 90),
+          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        ),
+      );
+    }
+  });
+}
+
+bool tryStepQuickLookPdfKey(LogicalKeyboardKey key) {
+  if (key == LogicalKeyboardKey.bracketRight ||
+      key == LogicalKeyboardKey.pageDown) {
+    stepQuickLookPdfPage(1);
+    return true;
+  }
+  if (key == LogicalKeyboardKey.bracketLeft ||
+      key == LogicalKeyboardKey.pageUp) {
+    stepQuickLookPdfPage(-1);
+    return true;
+  }
+  return false;
 }

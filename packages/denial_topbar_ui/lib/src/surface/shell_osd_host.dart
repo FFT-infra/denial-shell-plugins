@@ -34,10 +34,11 @@ class ShellOsdHost extends ConsumerWidget {
     return BarHudWatcher(
       services: services,
       settings: settings,
+      environment: environment,
       monitorId: environment.output.monitorId,
       side: side == PanelEdge.hidden ? PanelEdge.top : side,
       barHeight: settings.barHeight ?? 28.0,
-      enabled: side != PanelEdge.hidden,
+      enabled: true,
       volumeAnchorKey: volumeAnchorKey,
       controlCenterAnchorKey: controlCenterAnchorKey,
     );

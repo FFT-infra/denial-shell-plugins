@@ -25,16 +25,12 @@ import 'omni_file_index.dart';
 import 'omni_file_rank.dart';
 import 'omni_launcher_models.dart';
 import 'omni_math_converter.dart';
+import 'omni_quick_look_engine.dart';
 import 'omni_spotlight_logic.dart' show formatSpotlightActionSubtitle;
 import 'omni_spotlight_prefs.dart';
 
-/// One child entry displayed inside a Quick Look directory preview.
-class OmniDirectoryPreviewChild {
-  const OmniDirectoryPreviewChild({required this.name, required this.isDir});
-
-  final String name;
-  final bool isDir;
-}
+export 'omni_quick_look_engine.dart'
+    show OmniDirectoryPreviewChild, OmniMediaProbeSummary;
 
 /// Quick Look file preview metadata and bounded content snippet.
 class OmniFilePreviewData {
@@ -49,6 +45,16 @@ class OmniFilePreviewData {
     required this.sizeBytes,
     this.modified,
     this.snippet = '',
+    this.snippetTruncated = false,
+    this.imageWidth,
+    this.imageHeight,
+    this.pdfPageCount,
+    this.mediaDurationSeconds,
+    this.videoWidth,
+    this.videoHeight,
+    this.audioBitrateKbps,
+    this.mediaArtist = '',
+    this.mediaAlbum = '',
     this.directoryChildren = const <OmniDirectoryPreviewChild>[],
     this.directoryTotalCount = 0,
   });
@@ -63,8 +69,35 @@ class OmniFilePreviewData {
   final int sizeBytes;
   final DateTime? modified;
   final String snippet;
+  final bool snippetTruncated;
+  final int? imageWidth;
+  final int? imageHeight;
+  final int? pdfPageCount;
+  final double? mediaDurationSeconds;
+  final int? videoWidth;
+  final int? videoHeight;
+  final int? audioBitrateKbps;
+  final String mediaArtist;
+  final String mediaAlbum;
   final List<OmniDirectoryPreviewChild> directoryChildren;
   final int directoryTotalCount;
+
+  String get lowerExtension {
+    final slash = path.lastIndexOf('/');
+    final base = slash >= 0 ? path.substring(slash + 1) : path;
+    final dot = base.lastIndexOf('.');
+    return dot > 0 ? base.substring(dot).toLowerCase() : '';
+  }
+
+  bool get mayHaveTransparency {
+    final ext = lowerExtension;
+    return ext == '.png' ||
+        ext == '.webp' ||
+        ext == '.gif' ||
+        ext == '.ico' ||
+        ext == '.svg' ||
+        ext == '.avif';
+  }
 }
 
 const Set<String> _imageExts = <String>{
@@ -98,9 +131,131 @@ const Set<String> _audioExts = <String>{
   '.aac',
 };
 
-/// Reads bounded file stats, directory entries, or safe UTF-8 text preview for
-/// Quick Look without loading large binaries into memory. Also warms shared
-/// `DockStackThumbs` for PDFs and videos.
+const int _kQuickLookTextLimitBytes = 32768;
+final Map<String, int?> _pdfPageCountCache = <String, int?>{};
+final Map<String, OmniMediaProbeSummary> _mediaProbeCache =
+    <String, OmniMediaProbeSummary>{};
+final Map<String, String?> _pdfPageRenderCache = <String, String?>{};
+final Map<String, Future<String?>> _pdfPageRenderInFlight =
+    <String, Future<String?>>{};
+
+/// Renders a crisp 144-DPI PNG of [page] (1-based) for [pdfPath] using
+/// `pdftoppm`, cached under `~/.cache/denial/ql_pdf/` so Quick Look PDF
+/// paging stays instant and sharp.
+Future<String?> renderQuickLookPdfPage(
+  String rawPath, {
+  required int page,
+  DateTime? modified,
+}) async {
+  final path = _expandHome(rawPath);
+  final safePage = page < 1 ? 1 : page;
+  final mtimeMs = modified?.millisecondsSinceEpoch ?? 0;
+  final key = '$path#$mtimeMs#p$safePage';
+  if (_pdfPageRenderCache.containsKey(key)) return _pdfPageRenderCache[key];
+  final existing = _pdfPageRenderInFlight[key];
+  if (existing != null) return existing;
+
+  final future = () async {
+    try {
+      final home = Platform.environment['HOME'] ?? '';
+      final cacheBase =
+          Platform.environment['XDG_CACHE_HOME'] ??
+          (home.isNotEmpty ? '$home/.cache' : '/tmp');
+      final dir = Directory('$cacheBase/denial/ql_pdf');
+      await dir.create(recursive: true);
+      final hash = Object.hash(path, mtimeMs, safePage).toUnsigned(32).toRadixString(16);
+      final prefix = '${dir.path}/ql_${hash}_p$safePage';
+      final pngFile = File('$prefix.png');
+      if (await pngFile.exists() && await pngFile.length() > 0) {
+        _pdfPageRenderCache[key] = pngFile.path;
+        return pngFile.path;
+      }
+      final res = await runDetached(
+        'pdftoppm',
+        <String>[
+          '-png',
+          '-r',
+          '144',
+          '-f',
+          '$safePage',
+          '-l',
+          '$safePage',
+          '-singlefile',
+          path,
+          prefix,
+        ],
+        timeout: const Duration(seconds: 4),
+      );
+      if (res.exitCode == 0 &&
+          await pngFile.exists() &&
+          await pngFile.length() > 0) {
+        _pdfPageRenderCache[key] = pngFile.path;
+        return pngFile.path;
+      }
+    } on Object {
+      // Fallback to DockStackThumbs when pdftoppm is unavailable.
+    } finally {
+      unawaited(Future<void>.microtask(() => _pdfPageRenderInFlight.remove(key)));
+    }
+    _pdfPageRenderCache[key] = null;
+    return null;
+  }();
+  _pdfPageRenderInFlight[key] = future;
+  return future;
+}
+
+Future<int?> _probePdfPageCount(String path, DateTime modified) async {
+  final key = '$path#${modified.millisecondsSinceEpoch}';
+  if (_pdfPageCountCache.containsKey(key)) return _pdfPageCountCache[key];
+  try {
+    final res = await runDetached(
+      'pdfinfo',
+      <String>[path],
+      timeout: const Duration(seconds: 2),
+    );
+    final pages = res.exitCode == 0 ? parsePdfPageCount(res.stdout) : null;
+    _pdfPageCountCache[key] = pages;
+    return pages;
+  } on Object {
+    _pdfPageCountCache[key] = null;
+    return null;
+  }
+}
+
+Future<OmniMediaProbeSummary> _probeMediaSummary(
+  String path,
+  DateTime modified,
+) async {
+  final key = '$path#${modified.millisecondsSinceEpoch}';
+  final cached = _mediaProbeCache[key];
+  if (cached != null) return cached;
+  try {
+    final res = await runDetached(
+      'ffprobe',
+      <String>[
+        '-v',
+        'quiet',
+        '-print_format',
+        'json',
+        '-show_format',
+        '-show_streams',
+        path,
+      ],
+      timeout: const Duration(milliseconds: 1600),
+    );
+    final summary = res.exitCode == 0
+        ? parseFfprobeSummary(res.stdout)
+        : const OmniMediaProbeSummary();
+    _mediaProbeCache[key] = summary;
+    return summary;
+  } on Object {
+    return const OmniMediaProbeSummary();
+  }
+}
+
+/// Reads bounded file stats, directory entries, image dimensions, PDF page
+/// counts, media probe info, or safe UTF-8 text preview (up to 32 KB) for
+/// Quick Look without loading large binaries into memory.
 Future<OmniFilePreviewData> readOmniFilePreview(String rawPath) async {
   final path = _expandHome(rawPath);
   try {
@@ -117,30 +272,41 @@ Future<OmniFilePreviewData> readOmniFilePreview(String rawPath) async {
     if (type == FileSystemEntityType.directory) {
       final dir = Directory(path);
       final stat = await dir.stat();
-      final visible = <OmniDirectoryPreviewChild>[];
+      final rawEntities = <FileSystemEntity>[];
       var totalCount = 0;
       try {
         await for (final entity in dir.list(followLinks: false)) {
           totalCount++;
           final name = entity.path.split('/').last;
           if (name.isEmpty || name.startsWith('.')) continue;
-          if (visible.length < 48) {
-            visible.add(
-              OmniDirectoryPreviewChild(
-                name: name,
-                isDir: entity is Directory,
-              ),
-            );
+          if (rawEntities.length < 40) {
+            rawEntities.add(entity);
           }
           if (totalCount >= 200) break;
         }
       } on Object {
         // Ignore unreadable directory listings gracefully.
       }
-      visible.sort((a, b) {
-        if (a.isDir != b.isDir) return a.isDir ? -1 : 1;
-        return a.name.toLowerCase().compareTo(b.name.toLowerCase());
-      });
+      final visible = <OmniDirectoryPreviewChild>[];
+      for (final entity in rawEntities) {
+        final name = entity.path.split('/').last;
+        FileStat? childStat;
+        try {
+          childStat = await entity.stat();
+        } on Object {
+          childStat = null;
+        }
+        visible.add(
+          OmniDirectoryPreviewChild(
+            name: name,
+            path: entity.path,
+            isDir: entity is Directory,
+            sizeBytes: childStat?.size ?? 0,
+            modified: childStat?.modified,
+          ),
+        );
+      }
+      final sorted = sortDirectoryPreviewChildren(visible);
       return OmniFilePreviewData(
         path: path,
         exists: true,
@@ -148,7 +314,7 @@ Future<OmniFilePreviewData> readOmniFilePreview(String rawPath) async {
         isImage: false,
         sizeBytes: stat.size,
         modified: stat.modified,
-        directoryChildren: visible.take(12).toList(growable: false),
+        directoryChildren: sorted.take(24).toList(growable: false),
         directoryTotalCount: totalCount,
       );
     }
@@ -162,16 +328,43 @@ Future<OmniFilePreviewData> readOmniFilePreview(String rawPath) async {
     if (isPdf || isVideo) {
       unawaited(DockStackThumbs.request(<String>[path]));
     }
+
+    int? imageWidth;
+    int? imageHeight;
+    if (isImg && stat.size > 0) {
+      final header = <int>[];
+      await for (final chunk in file.openRead(0, 16384)) {
+        header.addAll(chunk);
+        if (header.length >= 16384) break;
+      }
+      final dims = parseImageDimensionsFromBytes(header);
+      imageWidth = dims?.width;
+      imageHeight = dims?.height;
+    }
+
+    int? pdfPages;
+    if (isPdf) {
+      unawaited(renderQuickLookPdfPage(path, page: 1, modified: stat.modified));
+      pdfPages = await _probePdfPageCount(path, stat.modified);
+    }
+
+    OmniMediaProbeSummary? media;
+    if (isVideo || isAudio) {
+      media = await _probeMediaSummary(path, stat.modified);
+    }
+
     var snippet = '';
+    var snippetTruncated = false;
     if (!isImg && !isPdf && !isVideo && !isAudio && stat.size > 0) {
       final bytes = <int>[];
-      await for (final chunk in file.openRead(0, 4096)) {
+      await for (final chunk in file.openRead(0, _kQuickLookTextLimitBytes)) {
         bytes.addAll(chunk);
-        if (bytes.length >= 4096) break;
+        if (bytes.length >= _kQuickLookTextLimitBytes) break;
       }
       final hasNull = bytes.contains(0);
       if (!hasNull) {
         snippet = utf8.decode(bytes, allowMalformed: true).trimRight();
+        snippetTruncated = stat.size > _kQuickLookTextLimitBytes;
       }
     }
     return OmniFilePreviewData(
@@ -185,6 +378,16 @@ Future<OmniFilePreviewData> readOmniFilePreview(String rawPath) async {
       sizeBytes: stat.size,
       modified: stat.modified,
       snippet: snippet,
+      snippetTruncated: snippetTruncated,
+      imageWidth: imageWidth,
+      imageHeight: imageHeight,
+      pdfPageCount: pdfPages,
+      mediaDurationSeconds: media?.durationSeconds,
+      videoWidth: media?.width,
+      videoHeight: media?.height,
+      audioBitrateKbps: media?.bitrateKbps,
+      mediaArtist: media?.artist ?? '',
+      mediaAlbum: media?.album ?? '',
     );
   } on Object {
     return OmniFilePreviewData(

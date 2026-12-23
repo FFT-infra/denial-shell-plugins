@@ -2,11 +2,18 @@ import 'dart:async';
 
 import 'package:denial_design/glass_card.dart';
 import 'package:denial_design/kit_icons.dart';
+import 'package:denial_design/kit_layer.dart' show kitOpenPanel;
 import 'package:denial_design/kit_pressable.dart';
 import 'package:denial_design/kit_style.dart';
 import 'package:denial_flutter_sdk/input.dart' show ShellInputRegion;
 import 'package:denial_flutter_sdk/theme.dart';
 import 'package:flutter/widgets.dart';
+
+import 'shell_top_right_stack.dart'
+    show
+        ShellMeasuredHeightBox,
+        doesOpenPanelBlockTopRightSurface,
+        shellTopRightStack;
 
 /// Immutable toast notification item displayed by [ShellToastHost].
 ///
@@ -154,34 +161,51 @@ class _ShellToastHostState extends State<ShellToastHost> {
   void initState() {
     super.initState();
     shellToastStore.addListener(_onChanged);
+    shellTopRightStack.addListener(_onChanged);
+    kitOpenPanel.addListener(_onChanged);
   }
 
   @override
   void dispose() {
     shellToastStore.removeListener(_onChanged);
+    shellTopRightStack.removeListener(_onChanged);
+    kitOpenPanel.removeListener(_onChanged);
+    shellTopRightStack.setToastHeight(0.0);
     super.dispose();
+  }
+
+  void _reportToastHeight(double h) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      shellTopRightStack.setToastHeight(h);
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final items = shellToastStore.items;
-    if (items.isEmpty) return const SizedBox.shrink();
+    if (items.isEmpty || doesOpenPanelBlockTopRightSurface(kitOpenPanel.value)) {
+      if (shellTopRightStack.toastHeight > 0.0) {
+        _reportToastHeight(0.0);
+      }
+      return const SizedBox.shrink();
+    }
     final theme = context.shellTheme;
     final style = KitStyle.of(context);
     final accent = style.accent(theme);
     final isBottomFluent = style.entry == KitPanelEntry.slide;
+    if (isBottomFluent && shellTopRightStack.toastHeight > 0.0) {
+      _reportToastHeight(0.0);
+    }
     final cardRadius = isBottomFluent ? 8.0 : style.corner(14);
     final orderedItems = isBottomFluent ? items.reversed.toList() : items;
+    final topY = isBottomFluent
+        ? null
+        : 46.0 + shellTopRightStack.toastTopOffset;
 
-    return Positioned(
-      top: isBottomFluent ? null : 46,
-      bottom: isBottomFluent ? 60 : null,
-      right: isBottomFluent ? 14 : 16,
-      width: isBottomFluent ? 344 : 312,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
+    final Widget stackCol = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
           for (var i = 0; i < orderedItems.length; i++) ...<Widget>[
             if (i > 0) const SizedBox(height: 8),
             () {
@@ -306,7 +330,20 @@ class _ShellToastHostState extends State<ShellToastHost> {
             }(),
           ],
         ],
-      ),
+      );
+    return AnimatedPositioned(
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOutCubic,
+      top: topY,
+      bottom: isBottomFluent ? 60 : null,
+      right: isBottomFluent ? 14 : 16,
+      width: isBottomFluent ? 344 : 312,
+      child: isBottomFluent
+          ? stackCol
+          : ShellMeasuredHeightBox(
+              onHeight: _reportToastHeight,
+              child: stackCol,
+            ),
     );
   }
 }

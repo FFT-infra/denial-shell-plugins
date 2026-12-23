@@ -32,6 +32,7 @@ import '../surface/shell_notification_banner_host.dart'
     show kitNotificationDeliveryMode, setKitNotificationDeliveryMode;
 import '../surface/shell_notification_rules_sheet.dart';
 import '../surface/shell_toast_host.dart';
+import '../surface/shell_top_right_stack.dart' show shellSystemStatusPrefs;
 import 'calendar_subscriptions_sheet.dart';
 import 'control_gallery.dart';
 import 'widgets.dart' show barIconForName;
@@ -541,6 +542,64 @@ class _ShellNotificationsHubPageState
                     ),
                 ],
               ),
+            ),
+          ],
+        ),
+        KitSettingsSection(
+          title: zh ? '系统状态提示' : 'System Status Alerts',
+          note: zh
+              ? '瞬时硬件与连接状态优先在灵动岛轻提示，灵动岛关闭或全屏时自动降级到右上角瞬时胶囊，绝不进入通知历史。'
+              : 'Transient hardware and connectivity alerts appear in Dynamic Island when visible, fall back to the top-right capsule when hidden or fullscreen, and never clutter notification history.',
+          children: <Widget>[
+            ListenableBuilder(
+              listenable: shellSystemStatusPrefs,
+              builder: (context, _) {
+                final sp = shellSystemStatusPrefs.value;
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    KitSettingsToggle(
+                      label: zh ? '蓝牙设备连接' : 'Bluetooth Connections',
+                      value: sp.bluetoothAlerts,
+                      onChanged: (v) => shellSystemStatusPrefs.update(
+                        sp.copyWith(bluetoothAlerts: v),
+                      ),
+                    ),
+                    KitSettingsToggle(
+                      label: zh ? '电源与低电量提醒' : 'Power & Low Battery',
+                      value: sp.powerAlerts,
+                      onChanged: (v) => shellSystemStatusPrefs.update(
+                        sp.copyWith(powerAlerts: v),
+                      ),
+                    ),
+                    KitSettingsToggle(
+                      label: zh ? 'Wi-Fi 网络切换' : 'Wi-Fi Switching',
+                      value: sp.wifiAlerts,
+                      onChanged: (v) => shellSystemStatusPrefs.update(
+                        sp.copyWith(wifiAlerts: v),
+                      ),
+                    ),
+                    KitSettingsToggle(
+                      label: zh
+                          ? '麦克风、勿扰与键盘状态'
+                          : 'Microphone, Focus & Lock Keys',
+                      value: sp.deviceAndFocusAlerts,
+                      onChanged: (v) => shellSystemStatusPrefs.update(
+                        sp.copyWith(deviceAndFocusAlerts: v),
+                      ),
+                    ),
+                    KitSettingsToggle(
+                      label: zh
+                          ? '自动去重外部系统通知（blueman / NetworkManager）'
+                          : 'Deduplicate External System Notices',
+                      value: sp.externalStatusDedup,
+                      onChanged: (v) => shellSystemStatusPrefs.update(
+                        sp.copyWith(externalStatusDedup: v),
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
           ],
         ),
